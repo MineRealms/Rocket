@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.mars;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import cn.minerealms.ImmersiveAstra.frontier.banking.Banking;
 import cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear;
@@ -8,7 +9,6 @@ import cn.minerealms.ImmersiveAstra.frontier.raid.Pursuer;
 import cn.minerealms.ImmersiveAstra.frontier.raid.Raiders;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -44,6 +44,14 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         super(context, new Suit<>(context.bakeLayer(machine ? WARDEN : SUITS.contains(key) ? EVA : CITIZEN)), machine ? .72f : .44f);
         this.texture = MarsFrontier.id("textures/entity/" + key + ".png");
         this.machine = machine;
+        // Keep the banker's original face intact. Suit.setupAnim still poses the body.
+        if (!key.equals("interstellar_banker")) model.expressions(switch (key) {
+            case "interstellar_trader", "exchange_guard" -> AlienFace.Style.EXCHANGE;
+            case "ceres_black_marketeer" -> AlienFace.Style.BROKER;
+            case "star_pilot" -> AlienFace.Style.PILOT;
+            default -> machine ? AlienFace.Style.WARDEN
+                    : SUITS.contains(key) ? AlienFace.Style.EVA : AlienFace.Style.MARS;
+        }, texture);
         if (!machine) addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
     }
 
@@ -71,7 +79,9 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
 
     public static net.minecraft.client.model.EntityModel<cn.minerealms.ImmersiveAstra.frontier.vehicle.StarPilot>
     cockpitPilot(EntityRendererProvider.Context context) {
-        return new Suit<>(context.bakeLayer(EVA));
+        var pilot = new Suit<cn.minerealms.ImmersiveAstra.frontier.vehicle.StarPilot>(context.bakeLayer(EVA));
+        pilot.expressions(AlienFace.Style.PILOT, MarsFrontier.id("textures/entity/star_pilot.png"));
+        return pilot;
     }
 
     @Override public ResourceLocation getTextureLocation(T entity) { return texture; }
@@ -80,7 +90,7 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         if (machine) pose.scale(1.1f, 1.1f, 1.1f);
     }
 
-    static final class Suit<T extends Mob> extends HierarchicalModel<T> implements ArmedModel {
+    static final class Suit<T extends Mob> extends AlienFace.Model<T> implements ArmedModel {
         private final ModelPart root, head, leftLeg, rightLeg, leftArm, rightArm;
 
         Suit(ModelPart root) {
@@ -142,6 +152,8 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         }
 
         @Override public void setupAnim(T entity, float time, float motion, float age, float yaw, float pitch) {
+            var body = root.getChild("body");
+            resetPosture(body, rightArm, leftArm);
             head.yRot = yaw * Mth.DEG_TO_RAD;
             head.xRot = pitch * Mth.DEG_TO_RAD;
             leftLeg.xRot = Mth.cos(time * .66f) * motion * .85f;
@@ -152,7 +164,13 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
             rightArm.zRot = -leftArm.zRot;
             var hand = entity.getMainArm() == HumanoidArm.RIGHT ? rightArm : leftArm;
             leftArm.yRot = rightArm.yRot = 0;
-            if (entity instanceof Pursuer && entity.getMainHandItem().is(FrontierGear.LASER.get())) {
+            boolean aiming = entity instanceof Pursuer && entity.getMainHandItem().is(FrontierGear.LASER.get());
+            boolean trading = entity instanceof GuildTrader trader && trader.isTrading();
+            acting.apply(entity, age, head, body, rightArm, leftArm,
+                    aiming || trading || attackTime > 0 || AlienFace.busy(entity));
+            if (aiming) {
+                head.yRot = yaw * Mth.DEG_TO_RAD;
+                head.xRot = pitch * Mth.DEG_TO_RAD;
                 var support = hand == rightArm ? leftArm : rightArm;
                 float side = hand == rightArm ? 1 : -1;
                 hand.xRot = head.xRot - Mth.HALF_PI - .16f * Mth.sin(attackTime * Mth.PI);
@@ -160,7 +178,7 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
                 support.xRot = head.xRot - 1.34f;
                 support.yRot = head.yRot + .55f * side;
             } else hand.xRot -= attackTime * 1.8f;
-            if (entity instanceof GuildTrader trader && trader.isTrading()) leftArm.xRot = -1.2f;
+            if (trading) leftArm.xRot = -1.2f;
             if (entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.frontier.vehicle.Aircraft) {
                 leftLeg.xRot = rightLeg.xRot = -1.32f;
                 leftArm.xRot = rightArm.xRot = -1.1f;

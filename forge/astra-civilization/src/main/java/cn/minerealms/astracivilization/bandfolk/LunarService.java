@@ -70,7 +70,13 @@ final class LunarService {
         var suit=call("suit",w.level,w.hand.blockPosition(),w.hand,w.band.commander);
         int seconds=suit.getInt("Seconds");
         w.actor.putInt("Air",seconds);
-        if (seconds<budget(w)/2 || w.actor.getBoolean("Retreat") && seconds<budget(w)) {
+        var destination=w.site(w.job.getBoolean("ServiceDone")?"基地仓":"供氧机");
+        boolean cautious=destination!=null && w.hand.mind.social.checkAir(destination);
+        int minimum=budget(w);
+        if (cautious) w.hand.mind.social.airCheck(seconds>=minimum);
+        if (seconds<minimum/2 || (cautious || w.actor.getBoolean("Retreat")) && seconds<minimum) {
+            if (!w.actor.getBoolean("Retreat") && seconds<minimum/2)
+                w.hand.mind.social.airIncident(w.hand.blockPosition(),"月面维护");
             retreat(w);
             return;
         }

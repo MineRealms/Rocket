@@ -110,7 +110,7 @@ final class HandRecovery {
                 && (team != null || !hand.getBrain().isActive(Activity.MEET));
         if (!canHelp && patient != null) stopSeeking();
         if (patient != null) {
-            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost);
+            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost,hand.mind.social);
             if (patient == null) stopSupply();
         }
         if (supplyPath != null) {
@@ -128,7 +128,7 @@ final class HandRecovery {
         if (needsMeal && critical && recover(level, team, canLeave)) return true;
         if (!hand.protectedResident() && !hand.isBaby() && hand.brain.armFromGround(canLeave)) return true;
         if (canHelp) {
-            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost);
+            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost,hand.mind.social);
             if (patient != null && help(level, team, canLeave)) return true;
         }
         if (needsMeal && !critical && recover(level, team, canLeave)) return true;
@@ -240,6 +240,7 @@ final class HandRecovery {
         }
         if (slot < 0) {
             if (seekBox(level, team, canLeave, Errand.AID)) return true;
+            aid.requestSupport();
         } else if (aid.inReach(patient)) {
             var dose = source.removeItem(slot, 1);
             if (!dose.isEmpty()) {

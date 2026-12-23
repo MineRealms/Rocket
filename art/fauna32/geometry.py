@@ -78,7 +78,7 @@ def extract():
         ('civilization/SiteRenderer','site','Model(Shape shape)',
          'pump_engineer ice_porter ice_factor vent_mechanic seam_mender mirror_sentry fissure_lurker'),
         ('fauna/FaunaRenderer','wild','Model(Shape shape)','mossback redlight_skimmer iceshell_stalker'),
-        ('frontier/proxima/ProximaRenderer','prox','Body(boolean upright, boolean deer)',
+        ('frontier/proxima/ProximaRenderer','prox','Body(boolean upright, String name)',
          'proxima_night_guide proxima_grove_tender proxima_veil_deer proxima_suncrest'),
         ('frontier/mercury/MercuryRenderer','mercury','Body(Form form)',
          'mercury_solar_clerk mercury_drill_walker mercury_drill_walker_serviced mercury_scree_beetle mercury_rift_spider'),
@@ -87,11 +87,11 @@ def extract():
         body = method(s,key).split('root = LayerDefinition.create(')
         if func=='wild': body[0]=body[0].replace('Shape','Wild')
         code += '\nstatic LayerDefinition '+func+'('+body[0].split('(',1)[1]+'return LayerDefinition.create('+body[1].split('.bakeRoot')[0]+';}\n'
-        if func=='site': code+=method(s,'private static void part(')
+        if func=='site': code+=method(s,'private static PartDefinition part(')
         if func=='mercury': code+=method(s,'private static PartDefinition box(')
         args = {'site': ['Shape.'+k for k in 'ENGINEER PORTER ICE_FACTOR VENT_MECHANIC MENDER SENTRY LURKER'.split()],
                 'wild': ['Wild.MOSSBACK','Wild.SKIMMER','Wild.STALKER'],
-                'prox':['true,false','true,false','false,true','false,false'],
+                'prox':['true,"night_guide"','true,"grove_tender"','false,"veil_deer"','false,"suncrest"'],
                 'mercury':['Form.CLERK','Form.DRILL','Form.DRILL','Form.BEETLE','Form.SPIDER'],
                 'ward':['']}[func]
         for name,arg in zip(ids.split(),args,strict=True):
@@ -100,9 +100,9 @@ def extract():
     code=code.replace('petals.length','3').replace('Mth.TWO_PI','(float)(Math.PI*2)')
     code+=method(source('lunar/village/LunarVillagerRenderer'),'static LayerDefinition layer()')
     calls['lunar_villager']='layer()'
-    code+=method(source('frontier/mars/RedvaultRenderer'),'static LayerDefinition mesh(boolean bot)')
+    code+=method(source('frontier/mars/RedvaultRenderer'),'static LayerDefinition mesh(boolean bot, boolean eva)')
     for role in 'ceramist grower waymaster brinemaster warden'.split():
-        calls['mars_city_'+role]='mesh('+str(role=='warden').lower()+')'
+        calls['mars_city_'+role]='mesh('+str(role=='warden').lower()+',false)'
     for s in [source('civilization/SiteFaunaMeshes'),source('venus/WellMeshes')]:
         for k in re.findall('static LayerDefinition (\\w+)\\(\\)',s):
             code+=method(s,'static LayerDefinition '+k+'()')

@@ -117,7 +117,8 @@ class VenusActor extends PathfinderMob implements ResidentBehavior.Resident {
 
     private boolean hostileTo(LivingEntity other) {
         if (distracted > 0 || other == this) return false;
-        if (kind.friendly() && other instanceof Player player) return resident.wantsToDefend(player);
+        if (kind.friendly() && (other instanceof Player || other instanceof net.minecraft.world.entity.npc.Villager))
+            return resident.wantsToDefend(other);
         if (!ResidentBehavior.withinCombatRestriction(this, other)) return false;
         if (kind.friendly()) return other instanceof Enemy;
         if (other instanceof Player player) return !player.isCreative() && !player.isSpectator();
@@ -148,7 +149,7 @@ class VenusActor extends PathfinderMob implements ResidentBehavior.Resident {
             entityData.set(EXPOSED, revealed > 0);
         }
         if (home != null && !isWithinRestriction(blockPosition())
-                && !(getTarget() instanceof Player player && resident != null && resident.wantsToDefend(player))) {
+                && !(resident != null && resident.wantsToDefend(getTarget()))) {
             setTarget(null);
             getNavigation().moveTo(home.getX()+.5, home.getY(), home.getZ()+.5, 1);
             return;

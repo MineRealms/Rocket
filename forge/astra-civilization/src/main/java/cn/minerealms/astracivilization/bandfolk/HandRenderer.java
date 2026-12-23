@@ -1,9 +1,13 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcActing;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
@@ -11,6 +15,7 @@ import net.minecraft.client.renderer.entity.VillagerRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
@@ -25,7 +30,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = Bandfolk.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidModel<Villager>> {
+public final class HandRenderer extends HumanoidMobRenderer<Villager, HandRenderer.HandModel> {
     private static final ResourceLocation LORD = skin("lord");
     private static final Map<BandData.Profession, ResourceLocation> UNIFORMS = Map.of(
             BandData.Profession.TRADER, skin("trader"),
@@ -33,10 +38,13 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
             BandData.Profession.HAULER, skin("hauler"),
             BandData.Profession.WARDEN, skin("warden"));
     private final VillagerRenderer vanilla;
+    private final Map<ResourceLocation, ResourceLocation> portraits = new HashMap<>();
 
     private HandRenderer(EntityRendererProvider.Context context) {
-        super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER)), 0.48F);
+        super(context, new HandModel(context.bakeLayer(ModelLayers.PLAYER)), 0.48F);
         vanilla = new VillagerRenderer(context);
+        portraits.put(LORD, NpcActing.skin(LORD));
+        for (var skin : UNIFORMS.values()) portraits.put(skin, NpcActing.skin(skin));
         layers.removeIf(ItemInHandLayer.class::isInstance);
         addLayer(new HeldGearLayer(this, context));
         addLayer(new HumanoidArmorLayer<>(this,
@@ -46,9 +54,9 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
     }
 
     @Override public ResourceLocation getTextureLocation(Villager villager) {
-        if (villager instanceof HandEntity hand)
-            return hand.isVillageLord() ? LORD : UNIFORMS.get(hand.profession());
-        return vanilla.getTextureLocation(villager);
+        if (!(villager instanceof HandEntity hand)) return vanilla.getTextureLocation(villager);
+        var uniform = hand.isVillageLord() ? LORD : UNIFORMS.get(hand.profession());
+        return model.drawFace ? portraits.get(uniform) : uniform;
     }
 
     @Override public void render(Villager villager, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
@@ -63,10 +71,68 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
             if (arm == HumanoidArm.LEFT) model.leftArmPose = HumanoidModel.ArmPose.BOW_AND_ARROW;
             else model.rightArmPose = HumanoidModel.ArmPose.BOW_AND_ARROW;
         }
-        super.render(villager, yaw, partial, pose, buffers, light);
+        var uniform = hand.isVillageLord() ? LORD : UNIFORMS.get(hand.profession());
+        model.frame = NpcActing.sample(hand, hand.tickCount + partial);
+        model.drawFace = model.frame.detail() != 0 && !portraits.get(uniform).equals(uniform);
+        model.spectacles = uniform.equals(UNIFORMS.get(BandData.Profession.TRADER));
+        try {
+            super.render(villager, yaw, partial, pose, buffers, light);
+        } finally {
+            model.drawFace = false;
+            model.frame = null;
+        }
     }
 
-    private static final class HeldGearLayer extends ItemInHandLayer<Villager, HumanoidModel<Villager>> {
+    static final class HandModel extends HumanoidModel<Villager> {
+        private NpcActing.Frame frame;
+        private boolean drawFace, spectacles;
+
+        HandModel(ModelPart root) { super(root); }
+
+        @Override public void setupAnim(Villager entity, float stride, float amount, float age, float yaw, float pitch) {
+            // The vanilla swimming lerp otherwise starts from the previous resident's head pose.
+            head.xRot = pitch * Mth.DEG_TO_RAD;
+            head.zRot = 0;
+            super.setupAnim(entity, stride, amount, age, yaw, pitch);
+            if (frame == null || frame.detail() == 0 || !(entity instanceof HandEntity hand)
+                    || hand.combatReady() || attackTime > 0 || swimAmount > 0 || hand.isUsingItem()) return;
+            boolean busy = !hand.workTool().isEmpty()
+                    || !hand.getMainHandItem().isEmpty() && hand.displaysGear(InteractionHand.MAIN_HAND)
+                    || !hand.getOffhandItem().isEmpty() && hand.displaysGear(InteractionHand.OFF_HAND);
+            NpcActing.animate(frame, hand, head, body, rightArm, leftArm, busy);
+            if (!busy && !hand.isPassenger() && !hand.isCrouching() && !hand.swinging
+                    && !hand.isFallFlying() && !hand.isVisuallySwimming()) {
+                // The shoulder seams on this rig can rise independently of the chest.
+                float lift = switch (frame.pose().mood()) {
+                    case "FEAR", "HURT", "WITNESS" -> .6f * frame.posture();
+                    case "RESCUE", "COMFORT", "AMENDS", "KEPT" -> .7f * (frame.expression() - frame.posture());
+                    case "LOSS", "TIRED" -> -.4f * frame.posture();
+                    default -> 0;
+                };
+                rightArm.y -= lift;
+                leftArm.y -= lift;
+                if (frame.pose().mood().equals("HELP") || frame.pose().mood().equals("LEARNED"))
+                    head.zRot = .14f * frame.posture() * (hand.getMainArm() == HumanoidArm.RIGHT ? 1 : -1);
+            }
+            hat.copyFrom(head);
+        }
+
+        @Override public void renderToBuffer(PoseStack pose, VertexConsumer buffer, int light, int overlay,
+                                             float red, float green, float blue, float alpha) {
+            super.renderToBuffer(pose, buffer, light, overlay, red, green, blue, alpha);
+            if (!drawFace || !head.visible || head.skipDraw) return;
+            pose.pushPose();
+            if (young) { // Match the HumanoidModel head pass of AgeableListModel.
+                pose.scale(.75f, .75f, .75f);
+                pose.translate(0, 1, 0);
+            }
+            head.translateAndRotate(pose);
+            NpcActing.face(frame, pose.last(), buffer, light, overlay, red, green, blue, alpha, spectacles);
+            pose.popPose();
+        }
+    }
+
+    private static final class HeldGearLayer extends ItemInHandLayer<Villager, HandModel> {
         HeldGearLayer(HandRenderer renderer, EntityRendererProvider.Context context) {
             super(renderer, context.getItemInHandRenderer());
         }

@@ -624,7 +624,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (!target.isAlive() || target.level() != level()) return false;
         if (target instanceof ServerPlayer player)
             return !isSleeping() && (VillageRules.withinPursuit(this, player) || canRepelRecentPlayerAttack(player));
-        if (target instanceof HandEntity && !isHiredAggressor(target)) return false;
+        if (target instanceof HandEntity && !isHiredAggressor(target))
+            return !isSleeping() && VillageRules.withinPursuit(this, target);
         if (target instanceof Enemy && !brain.canEngage(target)) return false;
         if (night) return !isSleeping() && (HandBrain.isIntruder(target)
                 || target == villageTarget && (target instanceof Enemy || isHiredAggressor(target)))
@@ -915,9 +916,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override public boolean hurt(DamageSource source, float damage) {
+        float beforeHit = getHealth();
         boolean hit = super.hurt(source, damage);
         if (!hit || level().isClientSide) return hit;
-        if (commander == null) VillageRules.attacked(this, source);
+        if (commander == null && (source.getEntity() instanceof ServerPlayer || getHealth() < beforeHit))
+            VillageRules.attacked(this, source);
         if (isAlive()) {
             mind.hurt(source.getEntity() == null ? null : source.getEntity().getUUID());
             if (source.getEntity() instanceof LivingEntity aggressor && !source.is(DamageTypes.THORNS))

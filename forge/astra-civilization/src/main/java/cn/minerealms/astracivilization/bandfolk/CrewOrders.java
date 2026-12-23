@@ -21,6 +21,15 @@ final class CrewOrders {
         return 1;
     }
 
+    private static final List<String> QUESTIONS=List.of("心情","需要什么","打算做什么","刚才发生了什么","我能帮忙吗","安慰");
+    private static String question(String text) {
+        var line=text.startsWith("说 ")?text.substring(2).strip():text;
+        if (line.endsWith("？") || line.endsWith("?")) line=line.substring(0,line.length()-1);
+        if (line.equals("怎么了") || line.equals("你怎么了")) return "心情";
+        if (line.equals("你需要什么")) return "需要什么";
+        return QUESTIONS.contains(line)?line:text;
+    }
+
     static int command(ServerPlayer p,String message) {
         return command(p,message,null);
     }
@@ -34,9 +43,20 @@ final class CrewOrders {
         var level = p.serverLevel();
         if (message.equals("公共维护仓") || message.equals("捐胶带"))
             return ModList.get().isLoaded("gtceu") ? reply(p,WorkshopCare.register(p,message)) : reply(p,"需要 GTCEu");
-        String contact=message.strip();
-        if (contact.equals("说 心情")) contact="心情";
-        if (contact.equals("资助") || contact.equals("近况") || contact.equals("心情") || contact.equals("安慰")) {
+        String contact=question(message.strip());
+        if (contact.equals("对话")) {
+            var choices=Component.literal("对准三格内的成年居民，点击提问。");
+            for (String topic : QUESTIONS) {
+                String title=topic.equals("心情")?"怎么了":topic;
+                choices.append(Component.literal(" ["+title+"]").withStyle(style -> style
+                        .withColor(net.minecraft.ChatFormatting.AQUA)
+                        .withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                                net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,"/ia crew "+topic))));
+            }
+            p.sendSystemMessage(choices);
+            return 1;
+        }
+        if (contact.equals("资助") || contact.equals("近况") || QUESTIONS.contains(contact)) {
             var eye = p.getEyePosition();
             var ray = p.getViewVector(1).scale(3);
             var hit = ProjectileUtil.getEntityHitResult(p,eye,eye.add(ray),p.getBoundingBox().expandTowards(ray).inflate(1),
@@ -50,11 +70,21 @@ final class CrewOrders {
                 if (mob instanceof HandEntity h) {
                     if (h.commander()!=null && BandData.get(level).managed(p.getUUID(),h.commander())==null)
                         return reply(p,"对方正在为其他队伍工作");
-                    report=contact.equals("近况")?h.mind.social.report():h.mind.social.conversation(p,contact.equals("安慰"));
+                    report=contact.equals("近况")?h.mind.social.report():h.mind.social.ask(p,contact);
+                    if (contact.equals("刚才发生了什么") && !h.wasHired() && !report.isBlank()) {
+                        var home=VillageRules.home(h);
+                        if (home!=null && home.contains(p.blockPosition()) && home.contains(h.blockPosition())
+                                && home.wanted.getOrDefault(p.getUUID(),0L)>level.getGameTime())
+                            report="本城正在通缉你。"+report;
+                    }
                 } else {
                     String op=switch(contact) {
                         case "心情" -> "residentMood";
                         case "安慰" -> "residentComfort";
+                        case "刚才发生了什么" -> "residentWitness";
+                        case "需要什么" -> "residentNeeds";
+                        case "打算做什么" -> "residentIntent";
+                        case "我能帮忙吗" -> "residentOffer";
                         default -> "residentReport";
                     };
                     report=CrewSpace.call(op,level,mob.blockPosition(),mob,p.getUUID()).getString("Report");

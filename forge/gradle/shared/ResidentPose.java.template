@@ -1,0 +1,154 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.function.Function;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.simple.SimpleChannel;
+
+/**
+ * Public expression only. No inventory, private memory, target, names or positions.
+ * Both mods use their own channel and resident resolver, even when installed together.
+ */
+public record ResidentPose(String mood, float intensity, int age, int style,
+                           String gesture, int gestureAge, boolean speaking) {
+    public static final ResidentPose CALM = new ResidentPose("CALM",0,200,1,"NONE",200,false);
+    private static final String[] MOODS = { "CALM","HURT","WITNESS","LOSS","RESCUE","COMFORT","FRIEND",
+            "DELAY","KEPT","AMENDS","DELIVERY","LEARNED","HELP","FEAR","TIRED","ANGER","JOY" };
+    private static final String[] GESTURES = {"NONE","NOD","SHAKE","POINT","COMFORT","WAVE","FLINCH","LOOK"};
+    private static SimpleChannel channel;
+    private static Function<PathfinderMob,NpcSocial> residents;
+    private static final int MOOD_KEY = 31 | (255 << 23);
+
+    private static int index(String[] entries, String key) {
+        for (int i=0;i<entries.length;i++) if (entries[i].equals(key)) return i;
+        return 0;
+    }
+
+    public static void register(String namespace, Function<PathfinderMob,NpcSocial> lookup) {
+        residents = lookup;
+        channel = NetworkRegistry.newSimpleChannel(ResourceLocation.fromNamespaceAndPath(namespace,"expression"),
+                () -> "1", "1"::equals, "1"::equals);
+        channel.messageBuilder(Snapshot.class,0,NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((p,b)->{
+                    b.writeVarInt(p.entity);
+                    b.writeUUID(p.id);
+                    b.writeInt(p.bits);
+                    b.writeVarInt(p.elapsed);
+                    b.writeByte(p.motion);
+                })
+                .decoder(b->new Snapshot(b.readVarInt(),b.readUUID(),b.readInt(),b.readVarInt(),b.readUnsignedByte()))
+                .consumerMainThread((p,ctx)->Client.receive(p)).add();
+        MinecraftForge.EVENT_BUS.addListener(ResidentPose::startTracking);
+        MinecraftForge.EVENT_BUS.addListener(ResidentPose::tick);
+    }
+
+    private record Snapshot(int entity,UUID id,int bits,int elapsed,int motion) {}
+
+    // A thread-confined weak map avoids retaining old levels or matching a recycled network ID.
+    private static final class Client {
+        static final WeakHashMap<LivingEntity,Arrival> states=new WeakHashMap<>();
+        static void receive(Snapshot s) {
+            var level=net.minecraft.client.Minecraft.getInstance().level;
+            if (level!=null && level.getEntity(s.entity) instanceof LivingEntity e && e.getUUID().equals(s.id))
+                states.put(e,new Arrival(s, e.tickCount));
+        }
+    }
+    private record Arrival(Snapshot value,int tick) {}
+
+    public static ResidentPose read(LivingEntity who) {
+        if (!who.level().isClientSide) {
+            if (!(who instanceof PathfinderMob actor) || residents==null) return CALM;
+            var mind=residents.apply(actor);
+            if (mind==null) return CALM;
+            int bits=state(actor,mind);
+            return unpack(bits,elapsed(actor,mind),motionAge(actor,mind));
+        }
+        var entry=Client.states.get(who);
+        if (entry==null) return CALM;
+        int dt=Math.max(0,who.tickCount-entry.tick);
+        return unpack(entry.value.bits,entry.value.elapsed+dt,entry.value.motion+dt);
+    }
+
+    static ResidentPose unpack(int bits,int age,int motion) {
+        int mood=bits&31;
+        int action=(bits>>>11)&7;
+        boolean active=motion<36;
+        return new ResidentPose(mood<MOODS.length?MOODS[mood]:"CALM", ((bits>>>5)&15)/15f,
+                Math.min(age,32000),Math.min(2,(bits>>>9)&3),active?GESTURES[action]:"NONE",
+                Math.min(motion,255),active && (bits&(1<<14))!=0);
+    }
+
+    static void act(PathfinderMob self,String gesture,boolean spoken) {
+        if (residents==null || self.level().isClientSide || self.isSleeping()) return;
+        var social=residents.apply(self);
+        if (social==null) return;
+        if (!spoken && social.voiced && motionAge(self,social)<24 && !"FLINCH".equals(gesture)) return;
+        social.gestureAt=self.level().getGameTime();
+        social.visibleGesture=gesture;
+        social.voiced=spoken;
+    }
+
+    private static int motionAge(PathfinderMob self,NpcSocial s) {
+        var now=self.level().getGameTime();
+        return s.gestureAt<0 || now<s.gestureAt ? 255 : (int)Math.min(255,now-s.gestureAt);
+    }
+    private static int elapsed(PathfinderMob self,NpcSocial s) {
+        return (int)Math.max(0,Math.min(32000,self.level().getGameTime()-s.visibleSince));
+    }
+
+    static int state(PathfinderMob self,NpcSocial s) {
+        var book=s.expressionBook();
+        long now=self.level().getGameTime();
+        String mood=NpcExpression.visibleMood(self,s,book,now);
+        long since=NpcExpression.onset(book,mood,now);
+        int style=s.reserved()?0:book.getInt("Sociability")>=65 || s.veteran()?2:1;
+        int power=NpcExpression.power(book,mood,now,style);
+        int bits=index(MOODS,mood) | power<<5 | style<<9 | ((int)since&255)<<23 | Integer.MIN_VALUE;
+        if (motionAge(self,s)<36 && !self.isSleeping()) {
+            bits |= index(GESTURES,s.visibleGesture)<<11 | (s.voiced?1<<14:0) | ((int)s.gestureAt&255)<<15;
+        }
+        return bits;
+    }
+
+    private static void startTracking(PlayerEvent.StartTracking event) {
+        if (!(event.getTarget() instanceof PathfinderMob m) || !(event.getEntity() instanceof ServerPlayer p)
+                || p.connection==null || p instanceof net.minecraftforge.common.util.FakePlayer) return;
+        var s=residents.apply(m);
+        if (s!=null) update(m,s,p);
+    }
+
+    private static void tick(LivingEvent.LivingTickEvent event) {
+        if (!(event.getEntity() instanceof PathfinderMob m) || ((m.getId()+m.tickCount)&3)!=0
+                || !(m.level() instanceof ServerLevel level) || level.players().isEmpty() || !m.isAlive()) return;
+        var s=residents.apply(m);
+        if (s!=null) update(m,s,null);
+    }
+
+    private static void update(PathfinderMob m,NpcSocial s,ServerPlayer initial) {
+        int bits=state(m,s);
+        boolean change=bits!=s.visibleState;
+        if (!change && initial==null) return;
+        if (((bits^s.visibleState)&MOOD_KEY)!=0 || s.visibleState==0) {
+            long onset=NpcExpression.onset(s.expressionBook(),MOODS[bits&31],m.level().getGameTime());
+            s.visibleSince=onset>=0 ? onset : m.level().getGameTime()-(s.visibleState==0?100:0);
+        }
+        var packet=new Snapshot(m.getId(),m.getUUID(),bits,elapsed(m,s),motionAge(m,s));
+        // A new viewer must not consume a pending change owed to existing viewers.
+        if (initial!=null) channel.send(PacketDistributor.PLAYER.with(()->initial),packet);
+        else {
+            s.visibleState=bits;
+            channel.send(PacketDistributor.TRACKING_ENTITY.with(()->m),packet);
+        }
+    }
+}

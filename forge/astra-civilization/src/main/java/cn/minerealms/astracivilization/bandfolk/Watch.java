@@ -86,6 +86,10 @@ final class Watch {
                 String mode=!mission && Math.floorMod(now+band.commander.hashCode(),20)==0 ? "consume" : "suit";
                 int air=CrewSpace.call(mode,level,mob.blockPosition(),mob,band.commander).getInt("Seconds");
                 if (air<40) {
+                    var memory=kit(mob);
+                    if (!memory.contains("ExposureAt") || now-memory.getLong("ExposureAt")>200)
+                        brain.social(mob).airIncident(mob.blockPosition(),"缺氧撤离");
+                    memory.putLong("ExposureAt",now);
                     exposed.add(mob);
                     brain.danger(mob,air,()->rescue(mob));
                 }
@@ -382,8 +386,11 @@ final class Watch {
             var bag=kit(mob);
             if (!ready(bag,item) || check!=null && !check.test(ItemStack.of(bag.getCompound(item)))) continue;
             supplied=true;
-            if ((task.equals("供氧抢电") || item.equals("Supply") || patient!=null)
-                    && !returnAir(mob,pos,patient!=null)) {
+            boolean remembered=brain.social(mob).checkAir(pos);
+            boolean needsCheck=remembered || task.equals("供氧抢电") || item.equals("Supply") || patient!=null;
+            boolean enough=!needsCheck || returnAir(mob,pos,patient!=null,remembered);
+            if (remembered) brain.social(mob).airCheck(enough);
+            if (!enough) {
                 deferred=true;
                 status.add(mob.getName().getString()+" 预计往返氧气不足，留在安全处");
                 continue;
@@ -456,9 +463,11 @@ final class Watch {
     }
 
     // Only for an exposed trip. Never spend the last 20s of suit air on a job.
-    private boolean returnAir(PathfinderMob actor,BlockPos target,boolean rescue) {
-        if (target.closerToCenterThan(actor.position(),2.75)
-                || safe(level,target.above(),actor) && safe(level,BlockPos.containing(actor.getEyePosition()),actor)) return true;
+    private boolean returnAir(PathfinderMob actor,BlockPos target,boolean rescue,boolean remembered) {
+        if (!remembered && target.closerToCenterThan(actor.position(),2.75)) return true;
+        if (safe(level,target.above(),actor) && safe(level,BlockPos.containing(actor.getEyePosition()),actor)
+                && (!remembered || safe(level,BlockPos.containing(actor.position().lerp(
+                        net.minecraft.world.phys.Vec3.atCenterOf(target),.5)).above(),actor))) return true;
         var route=actor.getNavigation().getPath();
         double blocks=Math.sqrt(target.distSqr(actor.blockPosition()));
         if (route!=null && !route.isDone() && route.getTarget().closerThan(target,3))

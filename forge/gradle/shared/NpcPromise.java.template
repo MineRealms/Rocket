@@ -64,6 +64,12 @@ final class NpcPromise {
 
     boolean preparing() {return plan(OFFER)!=null;}
 
+    boolean owesDelivery(NpcPromise recipient) {
+        var offer=plan(OFFER);
+        return offer!=null && offer.getBoolean("Late") && recipient.id().equals(offer.getUUID("Who"))
+                && recipient.with(REQUEST,id());
+    }
+
     private void close(NpcPromise client) {
         book.get().remove(OFFER);
         if (client.with(REQUEST,id())) client.book.get().remove(REQUEST);

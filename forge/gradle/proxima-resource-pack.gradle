@@ -39,6 +39,12 @@ abstract class HalfSizeResourcePack extends DefaultTask {
                 zip.closeEntry()
                 textures.files.sort { it.path }.each { file ->
                     def relative = root.relativize(file.toPath()).toString().replace(File.separator, '/')
+                    if (relative == 'entity/resident_faces.v1') {
+                        HalfSizeResourcePack.addEntry(zip, "assets/immersiveastra/textures/${relative}")
+                        Files.copy(file.toPath(), zip)
+                        zip.closeEntry()
+                        return
+                    }
                     def source = ImageIO.read(file)
                     if (source == null || source.width < 2 || source.height < 2
                             || source.width % 2 != 0 || source.height % 2 != 0)
@@ -97,6 +103,7 @@ def pack = tasks.register('proxima16ResourcePack', HalfSizeResourcePack) {
     textureDirectory.set(proximaTextures)
     textures.from(proximaTextures.asFileTree.matching {
         include 'block/proxima_*.png', 'item/proxima_*.png', 'entity/proxima_*.png'
+        include 'entity/resident_faces.v1'
         include 'entity/iceshell_stalker.png', 'entity/mossback.png', 'entity/redlight_skimmer.png'
     })
     packFile.set(layout.buildDirectory.file('distributions/Immersive-Astra-Proxima-16x.zip'))
@@ -115,6 +122,7 @@ def frontier = tasks.register('frontier16ResourcePack', HalfSizeResourcePack) {
     }
     textures.from(proximaTextures.asFileTree.matching {
         include 'entity/frontier/*.png', 'item/frontier/*.png'
+        include 'entity/resident_faces.v1'
         include files
     })
     packFile.set(layout.buildDirectory.file('distributions/Immersive-Astra-Frontier-16x.zip'))

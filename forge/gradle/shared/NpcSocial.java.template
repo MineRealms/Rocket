@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
@@ -19,6 +20,17 @@ public final class NpcSocial {
     private final Supplier<CompoundTag> journal;
     private final NpcLessons<?> lessons;
     private long nextVisit;
+    int visibleState;
+    long visibleSince;
+    String visibleGesture="NONE";
+    long gestureAt=Long.MIN_VALUE;
+    boolean voiced;
+    CompoundTag expressionBook() { return data(); }
+    PathfinderMob speaker() { return self; }
+    public String ask(net.minecraft.server.level.ServerPlayer player,String topic) {
+        return NpcConversation.answer(this,player,topic);
+    }
+    private final NpcMemory memory;
     public final NpcLife life;
     final NpcCivic civic;
     final NpcFamily family;
@@ -31,7 +43,7 @@ public final class NpcSocial {
     public void market(Function<PathfinderMob,NpcSocial> resolve) {
         civic.contact((visitor,confidence)->{
             var guest=resolve.apply(visitor);
-            if (guest==null || guest==this || !guest.free() || guest.life.resting()
+            if (guest==null || guest==this || !guest.free() || guest.life.resting() || guest.pending() || pending()
                     || !guest.civic.present() || !civic.present()) {
                 life.market.result("Unavailable");
                 return;
@@ -53,8 +65,46 @@ public final class NpcSocial {
     }
 
     public String outlook() {return calling.outlook(life.hobby());}
-    public double workPreference(String skill) {return calling.preference(skill);}
+    public double workPreference(String skill) {return calling.preference(skill)-memory.load(skill);}
     public void review() {calling.verify();}
+
+    public boolean reserved() {return outgoing()<40;}
+    public boolean veteran() {return data().getInt("FieldExperience")>=3 || data().getInt("AID")>=3
+            || calling.guard();}
+    public String nextStep() {
+        var d=data();
+        if (needsSpace()) return "我想自己静静，过一会儿再来吧。";
+        if (d.contains("IntentionAt") && now()>=d.getLong("IntentionAt") && now()<d.getLong("IntentionUntil")
+                && self.level().dimension().location().toString().equals(d.getString("IntentionWorld")))
+            return d.getString("Intention");
+        if (memory.freshLoss()) return reserved()?"让我缓一缓。":"想找熟悉的人陪我一会儿。";
+        return "";
+    }
+
+    private void plan(String what,int ticks) {
+        var d=data();
+        if (what.equals(d.getString("Intention")) && now()>=d.getLong("IntentionAt")
+                && d.getLong("IntentionUntil")-now()>ticks/2
+                && self.level().dimension().location().toString().equals(d.getString("IntentionWorld"))) return;
+        d.putString("Intention",what);
+        d.putLong("IntentionAt",now());
+        d.putLong("IntentionUntil",now()+ticks);
+        d.putString("IntentionWorld",self.level().dimension().location().toString());
+    }
+
+    public void airIncident(BlockPos site,String task) {
+        memory.incident("AIR",site,task,null);
+        data().remove("AirReady");
+        plan("这段路失过压，先核对供氧再走。",1200);
+    }
+    public boolean checkAir(BlockPos destination) {return memory.routeRisk(destination,"",true)>0;}
+    public void airCheck(boolean ready) {
+        memory.airCheck(ready);
+        plan(ready?"供氧核实过了，可以继续。":"供氧还不够，先等补给。",200);
+    }
+    public void safePassage(BlockPos destination) {memory.safePassage(destination);}
+    public double routeRisk(BlockPos destination,String task) {return memory.routeRisk(destination,task,false);}
+    void observePosition() {memory.observePosition();}
 
     public void membership(Supplier<String> community,boolean canContact) {
         civic.membership(community,canContact);
@@ -76,6 +126,7 @@ public final class NpcSocial {
         this.self = self;
         this.journal = journal;
         this.lessons = lessons;
+        memory = new NpcMemory(self,this::data);
         civic=new NpcCivic(self);
         family=new NpcFamily(self,this::data);
         calling=new NpcCalling(self,this,this::data,lessons);
@@ -123,6 +174,7 @@ public final class NpcSocial {
 
     void acceptSupport(net.minecraft.server.level.ServerPlayer player) {
         // Listening can ease tension, but cannot grant friendship or cancel a grudge.
+        supported();
         remember("COMFORT",player,8,true);
     }
 
@@ -264,15 +316,22 @@ public final class NpcSocial {
         for (var bystander : level.getEntitiesOfClass(kind, self.getBoundingBox().inflate(10),
                 m -> m != self && m != attacker && m.isAlive() && !m.isSleeping() && !m.isNoAi())) {
             var mind = peer.apply(bystander);
-            if (mind != null && mind.friend(self.getUUID()) && NpcCombat.canNotice(bystander, self)
-                    && NpcCombat.canNotice(bystander, attacker)) mind.offended(attacker, true);
+            if (mind != null && !attacker.isInvisible() && !self.isInvisible()
+                    && !bystander.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                    && NpcCombat.canNotice(bystander,self) && NpcCombat.canNotice(bystander,attacker)) {
+                NpcConversation.recordHit(mind,self,attacker,false);
+                if (mind.friend(self.getUUID())) mind.offended(attacker,true);
+            }
         }
     }
 
     public boolean offended(LivingEntity attacker, boolean witnessed) {
         if (attacker == self || attacker.level() != self.level() || self.isAlliedTo(attacker)) return false;
+        if (!witnessed) NpcConversation.recordHit(this,self,attacker,true);
         var tie = link(attacker);
         if (tie.contains("OffendedAt") && now() - tie.getLong("OffendedAt") < 60) return false;
+        fieldExperience();
+        memory.incident(witnessed?"WITNESS":"HURT",self.blockPosition(),"",attacker.getUUID());
         tie.putInt("Grudge", Math.min(6, resentment(tie) + (witnessed ? 2 : 4)));
         tie.putLong("OffendedAt", now());
         adjust(attacker, witnessed ? "WITNESS" : "HURT", -1, witnessed ? -16 : -30, true);
@@ -288,6 +347,7 @@ public final class NpcSocial {
         var tie = link(lost);
         if (tie.getBoolean("Lost")) return;
         tie.putBoolean("Lost", true);
+        memory.loss(tie,lost.getUUID(),lost.blockPosition());
         family.loss(lost.getUUID());
         promises.lost(lost.getUUID());
         remember("LOSS", lost, kin(lost.getUUID())?-75:friend(lost.getUUID()) ? -55 : -30, true);
@@ -297,6 +357,12 @@ public final class NpcSocial {
 
     public void helped(NpcSocial patient) {
         if (patient.self == self || patient.self.level() != self.level()) return;
+        fieldExperience();
+        memory.together(link(patient.self),"AID");
+        patient.memory.together(patient.link(self),"AID");
+        plan("已经给过药了，等伤势稳定再走。",160);
+        patient.plan("我先缓口气，再接着做原来的事。",160);
+        NpcExpression.gesture(patient.self,"NOD");
         civic.practice("救护");
         adjust(patient.self, "HELP", 1, 8, true);
         patient.adjust(self, "RESCUE", 2, 18, true);
@@ -308,6 +374,10 @@ public final class NpcSocial {
         if (worker.self == self || worker.self.level() != self.level()) return;
         adjust(worker.self, delivered ? "DELIVERY" : "DELAY", delivered ? 1 : -1, delivered ? 6 : -4, delivered);
         if (delivered) {
+            if (self.distanceToSqr(worker.self)<=16 && self.hasLineOfSight(worker.self)) {
+                memory.together(link(worker.self),"DELIVER");
+                worker.memory.together(worker.link(self),"DELIVER");
+            }
             worker.civic.practice("物流");
             worker.adjust(self, "TOGETHER", 1, 6, true);
             worker.promises.settle(promises,false,true);
@@ -337,7 +407,8 @@ public final class NpcSocial {
     public double careCost(LivingEntity other) {
         int trust = bond(other.getUUID());
         return -trust * (.35 + data().getInt("Care") / 160.0)
-                - (kin(other.getUUID()) ? 1.5 : 0) - family.level("救助")*.08;
+                - (kin(other.getUUID()) ? 1.5 : 0) - family.level("救助")*.08
+                + Math.min(3,routeRisk(other.blockPosition(),"AID")*.35);
     }
 
     void nightsRest(int score) {
@@ -362,13 +433,131 @@ public final class NpcSocial {
         return resentment(entry) == 0 && (!entry.contains("Talked") || now() - entry.getLong("Talked") >= 1200);
     }
 
-    private void visit(NpcSocial other, boolean comfort) {
+    private void fieldExperience() {
+        var d=data();
+        if (d.contains("FieldAt") && now()-d.getLong("FieldAt")<600) return;
+        d.putLong("FieldAt",now());
+        d.putInt("FieldExperience",Math.min(100,d.getInt("FieldExperience")+1));
+    }
+
+    boolean surveyAid(LivingEntity patient) {
+        // Trained carers check every unfamiliar approach. Cautious ones recall prior danger here.
+        return veteran() || data().getInt("Caution")>=60 && routeRisk(patient.blockPosition(),"AID")>0;
+    }
+
+    void scanAid(LivingEntity patient,boolean direct) {
+        if (direct) self.getLookControl().setLookAt(patient,40,25);
+        NpcExpression.gesture(self,"LOOK");
+        plan(direct?"我先看看同伴周围还有没有危险。":"听到了求援，我先确认路上安全。",100);
+    }
+
+    void holdAid(LivingEntity danger) {
+        self.getLookControl().setLookAt(danger,45,30);
+        NpcExpression.gesture(self,"POINT");
+        plan("那边还在交战，等安全了再靠近。",100);
+    }
+
+    void respondToAid(LivingEntity patient,boolean direct) {
+        if (direct) self.getLookControl().setLookAt(patient,40,25);
+        NpcExpression.gesture(self,reserved()?"NOD":outgoing()>=70?"WAVE":"LOOK");
+        plan(!direct?"听见有人求助，我去看看。":reserved()?"我去帮忙。"
+                :patient.getHealth()<patient.getMaxHealth()?"我看见有人受伤了，这就去帮忙。":"同伴缺口粮，我去帮忙。",120);
+    }
+
+    void callForAid(LivingEntity patient) {
+        self.getLookControl().setLookAt(patient,40,25);
+        NpcExpression.gesture(self,"POINT");
+        plan(patient.getHealth()<patient.getMaxHealth()?"我手头缺药，需要有人来帮忙。":"我手头缺口粮，需要有人来帮忙。",100);
+    }
+
+    private boolean pending() {
+        var d=data();
+        return d.hasUUID("Companion") && d.getLong("Invited")<=now() && now()<d.getLong("ExpectUntil")
+                && self.level().dimension().location().toString().equals(d.getString("VisitWorld"));
+    }
+
+    public boolean needsSpace() {
+        return pending() && now()<data().getLong("QuietUntil");
+    }
+
+    private void invite(UUID helper,int wait,int window) {
+        var d=data();
+        d.putUUID("Companion",helper);
+        d.putLong("Invited",now());
+        d.putLong("QuietUntil",now()+wait);
+        d.putLong("ExpectUntil",now()+wait+window);
+        d.putString("VisitWorld",self.level().dimension().location().toString());
+    }
+
+    private void supported() {
+        var d=data();
+        d.remove("Companion");
+        d.putLong("TalkSupport",now());
+        memory.accompanied();
+        plan("谢谢你陪我，等我缓一缓就继续。",240);
+    }
+
+    private boolean signaling() {
+        var d=data();
+        return (!d.contains("TalkSupport") || now()-d.getLong("TalkSupport")>=1200)
+                && NpcExpression.visibleDistress(d,now());
+    }
+
+    private enum Visit { CHAT, ACCOMPANY, THANK }
+
+    private void acknowledge(PathfinderMob peer,Visit role) {
+        if (reserved()) {
+            // Look just below and to one side of the other person's face.
+            var side=peer.position().subtract(self.position()).normalize();
+            self.getLookControl().setLookAt(peer.getX()+side.z*.75,peer.getEyeY()-.55,peer.getZ()-side.x*.75,25,20);
+            NpcExpression.gesture(self,"NOD");
+        } else {
+            self.getLookControl().setLookAt(peer,30,30);
+            NpcExpression.gesture(self,role==Visit.ACCOMPANY?"COMFORT":role==Visit.CHAT && outgoing()>=70?"WAVE":"NOD");
+        }
+    }
+
+    // The observer saw a cue, not its cause. No copying history, bargaining, lessons, or
+    // handover of supplies during a support visit. Both actors pass the idle gates again on arrival.
+    private void offerCompany(NpcSocial other,Runnable recheck) {
+        var who=self.getUUID();
+        var recipient=other.data();
+        boolean returning=other.pending() && who.equals(recipient.getUUID("Companion"))
+                && recipient.getLong("QuietUntil")>recipient.getLong("Invited");
+        if (other.reserved() && other.memory.freshLoss() && !returning
+                && (!recipient.contains("DeclinedAt") || now()-recipient.getLong("DeclinedAt")>=1200)) {
+            other.invite(who,240,640);
+            recipient.putLong("DeclinedAt",now());
+            NpcExpression.gesture(other.self,"SHAKE");
+            acknowledge(other.self,Visit.THANK);
+            plan("朋友想自己静一静，我过一会儿再问。",240);
+            calling.decision("朋友想独处，稍后再问");
+            return;
+        }
+        if (self.distanceToSqr(other.self)>9 && life.approachFriend(other.life,recheck)) {
+            other.invite(who,0,160);
+            plan("我去问问朋友需不需要陪伴。",160);
+            acknowledge(other.self,Visit.CHAT);
+            return;
+        }
+        // Residents on a post can still speak across a short visible distance, without leaving it.
+        other.supported();
+        calling.met(other.self,true);
+        plan("我在陪朋友，先听听对方怎么说。",240);
+        life.comfort(other.life);
+        visit(other,Visit.ACCOMPANY);
+        other.visit(this,Visit.THANK);
+    }
+
+    private void visit(NpcSocial other,Visit role) {
+        boolean comfort=role==Visit.THANK;
         var tie=link(other.self);
         tie.putLong("Talked",now());
+        memory.together(tie,comfort?"COMFORT":"VISIT");
         tie.putInt("Meetings",Math.min(100,tie.getInt("Meetings")+1));
-        data().putLong("NextTalk", now() + 400);
+        data().putLong("NextTalk", now() + (reserved()?640:400));
         adjust(other.self, comfort ? "COMFORT" : "TALK", 1, comfort ? 16 : 4, comfort);
-        self.getLookControl().setLookAt(other.self, 30, 30);
+        acknowledge(other.self,role);
     }
 
     // Both actors passed idle's community, availability, sight and conversation cooldown checks.
@@ -395,6 +584,7 @@ public final class NpcSocial {
             UUID id = d.getUUID("Watch");
             if (resentment(d.getCompound("Bonds").getCompound(id.toString())) == 0) d.remove("Watch");
             else if (level.getEntity(id) instanceof LivingEntity danger && danger.isAlive() && !danger.isSpectator()
+                    && !danger.isInvisible() && !self.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
                     && self.distanceToSqr(danger) <= 64 && NpcCombat.canNotice(self, danger)) {
                 self.getLookControl().setLookAt(danger, 30, 30);
                 return;
@@ -402,12 +592,24 @@ public final class NpcSocial {
         }
         calling.verify();
         if (!life.begin()) return;
+        if (pending()) {
+            life.solo(level);
+            return;
+        }
+        String recollection=memory.recall();
+        if (!recollection.isEmpty()) {
+            plan(recollection,160);
+            calling.decision("路过旧地，想起故去的伙伴");
+            return;
+        }
         life.survey();
         if (now() < d.getLong("NextTalk")) {
             life.solo(level);
             return;
         }
         NpcSocial choice = null;
+        NpcSocial distressed = null;
+        double priority = Double.NEGATIVE_INFINITY;
         double best = life.soloPriority();
         // Bound sight tests, bag comparisons and journal lookups even in a dense crowd.
         var candidates=new java.util.ArrayList<T>(16);
@@ -422,31 +624,55 @@ public final class NpcSocial {
             var other = neighbor.apply(peer);
             if (other == null || !other.free() || other.life.resting() || now() < other.data().getLong("NextTalk")
                     || !willing(peer) || !other.willing(self)) continue;
-            if (!NpcSight.isFacing(self, peer.getEyePosition()) || !self.hasLineOfSight(peer)
+            if (self.isInvisible() || peer.isInvisible() || self.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                    || !NpcSight.isFacing(self, peer.getEyePosition()) || !self.hasLineOfSight(peer)
                     || !peer.hasLineOfSight(self)) continue;
+            if (other.pending() && (other.needsSpace() || !self.getUUID().equals(other.data().getUUID("Companion"))))
+                continue;
             family.recognize(other.family);
             other.family.recognize(family);
             int trust = bond(peer.getUUID());
+            // Address the cause of the disappointment. Only the actual supplier may
+            // retry the overdue handover, and a reserved visit still takes precedence.
+            if (trust>0 && other.bond(self.getUUID())>0 && other.signaling()
+                    && (other.pending() || !promises.owesDelivery(other.promises)
+                    || !NpcExpression.disappointedBy(other.data(),now(),self.getUUID()))) {
+                double urgency=trust*2-self.distanceTo(peer)+(other.pending()?20:0);
+                if (urgency>priority) {
+                    distressed=other;
+                    priority=urgency;
+                }
+                continue;
+            }
+            if (other.pending()) continue;
             // After setbacks prefer familiar partners. Good experiences make a newcomer easier to approach.
             double score = -self.distanceTo(peer) + trust * .5 + life.priority(other.life)
                     + (trust == 0 ? d.getInt("Openness") * .15 : 0);
             if (kin(peer.getUUID())) score+=1.5;
-            if (trust > 0 && other.seeksComfort()) score += 8 + d.getInt("Care") * .05;
-            if (trust > 0 && seeksComfort() && other.bond(self.getUUID())>0) score+=4+trust;
+
             if (score > best) {
                 choice = other;
                 best = score;
             }
         }
+        if (distressed!=null) {
+            UUID requested=distressed.self.getUUID();
+            offerCompany(distressed,()->{
+                if (self.level()==level)
+                    idle(level,kind,who->requested.equals(who.getUUID()) && self.distanceToSqr(who)<=9
+                            ?neighbor.apply(who):null);
+            });
+            return;
+        }
         if (choice != null) {
-            boolean comfortMe = seeksComfort() && choice.bond(self.getUUID()) > 0;
-            boolean comfortOther = choice.seeksComfort() && bond(choice.self.getUUID()) > 0;
-            if (!comfortMe && !comfortOther && life.approach(choice.life)) return;
-            calling.met(choice.self,comfortOther);
-            choice.calling.met(self,comfortMe);
-            life.meet(choice.life, comfortMe, comfortOther);
-            visit(choice, comfortMe);
-            choice.visit(this, comfortOther);
+            if (life.approach(choice.life)) return;
+            calling.met(choice.self,false);
+            choice.calling.met(self,false);
+            life.meet(choice.life);
+            NpcConversation.tell(this,choice);
+            NpcConversation.tell(choice,this);
+            visit(choice,Visit.CHAT);
+            choice.visit(this,Visit.CHAT);
             if (self.distanceToSqr(choice.self)<=9 && bond(choice.self.getUUID())>=5 && choice.bond(self.getUUID())>=5
                     && family.household(choice.family)) {
                 adapt(false,3,-2);

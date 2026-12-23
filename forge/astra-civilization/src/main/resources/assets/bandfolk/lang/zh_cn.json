@@ -55,6 +55,7 @@
   "village.bandfolk.no_lord": "领主已死，本村的雇佣权已失效。",
   "village.bandfolk.permit_lost": "领主已死，你的村庄雇佣权已失效。",
   "village.bandfolk.lord_killed": "你杀死了领主，全村原住民正在通缉你！",
+  "village.bandfolk.directed_alarm": "你下令攻击中立居民，%s 已命中目标。你和这名伙计已被当地通缉。",
   "village.bandfolk.gunfire_alarm": "你在城邦内射箭或开枪，已被本城通缉！",
   "village.bandfolk.bomb_alarm": "你在城邦上空投弹，已被本城通缉！",
   "village.bandfolk.armor_alarm": "你在城邦领地内驾驶装甲车，已被本城通缉！",

@@ -1,10 +1,10 @@
 package cn.minerealms.ImmersiveAstra.frontier.proxima;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
@@ -28,7 +28,11 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
     private ProximaRenderer(EntityRendererProvider.Context context, String name, boolean upright) {
         super(context, new Body<>(upright, name), .34f);
         texture = ResourceLocation.fromNamespaceAndPath(IA.MODID, "textures/entity/proxima_" + name + ".png");
-        if (upright) addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
+        if (upright) {
+            model.expressions(model.feeler != null ? AlienFace.Style.ANT
+                    : model.cap != null ? AlienFace.Style.FUNGUS : AlienFace.Style.CANOPY, texture);
+            addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
+        }
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
@@ -51,8 +55,9 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
         if (entity instanceof MushroomFollower) pose.scale(.69f, .69f, .69f);
     }
 
-    static final class Body<T extends Mob> extends HierarchicalModel<T> implements ArmedModel {
+    static final class Body<T extends Mob> extends AlienFace.Model<T> implements ArmedModel {
         private final ModelPart root, head, tail;
+        private final ModelPart feeler, otherFeeler, jaw, otherJaw, cap, crest;
         private final ModelPart[] legs = new ModelPart[4];
         private final boolean upright;
 
@@ -65,23 +70,30 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
                 boolean ant = name.startsWith("ant_");
                 boolean mushroom = name.startsWith("fungal_") || name.equals("mushroom_follower");
                 var head = CubeListBuilder.create().texOffs(0,0).addBox(-4,-8,-4,8,8,8);
+                var skull = base.addOrReplaceChild("head", head, PartPose.offset(0,1,0));
                 var body = CubeListBuilder.create().texOffs(0,20).addBox(-4,0,-3,8,14,6);
                 if (ant) {
-                    head.texOffs(78,0).addBox(-5,-13,-2,2,6,2).addBox(3,-13,-2,2,6,2)
-                            .texOffs(34,0).addBox(-4,-4,-7,2,3,4).addBox(2,-4,-7,2,3,4);
+                    for (int s : new int[]{-1, 1}) {
+                        skull.addOrReplaceChild("feeler" + s, CubeListBuilder.create().texOffs(78,0)
+                                .addBox(-1,-6,-1,2,6,2), PartPose.offset(s*4,-7,-1));
+                        skull.addOrReplaceChild("jaw" + s, CubeListBuilder.create().texOffs(34,0)
+                                .addBox(-1,0,-4,2,3,4), PartPose.offset(s*3,-4,-3));
+                    }
                     body.texOffs(88,24).addBox(-4,6,3,8,8,6).texOffs(32,20).addBox(-6,0,-3,12,4,7);
                 } else if (mushroom) {
                     int brim = name.equals("fungal_king") ? 16 : 14;
-                    head.texOffs(34,0).addBox(-brim/2f,-10,-6,brim,2,12)
-                            .texOffs(78,0).addBox(-5,-13,-4,10,3,8);
+                    skull.addOrReplaceChild("cap", CubeListBuilder.create()
+                            .texOffs(34,0).addBox(-brim/2f,-2,-6,brim,2,12)
+                            .texOffs(78,0).addBox(-5,-5,-4,10,3,8), PartPose.offset(0,-8,0));
                     body.texOffs(32,20).addBox(-6,0,-4,12,4,8).texOffs(0,44).addBox(-4,11,-4,8,5,8);
                 } else {
-                    head.texOffs(34,0).addBox(-6,-10,-5,12,2,10)
-                            .texOffs(78,0).addBox(-4,-13,-1,2,3,3).addBox(2,-13,-1,2,3,3);
+                    skull.addOrReplaceChild("crest", CubeListBuilder.create()
+                            .texOffs(34,0).addBox(-6,-2,-5,12,2,10)
+                            .texOffs(78,0).addBox(-4,-5,-1,2,3,3).addBox(2,-5,-1,2,3,3),
+                            PartPose.offset(0,-8,0));
                     body.texOffs(32,20).addBox(-6,0,-4,12,4,8).texOffs(0,44).addBox(-5,11,-4,10,5,8)
                             .texOffs(74,20).addBox(-5,8,-5,4,4,2);
                 }
-                base.addOrReplaceChild("head", head, PartPose.offset(0,1,0));
                 base.addOrReplaceChild("body", body, PartPose.offset(0,1,0));
                 for (int i=0; i<4; i++) {
                     int s = (i%2==0 ? -1 : 1);
@@ -115,6 +127,12 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
             }
             root = LayerDefinition.create(mesh,128,64).bakeRoot();
             head = root.getChild("head");
+            feeler = head.hasChild("feeler-1") ? head.getChild("feeler-1") : null;
+            otherFeeler = feeler == null ? null : head.getChild("feeler1");
+            jaw = feeler == null ? null : head.getChild("jaw-1");
+            otherJaw = feeler == null ? null : head.getChild("jaw1");
+            cap = head.hasChild("cap") ? head.getChild("cap") : null;
+            crest = head.hasChild("crest") ? head.getChild("crest") : null;
             tail = upright ? null : root.getChild("tail");
             for(int i=0;i<4;i++) legs[i]=root.getChild("limb"+i);
         }
@@ -125,18 +143,47 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
         }
 
         @Override public void setupAnim(T entity, float swing, float amount, float time, float yaw, float pitch) {
+            if (upright) resetPosture(root.getChild("body"), legs[0], legs[1]);
             head.xRot = pitch * Mth.DEG_TO_RAD * .65f;
             head.yRot = yaw * Mth.DEG_TO_RAD;
             for (int i=0;i<4;i++) {
                 float gait = Mth.cos(swing*.72f + (i==0 || i==3 ? 0 : Mth.PI)) * amount;
                 legs[i].xRot = upright && i < 2 ? gait*.4f-.26f : gait*.9f;
             }
-            if (upright) legs[entity.getMainArm() == HumanoidArm.RIGHT ? 0 : 1].xRot -= attackTime * 1.8f;
+            if (upright) {
+                legs[entity.getMainArm() == HumanoidArm.RIGHT ? 0 : 1].xRot -= attackTime * 1.8f;
+                acting.apply(entity, time, head, root.getChild("body"), legs[0], legs[1],
+                        attackTime > 0 || AlienFace.busy(entity));
+                crown(entity, time);
+            }
             if (upright && entity instanceof MushroomFollower follower && follower.isInSittingPose()) {
                 legs[2].xRot = -1.25f;
                 legs[3].xRot = -1.25f;
             }
             if (tail != null) tail.yRot = Mth.cos(time*.16f)*(.14f+amount*.35f);
+        }
+
+        private void crown(T entity, float time) {
+            float breath = acting.near() && !entity.isSleeping()
+                    ? Mth.sin(time * .13f + (entity.getUUID().hashCode() & 31)) : 0;
+            float open = acting.spread();
+            if (feeler != null) {
+                float sweep = .37f * open + .045f * breath;
+                float turn = .2f * acting.gaze();
+                feeler.zRot = -sweep + turn;
+                otherFeeler.zRot = sweep + turn;
+                feeler.xRot = otherFeeler.xRot = .28f * acting.tension() - .25f * open;
+                jaw.yRot = .16f * acting.speech() + .1f * acting.tension();
+                otherJaw.yRot = -jaw.yRot;
+            } else if (cap != null) {
+                float unfurl = .14f * open + .018f * breath;
+                cap.xScale = cap.zScale = 1 + unfurl;
+                cap.yScale = 1 - .58f * unfurl;
+                cap.y = -8 + Math.max(0, -.64f * open);
+            } else {
+                crest.zRot = acting.gaze() * .075f;
+                crest.xRot = -.12f * open + .016f * breath;
+            }
         }
     }
 }

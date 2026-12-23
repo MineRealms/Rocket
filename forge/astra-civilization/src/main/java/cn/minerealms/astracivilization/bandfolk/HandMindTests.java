@@ -37,6 +37,75 @@ public final class HandMindTests {
         return hand;
     }
 
+    @GameTest(template="hand_meadow", batch="face70_layers")
+    public static void memoryAndImmediateExpression(GameTestHelper t) {
+        var site=site(t);
+        var actor=person(t,site);
+        var friend=person(t,site.west());
+        var social=actor.mind.social;
+        var listener=new net.minecraftforge.common.util.FakePlayer(t.getLevel(),
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"Supporter"));
+        listener.moveTo(t.absolutePos(site.south(2)),180,0);
+        friend.setCustomName(net.minecraft.network.chat.Component.literal("北辰"));
+        for (int i=0;i<3;i++) social.receipt(friend.mind.social,true);
+        social.mourn(friend);
+        social.receipt(friend.mind.social,true);
+        var face=cn.minerealms.astracivilization.storage.ResidentPose.read(actor);
+        t.assertTrue("LOSS".equals(face.mood()) && "NOD".equals(face.gesture())
+                && face.intensity()>0 && !face.speaking(),"Delivery erased bereavement "+face);
+        t.assertTrue(social.ask(listener,"心情").contains("北辰")
+                && cn.minerealms.astracivilization.storage.ResidentPose.read(actor).speaking(),"Mouth not cued");
+        t.assertTrue(!social.ask(listener,"需要什么").isBlank() && !social.ask(listener,"我能帮忙吗").isBlank()
+                && !social.ask(listener,"打算做什么").isBlank(),"Missing reply");
+        var book=actor.getPersistentData().getCompound(HandMind.KEY);
+        book.getCompound("Reaction").putLong("Time",t.getLevel().getGameTime()-1600);
+        var saved=actor.saveWithoutId(new CompoundTag());
+        var loaded=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+        loaded.load(saved);
+        var after=cn.minerealms.astracivilization.storage.ResidentPose.read(loaded);
+        t.assertTrue(after.mood().equals("LOSS") && !after.speaking() && after.gesture().equals("NONE")
+                && loaded.mind.social.ask(listener,"心情").contains("北辰"),"Lost memory or replayed speech "+after);
+        actor.setHealth(1);
+        t.assertTrue(cn.minerealms.astracivilization.storage.ResidentPose.read(actor).mood().equals("FEAR"),
+                "Immediate danger did not supersede grief");
+        listener.moveTo(t.absolutePos(site.east(5)),0,0);
+        t.assertTrue(social.ask(listener,"我能帮忙吗").isEmpty(),"Remote dialogue");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="face70_evidence")
+    public static void evidenceRetainsSource(GameTestHelper t) {
+        var site=site(t);
+        var victim=person(t,site);
+        var witness=person(t,site.north(2));
+        var listener=person(t,site.east(2));
+        var level=t.getLevel();
+        var observer=new net.minecraftforge.common.util.FakePlayer(level,
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"Observer"));
+        observer.moveTo(t.absolutePos(site.east()),0,0);
+        var attacker=t.spawnWithNoFreeWill(EntityType.HUSK,site.west());
+        witness.setYRot(0); witness.setYHeadRot(0); witness.setXRot(0);
+        var social=victim.mind.social;
+        social.offended(attacker,false);
+        social.witnesses(level,HandEntity.class,attacker,h->h==witness?h.mind.social:null);
+        String topic="刚才发生了什么";
+        t.assertTrue(social.ask(observer,topic).contains("打伤了我") && witness.mind.social.ask(observer,topic)
+                .contains("亲眼看见") && listener.mind.social.ask(observer,topic).contains("没看到"),"Mixed observation sources");
+        var dst=listener.getPersistentData().getCompound(HandMind.KEY);
+        var report=witness.getPersistentData().getCompound(HandMind.KEY).getCompound("SawAssault").copy();
+        report.putString("From","证人");
+        report.putUUID("Source",witness.getUUID());
+        dst.put("HeardAssault",report);
+        int bond=listener.mind.social.bond(attacker.getUUID());
+        t.assertTrue(listener.mind.social.ask(observer,topic).contains("没亲眼")
+                && listener.mind.social.bond(attacker.getUUID())==bond && listener.getTarget()==null,
+                "Hearsay created retaliation");
+        listener.mind.social.offended(attacker,false);
+        t.assertTrue(!dst.contains("HeardAssault") && listener.mind.social.ask(observer,topic).contains("打伤了我"),
+                "Direct evidence did not replace rumor");
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow", batch="mind_policy", timeoutTicks=155)
     public static void onlyTheVictimFightsBack(GameTestHelper t) {
         if (BandConfig.get().legacyVillageAutonomy) { t.succeed(); return; }

@@ -35,14 +35,21 @@ public final class CrewPort {
                         || cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent.toleratesVenus(entity,level));
                 reply.putBoolean("Safe",nativeSafe || climate.breathable() && climate.temperate());
             }
-            case "residentReport", "residentMood", "residentComfort" -> {
+            case "residentReport", "residentMood", "residentComfort", "residentWitness", "residentNeeds", "residentIntent", "residentOffer" -> {
                 if (level.getPlayerByUUID(owner) instanceof ServerPlayer player
                         && entity instanceof net.minecraft.world.entity.PathfinderMob resident
                         && resident.level()==level && player.isAlive() && !player.isSpectator()
                         && player.distanceToSqr(resident)<=9 && player.hasLineOfSight(resident))
                     reply.putString("Report",op.equals("residentReport")
                             ?cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.interview(resident)
-                            :cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.conversation(resident,player,op.equals("residentComfort")));
+                            :cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.conversation(resident,player,switch(op) {
+                                case "residentWitness" -> "刚才发生了什么";
+                                case "residentNeeds" -> "需要什么";
+                                case "residentIntent" -> "打算做什么";
+                                case "residentOffer" -> "我能帮忙吗";
+                                case "residentComfort" -> "安慰";
+                                default -> "心情";
+                            }));
             }
             case "sponsor" -> {
                 if (level.getPlayerByUUID(owner) instanceof ServerPlayer player && entity instanceof net.minecraft.world.entity.PathfinderMob resident

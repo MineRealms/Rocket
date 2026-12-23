@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
 
-/** One recent reaction per resident. The long term mood and relationships live in NpcSocial. */
+/** Separate the short reaction, the lingering feeling and the outward response. */
 final class NpcExpression {
     private NpcExpression() {}
     private static final String RECORD="Reaction", AUDIENCE="BandfolkHeardAt";
@@ -54,6 +54,74 @@ final class NpcExpression {
         return r!=null && age>=0 && age<r.duration?r:null;
     }
 
+    private static boolean grieving(CompoundTag d,long now) {
+        return d.contains("Mourning") && now>=d.getLong("Mourning") && now-d.getLong("Mourning")<6000;
+    }
+
+    static boolean disappointedBy(CompoundTag d,long now,UUID who) {
+        if (current(d,now)!=Reaction.DELAY) return false;
+        var reaction=d.getCompound(RECORD);
+        return reaction.hasUUID("Who") && who.equals(reaction.getUUID("Who"));
+    }
+
+    static boolean visibleDistress(CompoundTag d,long now) {
+        var reaction=current(d,now);
+        if (reaction!=null) return reaction.upset();
+        return grieving(d,now) && now-d.getLong("Mourning")<1600
+                || d.getInt("Mood")<=-18 && now-d.getLong("MoodAt")<600;
+    }
+
+    static String visibleMood(PathfinderMob self,NpcSocial social,CompoundTag book,long now) {
+        if (self.isSleeping()) return "CALM";
+        if (self.isOnFire() || self.getAirSupply()<=0 || self.getHealth()<self.getMaxHealth()*.24f
+                || (self.isFullyFrozen() && self.getTicksFrozen()>0)) return "FEAR";
+        var r=current(book,now);
+        if (r==Reaction.HURT && now-book.getCompound(RECORD).getLong("Time")<30) return "HURT";
+        if (self.getTarget()!=null && self.getTarget().isAlive())
+            return self.getHealth()<self.getMaxHealth()*.46f && !social.veteran() ? "FEAR":"ANGER";
+        if (r!=null) return r.name();
+        if (grieving(book,now)) return "LOSS";
+        if (self.getHealth()<self.getMaxHealth()*.5f || book.getInt("Stress")>=65
+                && now-book.getLong("HurtAt")<400 || social.life.resting()) return "TIRED";
+        int mood=social.mood();
+        return mood>=14?"JOY":mood<=-12?"DELAY":"CALM";
+    }
+
+    static long onset(CompoundTag d,String key,long now) {
+        var r=current(d,now);
+        if (r!=null && r.name().equals(key)) return d.getCompound(RECORD).getLong("Time");
+        return "LOSS".equals(key) && grieving(d,now) ? d.getLong("Mourning") : -1;
+    }
+
+    static int power(CompoundTag d,String key,long now,int style) {
+        if ("CALM".equals(key)) return 0;
+        boolean urgent="HURT".equals(key) || "FEAR".equals(key) || "ANGER".equals(key);
+        int strength=urgent?15:style==0?10:style==1?13:15;
+        var r=current(d,now);
+        if (r!=null && key.equals(r.name())) {
+            long elapsed=now-d.getCompound(RECORD).getLong("Time");
+            if (elapsed>r.duration*3/4) strength-=4;
+            else if (elapsed>r.duration/2) strength-=2;
+        } else if (!urgent) strength="LOSS".equals(key)?(now-d.getLong("Mourning")<2400?8:5):7;
+        return strength;
+    }
+
+    static void gesture(PathfinderMob self,String action) {
+        ResidentPose.act(self,action,false);
+    }
+
+    private static String action(Reaction r) {
+        return switch (r) {
+            case HURT -> "FLINCH";
+            case WITNESS -> "POINT";
+            case LOSS, LEARNED -> "LOOK";
+            case HELP -> "COMFORT";
+            case FRIEND -> "WAVE";
+            case DELAY -> "SHAKE";
+            default -> "NOD";
+        };
+    }
+
     static boolean distressed(CompoundTag book,long now) {
         var r=current(book,now);
         return r!=null && r.upset();
@@ -78,6 +146,12 @@ final class NpcExpression {
         var prior=book.getCompound(RECORD);
         long age=now-prior.getLong("Time");
         boolean relief=r==Reaction.COMFORT || r==Reaction.RESCUE || r==Reaction.AMENDS && before==Reaction.DELAY;
+        // A delivery deserves acknowledgement even during grief. The facial state
+        // remains sad, and the gesture must not erase the loss or personal history.
+        if (before==Reaction.LOSS && (r==Reaction.DELIVERY || r==Reaction.KEPT || r==Reaction.FRIEND)) {
+            gesture(self,"NOD");
+            return;
+        }
         if (before!=null && before.weight>r.weight && !relief
                 && !(r==Reaction.HURT && age>=40) && (before.upset() || age<60)) return;
         if (before==r && prior.hasUUID("Who") && prior.getUUID("Who").equals(other.getUUID()) && age<60) return;
@@ -89,6 +163,11 @@ final class NpcExpression {
         d.putString("Name",name(other));
         if (before!=null && before.upset() && relief) d.putString("After",before.name());
         book.put(RECORD,d);
+        if (r==Reaction.LOSS) {
+            book.putLong("Mourning",now);
+            book.putString("MissedName",d.getString("Name"));
+        }
+        gesture(self,action(r));
         if (self.isSilent() || self.isSleeping() || self.isNoAi() || self.isBaby()) return;
         // Work chatter stays in the personal interview. Announce important changes only.
         if (r.weight==1 || r==Reaction.HELP || r==Reaction.DELAY && book.getInt("Mood")>-10) return;
@@ -116,6 +195,7 @@ final class NpcExpression {
             level.sendParticles(p,particle,false,self.getX(),self.getEyeY()+.48,self.getZ(),3,.17,.07,.17,0);
         }
         if (speech!=null) {
+            ResidentPose.act(self,action(r),true);
             book.putLong("SpokeAt",now);
             book.putInt("SpokePriority",r.weight);
         }
@@ -154,6 +234,7 @@ final class NpcExpression {
         boolean wary=social.waryOf(p.getUUID());
         if (comfort) {
             if (wary) return "我还记得你做过什么。让我静静。";
+            if (social.needsSpace()) return "谢谢，先让我一个人静一静吧。";
             if ((r==null || !r.upset()) && social.mood()>-10) return "我没事，谢谢你惦记。";
             if (self.hurtTime>0 || self.isOnFire() || self.getAirSupply()<=0)
                 return "先等一下，我现在顾不上说话。";
@@ -168,6 +249,10 @@ final class NpcExpression {
         }
         if (r!=null) return line(r,d,book,p.getUUID());
         if (wary) return "我还没忘记上回的事。";
+        if (grieving(book,now)) {
+            String name=book.getString("MissedName");
+            return "我还在想念"+(name.isEmpty()?"那位同伴":name)+"。让我慢慢缓一缓。";
+        }
         if (social.mood()<=-10) return book.getString("Feeling").equals("LOSS")
                 ?"我还在想念离开的同伴。":"心里有点乱，我想歇一会儿。";
         if (self.getHealth()<self.getMaxHealth()*.5f) return "伤口还疼，得先顾着自己。";

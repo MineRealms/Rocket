@@ -30,6 +30,10 @@ final class NpcCalling {
         this.role=role;
     }
 
+    boolean guard() {
+        return "GUARD".equals(role==null?data().getString("Role"):role);
+    }
+
     private enum Custom {
         EARTH("城邦","照应家人","AID"),
         LUNAR("月球","留足行粮","DELIVER"),

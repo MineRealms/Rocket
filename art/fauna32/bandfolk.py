@@ -25,10 +25,41 @@ roles={
  'hand_warden':('守箱人','773540','c9ae86','322934','ab704c',[31,17,21,10,4]),
  'rebel':('反叛者','4c4243','ed6243','312132','d3976b',[17,10,4,10,17])}
 
-def uniforms():
+# The first two rows in the unused corner above the right temple hold the
+# swatches used by NpcActing. One unit here is one UV unit of the PLAYER rig.
+def swatches(atlas,name):
+    from weave import mix,color
+    _,_,_,hair,skin,_=roles[name]
+    hair,skin=map(color,(hair,skin))
+    ink=(34,24,33)
+    iris=color({'hand_lord':'287775','hand_trader':'36587b','hand_warden':'805844',
+                'hand_hauler':'886033','hand_farmhand':'597144'}[name])
+    colors=[mix(hair,ink,.38),ink,(255,237,204),iris,(255,253,231),
+            mix((80,29,36),skin,.16),(55,25,35),(213,108,96),
+            mix(skin,(207,72,59),.46),mix(hair,skin,.54),(167,212,219)]
+    scale=atlas.width//64
+    for index,col in enumerate(colors):
+        x,y=index%8*scale,index//8*scale
+        atlas.paste((*col,255),(x,y,x+scale,y+scale))
+
+def classic_face(name):
+    """Compose a clean classic (16px/block) rig with the same palette UVs."""
+    from io import BytesIO
+    atlas=Image.open(ART/'bandfolk'/(name+'.png')).convert('RGBA')
+    assert atlas.size==(64,64)
+    atlas.paste(atlas.getpixel((8,10)),(8,10,16,16))
+    swatches(atlas,name)
+    data=BytesIO()
+    atlas.save(data,'PNG',optimize=True)
+    return data.getvalue()
+
+def uniforms(acting=False):
     from weave import faces,mix,color
     assert set(roles)=={p.stem for p in (ART/'bandfolk').glob('*.png')}
+    dest=DEST/'acting' if acting else DEST
+    dest.mkdir(parents=True,exist_ok=True)
     for name,(_,cloth,trim,hair,skin,symbol) in roles.items():
+        if acting and name=='rebel': continue
         cloth,trim,hair,skin=map(color,(cloth,trim,hair,skin))
         rng=Random(name)
         ink=(29,25,33)
@@ -57,21 +88,32 @@ def uniforms():
                         rect(0,0,15,3,hair)
                         for x in range(16):
                             end=rng.randint(3,5) if x<5 else 3
+                            if acting:end=min(4,end)
                             line(x,1,x,end,hair)
-                        for x in (2,10):
-                            line(x,7,x+3,7,hair)
-                            rect(x,9,x+3,10,cream)
-                            rect(x+1,9,x+2,10,ink)
-                            dot(x+1,9,mix(trim,ink,.48))
+                        if not acting:
+                            for x in (2,10):
+                                line(x,7,x+3,7,hair)
+                                rect(x,9,x+3,10,cream)
+                                rect(x+1,9,x+2,10,ink)
+                                dot(x+1,9,mix(trim,ink,.48))
+                            line(6,13,9,13,mix(hair,skin,.48))
                         rect(7,10,8,11,mix(hair,skin,.68))
-                        line(6,13,9,13,mix(hair,skin,.48))
                         if name in ('hand_lord','hand_hauler','hand_warden'):
                             for x in range(16):
-                                rect(x,11 if x<2 or x>13 else 14,x,15,hair)
-                            line(5,12,10,12,hair)
+                                chin=15 if acting and 5<=x<=10 else 14
+                                rect(x,11 if x<2 or x>13 else chin,x,15,hair)
+                            if acting:
+                                for x in (2,11):line(x,12,x+2,12,hair)
+                                for x in (2,12):line(x,13,x+1,13,hair)
+                            else:line(5,12,10,12,hair)
                         if name=='hand_trader':
-                            for x in (1,9):draw.rectangle((x,8,x+5,11),outline=trim)
-                            line(7,9,8,9,trim)
+                            rim=mix(trim,ink,.58) if acting else trim
+                            for x in (1,9):
+                                draw.rectangle((x,8,x+5,11),outline=rim)
+                                if acting:
+                                    line(x+1,8,x+4,8,trim)
+                                    dot(x,9,cream)
+                            line(7,9,8,9,rim)
                         if name=='rebel':
                             rect(0,11,15,15,dark)
                             for x in range(0,16,2):dot(x,12+x%3,trim)
@@ -129,4 +171,8 @@ def uniforms():
                         t=rng.uniform(-.085,.044)-(.12 if y==H-1 or x==W-1 else 0)
                         dot(x,y,mix(panel.getpixel((x,y)),cream if t>0 else ink,abs(t)))
                 atlas.paste(panel,(x0*2,y0*2))
-        atlas.save(DEST/(name+'.png'),optimize=True)
+        if acting:swatches(atlas,name)
+        atlas.save(dest/(name+'.png'),optimize=True)
+
+if __name__=='__main__':
+    uniforms(acting=True)

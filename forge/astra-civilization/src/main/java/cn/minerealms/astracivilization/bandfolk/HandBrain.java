@@ -584,7 +584,7 @@ final class HandBrain {
         if (hand.isSleeping()) return null;
         return combat.supportTarget(ally -> ally instanceof HandEntity fellow && sameVillage(fellow),
                 target -> target instanceof Enemy && canEngage(target)
-                        || target instanceof ServerPlayer suspect && VillageRules.withinPursuit(hand, suspect));
+                        || (target instanceof ServerPlayer || target instanceof HandEntity) && VillageRules.withinPursuit(hand, target));
     }
 
     @Nullable LivingEntity visibleIntruder(Vec3 post) {

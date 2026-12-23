@@ -3,45 +3,59 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.IA;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.*;
 import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
 
 @Mod.EventBusSubscriber(modid = IA.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer.Model> {
-    private enum Shape { ENGINEER, PORTER, ICE_FACTOR, VENT_MECHANIC, MENDER, SENTRY, LURKER }
+    private enum Shape {
+        ENGINEER(Civilization.ENGINEER, AlienFace.Style.SITE),
+        PORTER(Civilization.PORTER, AlienFace.Style.SITE),
+        ICE_FACTOR(Civilization.ICE_FACTOR, AlienFace.Style.SITE),
+        VENT_MECHANIC(Civilization.VENT_MECHANIC, AlienFace.Style.VENT),
+        MENDER(Civilization.MENDER, AlienFace.Style.MENDER),
+        SENTRY(Civilization.SENTRY, AlienFace.Style.SENTRY),
+        LURKER(Civilization.LURKER, null);
+
+        final RegistryObject<EntityType<SiteInhabitant>> type;
+        final AlienFace.Style face;
+
+        Shape(RegistryObject<EntityType<SiteInhabitant>> type, AlienFace.Style face) {
+            this.type = type;
+            this.face = face;
+        }
+    }
+
+    private final ResourceLocation texture;
 
     private SiteRenderer(EntityRendererProvider.Context context, Shape shape) {
         super(context, new Model(shape), 0.4f);
+        texture = ResourceLocation.fromNamespaceAndPath(IA.MODID, "textures/entity/" + shape.type.getId().getPath() + ".png");
+        if (shape.face != null) model.expressions(shape.face, texture);
         if (model.rightArm != null) addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(Civilization.ENGINEER.get(), ctx -> new SiteRenderer(ctx, Shape.ENGINEER));
-        event.registerEntityRenderer(Civilization.PORTER.get(), ctx -> new SiteRenderer(ctx, Shape.PORTER));
-        event.registerEntityRenderer(Civilization.ICE_FACTOR.get(), ctx -> new SiteRenderer(ctx, Shape.ICE_FACTOR));
-        event.registerEntityRenderer(Civilization.VENT_MECHANIC.get(), ctx -> new SiteRenderer(ctx, Shape.VENT_MECHANIC));
-        event.registerEntityRenderer(Civilization.MENDER.get(), ctx -> new SiteRenderer(ctx, Shape.MENDER));
-        event.registerEntityRenderer(Civilization.SENTRY.get(), ctx -> new SiteRenderer(ctx, Shape.SENTRY));
-        event.registerEntityRenderer(Civilization.LURKER.get(), ctx -> new SiteRenderer(ctx, Shape.LURKER));
+        for (var shape : Shape.values())
+            event.registerEntityRenderer(shape.type.get(), ctx -> new SiteRenderer(ctx, shape));
     }
 
     @Override public ResourceLocation getTextureLocation(SiteInhabitant entity) {
-        return ResourceLocation.fromNamespaceAndPath(IA.MODID, "textures/entity/" +
-                ForgeRegistries.ENTITY_TYPES.getKey(entity.getType()).getPath() + ".png");
+        return texture;
     }
 
-    static final class Model extends HierarchicalModel<SiteInhabitant> implements ArmedModel {
+    static final class Model extends AlienFace.Model<SiteInhabitant> implements ArmedModel {
         private final ModelPart root;
         private final ModelPart head;
         private final ModelPart rightArm, leftArm;
@@ -59,7 +73,7 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
             int height = upright ? 10 : sentry ? 8 : 5;
             int depth = upright ? 5 : 10;
             part(base, "body", 0, 16, 0, hip, 0, 10, height, depth);
-            part(base, "head", 0, 0, 0, hip-height, upright ? 0 : -2, sentry ? 12 : 8, upright ? 7 : 4, 7);
+            var skull = part(base, "head", 0, 0, 0, hip-height, upright ? 0 : -2, sentry ? 12 : 8, upright ? 7 : 4, 7);
             if (upright) {
                 base.addOrReplaceChild("right_arm", CubeListBuilder.create().texOffs(32, 16)
                         .addBox(-1.5f, 0, -2, 3, 9, 4), PartPose.offset(6, hip-10, 0));
@@ -67,7 +81,7 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
                         .addBox(-1.5f, 0, -2, 3, 9, 4), PartPose.offset(-6, hip-10, 0));
             }
             if (shape == Shape.PORTER) part(base, "cargo", 32, 0, 0, hip+1, 5, 11, 10, 6);
-            if (shape == Shape.ENGINEER) part(base, "antenna", 48, 16, 3, hip-height-5, 1, 2, 5, 2);
+            if (shape == Shape.ENGINEER) part(skull, "antenna", 48, 16, 3, -5, 1, 2, 5, 2);
             if (shape == Shape.ICE_FACTOR) {
                 part(base, "insulated_collar", 0, 47, 0, hip-height+3, 0, 12, 3, 7);
                 part(base, "dispatch_satchel", 38, 43, -3, hip+1, -3, 6, 5, 3);
@@ -75,7 +89,7 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
             if (shape == Shape.VENT_MECHANIC) {
                 part(base, "air_filter_left", 0, 45, -3, hip, 4, 4, 9, 4);
                 part(base, "air_filter_right", 0, 45, 3, hip, 4, 4, 9, 4);
-                part(base, "respirator", 32, 44, 0, hip-height-1, -4, 6, 3, 3);
+                part(skull, "respirator", 32, 44, 0, -1, -4, 6, 3, 3);
             }
             if (shape == Shape.LURKER) part(base, "tail", 32, 0, 0, hip, 7, 5, 3, 9);
             int count = upright ? 2 : 4;
@@ -91,8 +105,8 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
             for (int i=0; i<count; i++) legs[i]=root.getChild("leg"+i);
         }
 
-        private static void part(PartDefinition parent, String id, int u, int v, int x, int y, int z, int w, int h, int d) {
-            parent.addOrReplaceChild(id, CubeListBuilder.create().texOffs(u,v).addBox(-w/2f,-h,-d/2f,w,h,d),PartPose.offset(x,y,z));
+        private static PartDefinition part(PartDefinition parent, String id, int u, int v, int x, int y, int z, int w, int h, int d) {
+            return parent.addOrReplaceChild(id, CubeListBuilder.create().texOffs(u,v).addBox(-w/2f,-h,-d/2f,w,h,d),PartPose.offset(x,y,z));
         }
 
         @Override public ModelPart root() { return root; }
@@ -107,10 +121,18 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
             for (int i=0; i<legs.length; i++)
                 legs[i].xRot=Mth.cos(swing*0.66f + (i==0 || i==3 ? 0 : Mth.PI))*amount;
             if (rightArm != null) {
+                var body = root.getChild("body");
+                resetPosture(body, rightArm, leftArm);
                 rightArm.xRot = legs[0].xRot * .5f;
                 leftArm.xRot = legs[1].xRot * .5f;
                 var hand = mob.getMainArm() == HumanoidArm.RIGHT ? rightArm : leftArm;
                 hand.xRot -= attackTime * 1.8f;
+                acting.apply(mob, age, head, body, rightArm, leftArm, attackTime > 0 || AlienFace.busy(mob));
+                if (head.hasChild("antenna")) head.getChild("antenna").zRot = .36f * acting.spread();
+                if (head.hasChild("respirator"))
+                    head.getChild("respirator").y = acting.active() ? -.75f + .25f * acting.speech() : -1;
+            } else if (!root.hasChild("tail")) {
+                acting.apply(mob, age, head, null, null, null, true);
             }
         }
     }

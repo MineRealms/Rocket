@@ -52,6 +52,9 @@ public final class ResidentCivicTests {
                     "Missing subject-specific validation "+id+" "+mind.report());
             guide.social.helped(mind);
             t.assertTrue(mind.feeling().equals("感激"),"No visible gratitude "+id);
+            var display=cn.minerealms.ImmersiveAstra.storage.ResidentPose.read(resident);
+            t.assertTrue(display.mood().equals("RESCUE") && display.intensity()>0,
+                    "No public expression for "+id+" "+display);
             partner.social.receipt(mind,false);
             var ledger=resident.getPersistentData().getCompound("AstraResidentLessons");
             var bonds=ledger.getCompound("Bonds");
@@ -66,6 +69,9 @@ public final class ResidentCivicTests {
             var restored=(PathfinderMob)type.create(level);
             restored.load(backup);
             var next=ResidentBehavior.social(restored);
+            var reloaded=cn.minerealms.ImmersiveAstra.storage.ResidentPose.read(restored);
+            t.assertTrue(reloaded.mood().equals("RESCUE") && reloaded.gesture().equals("NONE") && !reloaded.speaking(),
+                    "Missing expression or replayed transient motion "+id);
             t.assertTrue(next!=null && next.feeling().equals("感激") && next.report().equals(report)
                     && new ResidentMind(restored).mentorWeight(teacher.getUUID(),"Road","")==credit,
                     "Lost personal history "+id);

@@ -97,7 +97,7 @@ public final class ResidentBehavior {
         }
         default boolean standsGround() { return false; }
         default boolean recognizesEnemy(LivingEntity other) { return false; }
-        default boolean mayPursueInTerritory(Player target) { return true; }
+        default boolean mayPursueInTerritory(LivingEntity target) { return true; }
     }
 
     public enum Species { LUNAR_VILLAGER, MARTIAN, MERCURY_CLERK, PROXIMA_CANOPY, PROXIMA_ANT, PROXIMA_FUNGI, VENUSIAN, EUROPA_MEDUSAN }
@@ -325,12 +325,17 @@ public final class ResidentBehavior {
     }
 
     public boolean wantsToDefend(Player player) {
-        if (!(player instanceof ServerPlayer suspect) || !(mob.level() instanceof ServerLevel level)) return false;
-        if (player.level() == level && ExchangeLaw.hostile(player)
+        return wantsToDefend((LivingEntity)player);
+    }
+
+    public boolean wantsToDefend(@Nullable LivingEntity suspect) {
+        if (!(mob.level() instanceof ServerLevel level) || !(suspect instanceof ServerPlayer
+                || suspect instanceof net.minecraft.world.entity.npc.Villager)) return false;
+        if (suspect instanceof ServerPlayer player && player.level() == level && ExchangeLaw.hostile(player)
                 && NpcCombat.inReachOfPursuit(mob, player, NpcSight.VIEW_RANGE)) return true;
         var district = district(level);
         if (district == null) return false;
-        long until = AlienSettlementLaw.get(level).wantedUntil(district, player.getUUID());
+        long until = AlienSettlementLaw.get(level).wantedUntil(district, suspect.getUUID());
         return until > level.getGameTime() && AlienSettlementLaw.eligible(district, mob, suspect, until == Long.MAX_VALUE);
     }
 
@@ -456,9 +461,23 @@ public final class ResidentBehavior {
     }
 
     public static String conversation(PathfinderMob mob,net.minecraft.server.level.ServerPlayer player,boolean comfort) {
+        return conversation(mob,player,comfort?"安慰":"心情");
+    }
+
+    public static String conversation(PathfinderMob mob,ServerPlayer player,String topic) {
         if (!volunteer(mob) && !(mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)) return "";
         var mind=social(mob);
-        return mind==null?"":mind.conversation(player,comfort);
+        if (mind==null) return "";
+        String answer=mind.ask(player,topic);
+        if (topic.equals("刚才发生了什么") && !answer.isBlank()) {
+            var host=of(mob);
+            var level=player.serverLevel();
+            var home=host==null?null:host.district(level);
+            if (home!=null && home.contains(player.blockPosition()) && home.contains(mob.blockPosition())
+                    && AlienSettlementLaw.get(level).wantedUntil(home,player.getUUID())>level.getGameTime())
+                return "这里正在通缉你。"+answer;
+        }
+        return answer;
     }
 
     public static String interview(PathfinderMob mob) {
@@ -570,6 +589,14 @@ public final class ResidentBehavior {
         mob.setDropChance(equipment, 2);
         box.setChanged();
         return true;
+    }
+
+    /** Cheap lookup for pose changes. Never query territory, load chunks or change a duty assignment. */
+    @Nullable public static NpcSocial expressionOwner(PathfinderMob mob) {
+        if (mob instanceof ExchangeGuard guard) return guard.social();
+        if (mob instanceof ExchangeMerchant trader) return trader.social();
+        var resident = of(mob);
+        return resident == null || resident.learning == null ? null : resident.learning.social;
     }
 
     @Nullable static NpcSocial social(PathfinderMob mob) {
@@ -814,7 +841,7 @@ public final class ResidentBehavior {
                 if (findBox(level, stores, candidate -> medicine(candidate) >= 0)) return true;
             }
             if (!urgent) {
-                patient = aid.select(level, true, this::eligible, learning::careCost);
+                patient = aid.select(level, true, this::eligible, learning::careCost,learning.social);
                 if (patient != null) {
                     var care = of(patient);
                     if (care.medicine(inventory()) >= 0) return true;
@@ -823,6 +850,7 @@ public final class ResidentBehavior {
                         int slot = care.medicine(candidate);
                         return slot >= 0 && inventory().canAddItem(candidate.getItem(slot).copyWithCount(1));
                     })) return true;
+                    aid.requestSupport();
                     aid.stop();
                     patient = null;
                 }
@@ -1094,7 +1122,7 @@ public final class ResidentBehavior {
     }
 
     private final class TerritoryDefense extends Goal {
-        private ServerPlayer target;
+        private LivingEntity target;
         private int nextLook, nextMove, nextHit, nextJudgment;
         private boolean retreat;
 
@@ -1263,7 +1291,7 @@ public final class ResidentBehavior {
                         && (other.getTarget() != null || threatening(other, armedAtRange, resting)));
                 if (nearby.isEmpty()) return false;
                 target = combat.supportTarget(nearby, ResidentBehavior.this::belongsToMyGroup, other -> legalTarget(other)
-                        && (other instanceof Enemy || other instanceof ServerPlayer player && wantsToDefend(player)));
+                        && (other instanceof Enemy || wantsToDefend(other)));
                 if (target == null) {
                     double best = Double.POSITIVE_INFINITY;
                     for (var other : nearby) {

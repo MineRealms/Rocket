@@ -52,7 +52,9 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
     public double workCost(String job, BlockPos site) {
         double distance = Math.sqrt(self.blockPosition().distSqr(site));
         return estimate("Plan", job) + (trait(0) + stress() / 100.0 + social.risk() * .45) * Math.min(5, distance / 6)
-                - 2 * trait(job.hashCode() & 15) - social.workPreference(job);
+                - 2 * trait(job.hashCode() & 15) - social.workPreference(job)
+                // CrewBrain already weights the route for both hired and volunteer workers.
+                + (job.startsWith("crew/") ? 0 : social.routeRisk(site,job));
     }
 
     public void result(String job, boolean success, int elapsed) {
@@ -113,7 +115,8 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
         double distance = Math.sqrt(pos.distToCenterSqr(self.position()));
         if (distance < 2.75) return distance;
         double road = routeCost(self.blockPosition(), pos);
-        return road == 0 ? distance : Math.max(2.75, distance + road * (.8 + trait(16) * .4 + social.risk() * .2));
+        return social.routeRisk(pos,"HAUL") + (road == 0 ? distance
+                : Math.max(2.75, distance + road * (.8 + trait(16) * .4 + social.risk() * .2)));
     }
 
     public void rankStores(List<BlockPos> stores) {
@@ -125,13 +128,17 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
     }
 
     public void depart(BlockPos destination) {
+        social.observePosition();
         goal = destination;
         from = self.blockPosition().immutable();
         started = now();
     }
 
     public void arrive(boolean reached) {
-        if (goal!=null && reached) social.civic.practice("物流");
+        if (goal!=null && reached) {
+            social.civic.practice("物流");
+            social.safePassage(goal);
+        }
         if (goal != null) route(from, goal, reached, (int)Math.max(1, now() - started));
         goal = null;
     }

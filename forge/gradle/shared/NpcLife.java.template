@@ -34,6 +34,7 @@ public final class NpcLife {
     private BlockPos interest;
     private long expires;
     private java.util.UUID visitor;
+    private Runnable recheckVisit;
     private BooleanSupplier canStroll;
     private long retryVisit;
     private static final int REACH_SQ = 9;
@@ -142,7 +143,7 @@ public final class NpcLife {
         return n;
     }
 
-    private String need() {
+    String need() {
         if (supplies == null) return "值守";
         int count = quantity();
         if (machine) return count < 2 ? "缺备用铜锭" : "备件充足";
@@ -163,6 +164,7 @@ public final class NpcLife {
     // distant homes. Missing observations (including unloaded days) are neutral.
     public void surroundings(ServerLevel level) {
         if (self.isBaby()) return;
+        social.observePosition();
         // Advance only unobserved game ticks. Time spent awake, at work or in combat
         // stays accounted for by the entity's clock. No wall-time or per-missed-day loop.
         var rhythm=data();
@@ -565,15 +567,32 @@ public final class NpcLife {
         return true;
     }
 
-    void meet(NpcLife peer, boolean comfortMe, boolean comfortPeer) {
+    boolean approachFriend(NpcLife peer,Runnable recheck) {
+        if (duty || canStroll==null || !canStroll.getAsBoolean() || now()<retryVisit
+                || social.routeRisk(peer.self.blockPosition(),"VISIT")>=6) return false;
+        visitor=peer.self.getUUID();
+        recheckVisit=recheck;
+        interest=peer.self.blockPosition().immutable();
+        expires=now()+90;
+        retryVisit=now()+240;
+        did("走近询问同伴");
+        return true;
+    }
+
+    void comfort(NpcLife peer) {
+        did("安慰同伴");
+        peer.did("得到安慰");
+    }
+
+    void meet(NpcLife peer) {
         if (social.friend(peer.self.getUUID())) data().remove("Reconnect");
         if (peer.social.friend(self.getUUID())) peer.data().remove("Reconnect");
         boolean heard = listen(peer);
         boolean told = peer.listen(this);
         if (!exchange(peer)) {
-            if (!comfortMe && !comfortPeer && (teach(peer) || peer.teach(this))) return;
-            did(comfortMe ? "得到安慰" : comfortPeer ? "安慰同伴" : heard || told ? "交流消息" : "和同伴聊天");
-            peer.did(comfortPeer ? "得到安慰" : comfortMe ? "安慰同伴" : heard || told ? "交流消息" : "和同伴聊天");
+            if (teach(peer) || peer.teach(this)) return;
+            did(heard || told ? "交流消息" : "和同伴聊天");
+            peer.did(heard || told ? "交流消息" : "和同伴聊天");
         }
     }
 
@@ -720,6 +739,7 @@ public final class NpcLife {
         return new Goal() {
             private BlockPos destination;
             private java.util.UUID contact;
+            private Runnable recheck;
             private Path path;
             { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
@@ -745,6 +765,8 @@ public final class NpcLife {
                 if (interest == null || !self.getNavigation().isDone()) return false;
                 destination = interest;
                 contact = visitor;
+                recheck=recheckVisit;
+                recheckVisit=null;
                 interest = null;
                 visitor = null;
                 if (!clear() || !(self.level() instanceof ServerLevel level)) return false;
@@ -771,9 +793,13 @@ public final class NpcLife {
                 if (self.getNavigation().getPath() == path) self.getNavigation().stop();
                 if (clear() && self.blockPosition().distSqr(destination) <= REACH_SQ) {
                     // Force a new perception pass, never carry a previous offer or authorization forward.
-                    if (contact != null) social.reconsider();
-                    else enjoy(destination);
+                    if (contact != null) {
+                        social.reconsider();
+                        // Recheck now, before an unrelated vanilla stroll starts on the next tick.
+                        if (recheck!=null && self.getNavigation().isDone()) recheck.run();
+                    } else enjoy(destination);
                 }
+                recheck=null;
                 path = null;
             }
         };

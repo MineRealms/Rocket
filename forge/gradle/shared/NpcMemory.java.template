@@ -1,0 +1,211 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** First-hand associations only. A remembered danger can rank known choices, never reveal a route or grant access. */
+final class NpcMemory {
+    private static final int LIMIT=8, HORIZON=6*24000, SAFE_TRIPS=3;
+    private static final String KEY="Places";
+    private final PathfinderMob self;
+    private final Supplier<CompoundTag> journal;
+
+    NpcMemory(PathfinderMob self,Supplier<CompoundTag> journal) {
+        this.self=self;
+        this.journal=journal;
+    }
+
+    private String world() { return self.level().dimension().location().toString(); }
+    private long now() { return self.level().getGameTime(); }
+
+    private boolean local(CompoundTag row) {
+        long age=now()-row.getLong("When");
+        return age>=0 && age<HORIZON && world().equals(row.getString("World"));
+    }
+
+    // Repeated hits in one incident, and an alarm sampled every tick, occupy a single slot.
+    void incident(String event,BlockPos site,String task,UUID who) {
+        var book=journal.get();
+        var rows=book.getList(KEY,Tag.TAG_COMPOUND);
+        for (int i=rows.size()-1;i>=0;i--) {
+            var row=rows.getCompound(i);
+            if (!local(row) || !event.equals(row.getString("Event"))
+                    || who!=null && (!row.hasUUID("Who") || !who.equals(row.getUUID("Who")))
+                    || site.distSqr(BlockPos.of(row.getLong("At")))>9) continue;
+            if (now()-row.getLong("When")<200 && row.getInt("Passed")==0) return;
+            rows.remove(i);
+            break;
+        }
+        var row=new CompoundTag();
+        row.putString("World",world());
+        row.putLong("When",now());
+        row.putLong("At",site.asLong());
+        row.putString("Event",event);
+        row.putString("Task",task);
+        // Repeated callbacks while standing at the scene are not return trips.
+        if (site.distSqr(self.blockPosition())<=9) row.putBoolean("Counted",true);
+        if (who!=null) row.putUUID("Who",who);
+        while (rows.size()>=LIMIT) rows.remove(0);
+        rows.add(row);
+        book.put(KEY,rows);
+    }
+
+    // Remember the last shared meeting place, not the observer's location on hearing a report.
+    void loss(CompoundTag tie,UUID who,BlockPos seen) {
+        boolean familiar=tie.contains("Met") && world().equals(tie.getString("MetWorld"))
+                && now()-tie.getLong("Met")>=0 && now()-tie.getLong("Met")<HORIZON;
+        incident("LOSS",familiar?BlockPos.of(tie.getLong("Spot")):seen,
+                familiar?tie.getString("Activity"):"",who);
+    }
+
+    void together(CompoundTag tie,String activity) {
+        tie.putLong("Met",now());
+        tie.putString("MetWorld",world());
+        tie.putLong("Spot",self.blockPosition().asLong());
+        tie.putString("Activity",activity);
+    }
+
+    // This projection compares alternatives already offered by the caller. It never loads a chunk.
+    private static boolean crosses(BlockPos from,BlockPos to,BlockPos site) {
+        double x=to.getX()-from.getX(),y=to.getY()-from.getY(),z=to.getZ()-from.getZ();
+        double length=x*x+y*y+z*z;
+        if (length<1) return site.distSqr(from)<=9;
+        double dx=site.getX()-from.getX(),dy=site.getY()-from.getY(),dz=site.getZ()-from.getZ();
+        double t=Math.max(0,Math.min(1,(dx*x+dy*y+dz*z)/length));
+        dx-=t*x;
+        dy-=t*y;
+        dz-=t*z;
+        return dx*dx+dy*dy+dz*dz<=9;
+    }
+
+    double routeRisk(BlockPos to,String task,boolean airOnly) {
+        var book=journal.get();
+        if (!book.contains(KEY)) return 0;
+        var rows=book.getList(KEY,Tag.TAG_COMPOUND);
+        double worst=0;
+        for (int i=0;i<rows.size();i++) {
+            var row=rows.getCompound(i);
+            if (!local(row) || airOnly && !row.getString("Event").equals("AIR")
+                    || !crosses(self.blockPosition(),to,BlockPos.of(row.getLong("At")))) continue;
+            double weight=switch(row.getString("Event")) {
+                case "AIR" -> 4;
+                case "LOSS" -> row.getBoolean("Accompanied")?.35:.8;
+                default -> 2;
+            };
+            if (!task.isEmpty() && task.equals(row.getString("Task"))) weight*=1.5;
+            worst=Math.max(worst,weight*Math.max(0,SAFE_TRIPS-row.getInt("Passed")));
+        }
+        return worst;
+    }
+
+    // An oxygen reading alone proves nothing about a trip. Count only arrivals after a successful
+    // check and physical passage by the site. Idle samples and duplicate completion callbacks do not count.
+    void observePosition() {
+        var book=journal.get();
+        if (!book.contains(KEY)) return;
+        var rows=book.getList(KEY,Tag.TAG_COMPOUND);
+        for (int i=0;i<rows.size();i++) {
+            var row=rows.getCompound(i);
+            if (!local(row)) continue;
+            double distance=BlockPos.of(row.getLong("At")).distSqr(self.blockPosition());
+            if (distance>36) {
+                row.remove("Counted");
+                row.remove("Here");
+            }
+            if (distance<=9 && !row.getBoolean("Counted") && self.hurtTime<=0 && self.getAirSupply()>0
+                    && (!row.getString("Event").equals("AIR") || checked(book,row)))
+                row.putLong("Crossed",now());
+        }
+    }
+
+    private boolean checked(CompoundTag book,CompoundTag row) {
+        long when=book.getLong("AirCheckAt");
+        return book.getBoolean("AirReady") && when>=row.getLong("When") && now()>=when && now()-when<=1200
+                && world().equals(book.getString("AirCheckWorld"));
+    }
+
+    void safePassage(BlockPos destination) {
+        var book=journal.get();
+        if (!book.contains(KEY) || destination.distSqr(self.blockPosition())>16 || self.hurtTime>0
+                || self.isOnFire() || self.getAirSupply()<=0 || self.getTarget()!=null) return;
+        var rows=book.getList(KEY,Tag.TAG_COMPOUND);
+        for (int i=rows.size()-1;i>=0;i--) {
+            var row=rows.getCompound(i);
+            if (!local(row) || row.getBoolean("Counted") || now()<=row.getLong("When")) continue;
+            if (row.getString("Event").equals("AIR") && !checked(book,row)) continue;
+            if (BlockPos.of(row.getLong("At")).distSqr(self.blockPosition())>9
+                    && !(row.contains("Crossed") && now()-row.getLong("Crossed")<240)) continue;
+            row.remove("Crossed");
+            row.putBoolean("Counted",true);
+            int passed=row.getInt("Passed")+1;
+            if (passed>=SAFE_TRIPS && !row.getString("Event").equals("LOSS")) rows.remove(i);
+            else row.putInt("Passed",Math.min(SAFE_TRIPS,passed));
+        }
+        if (rows.isEmpty()) book.remove(KEY);
+    }
+
+    void airCheck(boolean ready) {
+        var book=journal.get();
+        if (!ready && book.contains(KEY)) {
+            var rows=book.getList(KEY,Tag.TAG_COMPOUND);
+            for (int i=0;i<rows.size();i++) {
+                var row=rows.getCompound(i);
+                if (row.getString("Event").equals("AIR")) row.remove("Crossed");
+            }
+        }
+        book.putLong("AirCheckAt",now());
+        book.putString("AirCheckWorld",world());
+        book.putBoolean("AirReady",ready);
+        observePosition();
+    }
+
+    private CompoundTag loss() {
+        var book=journal.get();
+        if (!book.contains(KEY)) return null;
+        var rows=book.getList(KEY,Tag.TAG_COMPOUND);
+        for (int i=rows.size()-1;i>=0;i--) {
+            var row=rows.getCompound(i);
+            if (row.getString("Event").equals("LOSS") && local(row)) return row;
+        }
+        return null;
+    }
+
+    boolean freshLoss() {
+        var row=loss();
+        return row!=null && now()-row.getLong("When")<1200 && !row.getBoolean("Accompanied");
+    }
+
+    void accompanied() {
+        var row=loss();
+        if (row!=null) row.putBoolean("Accompanied",true);
+    }
+
+    // At most one pause a day, only after returning. This is a recollection, never another death event.
+    String recall() {
+        var row=loss();
+        if (row==null) return "";
+        var site=BlockPos.of(row.getLong("At"));
+        if (self.blockPosition().distSqr(site)>9) {
+            row.remove("Here");
+            return "";
+        }
+        if (row.getBoolean("Here") || now()-row.getLong("When")<12000
+                || row.contains("Recalled") && now()-row.getLong("Recalled")<24000) return "";
+        row.putLong("Recalled",now());
+        row.putBoolean("Here",true);
+        self.getLookControl().setLookAt(site.getX()+.5,site.getY()+.4,site.getZ()+.5,25,25);
+        NpcExpression.gesture(self,row.getBoolean("Accompanied")?"NOD":"LOOK");
+        return row.getString("Task").isEmpty()?"我在这里失去了同伴。想停一会儿。":"我们以前在这儿碰面。我想停一会儿。";
+    }
+
+    double load(String task) {
+        var row=loss();
+        if (row==null || now()-row.getLong("When")>=48000 || task.equals("AID")) return 0;
+        double effect=task.equals(row.getString("Task"))?1.5:.45;
+        return (row.getBoolean("Accompanied")?.45:1)*effect*(1-(now()-row.getLong("When"))/48000.0);
+    }
+}

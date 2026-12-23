@@ -3,10 +3,10 @@ package cn.minerealms.ImmersiveAstra.frontier.mercury;
 import static cn.minerealms.ImmersiveAstra.frontier.mercury.MercuryFrontier.*;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
@@ -32,6 +32,8 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
     private MercuryRenderer(EntityRendererProvider.Context context, Form form, String name, float shadow) {
         super(context, new Body(form), shadow);
         texture = id("textures/entity/" + name + ".png");
+        if (form == Form.CLERK || form == Form.DRILL && AlienFace.supports(SERVICE))
+            model.expressions(AlienFace.Style.MERCURY, texture);
         if (form == Form.CLERK) addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
     }
 
@@ -44,7 +46,7 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
 
     @Override public ResourceLocation getTextureLocation(DeltaMob actor) { return actor.serviced() ? SERVICE : texture; }
 
-    static final class Body extends HierarchicalModel<DeltaMob> implements ArmedModel {
+    static final class Body extends AlienFace.Model<DeltaMob> implements ArmedModel {
         private final Form form;
         private final ModelPart root, head, tool;
         private final ModelPart[] legs;
@@ -57,8 +59,8 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
             switch (form) {
                 case CLERK -> {
                     box(r, "chassis", 0, 0, 0, 11, 0, 8, 10, 6);
-                    box(r, "head", 0, 16, 0, 3, -.5f, 8, 6, 6);
-                    box(r, "tool", 18, 25, -3, -1, 1, 1, 4, 1);
+                    var head = box(r, "head", 0, 16, 0, 3, -.5f, 8, 6, 6);
+                    box(head, "tool", 18, 25, -3, -4, 1.5f, 1, 4, 1);
                     for (int side : new int[]{-1, 1}) {
                         box(r, "shoulder" + side, 0, 16, side * 5, 9, 0, 3, 4, 5);
                         box(r, "arm" + side, 18, 17, side * 5, 14, -1, 2, 7, 3);
@@ -102,7 +104,7 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
             }
             root = LayerDefinition.create(mesh, 32, 32).bakeRoot();
             head = root.getChild("head");
-            tool = root.getChild("tool");
+            tool = (form == Form.CLERK ? head : root).getChild("tool");
             legs = new ModelPart[count];
             for (int i = 0; i < count; i++) legs[i] = root.getChild("leg" + i);
         }
@@ -123,11 +125,24 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
         @Override public void setupAnim(DeltaMob mob, float motion, float speed, float age, float yaw, float pitch) {
             head.yRot = yaw * Mth.DEG_TO_RAD * .72f;
             head.xRot = pitch * Mth.DEG_TO_RAD * .38f;
-            if (form == Form.DRILL) tool.zRot = age * (mob.winding() ? .85f : mob.serviced() ? 0 : .055f);
-            else tool.zRot = .08f * Mth.sin(age * .16f);
-            if (form == Form.CLERK) {
-                root.getChild("arm-1").xRot = mob.getMainArm() == HumanoidArm.RIGHT ? -attackTime * 1.8f : 0;
-                root.getChild("arm1").xRot = mob.getMainArm() == HumanoidArm.LEFT ? -attackTime * 1.8f : 0;
+            if (form == Form.DRILL) {
+                tool.zRot = age * (mob.winding() ? .85f : mob.serviced() ? 0 : .055f);
+                acting.apply(mob, age, head, null, null, null, true);
+                root.getChild("fin1").zRot = .24f * acting.spread();
+                root.getChild("fin-1").zRot = -.24f * acting.spread();
+            } else {
+                tool.zRot = .08f * Mth.sin(age * .16f);
+                if (form == Form.CLERK) {
+                    var right = root.getChild("arm-1");
+                    var left = root.getChild("arm1");
+                    var body = root.getChild("chassis");
+                    resetPosture(body, right, left);
+                    (mob.getMainArm() == HumanoidArm.RIGHT ? right : left).xRot = -attackTime * 1.8f;
+                    acting.apply(mob, age, head, body, right, left, attackTime > 0 || AlienFace.busy(mob));
+                    tool.zRot += .42f * acting.spread();
+                    root.getChild("panel-1").yRot = -.28f * acting.tension();
+                    root.getChild("panel1").yRot = .28f * acting.tension();
+                }
             }
             for (int i = 0; i < legs.length; i++) {
                 float stride = Mth.cos(motion * .85f + (i / 2 + i % 2) * Mth.PI) * speed;

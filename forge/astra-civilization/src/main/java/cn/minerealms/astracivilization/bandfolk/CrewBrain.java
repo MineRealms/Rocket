@@ -131,7 +131,8 @@ final class CrewBrain {
     }
 
     static double route(HandEntity h,BlockPos pos) {
-        return Math.sqrt(pos.distToCenterSqr(h.position()))*5+h.mind.lessons.routeCost(h.blockPosition(),pos);
+        return Math.sqrt(pos.distToCenterSqr(h.position()))*5+h.mind.lessons.routeCost(h.blockPosition(),pos)
+                +h.mind.social.routeRisk(pos,"搬运");
     }
 
     private ResidentMind mind(PathfinderMob actor) {
@@ -139,7 +140,7 @@ final class CrewBrain {
         return minds.computeIfAbsent(actor.getUUID(),id->new ResidentMind(actor));
     }
 
-    private NpcSocial social(PathfinderMob actor) {
+    NpcSocial social(PathfinderMob actor) {
         return actor instanceof HandEntity hand ? hand.mind.social : mind(actor).social;
     }
 
@@ -149,6 +150,7 @@ final class CrewBrain {
         boolean factory=task.equals("协产") || task.equals("联产备料") || task.equals("产线补电");
         double value=Math.sqrt(pos.distToCenterSqr(mob.position()));
         if (Response.onDuty(mob) && task.equals(kit.getString("Task")) && pos.asLong()==kit.getLong("At")) value-=12;
+        if (!rescue) value+=social(mob).routeRisk(pos,task);
         if (rescue) {
             value+=social(mob).careCost(patient);
         }
@@ -178,7 +180,12 @@ final class CrewBrain {
     void feedback(PathfinderMob mob,BlockPos pos,String task,boolean ok,WorkFault.Cause reason) {
         var kit=mob.getPersistentData().getCompound(Response.KEY);
         var world=(net.minecraft.server.level.ServerLevel)mob.level();
-        if (ok) WorkFault.clear(kit,world,task,pos);
+        if (ok) {
+            WorkFault.clear(kit,world,task,pos);
+            if (pos.distSqr(mob.blockPosition())<=16 && (Response.safe(world,mob.blockPosition(),mob)
+                    || CrewSpace.call("suit",world,mob.blockPosition(),mob,null).getInt("Seconds")>=40))
+                social(mob).safePassage(pos);
+        }
         else {
             WorkFault.record(kit,world,task,pos,reason);
             kit.remove("Until");

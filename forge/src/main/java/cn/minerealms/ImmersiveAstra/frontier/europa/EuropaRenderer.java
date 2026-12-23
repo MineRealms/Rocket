@@ -1,10 +1,10 @@
 package cn.minerealms.ImmersiveAstra.frontier.europa;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
@@ -33,8 +33,10 @@ public final class EuropaRenderer<T extends Mob> extends MobRenderer<T, EuropaRe
         super(context, new Model<>(shape), shadow);
         this.shape = shape;
         this.texture = Europa.id("textures/entity/europa_" + texture + ".png");
-        if (shape == Shape.MEDUSAN || shape == Shape.LEADER)
+        if (shape == Shape.MEDUSAN || shape == Shape.LEADER) {
+            model.expressions(AlienFace.Style.MEDUSAN, this.texture);
             addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
+        }
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
@@ -54,7 +56,7 @@ public final class EuropaRenderer<T extends Mob> extends MobRenderer<T, EuropaRe
         }
     }
 
-    static final class Model<T extends Mob> extends HierarchicalModel<T> implements ArmedModel {
+    static final class Model<T extends Mob> extends AlienFace.Model<T> implements ArmedModel {
         private final ModelPart root;
         private final ModelPart face;
         private final ModelPart[] limbs;
@@ -67,13 +69,15 @@ public final class EuropaRenderer<T extends Mob> extends MobRenderer<T, EuropaRe
             if (humanoid) {
                 body.addOrReplaceChild("body", CubeListBuilder.create().texOffs(0, 32)
                         .addBox(-4, 3, -2, 8, 10, 4), PartPose.ZERO);
-                var head = CubeListBuilder.create().texOffs(0, 0).addBox(-5, -4, -4, 10, 7, 8)
-                        .texOffs(38, 0).addBox(-6, -3, -5, 12, 3, 10)
-                        .texOffs(40, 16).addBox(-3, -1, -4.2f, 2, 2, 1).addBox(1, -1, -4.2f, 2, 2, 1);
+                var head = CubeListBuilder.create().texOffs(0, 0).addBox(-5, -4, -4, 10, 7, 8);
                 if (shape == Shape.LEADER)
                     head.texOffs(0, 55).addBox(-6, -6, -3, 2, 4, 6).addBox(4, -6, -3, 2, 4, 6)
                             .addBox(-3, -7, -4, 6, 3, 2);
-                body.addOrReplaceChild("face", head, PartPose.ZERO);
+                var face = body.addOrReplaceChild("face", head, PartPose.ZERO);
+                face.addOrReplaceChild("eyes", CubeListBuilder.create().texOffs(40, 16)
+                        .addBox(-3, -1, -4.2f, 2, 2, 1).addBox(1, -1, -4.2f, 2, 2, 1), PartPose.ZERO);
+                face.addOrReplaceChild("bell", CubeListBuilder.create().texOffs(38, 0)
+                        .addBox(-6, -3, -5, 12, 3, 10), PartPose.ZERO);
                 for (int i = 0; i < 4; i++) {
                     int side = (i & 1) == 0 ? -1 : 1;
                     boolean arm = i < 2;
@@ -124,11 +128,30 @@ public final class EuropaRenderer<T extends Mob> extends MobRenderer<T, EuropaRe
 
         @Override public void setupAnim(T mob, float stride, float speed, float age, float yaw, float pitch) {
             if (limbs.length == 4) {
+                ModelPart body = root.getChild("body");
+                resetPosture(body, limbs[0], limbs[1]);
                 face.yRot = yaw * Mth.DEG_TO_RAD;
                 face.xRot = pitch * Mth.DEG_TO_RAD;
                 for (int i = 0; i < limbs.length; i++)
                     limbs[i].xRot = Mth.cos(stride * .6662f + ((i == 0 || i == 3) ? Mth.PI : 0)) * speed * .8f;
                 limbs[mob.getMainArm() == HumanoidArm.RIGHT ? 0 : 1].xRot -= mob.getAttackAnim(0) * 1.1f;
+                boolean busy = attackTime > 0 || AlienFace.busy(mob);
+                acting.apply(mob, age, face, body, limbs[0], limbs[1], busy);
+                face.getChild("eyes").y = acting.hasFace() ? 1 : 0;
+                // A second quick contraction interrupts the usual slow wave
+                // when alarmed. Keep the leader's crown on the rigid head.
+                float phase = age * .16f + (mob.getUUID().hashCode() & 31);
+                float pulse = acting.near() ? Mth.sin(phase) * .045f
+                        + Mth.sin(phase * 3) * .087f * acting.tension() : 0;
+                float lift = pulse + .095f * acting.spread();
+                var bell = face.getChild("bell");
+                bell.xScale = bell.zScale = 1 + lift;
+                bell.yScale = 1 - .64f * lift;
+                bell.y = -.32f * acting.tension();
+                if (!busy) {
+                    limbs[0].zRot += lift;
+                    limbs[1].zRot -= lift;
+                }
             } else {
                 float strike = mob.getAttackAnim(0) * .8f;
                 for (int i = 0; i < limbs.length; i++) {

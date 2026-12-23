@@ -109,6 +109,9 @@ final class HandMind {
         var d = data();
         d.putInt(skill.name(), n);
         social.review();
+        if (pos!=null && self.level() instanceof ServerLevel world && pos.distSqr(self.blockPosition())<=16
+                && (skill!=Skill.MOON || Response.safe(world,self.blockPosition(),self) || CrewSpace.air(self)>=40))
+            social.safePassage(pos);
         if (learnedCaution() > 0 && (skill == Skill.MINE || skill == Skill.FELL || skill == Skill.DELIVER)
                 && now() - d.getLong("LessonAt") >= 1200) {
             int completed = d.getInt("SafeJobs") + 1;
@@ -219,7 +222,7 @@ final class HandMind {
         if (d.contains("Blocked") && d.getString("FailedWorld").equals(self.level().dimension().location().toString())
                 && d.getLong("Blocked") == t.pos().asLong())
             extra += 18 * Math.max(0, 1 - (now() - d.getLong("FailedAt")) / 1200.0);
-        return distance + extra + value * (1.5 + caution + stress() / 50.0 - 4 * curiosity + social.risk());
+        return distance + extra + social.routeRisk(t.pos(), mining?"采矿":"伐木") + value * (1.5 + caution + stress() / 50.0 - 4 * curiosity + social.risk());
     }
 
     void chose(GatherPlan.Target target, boolean mine, int compared) {
