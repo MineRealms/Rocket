@@ -16,7 +16,9 @@ final class NpcCalling {
     private final Supplier<CompoundTag> journal;
     private final NpcLessons<?> lessons;
     private Supplier<String> origin;
+    private Supplier<String> profession;
     private String role;
+    private Boolean banker;
 
     NpcCalling(PathfinderMob self,NpcSocial social,Supplier<CompoundTag> journal,NpcLessons<?> lessons) {
         this.self=self;
@@ -34,6 +36,8 @@ final class NpcCalling {
         return "GUARD".equals(role==null?data().getString("Role"):role);
     }
 
+    void profession(Supplier<String> value) {profession=value;}
+
     private enum Custom {
         EARTH("城邦","照应家人","AID"),
         LUNAR("月球","留足行粮","DELIVER"),
@@ -46,6 +50,7 @@ final class NpcCalling {
         VENUS_CHOIR("金星合唱团","同伴互助","AID"),
         EUROPA("木卫二","结伴救护","AID"),
         EXCHANGE("交易所","轮值交流","HAUL"),
+        BANKER("星际银行","按成交需求走访","TRADE"),
         LOCAL("当地","因地制宜","");
 
         final String name, habit, skill;
@@ -62,7 +67,16 @@ final class NpcCalling {
     // Rescue/work scorers may create short-lived ResidentMind views of the same journal.
     // They may read the owner's actual origin but must never overwrite it with a default.
     private Custom culture() {
+        if (banker==null) {
+            var key=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(self.getType());
+            banker=key!=null && "immersiveastra".equals(key.getNamespace()) && "interstellar_banker".equals(key.getPath());
+        }
+        if (banker) return Custom.BANKER;
         var d=data();
+        if (origin==null && !d.contains("Origin")) {
+            var owner=social.identity();
+            if (owner!=social && owner.calling.origin!=null) return owner.calling.culture();
+        }
         String key=origin==null ? d.getString("Origin") : origin.get();
         if (origin!=null && !key.equals(d.getString("Origin"))) d.putString("Origin",key);
         if (role!=null && !role.equals(d.getString("Role"))) d.putString("Role",role);
@@ -89,7 +103,7 @@ final class NpcCalling {
         return switch (culture()) {
             case LUNAR,MERCURY,PROXIMA_ANT -> "备勤";
             case VENUS,PROXIMA_FUNGI -> "研习";
-            case VENUS_CHOIR,EUROPA,MARTIAN,EXCHANGE -> "会友";
+            case VENUS_CHOIR,EUROPA,MARTIAN,EXCHANGE,BANKER -> "会友";
             case PROXIMA,EARTH,LOCAL -> usual;
         };
     }
@@ -107,6 +121,7 @@ final class NpcCalling {
             case VENUS_CHOIR -> "听见同伴的声音，我就安心了。";
             case EUROPA -> "出舱时有同伴照应，我才能放心。";
             case EXCHANGE -> "还在当班，等交接了再聊吧。";
+            case BANKER -> "我记着最近大家换得最多的货币，定期开市时先列出来。";
             default -> journal.get().getInt("Sociability")<40?"还好。我喜欢清静。":"今天还不错。你呢？";
         };
     }
@@ -119,9 +134,67 @@ final class NpcCalling {
     }
 
     boolean shareWith(PathfinderMob other) {
-        if (other.getHealth()>=other.getMaxHealth()) return false;
         var custom=culture();
+        if (custom==Custom.PROXIMA_ANT && !social.civic.scope().isEmpty()) return true;
+        if (other.getHealth()>=other.getMaxHealth()) return false;
         return custom==Custom.EUROPA || custom==Custom.VENUS_CHOIR || social.family.level("获救")>=2;
+    }
+
+    String tradition() {
+        var c=culture();
+        if (c==Custom.EARTH && profession!=null) return c.name+" · "+switch(profession.get()) {
+            case "WARDEN" -> "守卫";
+            case "FARMHAND" -> "农工";
+            case "HAULER" -> "搬运工";
+            case "TRADER" -> "商人";
+            default -> c.habit;
+        };
+        return c.name+" · "+c.habit;
+    }
+
+    boolean nativeTeaching(NpcCalling peer) {
+        var here=culture();
+        var there=peer.culture();
+        // A temporary work/route view can precede the first saved origin. Matching the
+        // actual entity type still identifies a fellow fungal guard in that case.
+        if ((here==Custom.LOCAL || there==Custom.LOCAL) && self.getType()==peer.self.getType()) return true;
+        return here==there || here!=Custom.PROXIMA_FUNGI && there!=Custom.PROXIMA_FUNGI;
+    }
+
+    boolean seeksLesson() {
+        return switch(culture()) {
+            case VENUS, PROXIMA_FUNGI -> true;
+            default -> false;
+        };
+    }
+
+    double inclination(NpcCharacter.Field field) {
+        var c=culture();
+        return switch(c) {
+            case EARTH -> {
+                var job=profession==null?"":profession.get();
+                double work=switch(job) {
+                    case "WARDEN" -> field==NpcCharacter.Field.GUARD?1:0;
+                    case "HAULER" -> field==NpcCharacter.Field.DELIVER?1:0;
+                    case "TRADER" -> field==NpcCharacter.Field.TRADE?1:0;
+                    case "FARMHAND" -> field==NpcCharacter.Field.FARM?1:0;
+                    default -> 0;
+                };
+                yield work+(onWatch()?(field==NpcCharacter.Field.AID?.9:field==NpcCharacter.Field.EXPLORE?-.8:0):0);
+            }
+            case LUNAR -> field==NpcCharacter.Field.DELIVER?1.35:field==NpcCharacter.Field.EXPLORE?-.55:0;
+            case MERCURY -> field==NpcCharacter.Field.POWER?1.6:field==NpcCharacter.Field.MAKE?.8:0;
+            case MARTIAN -> field==NpcCharacter.Field.TRADE?1.5:field==NpcCharacter.Field.DELIVER?.7:0;
+            case VENUS -> field==NpcCharacter.Field.STUDY?1.3:field==NpcCharacter.Field.MAKE?.9:0;
+            case PROXIMA -> field==NpcCharacter.Field.FARM?1.5:0;
+            case PROXIMA_ANT -> field==NpcCharacter.Field.FARM || field==NpcCharacter.Field.DELIVER?1:0;
+            case PROXIMA_FUNGI -> field==NpcCharacter.Field.STUDY?1:field==NpcCharacter.Field.TRADE?-.6:0;
+            case EUROPA -> field==NpcCharacter.Field.AID?1.5:field==NpcCharacter.Field.POWER?1.1:0;
+            case VENUS_CHOIR -> field==NpcCharacter.Field.AID?1.35:0;
+            case EXCHANGE -> field==NpcCharacter.Field.GUARD?1.6:field==NpcCharacter.Field.TRADE?.7:0;
+            case BANKER -> field==NpcCharacter.Field.TRADE?1.6:field==NpcCharacter.Field.EXPLORE?.8:0;
+            case LOCAL -> 0;
+        };
     }
 
     private boolean sameContext(CompoundTag d) {
@@ -181,6 +254,10 @@ final class NpcCalling {
         if (!tried) return;
         boolean ok=row.getBoolean("LastOK");
         d.putString("Verdict",ok?"亲试完成":"亲试受阻，核对现场");
+        if (ok) {
+            social.family.record("PRACTICED",d.getUUID("Teacher"));
+            if (group.equals("Plan")) social.practiced(id.substring(sep+1),true);
+        }
         // Repeated trials affect the matching subject, never unrelated classes.
         d.remove("LookElsewhere");
     }
@@ -213,6 +290,8 @@ final class NpcCalling {
         if ((social.kin(id) || social.friend(id)) && peer.getHealth()<peer.getMaxHealth()) score+=1.5;
         if (trade && (culture()==Custom.MARTIAN || culture()==Custom.PROXIMA_ANT)) score+=2;
         if (phase.equals("研习") && social.friend(id)) score+=1.5;
+        if (social.circle.partner(id)) score+=culture()==Custom.PROXIMA_ANT?5:3;
+        if (culture()==Custom.EXCHANGE && guard() && social.veteran() && peer.getHealth()<peer.getMaxHealth()) score+=2;
         var d=data();
         if (mentor(id,d)) {
             String lesson=d.getString("Lesson");
@@ -236,6 +315,7 @@ final class NpcCalling {
         if (comfort) decision("同伴情绪低落，先陪伴");
         else if (social.kin(peer.getUUID())) decision(onWatch()?"今天轮我照看家人":"见到家人，问问近况");
         else if (mentor(peer.getUUID(),data())) decision("见到熟悉的师傅，核对经验");
+        else if (culture()==Custom.PROXIMA_ANT && shareWith(peer)) decision("和伙伴核对各自还缺什么");
         else if (shareWith(peer)) decision("留意受伤的伙伴");
         else decision("同伴在身边，交流近况");
     }

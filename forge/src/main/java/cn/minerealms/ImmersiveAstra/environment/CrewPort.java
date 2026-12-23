@@ -35,7 +35,7 @@ public final class CrewPort {
                         || cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent.toleratesVenus(entity,level));
                 reply.putBoolean("Safe",nativeSafe || climate.breathable() && climate.temperate());
             }
-            case "residentReport", "residentMood", "residentComfort", "residentWitness", "residentNeeds", "residentIntent", "residentOffer" -> {
+            case "residentReport", "residentMood", "residentComfort", "residentWitness", "residentNeeds", "residentIntent", "residentOffer", "residentThinking", "residentBiography" -> {
                 if (level.getPlayerByUUID(owner) instanceof ServerPlayer player
                         && entity instanceof net.minecraft.world.entity.PathfinderMob resident
                         && resident.level()==level && player.isAlive() && !player.isSpectator()
@@ -47,6 +47,8 @@ public final class CrewPort {
                                 case "residentNeeds" -> "需要什么";
                                 case "residentIntent" -> "打算做什么";
                                 case "residentOffer" -> "我能帮忙吗";
+                                case "residentThinking" -> "思考";
+                                case "residentBiography" -> "人生";
                                 case "residentComfort" -> "安慰";
                                 default -> "心情";
                             }));

@@ -55,6 +55,21 @@ final class HandRecovery {
         return urgent() || hungry();
     }
 
+    boolean canGiveFieldAid(HandEntity fellow) {
+        return !hand.isBaby() && !critical() && fellow.recovery.urgent()
+                && (fellow.recovery.usableSlot(hand.provisions) >= 0 || fellow.recovery.usableSlot(hand.getInventory()) >= 0);
+    }
+
+    boolean fieldAid(HandEntity fellow) {
+        if (hand.isBaby() || critical() || !fellow.recovery.urgent()
+                || !aid.fieldAid(fellow, () -> fellow.recovery.takeMeal(hand.provisions)
+                || fellow.recovery.takeMeal(hand.getInventory()))) return false;
+        hand.mind.helped(fellow);
+        hand.getLookControl().setLookAt(fellow, 30, 30);
+        hand.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        return true;
+    }
+
     // Keep the actual order and cargo in place while taking a meal. A failed search
     // has its own cooldown, independent of the production/transport retry timer.
     void feedOnDuty(ServerLevel level, BandData.Band team) {

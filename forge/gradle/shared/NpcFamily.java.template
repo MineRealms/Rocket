@@ -45,16 +45,35 @@ final class NpcFamily {
             case "HURT" -> "负伤";
             case "KIN" -> "成家";
             case "BIRTH" -> "子女";
+            case "AIR" -> "失压";
+            case "VOCATION" -> "专长";
+            case "PARTNER" -> "结伴";
+            case "MEDIATE" -> "调解";
+            case "EXCHANGE" -> "外汇";
+            case "TOGETHER" -> "协作";
+            case "PRACTICED" -> "出师";
             default -> null;
         };
         if (field==null) return;
         var page=b.getCompound(field);
+        // Preserve the first rescuer even if the ordinary social ring and the short-term debt expire.
+        if (who!=null && type.equals("RETURN")) {
+            var rescue=b.getCompound("获救");
+            if (rescue.hasUUID("With") && who.equals(rescue.getUUID("With"))) rescue.putBoolean("Repaid",true);
+        }
         if (page.contains("Last") && now()-page.getLong("Last")<600 && !type.equals("BIRTH")) return;
         if (!page.contains("At")) {
             page.putLong("At",now());
             page.putString("World",self.level().dimension().location().toString());
             page.putLong("Place",self.blockPosition().asLong());
-            if (who!=null) page.putUUID("With",who);
+            if (who!=null) {
+                page.putUUID("With",who);
+                if (self.level() instanceof net.minecraft.server.level.ServerLevel level
+                        && level.getEntity(who) instanceof PathfinderMob other && other.hasCustomName()) {
+                    String label=other.getName().getString().replaceAll("[\\p{Cntrl}§]","").strip();
+                    page.putString("Name",label.substring(0,label.offsetByCodePoints(0,Math.min(12,label.codePointCount(0,label.length())))));
+                }
+            }
         }
         page.putLong("Last",now());
         page.putInt("Total",Math.min(10000,page.getInt("Total")+1));
@@ -134,6 +153,27 @@ final class NpcFamily {
         var b=d.getCompound("Biography");
         double grief=b.contains("Bereaved") && now()-b.getLong("Bereaved")<24000?.18:0;
         return grief+.03*(level("负伤")+level("离别")-level("获救"));
+    }
+
+    boolean benefactor(UUID who) {
+        var d=journal.get();
+        if (!d.contains("Biography")) return false;
+        var rescue=d.getCompound("Biography").getCompound("获救");
+        return rescue.hasUUID("With") && who.equals(rescue.getUUID("With")) && !rescue.getBoolean("Repaid");
+    }
+
+    String brief() {
+        var b=journal.get().getCompound("Biography");
+        var milestones=new java.util.StringJoiner("、");
+        for (var label:new String[]{"离别","获救","报恩","调解","和解","失压","成家","出师","专长","结伴","授业","外汇","协作","手艺","救助","负伤","挚友"}) {
+            if (!b.contains(label)) continue;
+            var page=b.getCompound(label);
+            int count=page.getInt("Total");
+            String name=page.getString("Name");
+            milestones.add(label+(name.isBlank()?"":"（"+name+"）")+(count>1?"×"+count:""));
+            if (milestones.length()>=25) break;
+        }
+        return milestones.length()==0?"初来乍到":milestones.toString();
     }
 
     String report() {

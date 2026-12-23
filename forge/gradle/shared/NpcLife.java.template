@@ -35,6 +35,7 @@ public final class NpcLife {
     private long expires;
     private java.util.UUID visitor;
     private Runnable recheckVisit;
+    private boolean marketVisit;
     private BooleanSupplier canStroll;
     private long retryVisit;
     private static final int REACH_SQ = 9;
@@ -58,6 +59,43 @@ public final class NpcLife {
 
     public void duty(boolean value) { duty = value; }
 
+    /** Remember only the banker's own place of business. Never track or follow a customer. */
+    public void exchangeAtPost(boolean mobile) {
+        if (!(self.level() instanceof ServerLevel)) return;
+        social.practiced("TRADE",true);
+        social.family.record("EXCHANGE",null);
+        if (!mobile || duty || !self.hasRestriction() || !self.isWithinRestriction(self.blockPosition())) return;
+        var d=data();
+        d.putLong("MarketStop",self.blockPosition().asLong());
+        d.putLong("BusinessAt",now());
+        d.putString("BusinessWorld",self.level().dimension().location().toString());
+    }
+
+    private boolean samePost(BlockPos point) {
+        var d=data();
+        return d.contains("MarketStop") && d.getLong("MarketStop")==point.asLong()
+                && now()>=d.getLong("BusinessAt") && now()-d.getLong("BusinessAt")<24000
+                && self.hasRestriction() && self.isWithinRestriction(point)
+                && self.level().dimension().location().toString().equals(d.getString("BusinessWorld"));
+    }
+
+    private boolean revisitPost(ServerLevel level,CompoundTag d) {
+        if (!d.contains("MarketStop") || duty || canStroll==null || !canStroll.getAsBoolean()
+                || now()<d.getLong("NextMarketVisit")) return false;
+        var pos=BlockPos.of(d.getLong("MarketStop"));
+        double distance=pos.distSqr(self.blockPosition());
+        if (!samePost(pos) || distance<=4 || distance>25 || !level.hasChunkAt(pos) || !visible(level,pos)
+                || social.routeRisk(pos,"TRADE")>=6) return false;
+        interest=pos;
+        visitor=null;
+        recheckVisit=null;
+        marketVisit=true;
+        expires=now()+90;
+        d.putLong("NextMarketVisit",now()+1200);
+        did("去上次成交的摊位看看");
+        return true;
+    }
+
     private CompoundTag data() {
         var book = journal.get();
         if (!book.contains("Life", Tag.TAG_COMPOUND)) {
@@ -77,6 +115,12 @@ public final class NpcLife {
     private long now() { return self.level().getGameTime(); }
 
     String hobby() {return data().getString("Hobby");}
+
+    void takeInterest(String hobby) {
+        var d=data();
+        if (!d.contains("FirstHobby")) d.putString("FirstHobby",d.getString("Hobby"));
+        d.putString("Hobby",hobby);
+    }
 
     private String period() {
         long t = Math.floorMod(self.level().getDayTime(), 24000L);
@@ -127,7 +171,19 @@ public final class NpcLife {
 
     void survey() {
         if (supplies==null) return;
+        int held=quantity();
+        if (social.promises.seeking() && held>0) social.promises.supplied();
         var d=data();
+        if (held>0) {
+            d.remove("EmptySince");
+            d.remove("ShortagePlan");
+        } else if (!d.contains("EmptySince") || now()<d.getLong("EmptySince")) {
+            d.putLong("EmptySince",now());
+        } else if (now()-d.getLong("EmptySince")>=300 && now()>=d.getLong("NextActivity")) {
+            // At most one check per idle activity, not per potential partner.
+            boolean canMake=NpcEconomy.hasInputs(supplies.get(),null,machine);
+            d.putString("ShortagePlan", canMake && d.getLong("TryTable")<=now()?"MAKE":"TRADE");
+        }
         if (d.getBoolean("Recount")) {
             d.remove("Recount");
             d.putInt("Rechecked",quantity());
@@ -156,6 +212,19 @@ public final class NpcLife {
         var d = data();
         d.putString("Last", what);
         d.putLong("When", now());
+        // No new scan and no list of hidden goods. Explain the actual idle action.
+        String why=switch(what) {
+            case "清点余量，寻找补给" -> "现有储备不足，先看看谁能帮忙。";
+            case "制作铜锭备件","制作面包" -> "身上有原料，已经按配方补了一批。";
+            case "留意事发方向" -> "附近有险情，先确认安全。";
+            case "独自平复心情" -> "我想先缓一缓。";
+            case "走近询问同伴","安慰同伴" -> "同伴可能需要照应，要先问问对方。";
+            case "去找同伴换物" -> "发现能互补的物资，到跟前还要复核。";
+            case "回访兑换摊位","去上次成交的摊位看看" -> "那里曾经做成过生意。";
+            case "归整随身物资" -> "先腾出背包空位。";
+            default -> "";
+        };
+        if (!why.isEmpty()) NpcDeliberation.consider(self,what,why,what.startsWith("清点"));
     }
 
     // The crew hunger meter remains authoritative. Other civilians take at most one
@@ -282,7 +351,7 @@ public final class NpcLife {
         return social.promises.repay(peer.self.getUUID()) || social.friend(peer.self.getUUID()) || social.kin(peer.self.getUUID())
                 || peer.self.getHealth()<peer.self.getMaxHealth() && social.medical()
                 || social.calling.shareWith(peer.self)
-                || journal.get().getInt("Care")+social.family.level("救助")*2 >= 65;
+                || social.character.care()+social.family.level("救助")*2 >= 65;
     }
 
     private void account(NpcLife seller,int price) {
@@ -376,6 +445,8 @@ public final class NpcLife {
         seller.data().putLong("NextActivity",now()+240);
         social.civic.supplied(machine);
         seller.social.civic.survey(machine,seller.quantity());
+        social.promises.supplied();
+        seller.social.practiced("TRADE",true);
         seller.social.family.record("TRADE",self.getUUID());
         did("互市买入"+(machine?"铜锭":"口粮"));
         seller.did("互市卖出"+(machine?"铜锭":"口粮"));
@@ -398,6 +469,7 @@ public final class NpcLife {
             if (!commit) return false;
             if (maker.quantity()>=3 && maker.spareSlot(store,buyer)<0) return declined("Full");
             if (free && !machine && NpcEconomy.stock(store,Items.WHEAT)>0) maker.social.promises.sign(social.promises,false);
+            social.promises.seek(maker.self.getUUID(),machine);
             return declined(maker.quantity()>0?"Reserve":"NoSurplus");
         }
         if (!free && !buy) {
@@ -423,6 +495,8 @@ public final class NpcLife {
         } else market.result(buy?"Paid":self.getHealth()<self.getMaxHealth()?"Relief":"Gift");
         social.civic.supplied(machine);
         maker.social.family.record("TRADE",self.getUUID());
+        social.promises.supplied();
+        maker.social.practiced("TRADE",true);
         did((buy ? "花"+price+"绿宝石采购" : "求助得到") + what);
         maker.did((lot < 0 ? "应求制作" : "卖出") + what);
         social.calling.decision(buy?"随身短缺，向同伴采购":"缺少"+what+"，向同伴求助");
@@ -451,6 +525,8 @@ public final class NpcLife {
         if (myStock==0 && theirStock==0 && !NpcEconomy.hasInputs(a,b,machine) && !NpcEconomy.hasInputs(b,a,machine)) {
             if (!machine && generous(peer) && NpcEconomy.stock(a,Items.WHEAT)>0) social.promises.sign(peer.social.promises,false);
             else if (!machine && peer.generous(this) && NpcEconomy.stock(b,Items.WHEAT)>0) peer.social.promises.sign(social.promises,false);
+            social.promises.seek(peer.self.getUUID(),machine);
+            peer.social.promises.seek(self.getUUID(),machine);
             return declined("NoSurplus");
         }
         if (x < 0 && y < 0 || y < 0 && !generous(peer) || x < 0 && !peer.generous(this)) {
@@ -464,8 +540,16 @@ public final class NpcLife {
         if (x < 0 && (quantity() > 0 || !peer.generous(this))) return false;
         if (x >= 0) b.addItem(a.removeItem(x, 1));
         if (y >= 0) a.addItem(b.removeItem(y, 1));
-        if (x>=0) peer.social.civic.supplied(machine);
-        if (y>=0) social.civic.supplied(machine);
+        if (x>=0) {
+            peer.social.civic.supplied(machine);
+            peer.social.promises.supplied();
+            social.practiced("TRADE",true);
+        }
+        if (y>=0) {
+            social.civic.supplied(machine);
+            social.promises.supplied();
+            peer.social.practiced("TRADE",true);
+        }
         boolean barter = x >= 0 && y >= 0;
         if (barter) market.result("Barter");
         else {
@@ -543,6 +627,7 @@ public final class NpcLife {
         if (now()<data().getLong("Reconnect") && social.friend(peer.self.getUUID()))
             bonus+=Math.min(5,data().getInt("Apart"));
         boolean trade=opportunity(peer);
+        if (trade && data().getString("ShortagePlan").equals("TRADE")) bonus+=5;
         if (trade) bonus += (phase.equals("理货") ? 8 : 5) + (social.logistics()?2:0)
                 + social.family.level("供货")*.35;
         return bonus+social.calling.priority(peer.self,trade,phase)
@@ -551,6 +636,8 @@ public final class NpcLife {
 
     double soloPriority() {
         // An afternoon project can beat small talk, but not a useful exchange or a distressed friend.
+        if (data().getString("ShortagePlan").equals("MAKE") && now()>=data().getLong("NextActivity")
+                && !social.promises.preparing()) return 3+social.disposition("MAKE")*.5;
         if (duty || !period().equals("闲趣") || now() < data().getLong("NextActivity")) return -10;
         return -5 + journal.get().getInt("Curiosity") * .04;
     }
@@ -559,6 +646,8 @@ public final class NpcLife {
         if (duty || canStroll == null || now() < retryVisit || self.distanceToSqr(peer.self) <= REACH_SQ
                 || !opportunity(peer) || !canStroll.getAsBoolean()) return false;
         visitor = peer.self.getUUID();
+        recheckVisit=null;
+        marketVisit=false;
         interest = peer.self.blockPosition().immutable();
         expires = now() + 90;
         retryVisit = now() + (social.logistics()?240:360);
@@ -572,6 +661,7 @@ public final class NpcLife {
                 || social.routeRisk(peer.self.blockPosition(),"VISIT")>=6) return false;
         visitor=peer.self.getUUID();
         recheckVisit=recheck;
+        marketVisit=false;
         interest=peer.self.blockPosition().immutable();
         expires=now()+90;
         retryVisit=now()+240;
@@ -589,6 +679,10 @@ public final class NpcLife {
         if (peer.social.friend(self.getUUID())) peer.data().remove("Reconnect");
         boolean heard = listen(peer);
         boolean told = peer.listen(this);
+        // Workshop cultures consult an experienced friend before optional barter. Hunger,
+        // a pending repayment and a concrete resupply request keep priority.
+        if (social.calling.seeksLesson() && quantity()>0 && peer.quantity()>0
+                && !social.promises.preparing() && !peer.social.promises.preparing() && peer.teach(this)) return;
         if (!exchange(peer)) {
             if (teach(peer) || peer.teach(this)) return;
             did(heard || told ? "交流消息" : "和同伴聊天");
@@ -663,6 +757,7 @@ public final class NpcLife {
 
     private void made() {
         market.count(machine?"CopperBatches":"Baked");
+        social.practiced(machine?"POWER":"MAKE",true);
         social.civic.practice(machine?"冶铜":"烘焙");
         social.family.record("COOK",null);
     }
@@ -681,18 +776,28 @@ public final class NpcLife {
             }
         }
         boolean pending=social.promises.preparing();
-        if (pending || phase.equals("理货") || phase.endsWith("饭") || phase.equals("值夜")
+        boolean need=d.contains("ShortagePlan") && supplies!=null && quantity()==0;
+        if (!pending && !need && revisitPost(level,d)) return;
+        if (pending || need || phase.equals("理货") || phase.endsWith("饭") || phase.equals("值夜")
                 || phase.equals("顾家") || phase.equals("备勤")
                 || phase.equals("闲趣") && social.family.level("手艺")>=3) {
             // Keep the last batch of grain available for joint processing when a promised
             // recipient returns. No physical reservation or subtraction is performed here.
             boolean waitForPeer=pending && !machine && supplies!=null && quantity()<2
                     && NpcEconomy.stock(supplies.get(),Items.WHEAT)<6;
-            if (!waitForPeer && supplies != null && !self.isBaby() && quantity() < social.civic.reserve(machine)+social.calling.extraStock()+(pending?1:0)
+            if (!waitForPeer && (!need || d.getLong("TryTable")<=now()) && supplies != null && !self.isBaby() && quantity() < social.civic.reserve(machine)+social.calling.extraStock()+(pending?1:0)
                     && NpcEconomy.make(self, supplies.get(), null, machine)) {
                 made();
+                d.remove("EmptySince");
+                d.remove("ShortagePlan");
                 did(machine ? "制作铜锭备件" : "制作面包");
                 social.calling.decision(phase.equals("顾家")?"今天轮到我补家用":phase.equals("备勤")?"为下一班补足用量":"随身储备不足，已经补了一批");
+                return;
+            }
+            if (need && !waitForPeer && d.getString("ShortagePlan").equals("MAKE")) {
+                d.putLong("TryTable",now()+600);
+                d.putString("ShortagePlan","TRADE");
+                NpcDeliberation.consider(self,"改找同伴换物","原料够，但现场没能制作，等条件变化再试。",true);
                 return;
             }
             if (tidy()) { did("归整随身物资"); return; }
@@ -717,6 +822,8 @@ public final class NpcLife {
                 else {
                     look(p);
                     visitor = null;
+                    recheckVisit=null;
+                    marketVisit=false;
                     interest = p.immutable();
                     expires = now() + 90;
                     did("留意附近的兴趣点");
@@ -740,6 +847,7 @@ public final class NpcLife {
             private BlockPos destination;
             private java.util.UUID contact;
             private Runnable recheck;
+            private boolean atMarket;
             private Path path;
             { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
@@ -755,7 +863,7 @@ public final class NpcLife {
                 return self.level() instanceof ServerLevel level && now() < expires && !duty && !self.isPassenger()
                         && !self.isSleeping() && self.getTarget() == null && self.hurtTime == 0
                         && allowed.getAsBoolean() && !resting()
-                        && (contact == null ? matches(level, destination, data().getString("Hobby")) && visible(level, destination)
+                        && (contact == null ? (atMarket?samePost(destination):matches(level, destination, data().getString("Hobby"))) && visible(level, destination)
                             : level.getEntity(contact) instanceof PathfinderMob other && other.isAlive()
                             && !other.isSleeping() && other.getTarget() == null && self.hasLineOfSight(other)
                             && other.blockPosition().distSqr(destination) <= 1);
@@ -767,6 +875,8 @@ public final class NpcLife {
                 contact = visitor;
                 recheck=recheckVisit;
                 recheckVisit=null;
+                atMarket=marketVisit;
+                marketVisit=false;
                 interest = null;
                 visitor = null;
                 if (!clear() || !(self.level() instanceof ServerLevel level)) return false;
@@ -797,6 +907,9 @@ public final class NpcLife {
                         social.reconsider();
                         // Recheck now, before an unrelated vanilla stroll starts on the next tick.
                         if (recheck!=null && self.getNavigation().isDone()) recheck.run();
+                    } else if (atMarket) {
+                        did("回访兑换摊位");
+                        social.practiced("TRAVEL",true);
                     } else enjoy(destination);
                 }
                 recheck=null;

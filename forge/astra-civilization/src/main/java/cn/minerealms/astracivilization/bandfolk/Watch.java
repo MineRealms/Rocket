@@ -147,8 +147,17 @@ final class Watch {
             long stop=job.getCompound("Industrial").getCompound("Lot").getLong("StopEU");
             if (job.getBoolean("Blackout") && stored>=(stop>0?stop:Math.max(1024,job.getLong("MinEU")*2)))
                 job.remove("Blackout");
-            if (job.getBoolean("Blackout") && stored>=0 && GridPlan.enabled(level,pos))
+            if (job.getBoolean("Blackout") && stored>=0 && GridPlan.enabled(level,pos)) {
+                if (book.contains("发电机") && !moon && now>=job.getLong("FuelProbe"))
+                    brain.propose(CrewBrain.Goal.RESTART,"Supply",()->generator(pos));
                 brain.propose(CrewBrain.Goal.RESTART,"Cell",()->power(mill,pos,"产线补电"));
+            }
+            if (job.contains("FuelCheck") && job.getLong("FuelCheck")==pos.asLong() && stored>job.getLong("FuelBefore")) {
+                job.remove("FuelCheck");
+                job.putLong("PowerReturned",now);
+                job.putString("FuelReport","补给后机器储能已回升至 "+stored+" EU，继续核对加工产出");
+                changed();
+            }
             if (!moon && job.getCompound("Industrial").contains("Help") && job.getCompound("A").hasUUID("Worker")
                     && level.getEntity(job.getCompound("A").getUUID("Worker")) instanceof HandEntity lead
                     && band.commander.equals(lead.commander()) && band.effectiveOrder(lead.getUUID())==BandData.Order.WORK
@@ -358,6 +367,12 @@ final class Watch {
             }
         }
         if (!continuing || there) kit.putLong("Since",now);
+        if (!continuing) cn.minerealms.astracivilization.storage.NpcDeliberation.consider(mob,task,switch(task) {
+            case "撤离","救援","供氧抢电" -> "先保住呼吸和同伴的安全，随后再核对原工作。";
+            case "补充燃料" -> "机器断电，已确认上游缺燃料，先补给再检查送电。";
+            case "产线补电" -> "机器储能不足，先补电再检查生产。";
+            default -> "我带着匹配的物资，可以接手这一步。";
+        },true);
         kit.putString("Task",task);
         kit.putLong("At",pos.asLong());
         kit.putLong("Until",now+9);
@@ -404,10 +419,12 @@ final class Watch {
             var m=option.mob();
             if (!approach(m,pos,task,false)) continue;
             available.remove(m);
+            brain.service(item,true);
             status.add(m.getName().getString()+" "+task);
             if (pos.closerToCenterThan(m.position(),2.75) && NpcStoragePath.canReachFrom(level,m,pos,m.getEyePosition())) return m;
             return null;
         }
+        if (supplied && nearby) brain.service(item,false);
         if (supplier.isEmpty() && !supplied && replenish(item,check,pos)) return null;
         String reason=!nearby?"没有空闲且获准的近邻":!supplied?"未携带匹配物资":
                 deferred && options.isEmpty()?"此前尝试失败，稍后复查":"当前未能抵达，改派或复查路线";
@@ -477,6 +494,45 @@ final class Watch {
     }
 
     private Direction face(String name) { return Direction.from3DDataValue(mark(name).getInt("Face")); }
+
+    private void generator(BlockPos mill) {
+        if (available.isEmpty() || !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
+        var at=location("发电机");
+        if (at==null || !mark("发电机").hasUUID("Issuer")) return;
+        var side=face("发电机");
+        var tank=GeneratorCare.dry(level,mill,at,side,band.commander);
+        if (tank==null) {
+            job.putLong("FuelProbe",now+40);
+            return;
+        }
+        int count=available.size();
+        var actor=assign("Supply","补充燃料",at,item->GeneratorCare.matches(level,at,tank,item));
+        if (actor==null) {
+            if (count==available.size()) {
+                job.putLong("FuelProbe",now+40);
+                job.putString("FuelReport","上游发电机空仓，检查互助燃料与通道 "+at.toShortString());
+            }
+            return;
+        }
+        var kit=kit(actor);
+        var held=ItemStack.of(kit.getCompound("Supply"));
+        var fuel=FluidUtil.getFluidContained(held.copy()).orElse(null);
+        if (fuel==null || !GeneratorCare.matches(level,at,tank,held)) return;
+        var result=FluidUtil.tryEmptyContainer(held,tank,fuel.getAmount(),null,true);
+        if (!result.isSuccess()) {
+            brain.feedback(actor,at,"补充燃料",false);
+            job.putLong("FuelProbe",now+60);
+            return;
+        }
+        kit.put("Supply",result.getResult().save(new CompoundTag()));
+        job.putLong("FuelProbe",now+200);
+        job.putLong("FuelCheck",mill.asLong());
+        job.putLong("FuelBefore",GridPlan.stored(level,mill));
+        job.putString("FuelReport","已向 "+at.toShortString()+" 补充燃料，等待机器实际回电");
+        log.putLong("FuelMB",log.getLong("FuelMB")+fuel.getAmount());
+        brain.feedback(actor,at,"补充燃料",true);
+        changed();
+    }
 
     private void power(String name,BlockPos pos,String task) {
         if (task.equals("产线补电") && !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;

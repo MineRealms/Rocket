@@ -168,6 +168,13 @@ public final class NpcAid<T extends Mob> {
         return carer.distanceToSqr(target) <= REACH_SQUARED && sees(target);
     }
 
+    // A field dose is immediate. Respect existing claims and leave no new reservation.
+    public boolean fieldAid(T target, java.util.function.BooleanSupplier administer) {
+        if (patient != null || target == carer || target.level() != carer.level() || !target.isAlive()
+                || !inReach(target) || aidOf.apply(target).reservedUntil > carer.level().getGameTime()) return false;
+        return administer.getAsBoolean();
+    }
+
     public boolean assigned() {
         return patient != null;
     }

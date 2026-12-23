@@ -34,7 +34,7 @@ public final class AlienLoad {
             "proxima_ant_scout", "proxima_ant_grower"};
     private static final int SCALE=Integer.getInteger("astra.residentScale",200);
     private static final int[] TIERS = SCALE>=1000?new int[]{0,20,80,200,500,1000}:
-            SCALE>=500?new int[]{0,20,80,200,500}:SCALE==100?new int[]{0,20,80,100}:new int[]{0,20,80,200};
+            SCALE>=500?new int[]{0,20,80,200,500}:SCALE==300?new int[]{0,20,80,100,300}:SCALE==100?new int[]{0,20,80,100}:new int[]{0,20,80,200};
     private static final int WIDTH=SCALE>=1000?8:SCALE>=500?5:4;
     private static final long SOAK=Math.min(86400,Math.max(0,Integer.getInteger("astra.residentSoakSeconds",0)));
     private static long soakStart;
@@ -355,7 +355,10 @@ public final class AlienLoad {
                 int observers=Integer.getInteger("astra.residentPlayerCount",2);
                 for (int i = 0; i < observers; i++) {
                     var player = new FakePlayer(level, new GameProfile(new UUID(54321, 50 + i), "Observer" + i));
-                    player.setPos(9.5 + (i % 2) * 38, -60, 13.5 + (i / 2) * 12);
+                    // Additional observers stay inside the existing resident grid.
+                    // Keep the original spacing for small regression runs.
+                    if (observers<=8) player.setPos(9.5 + (i % 2) * 38, -60, 13.5 + (i / 2) * 12);
+                    else player.setPos((i%10)*8+1.5,-60,(i/10)*8+1.5);
                     level.addNewPlayer(player);
                 }
                 LogUtils.getLogger().info("ALIEN_SIMULATED_PLAYERS count={}", level.players().size());

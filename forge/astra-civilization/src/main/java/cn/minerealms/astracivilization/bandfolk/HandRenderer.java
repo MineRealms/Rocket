@@ -103,16 +103,18 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HandRender
             if (!busy && !hand.isPassenger() && !hand.isCrouching() && !hand.swinging
                     && !hand.isFallFlying() && !hand.isVisuallySwimming()) {
                 // The shoulder seams on this rig can rise independently of the chest.
-                float lift = switch (frame.pose().mood()) {
+                float lift = switch (frame.mood()) {
                     case "FEAR", "HURT", "WITNESS" -> .6f * frame.posture();
                     case "RESCUE", "COMFORT", "AMENDS", "KEPT" -> .7f * (frame.expression() - frame.posture());
                     case "LOSS", "TIRED" -> -.4f * frame.posture();
                     default -> 0;
                 };
+                lift += frame.breath() * .16f + frame.tension() * .14f - frame.fatigue() * .11f;
                 rightArm.y -= lift;
                 leftArm.y -= lift;
-                if (frame.pose().mood().equals("HELP") || frame.pose().mood().equals("LEARNED"))
-                    head.zRot = .14f * frame.posture() * (hand.getMainArm() == HumanoidArm.RIGHT ? 1 : -1);
+                float tilt = frame.focus() * .1f + frame.shy() * .12f + frame.care() * .13f;
+                if (frame.mood().equals("HELP") || frame.mood().equals("LEARNED")) tilt += .14f * frame.posture();
+                head.zRot = Math.min(.23f, tilt) * (hand.getMainArm() == HumanoidArm.RIGHT ? 1 : -1);
             }
             hat.copyFrom(head);
         }

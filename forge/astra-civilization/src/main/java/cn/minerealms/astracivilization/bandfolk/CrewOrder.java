@@ -80,6 +80,7 @@ final class CrewOrder {
                 work.actor.remove("Meal");
                 tools.routeTicks = 0;
             }
+            Continuity.review(work);
             work.advance();
         } finally {
             work.receipt();
@@ -109,6 +110,7 @@ final class CrewOrder {
             actor.putLong("AlertAt",now);
         }
         actor.putString("Message", why);
+        cn.minerealms.astracivilization.storage.NpcDeliberation.consider(hand,"检查停工原因",why,true);
         hand.jobs.dispatchAfter = now + 30;
         TaskTrace.waitFor(this,why);
         hand.getNavigation().stop();
@@ -474,6 +476,11 @@ final class CrewOrder {
         if (job.contains("Trial") && ModList.get().isLoaded("gtceu")) { CommissionGT.finish(this); return; }
         if (job.hasUUID("Rule")) FactoryOffice.finish(this);
         stage("完成");
+        cn.minerealms.astracivilization.storage.NpcDeliberation.consider(hand,"核对交付","已完成原单，等下一项安排。",false);
+        if (job.contains("FuelReport") && job.contains("FuelBefore")) {
+            job.remove("FuelCheck");
+            job.putString("FuelReport",job.contains("PowerReturned")?"已复查回电，本单交付完成":"补给后交付完成，未独立确认回电");
+        }
         receipt();
         job.putBoolean("Active", false);
         var player = level.getServer().getPlayerList().getPlayer(job.getUUID("Issuer"));

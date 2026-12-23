@@ -87,6 +87,49 @@ final class NpcExpression {
         return mood>=14?"JOY":mood<=-12?"DELAY":"CALM";
     }
 
+    /** These are observable cues, independent of the strongest immediate reaction. */
+    static int cues(PathfinderMob self,CompoundTag book,long now,String mood,int style) {
+        if (self.isSleeping() || !self.isAlive()) return 0;
+        int cues=grieving(book,now)?ResidentPose.GRIEF:0;
+        boolean alarm=switch(mood) {
+            case "FEAR","HURT","ANGER","WITNESS" -> true;
+            default -> false;
+        };
+        long since=book.contains("HurtAt")?now-book.getLong("HurtAt"):Long.MAX_VALUE;
+        boolean strain=since>=0 && since<400 && book.getInt("Stress")>=65;
+        if (alarm || strain) cues|=ResidentPose.TENSE;
+        if (alarm) cues|=ResidentPose.SCAN;
+        if (strain || mood.equals("TIRED") || self.getHealth()<self.getMaxHealth()*.5f) cues|=ResidentPose.TIRED;
+        if (alarm) return cues;
+        if (mood.equals("RESCUE") || mood.equals("COMFORT") || mood.equals("AMENDS")
+                || (cues&ResidentPose.GRIEF)!=0 && (mood.equals("DELIVERY") || mood.equals("KEPT")))
+            cues|=ResidentPose.WARMTH;
+        if (style==0) cues|=ResidentPose.SHY;
+        var data=self.getPersistentData();
+        boolean thinking=mood.equals("LEARNED") || data.contains("AstraDeliberation")
+                && data.getCompound("AstraDeliberation").getLong("ThinkUntil")>now;
+        if (data.contains(NpcTask.KEY)) {
+            var work=data.getCompound(NpcTask.KEY);
+            if (work.getBoolean("Active")) {
+                long age=now-work.getLong("At");
+                String step=work.getString("Action");
+                thinking|=age>=0 && age<30 && (step.equals("SELECT") || step.equals("INSPECT"));
+                if (work.contains("FailedAt")) {
+                    long delay=now-work.getLong("FailedAt");
+                    if (delay>=0 && delay<60) {
+                        cues|=ResidentPose.TENSE;
+                        thinking=true;
+                    }
+                }
+                switch (work.getString("Goal")) {
+                    case "RESCUE","AID" -> cues|=ResidentPose.SCAN;
+                    case "FIRE","TNT" -> cues|=ResidentPose.SCAN|ResidentPose.TENSE;
+                }
+            }
+        }
+        return thinking?cues|ResidentPose.THINK:cues;
+    }
+
     static long onset(CompoundTag d,String key,long now) {
         var r=current(d,now);
         if (r!=null && r.name().equals(key)) return d.getCompound(RECORD).getLong("Time");
@@ -149,7 +192,7 @@ final class NpcExpression {
         // A delivery deserves acknowledgement even during grief. The facial state
         // remains sad, and the gesture must not erase the loss or personal history.
         if (before==Reaction.LOSS && (r==Reaction.DELIVERY || r==Reaction.KEPT || r==Reaction.FRIEND)) {
-            gesture(self,"NOD");
+            gesture(self,"THANK");
             return;
         }
         if (before!=null && before.weight>r.weight && !relief
@@ -168,6 +211,8 @@ final class NpcExpression {
             book.putString("MissedName",d.getString("Name"));
         }
         gesture(self,action(r));
+        if (r==Reaction.COMFORT && other instanceof PathfinderMob companion)
+            NpcConversation.exchange(companion,self,true);
         if (self.isSilent() || self.isSleeping() || self.isNoAi() || self.isBaby()) return;
         // Work chatter stays in the personal interview. Announce important changes only.
         if (r.weight==1 || r==Reaction.HELP || r==Reaction.DELAY && book.getInt("Mood")>-10) return;

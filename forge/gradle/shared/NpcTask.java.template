@@ -58,6 +58,17 @@ public final class NpcTask {
         d.remove("Outcome");
         add(d, "StartedCount", 1);
         action(Action.SELECT);
+        boolean recalled=NpcDeliberation.pending(actor,goal,pos,source,true);
+        if (recalled) add(d,"Resumed",1);
+        String what=switch (goal) {
+            case "REPAIR" -> "修补建筑";
+            case "SUPPLY" -> "给同伴送料";
+            case "OBSTRUCTION" -> "清理障碍";
+            case "FIRE" -> "扑灭火源";
+            case "TNT" -> "排除爆炸风险";
+            default -> "核对工作现场";
+        };
+        NpcDeliberation.consider(actor,what,recalled?"原任务仍然需要我，先检查现场有没有变化。":"先检查现场和可用物资。",recalled);
     }
 
     public void decision(long startedNanos) {
@@ -105,6 +116,8 @@ public final class NpcTask {
     public void end(Outcome outcome, Reason reason) {
         var d = data();
         if (!d.getBoolean("Active")) return;
+        if (outcome == Outcome.INTERRUPTED && reason == Reason.INTERRUPTED)
+            NpcDeliberation.suspend(actor,d);
         if (outcome == Outcome.FAILED) failure(reason, BlockPos.of(d.getLong("Site")));
         if (outcome == Outcome.SUCCESS) progress();
         d.putBoolean("Active", false);
@@ -112,6 +125,17 @@ public final class NpcTask {
         d.putString("Reason", reason.name());
         d.putLong("Ended", actor.level().getGameTime());
         add(d, outcome.name(), 1);
+        if (outcome==Outcome.FAILED || outcome==Outcome.SUCCESS) {
+            boolean ok=outcome==Outcome.SUCCESS;
+            NpcDeliberation.outcome(actor,d.getString("Goal"),ok,(int)Math.min(1200,d.getLong("Ended")-d.getLong("Started")));
+            NpcDeliberation.consider(actor,ok?"核对成果":"重新想办法",ok?"刚才的工作已完成。":switch (reason) {
+                case MISSING, RECIPE -> "材料或配方还没备齐，先找别的来源。";
+                case UNREACHABLE, NO_PROGRESS -> "这条路走不通，得换条路。";
+                case DENIED -> "需要先取得使用许可。";
+                case FULL -> "没有足够的空位，要先腾出地方。";
+                default -> "原计划没能完成，需要重新确认条件。";
+            },!ok);
+        }
         add(d, "WorkTicks", Math.max(0, d.getLong("Ended") - d.getLong("Started")));
     }
 

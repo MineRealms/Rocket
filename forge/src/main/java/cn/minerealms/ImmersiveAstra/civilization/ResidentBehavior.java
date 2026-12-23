@@ -9,6 +9,7 @@ import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeMerchant;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcFormation;
 import cn.minerealms.ImmersiveAstra.storage.NpcEmergency;
 import cn.minerealms.ImmersiveAstra.storage.NpcGroundNavigation;
 import cn.minerealms.ImmersiveAstra.storage.NpcRescue;
@@ -122,6 +123,7 @@ public final class ResidentBehavior {
     private final BooleanSupplier active;
     private final NpcAid<PathfinderMob> aid;
     private final NpcCombat combat;
+    private final NpcFormation formation;
     private final NpcEmergency emergency;
     private final NpcRescue rescue;
     private SimpleContainer supplies;
@@ -157,6 +159,7 @@ public final class ResidentBehavior {
         learning.social.life.duty(role == Role.GUARD || role == Role.MACHINE);
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
         combat = new NpcCombat(mob, () -> List.of(inventory()), this::mayClearObstruction);
+        formation = new NpcFormation(mob);
         emergency = new NpcEmergency(mob, () -> List.of(inventory())).woodworking(
                 worker -> worker == mob ? inventory() : belongsToMyGroup(worker) ? of(worker).inventory() : null,
                 ResidentBehavior::storage, this::canDoCivilianWork).learn(new ResidentMind(mob));
@@ -421,9 +424,38 @@ public final class ResidentBehavior {
                 && area.contains(pos.atY(area.max().getY()));
     }
 
+    private boolean canGiveFieldAid(PathfinderMob patient) {
+        var care = of(patient);
+        return care != null && care.role != Role.TERRITORY_ONLY && role != Role.TERRITORY_ONLY
+                && care.biological() == biological() && care.medicine(inventory()) >= 0;
+    }
+
+    private boolean fieldAid(PathfinderMob patient) {
+        var care = of(patient);
+        if (care == null || care.role == Role.TERRITORY_ONLY || role == Role.TERRITORY_ONLY
+                || care.biological() != biological() || !care.needsCare()
+                || !aid.fieldAid(patient, () -> care.treat(inventory()))) return false;
+        learning.aided(patient, 0);
+        mob.getLookControl().setLookAt(patient);
+        mob.swing(InteractionHand.MAIN_HAND);
+        return true;
+    }
+
+    private boolean withdraw(ServerLevel level, LivingEntity target, java.util.function.Predicate<BlockPos> allowed) {
+        var cover = formation.behindAlly(level, target, this::belongsToMyGroup, allowed);
+        return combat.retreatToSafety(level, target, allowed, cover);
+    }
+
     private void pursue(ServerLevel level, LivingEntity target, boolean replan) {
         if (combat.finishAscentStep(level, target) || combat.continueDescent()) return;
         if (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target)) return;
+        java.util.function.Predicate<BlockPos> allowed = pos -> mob.isWithinRestriction(pos)
+                && (!(target instanceof ServerPlayer) || withinTerritory(pos));
+        if (formation.survey(level, target, this::belongsToMyGroup, this::canGiveFieldAid, this::fieldAid, allowed)) {
+            combat.stopBow();
+            combat.stopDig();
+            return;
+        }
         boolean closing = meleeWeapon(mob.getMainHandItem()) && (mob.swinging
                 && mob.swingingArm == InteractionHand.MAIN_HAND || combat.shouldCloseForMelee(target));
         if (closing) combat.stopBow();
@@ -433,8 +465,8 @@ public final class ResidentBehavior {
         }
         if (combat.diggingFor(target) && combat.dig(level, target) || !replan) return;
         if (combat.openBlockingDoor(level, target)) return;
-        if (!closing && combat.takeFiringPosition(level, target, pos -> mob.isWithinRestriction(pos)
-                && (!(target instanceof ServerPlayer) || withinTerritory(pos)))) return;
+        if (!closing && combat.takeFiringPosition(level, target, allowed)) return;
+        if (formation.approach(level, target, allowed)) return;
         var route = mob.getNavigation().createPath(target, 0);
         if (route != null && route.canReach() && mob.getNavigation().moveTo(route, 1.1)) {
             combat.stopDig();
@@ -1162,6 +1194,8 @@ public final class ResidentBehavior {
                 return;
             }
             if (mob.getTarget() != target) mob.setTarget(target);
+            if (mob.getTarget() != target) return;
+            formation.engaged(target);
             mob.getLookControl().setLookAt(target, 30, 30);
             if (mob.tickCount >= nextJudgment) {
                 boolean withdrawing = shouldRetreat(target, retreat);
@@ -1177,7 +1211,7 @@ public final class ResidentBehavior {
                 stopRangedAndDigging();
                 if (mob.tickCount >= nextMove) {
                     nextMove = mob.tickCount + 12;
-                    if (combat.retreatToSafety(level, target, ResidentBehavior.this::withinTerritory)) return;
+                    if (withdraw(level, target, ResidentBehavior.this::withinTerritory)) return;
                 }
                 if ((!visible || mob.distanceToSqr(target) > 4) || !mob.getNavigation().isDone()) return;
             }
@@ -1200,6 +1234,7 @@ public final class ResidentBehavior {
 
         @Override public void stop() {
             stopRangedAndDigging();
+            formation.finish(ResidentBehavior.this::belongsToMyGroup, biological(), inventory());
             if (mob.getTarget() == target) mob.setTarget(null);
             mob.getNavigation().stop();
             target = null;
@@ -1246,6 +1281,8 @@ public final class ResidentBehavior {
             }
             if (NpcCombat.canSee(mob, target)) lastSeen = mob.tickCount;
             if (mob.getTarget() == null) mob.setTarget(target);
+            if (mob.getTarget() != target) return;
+            formation.engaged(target);
             mob.getLookControl().setLookAt(target, 30, 30);
             boolean replan = mob.tickCount >= nextMove;
             if (replan) nextMove = mob.tickCount + 12;
@@ -1254,6 +1291,7 @@ public final class ResidentBehavior {
 
         @Override public void stop() {
             stopRangedAndDigging();
+            formation.finish(ResidentBehavior.this::belongsToMyGroup, biological(), inventory());
             target = null;
         }
 
@@ -1335,6 +1373,8 @@ public final class ResidentBehavior {
         }
 
         @Override public void tick() {
+            if (mob.getTarget() != target) return;
+            formation.engaged(target);
             if (NpcCombat.canSee(mob, target)) lastSeen = mob.tickCount;
             if (mob.tickCount >= nextJudgment) {
                 boolean withdrawing = role == Role.MACHINE || shouldRetreat(target, retreat);
@@ -1351,7 +1391,7 @@ public final class ResidentBehavior {
             if (!(mob.level() instanceof ServerLevel level)) return;
             if (retreat) {
                 stopRangedAndDigging();
-                if (replan && combat.retreatToSafety(level, target, mob::isWithinRestriction)) return;
+                if (replan && withdraw(level, target, mob::isWithinRestriction)) return;
                 if (!mob.getNavigation().isDone()) return;
             }
             if (mob.distanceToSqr(target) <= 4 && NpcCombat.canNotice(mob, target) && NpcCombat.hasMeleeOpening(mob, target)) {
@@ -1371,6 +1411,7 @@ public final class ResidentBehavior {
 
         @Override public void stop() {
             stopRangedAndDigging();
+            formation.finish(ResidentBehavior.this::belongsToMyGroup, biological(), inventory());
             if (mob.getTarget() == target) mob.setTarget(null);
             mob.getNavigation().stop();
             target = null;

@@ -1,0 +1,151 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
+
+/**
+ * Personal reasoning, persisted alongside the actor. Only observations and tie breakers:
+ * no executors, claims, item copies, entity references, or portable grants of authority.
+ */
+public final class NpcDeliberation {
+    private static final String KEY="AstraDeliberation";
+    private static final int HORIZON=24000;
+    private NpcDeliberation() {}
+
+    private static CompoundTag data(Entity actor) {
+        var root=actor.getPersistentData();
+        if (!root.contains(KEY,Tag.TAG_COMPOUND)) root.put(KEY,new CompoundTag());
+        return root.getCompound(KEY);
+    }
+
+    private static boolean recent(long now,long then,long horizon) {
+        return now>=then && now-then<horizon;
+    }
+
+    public static void consider(Entity actor,String choice,String why,boolean challenge) {
+        var d=data(actor);
+        long now=actor.level().getGameTime();
+        if (choice.equals(d.getString("Choice")) && why.equals(d.getString("Why"))
+                && recent(now,d.getLong("Since"),200)) return;
+        d.putString("Choice",choice);
+        d.putString("Why",why);
+        d.putLong("Since",now);
+        if (challenge && (!d.contains("ThinkUntil") || now>=d.getLong("ThinkUntil")+60))
+            d.putLong("ThinkUntil",now+28);
+    }
+
+    public static String report(Entity actor) {
+        var d=actor.getPersistentData().getCompound(KEY);
+        long now=actor.level().getGameTime();
+        String current=!d.contains("Choice") || !recent(now,d.getLong("Since"),450)
+                ? "我现在没有紧急安排。" : "我在"+d.getString("Choice")+"。"+d.getString("Why");
+        if (d.contains("RecallAt") && recent(now,d.getLong("RecallAt"),600))
+            current+=" 刚才中断了，我已经重新核对过原任务。";
+        if (d.contains("Learning") && recent(now,d.getLong("Learned"),2400))
+            current+=" "+d.getString("Learning");
+        if (actor.getPersistentData().contains("AstraAfterAction")) {
+            var last=actor.getPersistentData().getCompound("AstraAfterAction");
+            if (last.contains("Ended") && recent(now,last.getLong("Ended"),1200))
+                current+=" 战后见到同伴 "+last.getInt("Present")+" 人，重伤 "+last.getInt("Wounded")+" 人。";
+        }
+        return current;
+    }
+
+    // A paused site is only a preference when the SAME job is offered again. Re-enter
+    // through SELECT (not the old FETCH/PLACE step), so changed stock is inspected again.
+    static void suspend(Entity actor,CompoundTag work) {
+        var d=data(actor);
+        var rows=d.getList("Paused",Tag.TAG_COMPOUND);
+        var row=new CompoundTag();
+        for (var key:new String[]{"Goal","Dimension","Origin","Action"}) row.putString(key,work.getString(key));
+        row.putLong("Site",work.getLong("Site"));
+        row.putLong("When",actor.level().getGameTime());
+        int old=index(rows,row.getString("Goal"),row.getLong("Site"),row.getString("Dimension"),row.getString("Origin"),row.getLong("When"));
+        if (old>=0) rows.remove(old);
+        while (rows.size()>=4) rows.remove(0);
+        rows.add(row);
+        d.put("Paused",rows);
+    }
+
+    private static int index(ListTag rows,String goal,long site,String world,String origin,long now) {
+        for (int i=rows.size()-1;i>=0;i--) {
+            var row=rows.getCompound(i);
+            if (site==row.getLong("Site") && goal.equals(row.getString("Goal"))
+                    && origin.equals(row.getString("Origin")) && world.equals(row.getString("Dimension"))
+                    && recent(now,row.getLong("When"),HORIZON)) return i;
+        }
+        return -1;
+    }
+
+    static boolean pending(Entity actor,String goal,BlockPos site,String origin,boolean consume) {
+        var root=actor.getPersistentData();
+        if (!root.contains(KEY)) return false;
+        var d=root.getCompound(KEY);
+        if (!d.contains("Paused")) return false;
+        var rows=d.getList("Paused",Tag.TAG_COMPOUND);
+        long now=actor.level().getGameTime();
+        int i=index(rows,goal,site.asLong(),actor.level().dimension().location().toString(),origin,now);
+        if (i>=0 && consume) {
+            d.putString("PreviousStep",rows.getCompound(i).getString("Action"));
+            rows.remove(i);
+            if (rows.isEmpty()) d.remove("Paused");
+            d.putLong("RecallAt",now);
+        }
+        return i>=0;
+    }
+
+    // Transfer only demonstrated skills to a different, related task. A failed trial
+    // on the receiving task immediately invalidates the analogy. Exact costs remain
+    // in NpcLessons. Expire analogies sooner than first-hand skill.
+    private static String family(String skill) {
+        return switch(skill) {
+            case "协产","联产备料","MAKE","SUPPLY","HAUL","DELIVER" -> "物流";
+            case "供氧抢电","补充燃料","产线补电","REPAIR","POWER","维护","维修" -> "机务";
+            case "救援","AID","CARE","COMFORT" -> "照护";
+            case "MINE","FELL","GATHER" -> "采集";
+            default -> "";
+        };
+    }
+
+    public static void outcome(Entity actor,String skill,boolean ok,int ticks) {
+        String family=family(skill);
+        if (family.isEmpty()) return;
+        var d=data(actor);
+        var row=d.getCompound(family);
+        long now=actor.level().getGameTime();
+        boolean prior=row.contains("When") && recent(now,row.getLong("When"),HORIZON)
+                && actor.level().dimension().location().toString().equals(row.getString("World"));
+        if (prior && skill.equals(row.getString("Example")) && ok==row.getBoolean("OK")
+                && now-row.getLong("When")<40) return;
+        int count=prior?row.getInt("Count"):0;
+        boolean transfer=count>=2 && !skill.equals(row.getString("Example"));
+        if (transfer) {
+            d.putLong("Learned",now);
+            d.putString("Learning",ok?"我把之前的"+family+"经验用上了。":"上次的"+family+"办法没奏效，下次得重新判断。");
+        }
+        int cost=Math.max(1,Math.min(1200,ticks));
+        row.putInt("Mean",count==0?cost:(row.getInt("Mean")*2+cost)/3);
+        row.putInt("Count",ok?Math.min(6,count+1):0);
+        row.putBoolean("OK",ok);
+        row.putString("Example",skill);
+        row.putString("World",actor.level().dimension().location().toString());
+        row.putLong("When",now);
+        d.put(family,row);
+    }
+
+    public static double familiarity(Entity actor,String skill) {
+        var root=actor.getPersistentData();
+        if (!root.contains(KEY)) return 0;
+        var d=root.getCompound(KEY);
+        var family=family(skill);
+        if (family.isEmpty() || !d.contains(family)) return 0;
+        var row=d.getCompound(family);
+        long age=actor.level().getGameTime()-row.getLong("When");
+        if (row.getInt("Count")<2 || skill.equals(row.getString("Example")) || age<0 || age>=HORIZON
+                || !row.getString("World").equals(actor.level().dimension().location().toString())) return 0;
+        return Math.min(4,row.getInt("Count"))*(1-age/(double)HORIZON)*120/(120+row.getInt("Mean"));
+    }
+}

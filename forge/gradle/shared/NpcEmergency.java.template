@@ -682,6 +682,9 @@ public final class NpcEmergency {
                     || job.door() && (!inClaim.test(job.pos.above()) || !level.isEmptyBlock(job.pos.above()))) continue;
             if (!job.kind.urgent()) {
                 score -= 6 * job.consecutiveFailures;
+                if (job.consecutiveFailures==0 && NpcDeliberation.pending(mob,
+                        request==null?job.kind.name():"SUPPLY",job.pos,request==null?"SETTLEMENT":"RESIDENT",false))
+                    score+=18;
                 if (mind != null) {
                     String skill = request == null ? job.kind.name()
                             : NpcWoodPlan.craftable(request.need.item()) ? "MAKE" : "HAUL";

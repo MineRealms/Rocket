@@ -36,8 +36,31 @@ public final class NpcSocial {
     final NpcFamily family;
     final NpcCalling calling;
     final NpcPromise promises;
+    final NpcCharacter character=new NpcCharacter(this);
+    final NpcCircle circle=new NpcCircle(this);
 
     public void culture(Supplier<String> origin,String role) {calling.culture(origin,role);}
+    public void profession(Supplier<String> value) {calling.profession(value);}
+    public void practiced(String skill,boolean success) {character.practiced(skill,success);}
+    public double disposition(String skill) {return character.disposition(skill);}
+    public boolean preferredPartner(UUID who) {return circle.partner(who);}
+    // A workshop may open a temporary view to acknowledge a delivery. Read only
+    // identity from the registered owner of that exact journal, never job permissions.
+    NpcSocial identity() {
+        if (configured) return this;
+        var owner=ResidentPose.resident(self);
+        return owner!=null && owner!=this && owner.expressionBook()==data()?owner:this;
+    }
+    public String biography() {
+        return calling.tradition()+"　"+character.summary()+"\n"+circle.summary()+"　经历 "+family.brief();
+    }
+
+    String reflect(String topic) {
+        if ("人生".equals(topic)) return biography();
+        String report=NpcDeliberation.report(self);
+        String plan=nextStep();
+        return report+(plan.isEmpty()?"":"　"+plan);
+    }
 
     /** Same-module resolver rechecks both residents' present duties and personal trade consent. */
     public void market(Function<PathfinderMob,NpcSocial> resolve) {
@@ -94,6 +117,7 @@ public final class NpcSocial {
 
     public void airIncident(BlockPos site,String task) {
         memory.incident("AIR",site,task,null);
+        family.record("AIR",null);
         data().remove("AirReady");
         plan("这段路失过压，先核对供氧再走。",1200);
     }
@@ -106,7 +130,9 @@ public final class NpcSocial {
     public double routeRisk(BlockPos destination,String task) {return memory.routeRisk(destination,task,false);}
     void observePosition() {memory.observePosition();}
 
+    private boolean configured;
     public void membership(Supplier<String> community,boolean canContact) {
+        configured=true;
         civic.membership(community,canContact);
     }
 
@@ -220,7 +246,8 @@ public final class NpcSocial {
     }
 
     private int resentment(CompoundTag tie) {
-        return fade(tie.getInt("Grudge"), now() - tie.getLong("OffendedAt"), 48000 - 240 * data().getInt("Patience"));
+        int grudge=tie.getInt("Grudge");
+        return grudge==0?0:fade(grudge, now() - tie.getLong("OffendedAt"), 48000 - 240 * character.patience());
     }
 
     private int trust(CompoundTag tie) {
@@ -349,6 +376,7 @@ public final class NpcSocial {
         tie.putBoolean("Lost", true);
         memory.loss(tie,lost.getUUID(),lost.blockPosition());
         family.loss(lost.getUUID());
+        circle.remove(lost.getUUID());
         promises.lost(lost.getUUID());
         remember("LOSS", lost, kin(lost.getUUID())?-75:friend(lost.getUUID()) ? -55 : -30, true);
         adapt(true, -4, 3);
@@ -366,6 +394,7 @@ public final class NpcSocial {
         civic.practice("救护");
         adjust(patient.self, "HELP", 1, 8, true);
         patient.adjust(self, "RESCUE", 2, 18, true);
+        practiced("AID",true);
         promises.settle(patient.promises,false,true);
         patient.promises.owe(self.getUUID(),"Rescued");
     }
@@ -373,6 +402,7 @@ public final class NpcSocial {
     public void receipt(NpcSocial worker, boolean delivered) {
         if (worker.self == self || worker.self.level() != self.level()) return;
         adjust(worker.self, delivered ? "DELIVERY" : "DELAY", delivered ? 1 : -1, delivered ? 6 : -4, delivered);
+        worker.practiced("DELIVER",delivered);
         if (delivered) {
             if (self.distanceToSqr(worker.self)<=16 && self.hasLineOfSight(worker.self)) {
                 memory.together(link(worker.self),"DELIVER");
@@ -380,6 +410,8 @@ public final class NpcSocial {
             }
             worker.civic.practice("物流");
             worker.adjust(self, "TOGETHER", 1, 6, true);
+            circle.worked(worker,"DELIVER");
+            worker.circle.worked(this,"DELIVER");
             worker.promises.settle(promises,false,true);
             promises.owe(worker.self.getUUID(),"Reliable");
         } else {
@@ -406,7 +438,8 @@ public final class NpcSocial {
 
     public double careCost(LivingEntity other) {
         int trust = bond(other.getUUID());
-        return -trust * (.35 + data().getInt("Care") / 160.0)
+        return -trust * (.35 + character.care() / 160.0)
+                - (circle.partner(other.getUUID())?.9:0) - (family.benefactor(other.getUUID())?1.5:0)
                 - (kin(other.getUUID()) ? 1.5 : 0) - family.level("救助")*.08
                 + Math.min(3,routeRisk(other.blockPosition(),"AID")*.35);
     }
@@ -563,11 +596,14 @@ public final class NpcSocial {
     // Both actors passed idle's community, availability, sight and conversation cooldown checks.
     String teach(NpcSocial pupil) {
         if (lessons == null || pupil.lessons == null || self.isBaby() || pupil.self.isBaby()
+                || !calling.nativeTeaching(pupil.calling)
                 || self.distanceToSqr(pupil.self) > 9 || !friend(pupil.self.getUUID())
                 || !pupil.friend(self.getUUID())) return null;
         String topic = lessons.teach(pupil.lessons);
         if (topic != null) {
             pupil.calling.studied(self.getUUID(),topic);
+            practiced("TEACH",true);
+            pupil.practiced("LEARN",true);
             remember("TAUGHT", pupil.self, 2, true);
             pupil.remember("LEARNED", self, 2, true);
         }
@@ -609,6 +645,7 @@ public final class NpcSocial {
         }
         NpcSocial choice = null;
         NpcSocial distressed = null;
+        java.util.ArrayList<NpcSocial> discussion=null;
         double priority = Double.NEGATIVE_INFINITY;
         double best = life.soloPriority();
         // Bound sight tests, bag comparisons and journal lookups even in a dense crowd.
@@ -632,6 +669,11 @@ public final class NpcSocial {
             family.recognize(other.family);
             other.family.recognize(family);
             int trust = bond(peer.getUUID());
+            if (trust>=FRIEND && self.distanceToSqr(peer)<=9 && !other.pending() && circle.canConvene()
+                    && (discussion==null || discussion.size()<4)) {
+                if (discussion==null) discussion=new java.util.ArrayList<>(4);
+                discussion.add(other);
+            }
             // Address the cause of the disappointment. Only the actual supplier may
             // retry the overdue handover, and a reserved visit still takes precedence.
             if (trust>0 && other.bond(self.getUUID())>0 && other.signaling()
@@ -655,6 +697,7 @@ public final class NpcSocial {
                 best = score;
             }
         }
+        if (discussion!=null && discussion.size()>=2 && circle.mediate(discussion,distressed)) return;
         if (distressed!=null) {
             UUID requested=distressed.self.getUUID();
             offerCompany(distressed,()->{

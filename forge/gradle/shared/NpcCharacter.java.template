@@ -1,0 +1,116 @@
+package @PACKAGE@;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+
+/** Individual inclinations. The planner must already have validated the action and its authority. */
+final class NpcCharacter {
+    enum Field {
+        AID("救护","交游"), DELIVER("运输","交游"), TRADE("经商","交游"), MAKE("手艺","手艺"),
+        FARM("农务","园艺"), STUDY("研习","读书"), GUARD("守卫","瞭望"), POWER("机务","手艺"),
+        EXPLORE("远行","瞭望"), GATHER("采集","园艺");
+
+        final String label,hobby;
+        Field(String label,String hobby) {this.label=label;this.hobby=hobby;}
+        static Field of(String id) {
+            if (id==null) return null;
+            if (id.startsWith("crew/")) id=id.substring(5);
+            return switch(id) {
+                case "AID","RESCUE","HELP","CARE","COMFORT","救援","救护","安慰","缺氧撤离" -> AID;
+                case "HAUL","DELIVER","SUPPLY","TRANSPORT","搬运","运输","协作补缺","补给","备货","领取应急物资" -> DELIVER;
+                case "TRADE","SELL","BUY","BARTER","EXCHANGE","交易","采购","互市","兑换" -> TRADE;
+                case "MAKE","FACTORY","CRAFT","WORK","BUILD","工厂","协产","联产备料","制作","建造" -> MAKE;
+                case "FARM","GARDEN","农务","耕种","种植" -> FARM;
+                case "TEACH","LEARN","STUDY","MENTOR","传授","求学","研习" -> STUDY;
+                case "GUARD","WATCH","DEFEND","PATROL","守卫","安保","巡逻" -> GUARD;
+                case "REPAIR","POWER","ENERGY","OXYGEN","AIR","维护","产线补电","补充燃料","供氧抢电","月面维护","供氧","维修" -> POWER;
+                case "TRAVEL","EXPLORE","MOON","ROUTE","远行","月勤","旅行" -> EXPLORE;
+                case "MINE","FELL","GATHER","采矿","伐木","采集" -> GATHER;
+                default -> null;
+            };
+        }
+    }
+
+    private final NpcSocial social;
+    private static final String KEY="Interests";
+    NpcCharacter(NpcSocial social) {this.social=social;}
+
+    private int strength(Field f) {
+        var book=social.expressionBook();
+        if (!book.contains(KEY)) return 0;
+        return Mth.clamp(book.getCompound(KEY).getCompound(f.name()).getInt("Affinity"),-6,8);
+    }
+
+    // Repeated polls and dozens of individual items in the same batch are a single experience.
+    // A failure can cool a preference, but one bad day cannot undo years of practice.
+    void practiced(String skill,boolean success) {
+        Field f=Field.of(skill);
+        if (f==null || social.speaker().level().isClientSide || social.speaker().isBaby()) return;
+        var now=social.speaker().level().getGameTime();
+        var book=social.expressionBook();
+        var fields=book.getCompound(KEY);
+        var row=fields.getCompound(f.name());
+        if (row.contains("At") && now>=row.getLong("At") && now-row.getLong("At")<600) return;
+        row.putLong("At",now);
+        int n=Mth.clamp(strength(f)+(success?1:-1),-6,8);
+        row.putInt("Affinity",n);
+        fields.put(f.name(),row);
+        book.put(KEY,fields);
+        if (success && n>=3) {
+            Field old=Field.of(fields.getString("Favorite"));
+            if (old==null || old!=f && n>strength(old)) {
+                fields.putString("Favorite",f.name());
+                fields.putLong("Since",now);
+                social.life.takeInterest(f.hobby);
+                social.family.record("VOCATION",null);
+                social.calling.decision("反复实践后，开始喜欢"+f.label);
+            }
+        }
+    }
+
+    int care() {
+        return Mth.clamp(social.expressionBook().getInt("Care")+strength(Field.AID)*3
+                +social.family.level("获救")*2,0,100);
+    }
+
+    int patience() {
+        return Mth.clamp(social.expressionBook().getInt("Patience")
+                +strength(Field.STUDY)*3+strength(Field.FARM)*2,0,100);
+    }
+
+    double disposition(String skill) {
+        Field f=Field.of(skill);
+        if (f==null) return 0;
+        var d=social.expressionBook();
+        int caution=d.getInt("Caution")+d.getInt("Guarded");
+        int sociable=d.getInt("Sociability")+d.getInt("Openness");
+        int curiosity=d.getInt("Curiosity");
+        double initial=switch(f) {
+            case AID -> (care()-50)/65.0;
+            case DELIVER -> (patience()+sociable-100)/125.0;
+            case TRADE -> (sociable-50)/60.0;
+            case MAKE,STUDY -> (curiosity+patience()-100)/125.0;
+            case POWER,GUARD -> (patience()+caution-100)/125.0;
+            case FARM -> (care()+patience()-100)/125.0;
+            case EXPLORE,GATHER -> (curiosity-caution)/90.0;
+        };
+        double learned=strength(f)*.31;
+        if (f.hobby.equals(social.life.hobby())) learned+=.25;
+        if (f==Field.AID) learned+=.16*social.family.level("获救");
+        if (f==Field.STUDY) learned+=.12*social.family.level("授业");
+        if (f==Field.GUARD) learned+=.12*social.family.level("负伤");
+        if (f==Field.EXPLORE) learned-=.18*social.family.level("失压");
+        if (f==Field.DELIVER && social.promises.preparing()) learned+=.5;
+        return Mth.clamp(initial+learned+social.calling.inclination(f),-5,5);
+    }
+
+    String summary() {
+        var book=social.expressionBook();
+        var fields=book.getCompound(KEY);
+        Field favorite=Field.of(fields.getString("Favorite"));
+        String style=social.reserved()?"内向":book.getInt("Sociability")+book.getInt("Openness")>=65?"外向":"随和";
+        String quality=care()>=70?"热心":patience()>=70?"耐心":book.getInt("Caution")+book.getInt("Guarded")>=60?"谨慎":"好奇";
+        return style+"、"+quality+"，喜欢"+social.life.hobby()
+                +(favorite==null?"":"，"+(strength(favorite)>0?"偏爱":"暂缓")+favorite.label);
+    }
+}

@@ -13,7 +13,7 @@ import net.minecraftforge.fml.ModList;
 import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 final class CrewOrders {
-    static final Set<String> SITES = StationWatch.sites(FactoryFleet.sites(Set.of(Workshop.BOX,WorkshopFurnace.KEY,LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
+    static final Set<String> SITES = StationWatch.sites(FactoryFleet.sites(Set.of(Workshop.BOX,WorkshopFurnace.KEY,LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","发电机","维护仓","工具箱",
             "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2",Demand.MARKET,"机器2","机器3","值守站","避难点")));
     private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球|协作|联产)\\s*(\\d{1,2})(?!\\d)");
     private static int reply(ServerPlayer player,String msg) {
@@ -21,7 +21,7 @@ final class CrewOrders {
         return 1;
     }
 
-    private static final List<String> QUESTIONS=List.of("心情","需要什么","打算做什么","刚才发生了什么","我能帮忙吗","安慰");
+    private static final List<String> QUESTIONS=List.of("心情","需要什么","打算做什么","刚才发生了什么","我能帮忙吗","安慰","思考","人生");
     private static String question(String text) {
         var line=text.startsWith("说 ")?text.substring(2).strip():text;
         if (line.endsWith("？") || line.endsWith("?")) line=line.substring(0,line.length()-1);
@@ -85,6 +85,8 @@ final class CrewOrders {
                         case "需要什么" -> "residentNeeds";
                         case "打算做什么" -> "residentIntent";
                         case "我能帮忙吗" -> "residentOffer";
+                        case "思考" -> "residentThinking";
+                        case "人生" -> "residentBiography";
                         default -> "residentReport";
                     };
                     report=CrewSpace.call(op,level,mob.blockPosition(),mob,p.getUUID()).getString("Report");
@@ -256,7 +258,15 @@ final class CrewOrders {
                 for (String other : SITES) if (!other.equals(text) && samePlace(book.getCompound(other),level,pos))
                     return reply(p,"该位置已指定为" + other + "，请分开存放");
             }
+            if (text.equals("发电机") && (!ModList.get().isLoaded("gtceu")
+                    || !GeneratorCare.allowed(level,pos,hit.getDirection(),band.commander)))
+                return reply(p,"请选择可授权的格雷单方块发电机流体输入面");
             bind(book,text,level,pos,hit.getDirection());
+            if (text.equals("发电机")) {
+                book.getCompound(text).putUUID("Issuer",p.getUUID());
+                data.setDirty();
+                return reply(p,"已授权发电机输入面。手持一桶匹配燃料对准互助成员 /ia crew 互助，空桶仍归携带者。");
+            }
             data.setDirty();
             if (text.equals(Workshop.BOX)) return reply(p,"协作箱 "+pos.toShortString()+"，侧面贴工作台。已授权本队协作使用仓库和原料箱，支持格雷缺料求助。手持样品 /ia crew 协作 16");
             if (text.equals(Demand.MARKET)) return reply(p,"寄售木桶已登记，手持商品样品 /ia crew 采购 单价 总件数");
@@ -527,6 +537,7 @@ final class CrewOrders {
         if (j.getBoolean("Process")) result+="\n联产累计实收目标 "+(j.contains("Tank")?j.getInt("DeliveredMB")+" mB":j.getInt("ProcessMade")+" 件")
                 +"，未命中 "+j.getInt("Misses")
                 +" 批，已注入 "+j.getLong("LiquidIn")+" mB，输出仓新增 "+j.getLong("LiquidOut")+" mB";
+        if (j.contains("FuelReport")) result+="\n"+j.getString("FuelReport");
         if (j.contains("Partner")) result+="\n协产成员 "+j.getString("Partner");
         if (j.contains("Spent")) result+="  采购支出 "+j.getInt("Spent")+" 绿宝石";
         if (j.contains("BaseTaken")) result+="  基地领用 "+j.getInt("BaseTaken")+" 件";

@@ -122,7 +122,7 @@ public final class AlienFace {
             return;
         }
         float e = frame.expression();
-        switch (frame.pose().mood()) {
+        switch (frame.mood()) {
             case "WITNESS", "FEAR", "HELP" -> { wide = e; worry = e * .65f; }
             case "HURT" -> { pinch = e; worry = e * .8f; }
             case "LOSS" -> { droop = worry = e; }
@@ -132,6 +132,21 @@ public final class AlienFace {
             case "JOY", "FRIEND", "DELIVERY", "KEPT" -> joy = e;
             case "AMENDS", "COMFORT", "RESCUE" -> { soft = e; joy = e * .5f; }
             case "LEARNED" -> { wide = e * .6f; joy = e * .35f; }
+        }
+        // Keep the native face and appendage controls. A second cue can soften a
+        // warning or leave a lowered brow above a grateful smile.
+        float grief = frame.grief() * (1 - frame.tension());
+        float weariness = frame.fatigue() * (1 - .84f * frame.tension());
+        worry = Math.max(worry, Math.max(grief * .83f, frame.care() * .60f));
+        worry = Math.max(worry, frame.tension() * .42f);
+        droop = Math.max(droop, Math.max(grief * .59f, weariness * .66f));
+        soft = Math.max(soft, frame.care() * .75f + frame.shy() * .2f);
+        joy = Math.max(joy, frame.warmth() * .47f + frame.shy() * .12f);
+        joy *= 1 - Math.max(grief * .47f,frame.care() * .75f);
+        if (frame.tension() > 0) wide = Math.max(0, wide + frame.breath() * .12f);
+        if (frame.focus() > 0) {
+            wide = Math.max(wide, frame.focus() * .42f);
+            worry = Math.max(worry, frame.focus() * .35f);
         }
         closed = frame.blink();
         speaking = frame.speech();
@@ -163,7 +178,7 @@ public final class AlienFace {
     }
     public boolean near() { return frame.detail() == 2; }
     public boolean active() { return frame != null && frame.detail() > 0; }
-    public boolean hasFace() { return compatible && active(); }
+    public boolean hasFace() { return style != null && compatible && active(); }
 
     // Render synchronously in the caller's model pass, with its hurt overlay,
     // alpha, light, UVs and normal transform. Do not keep a borrowed buffer.
@@ -336,13 +351,14 @@ public final class AlienFace {
     private void mouth(float y, float z, float width, float stroke, boolean dark) {
         float open = Math.max(.78f * wide, speaking);
         float bend = joy * -.5f + (droop + pinch + wrath * .7f) * .46f;
+        float gratitude = frame.grief() * frame.warmth();
         float ink = dark ? .23f : .73f;
         float w = width * (1 - open * .24f);
         float u = style == Style.CANOPY ? 13.5f / 128 : style.u;
         float v = style == Style.CANOPY ? 9.5f / 64 : style.v;
         quad(0, y, z + .04f, w * .62f, stroke + open * .8f, u, v, ink);
         for (int s = -1; s <= 1; s += 2)
-            quad(s * w * .405f, y + bend * .75f, z + .04f, w * .19f,
+            quad(s * w * .405f, y + bend * .75f - s * gratitude * .19f, z + .04f, w * .19f,
                     stroke + Math.abs(bend) * .5f, u, v, ink);
     }
 

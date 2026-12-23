@@ -13,7 +13,7 @@ gradle.afterProject { p ->
             def samples = p.providers.gradleProperty('residentTicks').getOrElse('400').toInteger()
             if (samples < 100 || samples > 12000) throw new GradleException("Use 100-12000 ticks per tier")
             def observers = p.providers.gradleProperty('residentPlayerCount').getOrElse('2').toInteger()
-            if (observers < 1 || observers > 8) throw new GradleException("Use 1-8 observers")
+            if (observers < 1 || observers > 100) throw new GradleException("Use 1-100 observers")
             systemProperty 'astra.residentPlayerCount', observers.toString()
             systemProperty 'astra.decisionTrial', p.providers.gradleProperty('decisionTrial').getOrElse('false')
             systemProperty 'astra.residentTrial', 'true'

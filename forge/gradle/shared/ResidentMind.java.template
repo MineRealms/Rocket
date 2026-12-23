@@ -53,6 +53,7 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
         double distance = Math.sqrt(self.blockPosition().distSqr(site));
         return estimate("Plan", job) + (trait(0) + stress() / 100.0 + social.risk() * .45) * Math.min(5, distance / 6)
                 - 2 * trait(job.hashCode() & 15) - social.workPreference(job)
+                - (job.startsWith("crew/") ? 0 : social.disposition(job)+NpcDeliberation.familiarity(self,job))
                 // CrewBrain already weights the route for both hired and volunteer workers.
                 + (job.startsWith("crew/") ? 0 : social.routeRisk(site,job));
     }
@@ -60,6 +61,10 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
     public void result(String job, boolean success, int elapsed) {
         record("Plan", 32, job, job, success, Math.max(1, elapsed),
                 success ? Mth.clamp(elapsed / 30.0 - 4, -4, 3) : 8);
+        if (!job.startsWith("crew/")) {
+            social.practiced(job,success);
+            NpcDeliberation.outcome(self,job,success,elapsed);
+        }
         social.review();
     }
 
@@ -86,7 +91,8 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
             if (!key.endsWith("/" + job)) continue;
             var row = peers.getCompound(key);
             if (!row.hasUUID("Worker")) continue;
-            double score = estimate(row) - social.bond(row.getUUID("Worker")) * .45;
+            double score = estimate(row) - social.bond(row.getUUID("Worker")) * .45
+                    - (social.preferredPartner(row.getUUID("Worker")) ? .8 : 0);
             if (score >= cost) continue;
             if (level.getEntity(row.getUUID("Worker")) instanceof PathfinderMob worker && worker.isAlive()
                     && !worker.isNoAi() && !worker.isSleeping() && worker.getTarget() == null && self.distanceToSqr(worker) <= 256

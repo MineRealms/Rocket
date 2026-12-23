@@ -56,6 +56,7 @@ final class NpcPromise {
                 || with(REQUEST,client.id()) || client.with(OFFER,id())) return false;
         start(OFFER,client.id(),machine);
         client.start(REQUEST,id(),machine);
+        client.book.get().remove("SeekingHelp");
         social.family.record("PLEDGE",client.id());
         social.calling.decision("答应一天内备好一份"+(machine?"铜锭":"口粮"));
         client.social.calling.decision("有同伴愿意备货，下次见面核对");
@@ -64,8 +65,24 @@ final class NpcPromise {
 
     boolean preparing() {return plan(OFFER)!=null;}
 
+    // A failed face-to-face request changes the next choice of whom to ask. It is not an order.
+    void seek(UUID asked,boolean machine) {
+        if (plan(REQUEST)!=null || preparing() || seeking()) return;
+        start("SeekingHelp",asked,machine);
+        social.calling.decision(machine?"缺备用件，改找有余量的同伴":"缺口粮，改找有余量的同伴");
+    }
+
+    boolean seeking() {
+        var p=plan("SeekingHelp");
+        return p!=null && now()-p.getLong("At")<2400;
+    }
+
+    void supplied() {book.get().remove("SeekingHelp");}
+
     boolean owesDelivery(NpcPromise recipient) {
         var offer=plan(OFFER);
+        var link=bond(recipient.id());
+        if (agreement(link) && open(link,"Apology")) return true;
         return offer!=null && offer.getBoolean("Late") && recipient.id().equals(offer.getUUID("Who"))
                 && recipient.with(REQUEST,id());
     }
@@ -76,7 +93,7 @@ final class NpcPromise {
     }
 
     void lost(UUID who) {
-        for (String key:new String[]{OFFER,REQUEST}) {
+        for (String key:new String[]{OFFER,REQUEST,"SeekingHelp"}) {
             var d=book.get().getCompound(key);
             if (d.hasUUID("Who") && d.getUUID("Who").equals(who)) book.get().remove(key);
         }
@@ -110,13 +127,33 @@ final class NpcPromise {
 
     boolean repay(UUID who) {
         var link=bond(who);
-        return with(OFFER,who) || open(link,"Rescued") || open(link,"Apology");
+        return with(OFFER,who) || open(link,"Rescued") || open(link,"Apology") || social.family.benefactor(who);
+    }
+
+    boolean dispute(NpcPromise client) {
+        var provider=bond(client.id());
+        var waiting=client.bond(id());
+        return open(provider,"Apology") && open(waiting,"Missed")
+                && provider.getLong("Apology")==waiting.getLong("Missed")
+                && (!provider.contains("Mediated") || provider.getLong("Mediated")<provider.getLong("Apology"));
+    }
+
+    void mediate(NpcPromise client) {
+        bond(client.id()).putLong("Mediated",now());
+        client.bond(id()).putLong("Mediated",now());
+    }
+
+    private boolean agreement(CompoundTag link) {
+        return open(link,"Mediated") && (open(link,"Apology") && link.getLong("Mediated")>=link.getLong("Apology")
+                || open(link,"Missed") && link.getLong("Mediated")>=link.getLong("Missed"));
     }
 
     double priority(UUID who,boolean useful) {
         var link=bond(who);
         double score=with(OFFER,who) || with(REQUEST,who)?(useful?9:3):0;
-        if (open(link,"Rescued")) score+=useful?5:1;
+        if (seeking()) score+=useful?6:with("SeekingHelp",who)?-5:0;
+        if (open(link,"Rescued") || social.family.benefactor(who)) score+=useful?5:1;
+        if (agreement(link)) score+=useful?10:2;
         if (open(link,"Apology")) score+=useful?7:1;
         if (open(link,"Reliable")) score+=1.5;
         if (open(link,"Missed")) score-=2;
@@ -130,13 +167,15 @@ final class NpcPromise {
             close(client);
         }
         var link=bond(client.id());
-        if (gift && open(link,"Rescued")) {
+        if (gift && (open(link,"Rescued") || social.family.benefactor(client.id()))) {
             link.remove("Rescued");
             social.family.record("RETURN",client.id());
             social.calling.decision("曾受对方救助，这次回报了他");
         }
         if (gift && open(link,"Apology")) {
             link.remove("Apology");
+            link.remove("Mediated");
+            client.bond(id()).remove("Mediated");
             client.bond(id()).remove("Missed");
             social.makeAmends(client.social);
         }

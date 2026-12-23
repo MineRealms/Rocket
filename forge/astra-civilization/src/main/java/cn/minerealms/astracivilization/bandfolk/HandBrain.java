@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcCombat;
+import cn.minerealms.astracivilization.storage.NpcFormation;
 import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
 import cn.minerealms.astracivilization.storage.NpcLoot;
 import cn.minerealms.astracivilization.storage.NpcSight;
@@ -55,6 +56,7 @@ final class HandBrain {
     private final HandEntity hand;
     private final HandFollow follow;
     private final NpcCombat combat;
+    private final NpcFormation formation;
     private final BehaviorControl<LivingEntity> doors = InteractWithDoor.create();
     private UUID anger, threat;
     private GlobalPos angerOrigin;
@@ -84,6 +86,7 @@ final class HandBrain {
         this.hand = hand;
         this.follow = new HandFollow(hand);
         this.combat = new NpcCombat(hand, () -> List.of(hand.valuables, hand.getInventory()), this::canClearCover);
+        this.formation = new NpcFormation(hand);
     }
 
     private boolean canClearCover(LivingEntity target, BlockPos pos) {
@@ -263,8 +266,15 @@ final class HandBrain {
         if (hand.jobs.delivery.active() || carryingOrder || hand.jobs.gatherId != null)
             nextDecision = Math.min(nextDecision, hand.tickCount + 5);
         if (carryingOrder && ToolReturn.interrupted(level,hand,band)) carryingOrder=false;
-        if (carryingOrder && LunarService.evacuate(level, hand, band)) return;
-        if (Response.onDuty(hand) && hand.getTarget()==null) return;
+        if (!carryingOrder) Continuity.clear(hand);
+        if (carryingOrder && LunarService.evacuate(level, hand, band)) {
+            Continuity.suspend(hand,band,true,"撤回安全区");
+            return;
+        }
+        if (Response.onDuty(hand) && hand.getTarget()==null) {
+            if (carryingOrder) Continuity.suspend(hand,band,true,"");
+            return;
+        }
         updateOrder(band.effectiveOrder(hand.getUUID()));
         var leader = follow.leader(level, band);
         hand.swimFollowing(leader != null && leader.isInWater() && hand.isInWater());
@@ -327,6 +337,7 @@ final class HandBrain {
             hand.recovery.stopSeeking();
             hand.recovery.combatSupplies(level, band, true);
             hand.jobs.pauseWork(hand);
+            Continuity.suspend(hand,band,carryingOrder,"应对威胁");
             fight(opponent, canAdvance);
             return;
         }
@@ -340,6 +351,8 @@ final class HandBrain {
         chaseOrigin = null;
         if (order == Order.WORK && CrewBrain.committed(level,hand,band,carryingOrder)) {
             stopScavenging();
+            if (hand.recovery.critical())
+                Continuity.suspend(hand,band,carryingOrder,hand.recovery.urgent()?"先治疗伤势":"寻找食物");
             CrewBrain.advance(level,hand,band);
             return;
         }
@@ -362,7 +375,8 @@ final class HandBrain {
         }
         if (hand.hunger() >= 80 && (order == Order.WORK || order == Order.PATROL)) {
             hand.jobs.pauseWork(hand);
-            roam(hand.blockPosition(), 5, 0.55);
+            hand.getNavigation().stop();
+            cn.minerealms.astracivilization.storage.NpcDeliberation.consider(hand,"等补给","附近没有可取用的食物，请补充口粮。",true);
             return;
         }
         if (order == Order.WORK && StockInquiry.visit(level,band,hand)) {
@@ -645,9 +659,23 @@ final class HandBrain {
                 && NpcCombat.inReachOfPursuit(hand, target, 48);
     }
 
+    private boolean squadMate(PathfinderMob other) {
+        if (!(other instanceof HandEntity fellow) || fellow.protectedResident() || fellow.getTradingPlayer() != null) return false;
+        if (hand.commander() == null) return !hand.protectedResident() && sameVillage(fellow);
+        if (!hand.commander().equals(fellow.commander())) return false;
+        var band = BandData.get((ServerLevel)hand.level()).owned(hand.commander());
+        return band != null && band.hands.containsKey(hand.getUUID()) && band.hands.containsKey(fellow.getUUID());
+    }
+
     private void fight(LivingEntity target, boolean canAdvance) {
         hand.getLookControl().setLookAt(target,30,30);
         hand.setTarget(target);
+        if (hand.getTarget() != target) {
+            stopVillageDefense();
+            return;
+        }
+        boolean cooperate = canAdvance && !hand.protectedResident() && !hand.isBaby();
+        if (cooperate) formation.engaged(target);
         hand.setCombatReady(true);
         if (!hand.rangedStance() && !hand.isUsingItem()) hand.readyMeleeWeapon();
         var level = (ServerLevel)hand.level();
@@ -660,6 +688,14 @@ final class HandBrain {
             return;
         }
         if (!withinMeleeReach(target)) {
+            if (cooperate && formation.survey(level, target, this::squadMate,
+                    other -> other instanceof HandEntity fellow && hand.recovery.canGiveFieldAid(fellow),
+                    other -> other instanceof HandEntity fellow && hand.recovery.fieldAid(fellow),
+                    pos -> !lockedFromAssistance && formationAllowed(pos))) {
+                stopRangedAttack();
+                combat.stopDig();
+                return;
+            }
             boolean finishingMeleeSwing = hand.swinging && hand.swingingArm == InteractionHand.MAIN_HAND
                     && HandEntity.isMeleeWeapon(hand.getMainHandItem());
             boolean closingForMelee = canAdvance && !hand.needsWeapon() && combat.shouldCloseForMelee(target);
@@ -671,6 +707,7 @@ final class HandBrain {
             if (closingForMelee) {
                 stopRangedAttack();
                 combat.stopDig();
+                if (cooperate && approachInFormation(level, target)) return;
                 walk(target.blockPosition(), 1.15);
                 return;
             }
@@ -688,6 +725,10 @@ final class HandBrain {
             var village = VillageRules.home(hand);
             if (!finishingMeleeSwing && combat.takeFiringPosition(level, target, pos -> village == null || village.canRespondFrom(pos))) {
                 hand.setRangedStance(true);
+                combat.stopDig();
+                return;
+            }
+            if (cooperate && approachInFormation(level, target)) {
                 combat.stopDig();
                 return;
             }
@@ -709,6 +750,15 @@ final class HandBrain {
         combat.stopDig();
         hand.getNavigation().stop();
         strike(target);
+    }
+
+    private boolean formationAllowed(BlockPos pos) {
+        var village = VillageRules.home(hand);
+        return village == null || village.canRespondFrom(pos);
+    }
+
+    private boolean approachInFormation(ServerLevel level, LivingEntity target) {
+        return formation.approach(level, target, this::formationAllowed);
     }
 
     private void strike(LivingEntity target) {
@@ -761,6 +811,12 @@ final class HandBrain {
             return;
         }
         nextPath = hand.tickCount + 12;
+        if (hand.commander() == null && !hand.protectedResident()) {
+            var village = VillageRules.home(hand);
+            var cover = formation.behindAlly((ServerLevel)hand.level(), danger, this::squadMate,
+                    pos -> village != null && village.canRespondFrom(pos));
+            if (cover != null && escapeTo(cover, danger)) return;
+        }
         BlockPos home = local(hand.getBrain().getMemory(MemoryModuleType.HOME).orElse(null));
         boolean night = hand.level().isNight();
         if (night && escapeTo(home, danger)) return;
@@ -906,6 +962,7 @@ final class HandBrain {
             stopRangedAttack();
             combat.stopDig();
             combat.clearMovement();
+            finishFormation();
             hand.setCombatReady(false);
             hand.setTarget(null);
             hand.getNavigation().stop();
@@ -919,7 +976,12 @@ final class HandBrain {
         hand.setRangedStance(false);
     }
 
+    private void finishFormation() {
+        formation.finish(this::squadMate, true, hand.valuables, hand.provisions, hand.getInventory());
+    }
+
     private void clearCombat() {
+        finishFormation();
         stopRangedAttack();
         combat.stopDig();
         combat.clearMovement();

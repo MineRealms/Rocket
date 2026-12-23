@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
+import cn.minerealms.ImmersiveAstra.storage.NpcDeliberation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -64,11 +65,20 @@ public final class ResidentCivicTests {
             var report=mind.report();
             t.assertTrue(report.contains("心情") && report.contains("作息") && report.contains("生涯")
                     && report.contains("亲属"),"Incomplete life record "+id);
+            NpcDeliberation.outcome(resident,"HAUL",true,40);
+            NpcDeliberation.outcome(resident,"SUPPLY",true,30);
+            NpcDeliberation.consider(resident,"核对物资","先检查库存。",true);
+            var biography=mind.biography();
+            t.assertTrue(biography.contains("朋友") && biography.contains("经历"),"Incomplete biography "+id);
             var backup=resident.saveWithoutId(new net.minecraft.nbt.CompoundTag());
             resident.discard();
             var restored=(PathfinderMob)type.create(level);
             restored.load(backup);
             var next=ResidentBehavior.social(restored);
+            t.assertTrue(NpcDeliberation.familiarity(restored,"MAKE")>0
+                    && NpcDeliberation.familiarity(restored,"REPAIR")==0
+                    && NpcDeliberation.report(restored).contains("核对物资")
+                    && next.biography().equals(biography),"Lost individual decision history "+id);
             var reloaded=cn.minerealms.ImmersiveAstra.storage.ResidentPose.read(restored);
             t.assertTrue(reloaded.mood().equals("RESCUE") && reloaded.gesture().equals("NONE") && !reloaded.speaking(),
                     "Missing expression or replayed transient motion "+id);
@@ -92,6 +102,8 @@ public final class ResidentCivicTests {
         t.assertTrue(seen.containsAll(java.util.List.of("lunar_villager","pump_engineer","venus_resident",
                 "mercury_solar_clerk","europa_medusan","proxima_ant_grower","proxima_fungal_guard",
                 "mars_city_grower","interstellar_banker")),"Missing civilization "+seen);
+        t.assertTrue(seen.size()>=33,"Dropped resident profiles "+seen);
+        com.mojang.logging.LogUtils.getLogger().info("RESIDENT80_RELOAD count={} goals=true biography=true skillTransfer=true",seen.size());
         com.mojang.logging.LogUtils.getLogger().info("RESIDENT58_MEMORIES count={} road=true repayment=true reconciliation=true emotionReload=true",seen.size());
         com.mojang.logging.LogUtils.getLogger().info("RESIDENT40_PROFILES count={} types={}",seen.size(),seen);
         t.succeed();
