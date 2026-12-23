@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import cn.minerealms.ImmersiveAstra.storage.NpcSocial;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeGuard;
@@ -574,6 +575,7 @@ public final class ResidentBehavior {
 
     private boolean acceptsDrop(ItemStack stack) {
         return (valuable(stack) || (biological() ? NpcMedicine.safeFood(stack, mob) || NpcMedicine.healingPotion(stack)
+                || NpcFarm.supply(stack) || cn.minerealms.ImmersiveAstra.storage.NpcKitchen.supply(mob, stack)
                 : stack.is(Items.COPPER_INGOT))) && inventory().canAddItem(stack);
     }
 

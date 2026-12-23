@@ -1,0 +1,23 @@
+def addon = rootProject.name == 'astra-addons'
+def templates = rootProject.file(addon ? '../../forge/gradle/shared' : '../forge/gradle/shared')
+def foodPackage = addon ? 'cn.minerealms.astracivilization.storage' : 'cn.minerealms.ImmersiveAstra.storage'
+def foodSources = tasks.register('generateNpcFood', Copy) {
+    from(templates) {
+        include 'NpcFood.java.template', 'NpcKitchen.java.template', 'NpcFarm.java.template', 'NpcMeals.java.template', 'NpcFoodEvents.java.template'
+        if (addon) include 'NpcFoodGameTests.java.template'
+        filter { line -> line.replace('net.minecraftforge.event.OnDatapackSyncEvent', 'net.neoforged.neoforge.event.OnDatapackSyncEvent')
+                .replace('net.minecraftforge.eventbus.api.SubscribeEvent', 'net.neoforged.bus.api.SubscribeEvent')
+                .replace('net.minecraftforge.fml.common.Mod.EventBusSubscriber', 'net.neoforged.fml.common.EventBusSubscriber')
+                .replace('net.minecraftforge.gametest.', 'net.neoforged.neoforge.gametest.')
+                .replace('stack.setTag(tag);', 'stack.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(tag));')
+                .replace('named.setHoverName(Component.literal("Reserved lunch"));', 'named.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("Reserved lunch"));')
+                .replace('new ShapelessRecipe(recipeId, "npc-food",', 'new ShapelessRecipe("npc-food",')
+                .replace('installed.add(fixture);', 'installed.add(new net.minecraft.world.item.crafting.RecipeHolder<>(recipeId, fixture));') }
+    }
+    from(new File(templates, 'neo')) { include '*.java.template' }
+    into layout.buildDirectory.dir('generated/sources/npcFood')
+    filteringCharset = 'UTF-8'
+    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: foodPackage, FOOD_MOD_ID: addon ? 'bandfolk' : 'immersiveastra'])
+    rename { it.replace('.template', '') }
+}
+sourceSets.main.java.srcDir(foodSources)

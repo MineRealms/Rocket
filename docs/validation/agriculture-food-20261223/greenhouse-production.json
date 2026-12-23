@@ -1,0 +1,17 @@
+{
+  "loader": "Forge 1.20.1",
+  "gtmfoVersion": "0.0.9",
+  "machine": "native formed greenhouse multiblock",
+  "inputsPerRun": {"plantingItemCount": 1, "waterMb": 2000},
+  "power": "QA tick supply into a real MV energy hatch; no progress or output modification",
+  "observationTick": 2652,
+  "runs": [
+    {"circuit": 4, "naturalLighting": false, "energyConsumedEu": 241680, "waterRemainingMb": 0, "inputRemaining": [], "circuitRetained": true, "output": {"immersiveastra:martian_lantern_seeds": 1, "immersiveastra:martian_lantern_fruit": 6}, "passed": true},
+    {"circuit": 5, "naturalLighting": false, "energyConsumedEu": 285840, "waterRemainingMb": 0, "inputRemaining": [], "circuitRetained": true, "output": {"immersiveastra:martian_salt_tuber": 7}, "passed": true},
+    {"circuit": 6, "naturalLighting": false, "energyConsumedEu": 242040, "waterRemainingMb": 0, "inputRemaining": [], "circuitRetained": true, "output": {"immersiveastra:proxima_dusk_berry": 7}, "passed": true},
+    {"circuit": 7, "naturalLighting": false, "energyConsumedEu": 285720, "waterRemainingMb": 0, "inputRemaining": [], "circuitRetained": true, "output": {"immersiveastra:proxima_frost_cap": 7}, "passed": true},
+    {"circuit": 8, "naturalLighting": false, "energyConsumedEu": 289560, "waterRemainingMb": 0, "inputRemaining": [], "circuitRetained": true, "output": {"immersiveastra:dustroot_seeds": 1, "immersiveastra:dustroot": 6}, "passed": true}
+  ],
+  "passed": true,
+  "errors": []
+}

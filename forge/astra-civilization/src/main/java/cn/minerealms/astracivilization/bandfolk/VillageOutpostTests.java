@@ -379,9 +379,16 @@ public final class VillageOutpostTests {
                 state -> state.is(Blocks.FARMLAND));
         cn.minerealms.astracivilization.storage.NpcFarm.census(level, center.asLong(), () -> List.of(farmer, other),
                 actor -> actor == farmer, actor -> false, actor -> {}, actor -> false, actor -> {});
+        worker.work(level, center.asLong(), () -> cells, profile);
+        test.assertTrue(cells.stream().allMatch(pos -> level.isEmptyBlock(pos)
+                        && level.getBlockState(pos.below()).is(Blocks.DIRT)),
+                "A farmer without supplies created farmland or crops");
+        farmer.getInventory().addItem(new ItemStack(Items.WHEAT_SEEDS, 3));
+        farmer.getInventory().addItem(new ItemStack(Items.IRON_HOE));
         test.onEachTick(() -> worker.work(level, center.asLong(), () -> cells, profile));
         test.succeedWhen(() -> test.assertTrue(cells.stream().filter(pos -> level.getBlockState(pos).is(Blocks.WHEAT)).count() == 2
-                        && cells.stream().filter(pos -> level.getBlockState(pos.below()).is(Blocks.FARMLAND)).count() == 2,
+                        && cells.stream().filter(pos -> level.getBlockState(pos.below()).is(Blocks.FARMLAND)).count() == 2
+                        && farmer.getInventory().countItem(Items.WHEAT_SEEDS) == 1,
                 "The farmer did not cultivate exactly one tile per resident"));
     }
 

@@ -14,22 +14,45 @@ import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.HoeItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraftforge.event.ForgeEventFactory;
 
 /** Shares a crop quota and short work reservations among the residents of a settlement. */
 public final class NpcFarm {
     private static final int ROLE_INTERVAL = 2400;
     private static final String LAST_CHANGE = "AstraFarmRoleChanged";
     private static final Map<ServerLevel, Map<Long, Settlement>> LEVELS = new WeakHashMap<>();
+    private static final TagKey<Block> SOILS = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath("bandfolk", "farm_soils"));
+
+    public interface Learning {
+        default void arrive(boolean success) {}
+        default void depart(BlockPos pos) {}
+        default void blocked(BlockPos pos) {}
+        default void interrupt() {}
+        default void result(String action, boolean success, int effort) {}
+        default double storeCost(BlockPos pos) { return 0; }
+    }
 
     public record Profile(List<Block> crops, BlockState soil, Predicate<BlockState> prepared, boolean raisedBeds) {
         public Profile(List<Block> crops, BlockState soil, Predicate<BlockState> prepared) {
@@ -107,12 +130,18 @@ public final class NpcFarm {
     private long deadline;
     private long group;
 
-    private final ResidentMind learning;
+    private final Learning learning;
+    private final Supplier<SimpleContainer> supplies;
 
-    public NpcFarm(PathfinderMob mob) { this(mob, null); }
+    public NpcFarm(PathfinderMob mob) {
+        this(mob, () -> mob instanceof AbstractVillager villager ? villager.getInventory() : null, null);
+    }
 
-    public NpcFarm(PathfinderMob mob, ResidentMind learning) {
+    public NpcFarm(PathfinderMob mob, Supplier<SimpleContainer> supplies) { this(mob, supplies, null); }
+
+    public NpcFarm(PathfinderMob mob, Supplier<SimpleContainer> supplies, Learning learning) {
         this.mob = mob;
+        this.supplies = supplies;
         this.learning = learning;
     }
 
@@ -120,7 +149,7 @@ public final class NpcFarm {
         long now = level.getGameTime();
         if (group != key) stop(level);
         group = key;
-        if (!ForgeEventFactory.getMobGriefingEvent(level, mob)) {
+        if (!NpcFarmPlatform.mayGrief(level, mob)) {
             stop(level);
             return false;
         }
@@ -178,7 +207,7 @@ public final class NpcFarm {
     }
 
     private boolean approach(ServerLevel level, BlockPos pos) {
-        var approach = NpcStoragePath.approach(level, mob, pos);
+        var approach = NpcFarmPlatform.approach(level, mob, pos);
         if (approach == null || !approach.canReach() || approach.isDone() || !mob.getNavigation().moveTo(approach, .95))
             return false;
         if (learning != null) learning.depart(pos);
@@ -205,10 +234,17 @@ public final class NpcFarm {
 
     private boolean reaches(ServerLevel level, BlockPos pos) {
         return pos.closerToCenterThan(mob.position(), 2.75)
-                && NpcStoragePath.canReachFrom(level, mob, pos, mob.getEyePosition());
+                && NpcFood.reaches(level, mob, pos);
     }
 
-    private static boolean isCrop(BlockState state, Profile profile) { return profile.crops().contains(state.getBlock()); }
+    private static boolean isCrop(BlockState state, Profile profile) {
+        return profile.crops().contains(state.getBlock())
+                || state.getBlock() instanceof CropBlock && state.is(BlockTags.CROPS);
+    }
+
+    private static boolean prepared(BlockState ground, Profile profile) {
+        return profile.prepared().test(ground) || ground.getBlock() instanceof FarmBlock || ground.is(SOILS);
+    }
 
     public static boolean cultivable(ServerLevel level, BlockPos pos, Profile profile) {
         if (!level.hasChunkAt(pos) || !level.isEmptyBlock(pos.above())) return false;
@@ -218,13 +254,17 @@ public final class NpcFarm {
                 && level.getBlockState(pos.below(2)).is(Blocks.COARSE_DIRT);
         boolean raised = profile.raisedBeds() && ground.isAir()
                 && level.getBlockState(pos.below(2)).isFaceSturdy(level, pos.below(2), Direction.UP);
-        return (state.isAir() || isCrop(state, profile)) && (markedSoil || raised || profile.prepared().test(ground));
+        return !level.getFluidState(pos).isSource() && !state.hasBlockEntity()
+                && (state.isAir() || isCrop(state, profile)) && (markedSoil || raised || prepared(ground, profile));
     }
 
-    private static boolean needsWork(ServerLevel level, BlockPos pos, Profile profile) {
+    private boolean needsWork(ServerLevel level, BlockPos pos, Profile profile) {
         if (!cultivable(level, pos, profile)) return false;
         var state = level.getBlockState(pos);
-        if (state.isAir()) return true;
+        if (state.isAir()) {
+            var bag = supplies.get();
+            return bag != null && seedSlot(bag, profile, null) >= 0 && canPrepare(bag, level.getBlockState(pos.below()), profile);
+        }
         var age = ageOf(state);
         return age != null && state.getValue(age).equals(age.getPossibleValues().stream().max(Integer::compareTo).orElseThrow());
     }
@@ -236,26 +276,119 @@ public final class NpcFarm {
     }
 
     private void tend(ServerLevel level, BlockPos pos, Profile profile) {
-        if (!needsWork(level, pos, profile)) return;
+        if (!needsWork(level, pos, profile) || !NpcFarmPlatform.mayGrief(level, mob)) return;
+        var bag = supplies.get();
+        if (bag == null) return;
         var crop = level.getBlockState(pos);
         if (!crop.isAir()) {
             var age = ageOf(crop);
-            if (age != null && level.setBlockAndUpdate(pos, crop.setValue(age, 0))) {
-                for (var stack : Block.getDrops(crop, level, pos, null)) mob.spawnAtLocation(stack);
-                mob.swing(InteractionHand.MAIN_HAND);
+            if (age == null) return;
+            var drops = new ArrayList<>(Block.getDrops(crop, level, pos, null, mob, ItemStack.EMPTY));
+            if (!level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState())) return;
+            var planted = crop.setValue(age, age.getPossibleValues().stream().min(Integer::compareTo).orElseThrow());
+            ItemStack seed = ItemStack.EMPTY;
+            for (var stack : drops) if (seedMatches(stack, crop.getBlock())) { seed = stack; break; }
+            int carried = seed.isEmpty() ? seedSlot(bag, profile, crop.getBlock()) : -1;
+            if ((!seed.isEmpty() || carried >= 0) && planted.canSurvive(level, pos)
+                    && level.setBlockAndUpdate(pos, planted)) {
+                if (!seed.isEmpty()) seed.shrink(1); else bag.removeItem(carried, 1);
             }
+            for (var stack : drops) collect(bag, stack);
+            mob.swing(InteractionHand.MAIN_HAND);
             return;
         }
         var ground = level.getBlockState(pos.below());
-        boolean till = !profile.prepared().test(ground);
-        if (till && (!level.isUnobstructed(profile.soil(), pos.below(), CollisionContext.empty())
-                || !level.setBlockAndUpdate(pos.below(), profile.soil()))) return;
-        var planted = profile.crops().get(Math.floorMod(pos.getX() + pos.getZ(), profile.crops().size())).defaultBlockState();
-        if (!planted.canSurvive(level, pos)) {
+        int seed = seedSlot(bag, profile, null);
+        if (seed < 0) return;
+        boolean till = !prepared(ground, profile);
+        boolean hoe = till && profile.soil().getBlock() instanceof FarmBlock;
+        int material = till ? materialSlot(bag, profile, hoe) : -1;
+        var soil = profile.soil();
+        if (hoe && soil.hasProperty(FarmBlock.MOISTURE)) soil = soil.setValue(FarmBlock.MOISTURE, 0);
+        if (till && (material < 0 || !level.isUnobstructed(soil, pos.below(), CollisionContext.empty())
+                || !level.setBlockAndUpdate(pos.below(), soil))) return;
+        seed = plantingSeedSlot(bag, profile, level, pos);
+        if (seed < 0) {
             if (till) level.setBlockAndUpdate(pos.below(), ground);
             return;
         }
-        if (level.setBlockAndUpdate(pos, planted)) mob.swing(InteractionHand.MAIN_HAND);
+        var planted = ((BlockItem) bag.getItem(seed).getItem()).getBlock().defaultBlockState();
+        if (!level.setBlockAndUpdate(pos, planted)) {
+            if (till) level.setBlockAndUpdate(pos.below(), ground);
+            return;
+        }
+        bag.removeItem(seed, 1);
+        if (till) {
+            if (hoe) {
+                var tool = bag.getItem(material);
+                tool.setDamageValue(tool.getDamageValue() + 1);
+                if (tool.getDamageValue() >= tool.getMaxDamage()) bag.removeItem(material, 1);
+                bag.setChanged();
+            } else {
+                bag.removeItem(material, 1);
+                if (!ground.isAir()) for (var stack : Block.getDrops(ground, level, pos.below(), null, mob, ItemStack.EMPTY))
+                    collect(bag, stack);
+            }
+        }
+        mob.swing(InteractionHand.MAIN_HAND);
+    }
+
+    private void collect(SimpleContainer bag, ItemStack stack) {
+        if (stack.isEmpty()) return;
+        var left = bag.addItem(stack);
+        if (!left.isEmpty()) mob.spawnAtLocation(left);
+    }
+
+    private static boolean seedMatches(ItemStack seed, Block crop) {
+        return NpcFood.ordinary(seed) && seed.getItem() instanceof BlockItem item && item.getBlock() == crop;
+    }
+
+    private static int seedSlot(SimpleContainer bag, Profile profile, Block matching) {
+        for (int i = 0; i < bag.getContainerSize(); i++) {
+            var stack = bag.getItem(i);
+            if (!(stack.getItem() instanceof BlockItem item) || !NpcFood.ordinary(stack)) continue;
+            if (matching == null ? isCrop(item.getBlock().defaultBlockState(), profile) : item.getBlock() == matching) return i;
+        }
+        return -1;
+    }
+
+    private static int plantingSeedSlot(SimpleContainer bag, Profile profile, ServerLevel level, BlockPos pos) {
+        int start = Math.floorMod(pos.getX() + pos.getZ(), bag.getContainerSize());
+        for (int offset = 0; offset < bag.getContainerSize(); offset++) {
+            int slot = (start + offset) % bag.getContainerSize();
+            var stack = bag.getItem(slot);
+            if (!(stack.getItem() instanceof BlockItem item) || !NpcFood.ordinary(stack)) continue;
+            var plant = item.getBlock().defaultBlockState();
+            if (isCrop(plant, profile) && plant.canSurvive(level, pos)) return slot;
+        }
+        return -1;
+    }
+
+    private static boolean canPrepare(SimpleContainer bag, BlockState ground, Profile profile) {
+        return prepared(ground, profile) || materialSlot(bag, profile, profile.soil().getBlock() instanceof FarmBlock) >= 0;
+    }
+
+    private static int materialSlot(SimpleContainer bag, Profile profile, boolean hoe) {
+        for (int i = 0; i < bag.getContainerSize(); i++) {
+            var stack = bag.getItem(i);
+            if (!NpcFood.ordinary(stack)) continue;
+            if (hoe ? stack.getItem() instanceof HoeItem && stack.isDamageableItem() && stack.getDamageValue() < stack.getMaxDamage()
+                    : stack.getItem() instanceof BlockItem item && (item.getBlock() == profile.soil().getBlock()
+                    || BuiltInRegistries.BLOCK.getKey(profile.soil().getBlock()).toString().equals("immersiveastra:settlement_planter")
+                    && stack.is(Items.DIRT))) return i;
+        }
+        return -1;
+    }
+
+    public static boolean supply(ItemStack stack) {
+        if (!NpcFood.ordinary(stack)) return false;
+        if (stack.getItem() instanceof HoeItem) return true;
+        if (!(stack.getItem() instanceof BlockItem item)) return false;
+        var state = item.getBlock().defaultBlockState();
+        var id = BuiltInRegistries.BLOCK.getKey(item.getBlock()).getPath();
+        return item.getBlock() instanceof CropBlock || state.is(BlockTags.CROPS) || state.is(SOILS)
+                || state.is(Blocks.DIRT) || state.is(Blocks.ROOTED_DIRT) || id.equals("martian_salt_marl") || id.equals("settlement_planter")
+                || id.equals("cultivated_regolith") || id.equals("proxima_dusk_briar") || id.equals("proxima_frost_colony");
     }
 
     private static @Nullable IntegerProperty ageOf(BlockState crop) {

@@ -1,0 +1,41 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:martian_lantern_crop",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_tuber_crop",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:dustroot_crop",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:silvermoss_crop",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_dusk_briar",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_frost_colony",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:sulfur_cress_crop",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:prism_grain_crop",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:europan_iceleaf_crop",
+      "required": false
+    }
+  ]
+}

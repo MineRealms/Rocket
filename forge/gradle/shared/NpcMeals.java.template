@@ -1,0 +1,29 @@
+package @PACKAGE@;
+
+import java.util.function.IntConsumer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** Food-only daily integration for residents without the Forge social system. */
+public final class NpcMeals {
+    private NpcMeals() {}
+
+    public static void tick(PathfinderMob mob, SimpleContainer supplies, int hunger, IntConsumer fed) {
+        if (!(mob.level() instanceof ServerLevel level) || mob.isBaby() || mob.isSleeping() || mob.getTarget() != null) return;
+        long now = level.getGameTime();
+        long time = Math.floorMod(level.getDayTime(), 24000L);
+        var memory = NpcFood.memory(mob);
+        boolean crew = hunger >= 0;
+        boolean mealTime = time < 1500 || time >= 5200 && time < 6800 || time >= 11300 && time < 12500 || time >= 23500;
+        if (mealTime && (crew ? hunger >= 45 : NpcFood.count(supplies, mob) >= 3)
+                && (!memory.contains("Ate") || now - memory.getLong("Ate") >= (crew ? 200 : 24000))) {
+            int nutrition = NpcFood.consume(supplies, NpcFood.choose(supplies, mob), mob);
+            if (nutrition > 0 && crew) fed.accept((int) Math.min(100L, nutrition * 8L));
+        }
+        if (!crew && mob.tickCount % 240 < 20) {
+            if (NpcFood.count(supplies, mob) < 6) NpcKitchen.make(mob, supplies, null);
+            else NpcKitchen.makeVaried(mob, supplies);
+        }
+    }
+}

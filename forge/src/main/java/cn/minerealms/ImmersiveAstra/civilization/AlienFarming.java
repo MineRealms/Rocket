@@ -27,7 +27,15 @@ final class AlienFarming extends Goal {
         this.mob = mob;
         this.resident = resident;
         bornCultivator = growerType(mob);
-        farm = new NpcFarm(mob, new ResidentMind(mob));
+        var mind = new ResidentMind(mob);
+        farm = new NpcFarm(mob, resident::inventory, new NpcFarm.Learning() {
+            @Override public void arrive(boolean success) { mind.arrive(success); }
+            @Override public void depart(BlockPos pos) { mind.depart(pos); }
+            @Override public void blocked(BlockPos pos) { mind.blocked(pos); }
+            @Override public void interrupt() { mind.interrupt(); }
+            @Override public void result(String action, boolean success, int effort) { mind.result(action, success, effort); }
+            @Override public double storeCost(BlockPos pos) { return mind.storeCost(pos); }
+        });
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 

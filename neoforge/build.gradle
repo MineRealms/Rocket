@@ -11,6 +11,7 @@ def common = repository.dir('common')
 
 base.archivesName = 'immersiveastra-neoforge'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+apply from: rootProject.file('../forge/gradle/npc-food-neoforge.gradle')
 neoForge {
     version = neoforge_version
     parchment {
@@ -110,6 +111,12 @@ tasks.named('processResources') {
     from translations
     from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/**/asteroid_belt.json', 'data/immersiveastra/damage_type/expedition_*.json', 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json', 'data/immersiveastra/heavy_titan_fitout.json', 'data/immersiveastra/heavy_kepler.json' }
     from(new File(legacy, 'src/main/resources')) {
+        ['sulfur_cress', 'prism_grain', 'europan_iceleaf'].each { crop ->
+            include "data/immersiveastra/loot_tables/blocks/${crop}_crop.json"
+        }
+        eachFile { file -> file.path = file.path.replace('/loot_tables/', '/loot_table/') }
+    }
+    from(new File(legacy, 'src/main/resources')) {
         ['ceres', 'jupiter_orbit', 'io', 'europa', 'ganymede', 'saturn_rings',
          'enceladus', 'titan', 'pluto', 'barnarda_c'].each { target ->
             ['dimension','worldgen/biome','worldgen/noise','worldgen/noise_settings','worldgen/configured_feature',
@@ -124,6 +131,10 @@ tasks.named('processResources') {
     from(assets) {
         into 'assets/immersiveastra'
         include rootProject.file('civilization-assets.txt').readLines('UTF-8')
+        ['sulfur_cress', 'prism_grain', 'europan_iceleaf'].each { crop ->
+            include "blockstates/${crop}_crop.json", "models/block/${crop}_crop_*.json", "models/item/${crop}.json"
+        }
+        include 'blockstates/settlement_planter.json'
         ['carbon_crust', 'silicate_crust', 'meteoric_iron', 'frost_breccia', 'void_breccia', 'carbon_seam', 'olivine_seam', 'nickel_seam', 'ice_seam', 'resonant_seam', 'salvage_bulkhead', 'salvage_deck', 'salvage_rib', 'relay_strip', 'relay_console', 'survey_cache', 'corsair_skiff', 'transfer_pod', 'orbital_atlas', 'belt_pack', 'argon_drive', 'xenon_drive', 'helium_drive', 'argon_cell', 'xenon_cell', 'helium_cell', 'survey_record', 'phase_sample'].each { name ->
             include "models/item/${name}.json", "blockstates/${name}.json"
         }

@@ -2,8 +2,11 @@ package cn.minerealms.ImmersiveAstra.environment.settlement;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
@@ -15,6 +18,7 @@ import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -38,6 +42,8 @@ public final class ProvisionCounter extends BaseEntityBlock {
     static final int RATION_SLOT = 2;
     private static final int CROP_SLOT = 0, FUEL_SLOT = 1;
     private static final int REACH = 32;
+    private static final TagKey<Item> PROVISION_CROPS = TagKey.create(Registries.ITEM,
+            ResourceLocation.fromNamespaceAndPath("immersiveastra", "provision_crops"));
 
     ProvisionCounter(Properties properties) { super(properties); }
 
@@ -100,7 +106,10 @@ public final class ProvisionCounter extends BaseEntityBlock {
     }
 
     private static boolean isCrop(ItemStack stack) {
-        return stack.is(Items.POTATO) || stack.is(Items.CARROT) || stack.is(Items.BEETROOT) || stack.is(Items.WHEAT);
+        if (!stack.is(PROVISION_CROPS)) return false;
+        var food = stack.getFoodProperties(null);
+        return food == null || food.getEffects().stream().noneMatch(effect -> effect.getFirst() != null
+                && effect.getFirst().getEffect().getCategory() == net.minecraft.world.effect.MobEffectCategory.HARMFUL);
     }
 
     private static boolean isFuel(ItemStack stack) { return stack.is(Items.CHARCOAL) || stack.is(Items.COAL); }

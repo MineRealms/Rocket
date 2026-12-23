@@ -1,0 +1,15 @@
+{
+  "loader": "Forge 1.20.1",
+  "food": "immersiveastra:martian_stew",
+  "path": "client item use through normal completion",
+  "foodLevelBefore": 0,
+  "foodLevelAfter": 9,
+  "remainder": {"item": "minecraft:bowl", "count": 1},
+  "gtmfo": {"fruit": 1.0, "vegetable": 1.0, "grain": 0.0, "protein": 0.0, "dairy": 0.0},
+  "diet": {"fruits": 0.075, "vegetables": 0.075, "grains": 0.0, "proteins": 0.0, "sugars": 0.0},
+  "solOnion": {"trackCount": 1, "foodDiversity": 2.25},
+  "gtmfoNutrientsTemporarilyEnabledInQaMemory": true,
+  "originalConfigAndPlayerStateRestored": true,
+  "passed": true,
+  "errors": []
+}

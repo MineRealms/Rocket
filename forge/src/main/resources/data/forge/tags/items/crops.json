@@ -1,7 +1,41 @@
 {
   "replace": false,
   "values": [
-    "immersiveastra:martian_lantern_fruit",
-    "immersiveastra:martian_salt_tuber"
+    {
+      "id": "immersiveastra:martian_salt_tuber",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_lantern_fruit",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:dustroot",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:silvermoss",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_dusk_berry",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_frost_cap",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:sulfur_cress",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:prism_grain",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:europan_iceleaf",
+      "required": false
+    }
   ]
 }

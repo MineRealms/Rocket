@@ -1,0 +1,92 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.AbstractCookingRecipe;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+
+final class NpcKitchenPlatform {
+    private record Cache(long until, List<NpcKitchen.Recipe> recipes) {}
+    private static final Map<RecipeManager, Cache> CACHE = new WeakHashMap<>();
+    private NpcKitchenPlatform() {}
+    static void invalidate(ServerLevel level) { CACHE.remove(level.getRecipeManager()); }
+
+    static List<NpcKitchen.Recipe> recipes(ServerLevel level) {
+        var manager = level.getRecipeManager();
+        var cache = CACHE.get(manager);
+        if (cache != null && level.getGameTime() < cache.until()) return cache.recipes();
+        var source = manager.getRecipes();
+        var list = new ArrayList<NpcKitchen.Recipe>();
+        for (var holder : source) {
+            var recipe = holder.value();
+            if (recipe.isSpecial() || recipe.getIngredients().isEmpty() || recipe.getIngredients().size() > 9
+                    || recipe.getResultItem(level.registryAccess()).getFoodProperties(null) == null) continue;
+            if (recipe instanceof CraftingRecipe craft) list.add(new Craft(holder.id(), craft));
+            else if (recipe instanceof AbstractCookingRecipe cook
+                    && cook.getIngredients().size() == 1
+                    && (cook.getType() == RecipeType.SMELTING || cook.getType() == RecipeType.SMOKING)) list.add(new Cook(holder.id(), cook));
+        }
+        list.sort(Comparator.comparing(recipe -> recipe.id().toString()));
+        var result = List.copyOf(list.subList(0, Math.min(2048, list.size())));
+        CACHE.put(manager, new Cache(level.getGameTime() + 100, result));
+        return result;
+    }
+
+    private record Craft(ResourceLocation id, CraftingRecipe recipe) implements NpcKitchen.Recipe {
+        public List<Ingredient> ingredients() { return recipe.getIngredients(); }
+        public int width() { return recipe instanceof ShapedRecipe shaped ? shaped.getWidth() : 0; }
+        public Block station() { return Blocks.CRAFTING_TABLE; }
+        public int cookingTime() { return 0; }
+        public int fuel(ItemStack stack) { return 0; }
+        public ItemStack preview(ServerLevel level) { return recipe.getResultItem(level.registryAccess()); }
+        public boolean active(ServerLevel level) { return level.getRecipeManager().byKey(id).map(RecipeHolder::value).orElse(null) == recipe; }
+        public NpcKitchen.Result evaluate(ServerLevel level, List<ItemStack> slots) {
+            var input = CraftingInput.of(3, 3, slots);
+            if (!recipe.matches(input, level)) return null;
+            var returned = recipe.getRemainingItems(input);
+            var remainders = new ArrayList<ItemStack>(java.util.Collections.nCopies(9, ItemStack.EMPTY));
+            for (int i = 0; i < returned.size(); i++) remainders.set(i / input.width() * 3 + i % input.width(), returned.get(i));
+            return new NpcKitchen.Result(recipe.assemble(input, level.registryAccess()), remainders);
+        }
+    }
+
+    private record Cook(ResourceLocation id, AbstractCookingRecipe recipe) implements NpcKitchen.Recipe {
+        public List<Ingredient> ingredients() { return recipe.getIngredients(); }
+        public int width() { return 0; }
+        public Block station() { return recipe.getType() == RecipeType.SMOKING ? Blocks.SMOKER : Blocks.FURNACE; }
+        public int cookingTime() { return Math.max(1, recipe.getCookingTime()); }
+        public int fuel(ItemStack stack) { return stack.getBurnTime(recipe.getType()); }
+        public ItemStack preview(ServerLevel level) { return recipe.getResultItem(level.registryAccess()); }
+        public boolean active(ServerLevel level) { return level.getRecipeManager().byKey(id).map(RecipeHolder::value).orElse(null) == recipe; }
+        public NpcKitchen.Result evaluate(ServerLevel level, List<ItemStack> slots) {
+            var input = new SingleRecipeInput(slots.get(0));
+            return recipe.matches(input, level) ? new NpcKitchen.Result(recipe.assemble(input, level.registryAccess()),
+                    recipe.getRemainingItems(input)) : null;
+        }
+    }
+
+    static ItemStack fuelRemainder(ItemStack stack) { return stack.getCraftingRemainingItem(); }
+    static boolean stationAvailable(ServerLevel level, BlockPos pos, boolean cooking) {
+        if (!cooking) return true;
+        if (!(level.getBlockEntity(pos) instanceof Container container) || !container.isEmpty()) return false;
+        var data = level.getBlockEntity(pos).saveWithFullMetadata(level.registryAccess());
+        return data.getString("Lock").isEmpty() && !data.contains("LootTable");
+    }
+}

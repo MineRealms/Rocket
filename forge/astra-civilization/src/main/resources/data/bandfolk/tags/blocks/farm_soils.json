@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:farmland",
+    {"id": "farmersdelight:rich_soil_farmland", "required": false},
+    {"id": "immersiveastra:martian_hydroponic_bed", "required": false},
+    {"id": "immersiveastra:martian_salt_marl", "required": false},
+    {"id": "immersiveastra:cultivated_regolith", "required": false},
+    {"id": "immersiveastra:settlement_planter", "required": false}
+  ]
+}

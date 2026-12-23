@@ -1,0 +1,14 @@
+package @PACKAGE@;
+
+import net.minecraftforge.event.OnDatapackSyncEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+
+@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = "@FOOD_MOD_ID@")
+public final class NpcFoodEvents {
+    private NpcFoodEvents() {}
+
+    @SubscribeEvent public static void recipesReloaded(OnDatapackSyncEvent event) {
+        if (event.getPlayer() != null) return;
+        for (var level : event.getPlayerList().getServer().getAllLevels()) NpcKitchen.recipesChanged(level);
+    }
+}

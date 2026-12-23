@@ -155,7 +155,7 @@ public final class BandService {
         for (GlobalPos key:new ArrayList<>(b.marks.keySet())) cleanMark(context,b,key);
         if (b.farmCenter!=null) {
             var level=context.getServer().getLevel(b.farmCenter.dimension());
-            if (level!=null && level.hasChunkAt(b.farmCenter.pos()) && !level.getBlockState(b.farmCenter.pos()).is(Blocks.FARMLAND)) {
+            if (level!=null && level.hasChunkAt(b.farmCenter.pos()) && !HandJobs.farmSoil(level.getBlockState(b.farmCenter.pos()))) {
                 b.farmCenter=null; BandData.get(context).setDirty();
             }
         }
@@ -165,7 +165,7 @@ public final class BandService {
                 || !player.serverLevel().hasChunkAt(pos) || !pos.closerToCenterThan(player.position(),8)) return false;
         ServerLevel level=player.serverLevel(); BandData data=BandData.get(level); Band b=data.owned(player.getUUID());
         if (b==null) return tell(player,"captain_only");
-        if (sneak && level.getBlockState(pos).is(Blocks.FARMLAND)) {
+        if (sneak && HandJobs.farmSoil(level.getBlockState(pos))) {
             b.farmCenter=GlobalPos.of(level.dimension(),pos.immutable()); data.setDirty(); tell(player,"farm"); return true;
         }
         pruneLoadedMarks(level,b);

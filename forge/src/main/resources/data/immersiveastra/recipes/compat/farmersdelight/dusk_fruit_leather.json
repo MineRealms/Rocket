@@ -1,0 +1,27 @@
+{
+  "type": "farmersdelight:cooking",
+  "recipe_book_tab": "misc",
+  "ingredients": [
+    {
+      "item": "immersiveastra:proxima_dusk_berry"
+    },
+    {
+      "item": "immersiveastra:martian_lantern_fruit"
+    },
+    {
+      "item": "minecraft:sugar"
+    }
+  ],
+  "result": {
+    "item": "immersiveastra:dusk_fruit_leather",
+    "count": 2
+  },
+  "experience": 0.2,
+  "cookingtime": 200,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "farmersdelight"
+    }
+  ]
+}

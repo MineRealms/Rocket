@@ -1,0 +1,41 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:martian_salt_tuber",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_tuber_slices",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_baked_tuber",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_stew",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_pita",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_frost_cap",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_night_loaf",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:dustroot",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:habitat_civic_ration",
+      "required": false
+    }
+  ]
+}

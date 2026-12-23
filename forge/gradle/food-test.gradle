@@ -1,0 +1,99 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+// Explicitly enabled, isolated food compatibility fixtures. Optional jars stay outside the default bundle.
+gradle.beforeProject { p -> p.layout.buildDirectory.set(p.file('build/food-qa')) }
+gradle.afterProject { p ->
+    if (p == p.rootProject && p.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        def modsPath = p.providers.gradleProperty('foodModsDir').orNull
+        if (modsPath != null) {
+            if (modsPath.isBlank()) throw new GradleException('foodModsDir needs a directory; quote the complete -P argument in PowerShell')
+            def directory = p.file(modsPath)
+            if (!directory.isDirectory()) throw new GradleException('foodModsDir must name an existing directory')
+            p.repositories.ivy {
+                name = 'foodCompatibilityFixtures'
+                url = directory.toURI()
+                patternLayout { artifact '[artifact].[ext]' }
+                metadataSources { artifact() }
+                content { includeGroup 'local.foodqa' }
+            }
+            directory.listFiles().findAll { it.name.endsWith('.jar') }.sort { it.name }.eachWithIndex { jar, index ->
+                def name = jar.name.substring(0, jar.name.length() - 4)
+                def coordinate = "local.foodqa:${name}:1"
+                def embeddedPaths = new ZipFile(jar).withCloseable { archive ->
+                    archive.entries().findAll {
+                        !it.directory && it.name.startsWith('META-INF/jarjar/') && it.name.endsWith('.jar')
+                    }.collect { it.name }
+                }
+                def embedded = p.objects.fileCollection()
+                if (!embeddedPaths.isEmpty()) {
+                    def extracted = p.layout.buildDirectory.dir("food-qa/embedded/${index}/raw")
+                    def extract = p.tasks.register("extractFoodLibraries${index}", Copy) {
+                        from(p.zipTree(jar)) { include embeddedPaths }
+                        into extracted
+                    }
+                    embeddedPaths.each { path ->
+                        def library = p.renamer.dependency(coordinate) {
+                            dependsOn extract
+                            input = extracted.map { it.file(path) }
+                            output = p.layout.buildDirectory.file("food-qa/embedded/${index}/named/${new File(path).name}")
+                        }
+                        embedded.from(library.map { it.files })
+                    }
+                }
+                def dependency = p.renamer.dependency(coordinate) {
+                    output = p.layout.buildDirectory.file("food-qa/remapped/${jar.name}")
+                    if (!embeddedPaths.isEmpty()) {
+                        dependsOn embedded
+                        inputs.files(embedded)
+                        doLast {
+                            // Renamer visits the outer jar only; nested Minecraft-aware libraries need the same mappings.
+                            def replacements = embedded.files.collectEntries { [(it.name): it] }
+                            def destination = output.get().asFile
+                            def temporary = new File(destination.parentFile, destination.name + '.tmp')
+                            new ZipFile(destination).withCloseable { archive ->
+                                new ZipOutputStream(new FileOutputStream(temporary)).withCloseable { target ->
+                                    archive.entries().each { entry ->
+                                        def copy = new ZipEntry(entry.name)
+                                        copy.time = entry.time
+                                        target.putNextEntry(copy)
+                                        if (!entry.directory) {
+                                            def replacement = embeddedPaths.contains(entry.name) ? replacements[new File(entry.name).name] : null
+                                            byte[] data = replacement ? replacement.bytes : archive.getInputStream(entry).withCloseable { it.readAllBytes() }
+                                            target.write(data)
+                                        }
+                                        target.closeEntry()
+                                    }
+                                }
+                            }
+                            java.nio.file.Files.move(temporary.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                        }
+                    }
+                }
+                p.dependencies.add('runtimeOnly', dependency)
+            }
+        }
+        p.sourceSets.main.java.srcDir p.file('src/foodTest/java')
+        p.sourceSets.main.java.srcDir p.file('src/foodTestForge/java')
+        p.tasks.named('processResources') {
+            from(p.file('src/main/resources/data/immersiveastra/structures/venus_underground_base.nbt')) {
+                into 'data/iafood/structures'
+                rename { 'habitat.nbt' }
+            }
+            from(p.file('astra-civilization/src/main/resources/data/bandfolk/structures/job_yard.nbt')) {
+                into 'data/iafood/structures'
+                rename { 'farm.nbt' }
+            }
+        }
+        p.minecraft.runs.named('gameTestServer') {
+            def instance = p.providers.gradleProperty('gameTestInstance').getOrElse('food-compatibility')
+            workingDir.set(p.layout.buildDirectory.dir("gametests/${instance}"))
+            systemProperty 'forge.enabledGameTestNamespaces', 'iafood'
+            systemProperty 'astra.agriculture.fd', modsPath != null ? 'true' : 'false'
+        }
+        p.tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+            maxHeapSize = p.providers.gradleProperty('foodTestHeap').getOrElse('3g')
+        }
+    }
+}

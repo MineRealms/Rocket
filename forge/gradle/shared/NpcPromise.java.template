@@ -65,6 +65,10 @@ final class NpcPromise {
 
     boolean preparing() {return plan(OFFER)!=null;}
 
+    boolean promisedTo(NpcPromise client) {
+        return with(OFFER,client.id()) && client.with(REQUEST,id());
+    }
+
     // A failed face-to-face request changes the next choice of whom to ask. It is not an order.
     void seek(UUID asked,boolean machine) {
         if (plan(REQUEST)!=null || preparing() || seeking()) return;

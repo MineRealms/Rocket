@@ -1,0 +1,25 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:martian_lantern_fruit",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_stew",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_pita",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:dusk_fruit_leather",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_dusk_berry",
+      "required": false
+    }
+  ]
+}

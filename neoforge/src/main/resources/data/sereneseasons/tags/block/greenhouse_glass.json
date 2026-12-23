@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:s0_window",
+      "required": false
+    }
+  ]
+}

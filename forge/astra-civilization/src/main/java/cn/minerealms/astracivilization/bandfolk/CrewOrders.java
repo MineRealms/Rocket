@@ -305,8 +305,8 @@ final class CrewOrders {
                 if (!worker.isAlive() || p.distanceToSqr(worker) > 9 || !band.hands.containsKey(worker.getUUID()))
                     return reply(p, "请走到本队伙计三格以内");
                 var item = p.getMainHandItem();
-                if (!cn.minerealms.astracivilization.storage.NpcLife.staple(item))
-                    return reply(p, "请手持普通面包、胡萝卜、苹果、烤马铃薯或熟牛肉、鸡肉、猪排、鳕鱼");
+                if (!cn.minerealms.astracivilization.storage.NpcFood.eligible(item, worker))
+                    return reply(p, "请手持可安全日常食用、未命名或保留的食物");
                 if (!worker.provisions.canAddItem(item.copyWithCount(1))) return reply(p, "随身口粮已满");
                 var left = worker.provisions.addItem(item.split(1));
                 if (!left.isEmpty()) { item.grow(left.getCount()); return reply(p, "未能交付"); }

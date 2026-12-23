@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:prism_grain",
+      "required": false
+    }
+  ]
+}

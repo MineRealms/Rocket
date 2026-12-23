@@ -1,0 +1,30 @@
+{
+  "type": "farmersdelight:cooking",
+  "recipe_book_tab": "meals",
+  "ingredients": [
+    {
+      "item": "minecraft:bread"
+    },
+    {
+      "tag": "immersiveastra:foods/cooked_root_vegetables"
+    },
+    {
+      "item": "immersiveastra:martian_lantern_fruit"
+    },
+    {
+      "item": "immersiveastra:proxima_frost_cap"
+    }
+  ],
+  "result": {
+    "item": "immersiveastra:martian_pita",
+    "count": 2
+  },
+  "experience": 0.3,
+  "cookingtime": 200,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "farmersdelight"
+    }
+  ]
+}

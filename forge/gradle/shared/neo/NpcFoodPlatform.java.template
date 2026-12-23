@@ -1,0 +1,42 @@
+package @PACKAGE@;
+
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+
+final class NpcFoodPlatform {
+    private NpcFoodPlatform() {}
+    static int nutrition(ItemStack stack, Mob mob) {
+        var food = stack.getFoodProperties(mob);
+        return food == null ? 0 : food.nutrition();
+    }
+    static boolean safeFood(ItemStack stack, Mob mob) {
+        var food = stack.getFoodProperties(mob);
+        return food != null && food.nutrition() > 0 && food.effects().stream()
+                .noneMatch(effect -> effect.effect() != null
+                        && effect.effect().getEffect().value().getCategory() == MobEffectCategory.HARMFUL);
+    }
+    static boolean ordinary(ItemStack stack) {
+        for (var component : stack.getComponentsPatch().entrySet()) {
+            var key = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(component.getKey());
+            if (key != null && NpcFood.privateKey(key.getPath())) return false;
+        }
+        return !stack.has(DataComponents.CUSTOM_NAME) && stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines().isEmpty()
+                && !stack.has(DataComponents.BLOCK_ENTITY_DATA) && !stack.has(DataComponents.ENTITY_DATA)
+                && !stack.has(DataComponents.CONTAINER)
+                && stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty()
+                && !NpcFood.privateData(stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag());
+    }
+    static boolean same(ItemStack first, ItemStack second) { return ItemStack.isSameItemSameComponents(first, second); }
+
+    static ItemStack remainder(ItemStack original, ItemStack completed, Mob eater) {
+        var food = original.getFoodProperties(eater);
+        // Vanilla applies usingConvertsTo in Player.eat, while Mob.eat only consumes the dose.
+        return completed.isEmpty() && food != null ? food.usingConvertsTo().map(ItemStack::copy).orElse(completed) : completed;
+    }
+}

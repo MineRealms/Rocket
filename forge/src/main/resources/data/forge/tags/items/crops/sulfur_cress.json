@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:sulfur_cress",
+      "required": false
+    }
+  ]
+}

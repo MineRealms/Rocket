@@ -1,6 +1,21 @@
 {
   "replace": false,
   "values": [
-    "immersiveastra:martian_salt_tuber"
+    {
+      "id": "immersiveastra:martian_salt_tuber",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:dustroot",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_frost_cap",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_baked_tuber",
+      "required": false
+    }
   ]
 }

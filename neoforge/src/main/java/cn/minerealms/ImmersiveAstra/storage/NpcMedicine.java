@@ -17,11 +17,7 @@ public final class NpcMedicine {
     private NpcMedicine() {}
 
     public static boolean safeFood(ItemStack stack, Mob patient) {
-        if (stack.isEmpty() || stack.is(Items.ENCHANTED_GOLDEN_APPLE)) return false;
-        var food = stack.getFoodProperties(patient);
-        return food != null && food.nutrition() > 0 && food.effects().stream()
-                .noneMatch(effect -> effect.effect() != null
-                        && effect.effect().getEffect().value().getCategory() == MobEffectCategory.HARMFUL);
+        return NpcFood.safeConsumable(stack, patient);
     }
 
     public static boolean healingPotion(ItemStack stack) {
@@ -70,6 +66,15 @@ public final class NpcMedicine {
     }
 
     public static int administer(ItemStack dose, Mob patient) {
+        return administer(dose, patient, null);
+    }
+
+    public static int administer(ItemStack dose, Mob patient, net.minecraft.world.SimpleContainer returnsTo) {
+        if (dose.getFoodProperties(patient) != null) {
+            int nutrition = NpcFood.finishDose(dose, patient, returnsTo);
+            if (nutrition > 0) patient.heal(Math.max(1, nutrition * .5F));
+            return nutrition;
+        }
         var item = dose.getItem();
         var food = dose.getFoodProperties(patient);
         var leftover = dose.finishUsingItem(patient.level(), patient);

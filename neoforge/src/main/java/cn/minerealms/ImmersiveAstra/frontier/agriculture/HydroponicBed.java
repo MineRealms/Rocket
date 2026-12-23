@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.agriculture;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
@@ -9,13 +10,18 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.common.util.TriState;
 
-final class HydroponicBed extends MartianAgriculture.Substrate {
+final class HydroponicBed extends MartianAgriculture.Substrate implements EntityBlock {
     static final IntegerProperty MOISTURE = IntegerProperty.create("moisture", 0, 4);
 
     HydroponicBed() {
@@ -26,6 +32,19 @@ final class HydroponicBed extends MartianAgriculture.Substrate {
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(MOISTURE);
     }
+
+    @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new HydroponicBedEntity(pos, state); }
+
+    @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        return level.isClientSide || type != MartianAgriculture.BED_ENTITY.get() ? null
+                : (world, pos, block, tile) -> HydroponicBedEntity.tick((HydroponicBedEntity) tile);
+    }
+
+    @Override public TriState canSustainPlant(BlockState state, BlockGetter level, BlockPos pos, Direction side, BlockState plant) {
+        return side == Direction.UP && HydroponicCrops.supports(plant) ? TriState.TRUE : TriState.FALSE;
+    }
+
+    @Override public boolean isFertile(BlockState state, BlockGetter level, BlockPos pos) { return state.getValue(MOISTURE) > 0; }
 
     @Override public boolean hasAnalogOutputSignal(BlockState state) { return true; }
     @Override public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
@@ -39,9 +58,8 @@ final class HydroponicBed extends MartianAgriculture.Substrate {
         if (!water && !ice && !held.isEmpty()) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         int charge = state.getValue(MOISTURE);
         if (!level.isClientSide) {
-            if ((water || ice) && charge < 4) {
-                charge = Math.min(4, charge + (water ? 4 : 2));
-                level.setBlockAndUpdate(pos, state.setValue(MOISTURE, charge));
+            if ((water || ice) && MartianAgriculture.irrigateBed(level, pos, water ? 1000 : 500) > 0) {
+                charge = level.getBlockState(pos).getValue(MOISTURE);
                 if (!player.getAbilities().instabuild) {
                     if (water) player.setItemInHand(hand, ItemUtils.createFilledResult(held, player, new ItemStack(Items.BUCKET)));
                     else held.shrink(1);

@@ -10,6 +10,9 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,7 +25,10 @@ public final class MartianAgriculture {
     private static final DeferredRegister<Feature<?>> FEATURES = DeferredRegister.create(Registries.FEATURE, Astra.MOD_ID);
     private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(Registries.BLOCK, Astra.MOD_ID);
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, Astra.MOD_ID);
+    private static final DeferredRegister<BlockEntityType<?>> TILES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Astra.MOD_ID);
     static final DeferredHolder<Block, Block> BED = BLOCKS.register("martian_hydroponic_bed", HydroponicBed::new);
+    static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HydroponicBedEntity>> BED_ENTITY = TILES.register("martian_hydroponic_bed",
+            () -> BlockEntityType.Builder.of(HydroponicBedEntity::new, BED.get()).build(null));
     static final DeferredHolder<Block, Block> MARL = BLOCKS.register("martian_salt_marl", () ->
             new Substrate(BlockBehaviour.Properties.ofFullCopy(Blocks.CLAY).sound(SoundType.ROOTED_DIRT)));
     static final DeferredHolder<Block, Block> LANTERN = BLOCKS.register("martian_lantern_crop", () -> new CavernCrop(true));
@@ -59,6 +65,31 @@ public final class MartianAgriculture {
         BLOCKS.register(bus);
         ITEMS.register(bus);
         FEATURES.register(bus);
+        TILES.register(bus);
+        bus.addListener(HydroponicBedEntity::capabilities);
+    }
+
+    public static boolean nativeCavePlant(LevelReader level, BlockPos pos) {
+        return level instanceof Level world && MartianSeep.isMars(world)
+                && level.getBlockState(pos).getBlock() instanceof CavernCrop
+                && level.getBlockState(pos.below()).is(MARL.get()) && !level.canSeeSky(pos);
+    }
+
+    public static boolean isHydroponicBed(BlockState state) { return state.is(BED.get()); }
+
+    public static boolean bedGrowthAllowed(LevelReader level, BlockPos pos) {
+        var soil = level.getBlockState(pos.below());
+        if (!isHydroponicBed(soil)) return true;
+        if (!(level instanceof net.minecraft.server.level.ServerLevel)) return soil.getValue(HydroponicBed.MOISTURE) > 0;
+        return level.getBlockEntity(pos.below()) instanceof HydroponicBedEntity bed && bed.canGrow();
+    }
+
+    public static int irrigateBed(Level level, BlockPos soil, int availableWater) {
+        return level.getBlockEntity(soil) instanceof HydroponicBedEntity bed ? bed.fillWater(availableWater, false) : 0;
+    }
+
+    public static void cropGrown(Level level, BlockPos crop) {
+        if (level.getBlockEntity(crop.below()) instanceof HydroponicBedEntity bed) bed.observeCrop();
     }
 
     static class Substrate extends Block {

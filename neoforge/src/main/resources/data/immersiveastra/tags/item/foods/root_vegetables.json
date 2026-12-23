@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:martian_salt_tuber",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:dustroot",
+      "required": false
+    }
+  ]
+}

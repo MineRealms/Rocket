@@ -1,0 +1,282 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("bandfolk")
+@PrefixGameTestTemplate(false)
+public final class NpcFoodGameTests {
+    private static Villager eater(GameTestHelper test) {
+        var mob = new Villager(EntityType.VILLAGER, test.getLevel());
+        var pos = test.absolutePos(new BlockPos(4, 2, 4));
+        mob.moveTo(pos.getX() + .5, pos.getY(), pos.getZ() + .5, 0, 0);
+        return mob;
+    }
+
+    private static ItemStack quality(int value, int count) {
+        var stack = new ItemStack(Items.BREAD, count);
+        var quality = new CompoundTag();
+        quality.putInt("quality", value);
+        var tag = new CompoundTag();
+        tag.put("quality_food", quality);
+        attach(stack, tag);
+        return stack;
+    }
+
+    private static void attach(ItemStack stack, CompoundTag tag) { stack.setTag(tag); }
+
+    private static void assertQuality(GameTestHelper test, ItemStack stack, int expected) {
+        try {
+            Class<?> modList;
+            try {
+                modList = Class.forName("net.minecraftforge.fml.ModList");
+            } catch (ClassNotFoundException absentForge) {
+                modList = Class.forName("net.neoforged.fml.ModList");
+            }
+            var mods = modList.getMethod("get").invoke(null);
+            if (!(boolean) modList.getMethod("isLoaded", String.class).invoke(mods, "quality_food")) return;
+            var quality = Class.forName("de.cadentem.quality_food.util.QualityUtils")
+                    .getMethod("getQuality", ItemStack.class).invoke(null, stack);
+            int actual = (int) quality.getClass().getMethod("level").invoke(quality);
+            test.assertTrue(actual == expected, "Quality Food grade changed: expected " + expected + ", got " + actual);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Installed Quality Food could not verify item quality", error);
+        }
+    }
+
+    @GameTest(template = "job_yard")
+    public static void modMealsAndQualityRespectSpecialSafeguards(GameTestHelper test) {
+        var mob = eater(test);
+        var bread = quality(3, 2);
+        assertQuality(test, bread, 3);
+        test.assertTrue(NpcFood.eligible(bread, mob), "Benign food quality was rejected");
+        for (String path : List.of("martian_stew", "martian_pita", "martian_lantern_fruit", "martian_baked_tuber")) {
+            var id = ResourceLocation.fromNamespaceAndPath("immersiveastra", path);
+            BuiltInRegistries.ITEM.getOptional(id).ifPresent(item ->
+                    test.assertTrue(NpcFood.eligible(item.getDefaultInstance(), mob), "IA food excluded: " + id));
+        }
+        var named = Items.BREAD.getDefaultInstance();
+        named.setHoverName(Component.literal("Reserved lunch"));
+        test.assertTrue(!NpcFood.eligible(named, mob), "Named food was consumed as ordinary stock");
+        var owned = Items.BREAD.getDefaultInstance();
+        var owner = new CompoundTag();
+        owner.putString("Owner", "npc-food-test");
+        attach(owned, owner);
+        test.assertTrue(!NpcFood.eligible(owned, mob), "Owned food was consumed as ordinary stock");
+        var laced = Items.BREAD.getDefaultInstance();
+        var poison = new CompoundTag();
+        poison.putInt("gtmfo_lacing", 0);
+        attach(laced, poison);
+        test.assertTrue(!NpcFood.eligible(laced, mob) && !NpcMedicine.safeFood(laced, mob),
+                "GTMFO laced food was accepted as ordinary or emergency food");
+        for (var item : List.of(Items.ROTTEN_FLESH, Items.POISONOUS_POTATO, Items.GOLDEN_APPLE,
+                Items.ENCHANTED_GOLDEN_APPLE, Items.SUSPICIOUS_STEW, Items.CHORUS_FRUIT))
+            test.assertTrue(!NpcFood.eligible(item.getDefaultInstance(), mob), "Unsafe/special food accepted: " + item);
+        test.assertTrue(NpcMedicine.safeFood(Items.GOLDEN_APPLE.getDefaultInstance(), mob), "Emergency golden apple rejected");
+        test.assertTrue(!NpcMedicine.safeFood(Items.SUSPICIOUS_STEW.getDefaultInstance(), mob)
+                && !NpcMedicine.safeFood(Items.CHORUS_FRUIT.getDefaultInstance(), mob),
+                "Emergency food accepted hidden effects or teleportation");
+        test.succeed();
+    }
+
+    @GameTest(template = "job_yard")
+    public static void foodTransfersPreserveMetadataAndCapacity(GameTestHelper test) {
+        var source = new SimpleContainer(1);
+        source.setItem(0, quality(1, 3));
+        var full = new SimpleContainer(1);
+        full.setItem(0, quality(2, 2));
+        test.assertTrue(!NpcFood.transferOne(source, 0, full), "Different quality merged by item ID");
+        test.assertTrue(source.getItem(0).getCount() == 3 && full.getItem(0).getCount() == 2, "Failed transfer changed supplies");
+        assertQuality(test, source.getItem(0), 1);
+        assertQuality(test, full.getItem(0), 2);
+        var target = new SimpleContainer(2);
+        target.setItem(0, quality(2, 2));
+        test.assertTrue(NpcFood.transferOne(source, 0, target), "Exact metadata transfer failed");
+        test.assertTrue(source.getItem(0).getCount() == 2 && target.getItem(0).getCount() == 2
+                && target.getItem(1).getCount() == 1 && NpcFood.same(target.getItem(1), quality(1, 1)), "Quality/quantity changed");
+        assertQuality(test, target.getItem(0), 2);
+        assertQuality(test, target.getItem(1), 1);
+        test.succeed();
+    }
+
+    @GameTest(template = "job_yard")
+    public static void completedMealsKeepContainersAndRealEffects(GameTestHelper test) {
+        var mob = eater(test);
+        mob.setHealth(mob.getMaxHealth() - 4);
+        var bag = new SimpleContainer(4);
+        bag.setItem(0, Items.MUSHROOM_STEW.getDefaultInstance());
+        test.assertTrue(NpcFood.consume(bag, 0, mob) == 6, "Soup nutrition/consumption mismatch");
+        test.assertTrue(bag.countItem(Items.BOWL) == 1 && bag.countItem(Items.MUSHROOM_STEW) == 0, "Soup container lost or duplicated");
+        test.assertTrue(mob.getHealth() == mob.getMaxHealth() - 4, "Daily meal invented emergency healing");
+        test.assertTrue(NpcFood.consume(bag, 0, mob) == 0 && bag.countItem(Items.BOWL) == 1, "Container consumed twice");
+        mob.addEffect(new MobEffectInstance(MobEffects.POISON, 200));
+        bag.setItem(1, new ItemStack(Items.HONEY_BOTTLE, 2));
+        test.assertTrue(NpcFood.consume(bag, 1, mob) == 6 && !mob.hasEffect(MobEffects.POISON), "Item completion effects were skipped");
+        test.assertTrue(bag.countItem(Items.HONEY_BOTTLE) == 1 && bag.countItem(Items.GLASS_BOTTLE) == 1, "Honey dose/remainder mismatch");
+        int nutrition = NpcMedicine.administer(Items.GOLDEN_APPLE.getDefaultInstance(), mob, bag);
+        test.assertTrue(nutrition == 4 && mob.hasEffect(MobEffects.REGENERATION), "Emergency food completion lost real effects");
+        test.succeed();
+    }
+
+    @GameTest(template = "job_yard")
+    public static void varietyIsBoundedAndSurvivesEntityReload(GameTestHelper test) {
+        var mob = eater(test);
+        var bag = new SimpleContainer(2);
+        bag.setItem(0, new ItemStack(Items.BREAD, 3));
+        bag.setItem(1, new ItemStack(Items.CARROT, 3));
+        test.assertTrue(NpcFood.consume(bag, 0, mob) > 0 && NpcFood.choose(bag, mob) == 1, "Repeated meal beat fresh variety");
+        var saved = new CompoundTag();
+        mob.saveWithoutId(saved);
+        var loaded = eater(test);
+        loaded.load(saved);
+        test.assertTrue(NpcFood.choose(bag, loaded) == 1, "Meal history vanished on entity reload");
+        for (int i = 0; i < 32; i++) NpcFood.remember(loaded, Items.APPLE.getDefaultInstance());
+        test.assertTrue(NpcFood.memory(loaded).getList("Meals", Tag.TAG_STRING).size() == NpcFood.MEMORY_LIMIT,
+                "Unbounded persistent meal history");
+        test.succeed();
+    }
+
+    @GameTest(template = "job_yard", batch = "npc_food_recipes")
+    public static void kitchenPreparesSoupAndRequiresActualCookingFuel(GameTestHelper test) {
+        var level = test.getLevel();
+        var manager = level.getRecipeManager();
+        var previous = new ArrayList<>(manager.getRecipes());
+        var soup = manager.byKey(ResourceLocation.fromNamespaceAndPath("minecraft", "mushroom_stew")).orElseThrow();
+        var pork = manager.byKey(ResourceLocation.fromNamespaceAndPath("minecraft", "cooked_porkchop")).orElseThrow();
+        var mob = eater(test);
+        var station = mob.blockPosition().east();
+        try {
+            manager.replaceRecipes(List.of(soup, pork));
+            NpcKitchen.recipesChanged(level);
+            level.setBlockAndUpdate(station, Blocks.CRAFTING_TABLE.defaultBlockState());
+            var ingredients = new SimpleContainer(6);
+            ingredients.setItem(0, new ItemStack(Items.BOWL, 2));
+            ingredients.setItem(1, new ItemStack(Items.BROWN_MUSHROOM, 2));
+            ingredients.setItem(2, new ItemStack(Items.RED_MUSHROOM, 2));
+            ingredients.setItem(3, new ItemStack(Items.CARROT, 8));
+            test.assertTrue(NpcKitchen.makeVaried(mob, ingredients) && ingredients.countItem(Items.MUSHROOM_STEW) == 1
+                    && ingredients.countItem(Items.BOWL) == 1 && ingredients.countItem(Items.BROWN_MUSHROOM) == 1
+                    && ingredients.countItem(Items.RED_MUSHROOM) == 1, "Actual varied soup recipe did not consume its inputs");
+            var menu = NpcFood.snapshot(ingredients);
+            test.assertTrue(!NpcKitchen.makeVaried(mob, ingredients) && NpcFood.unchanged(ingredients, menu),
+                    "Variety cooking repeatedly manufactured the same stocked meal");
+            level.setBlockAndUpdate(station, Blocks.FURNACE.defaultBlockState());
+            var raw = new SimpleContainer(3);
+            raw.setItem(0, Items.PORKCHOP.getDefaultInstance());
+            var before = NpcFood.snapshot(raw);
+            test.assertTrue(!NpcKitchen.make(mob, raw, null) && NpcFood.unchanged(raw, before), "Food cooked without fuel");
+            var sharedFuel = new SimpleContainer(2);
+            sharedFuel.setItem(0, Items.COAL.getDefaultInstance());
+            test.assertTrue(NpcKitchen.buyerSupplies(mob, raw, sharedFuel), "Actual buyer cooking fuel was not recognized");
+            test.assertTrue(NpcFood.unchanged(raw, before) && sharedFuel.countItem(Items.COAL) == 1,
+                    "Shared-fuel preview withdrew materials");
+            raw.setItem(1, Items.COAL.getDefaultInstance());
+            before = NpcFood.snapshot(raw);
+            test.assertTrue(!NpcKitchen.make(mob, raw, null) && NpcFood.unchanged(raw, before), "Cooking skipped its duration");
+            level.setBlockAndUpdate(station, Blocks.AIR.defaultBlockState());
+            mob.tickCount += 100000;
+            test.assertTrue(!NpcKitchen.make(mob, raw, null) && NpcFood.unchanged(raw, before), "Missing workstation produced food");
+            level.setBlockAndUpdate(station, Blocks.FURNACE.defaultBlockState());
+            test.assertTrue(!NpcKitchen.make(mob, raw, null), "Replacing furnace skipped a new cooking interval");
+            mob.tickCount += 100000;
+            test.assertTrue(NpcKitchen.make(mob, raw, null) && raw.countItem(Items.COOKED_PORKCHOP) == 1
+                    && raw.countItem(Items.PORKCHOP) == 0 && raw.countItem(Items.COAL) == 0,
+                    "Cooking did not consume actual raw food/fuel");
+        } finally {
+            manager.replaceRecipes(previous);
+            NpcKitchen.recipesChanged(level);
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "job_yard", batch = "npc_food_recipes")
+    public static void kitchenUsesCurrentRecipesInputsRemaindersAndPayment(GameTestHelper test) {
+        var level = test.getLevel();
+        var manager = level.getRecipeManager();
+        var previous = new ArrayList<>(manager.getRecipes());
+        var bread = manager.byKey(ResourceLocation.fromNamespaceAndPath("minecraft", "bread")).orElseThrow();
+        var recipeId = ResourceLocation.fromNamespaceAndPath("bandfolk", "npc_food_fixture");
+        var fixture = new ShapelessRecipe(recipeId, "npc-food", CraftingBookCategory.MISC, Items.BREAD.getDefaultInstance(),
+                NonNullList.of(Ingredient.EMPTY, Ingredient.of(Items.MILK_BUCKET)));
+        var installed = new ArrayList<>(previous);
+        installed.clear();
+        installed.add(fixture);
+        var mob = eater(test);
+        var table = mob.blockPosition().east();
+        level.setBlockAndUpdate(table, Blocks.CRAFTING_TABLE.defaultBlockState());
+        try {
+            manager.replaceRecipes(installed);
+            NpcKitchen.recipesChanged(level);
+            var cramped = new SimpleContainer(1);
+            cramped.setItem(0, Items.MILK_BUCKET.getDefaultInstance());
+            var crampedBefore = NpcFood.snapshot(cramped);
+            test.assertTrue(!NpcKitchen.make(mob, cramped, null) && NpcFood.unchanged(cramped, crampedBefore),
+                    "Craft lost container/output when space was insufficient");
+            var customer = new SimpleContainer(2);
+            customer.setItem(0, Items.EMERALD.getDefaultInstance());
+            test.assertTrue(NpcKitchen.canMake(mob, cramped, customer) && !NpcKitchen.buyerSupplies(mob, cramped, customer),
+                    "Customer output capacity was mistaken for an ingredient contribution");
+            var emptyMaker = new SimpleContainer(2);
+            var sharedIngredient = new SimpleContainer(3);
+            sharedIngredient.setItem(0, Items.MILK_BUCKET.getDefaultInstance());
+            test.assertTrue(NpcKitchen.buyerSupplies(mob, emptyMaker, sharedIngredient)
+                    && sharedIngredient.countItem(Items.MILK_BUCKET) == 1 && emptyMaker.isEmpty(),
+                    "Actual buyer ingredient was not recognized without mutation");
+            var maker = new SimpleContainer(3);
+            maker.setItem(0, Items.MILK_BUCKET.getDefaultInstance());
+            var buyer = new SimpleContainer(1);
+            buyer.setItem(0, Items.EMERALD.getDefaultInstance());
+            test.assertTrue(NpcKitchen.makePaid(mob, maker, buyer, 1), "Valid private food order failed");
+            test.assertTrue(maker.countItem(Items.MILK_BUCKET) == 0 && maker.countItem(Items.BUCKET) == 1
+                    && maker.countItem(Items.EMERALD) == 1 && buyer.countItem(Items.BREAD) == 1
+                    && buyer.countItem(Items.EMERALD) == 0, "Recipe inputs/remainders/payment were not conserved");
+            manager.replaceRecipes(List.of(bread));
+            NpcKitchen.recipesChanged(level);
+            var fullMaker = new SimpleContainer(1);
+            fullMaker.setItem(0, new ItemStack(Items.WHEAT, 3));
+            var fullBuyer = new SimpleContainer(1);
+            fullBuyer.setItem(0, Items.EMERALD.getDefaultInstance());
+            test.assertTrue(!NpcKitchen.canMake(mob, fullMaker, fullBuyer)
+                    && NpcKitchen.canMakePaid(mob, fullMaker, fullBuyer, 1)
+                    && fullMaker.countItem(Items.WHEAT) == 3 && fullBuyer.countItem(Items.EMERALD) == 1,
+                    "Paid preview ignored slots released by ingredients or payment");
+            test.assertTrue(NpcKitchen.makePaid(mob, fullMaker, fullBuyer, 1)
+                    && fullMaker.countItem(Items.WHEAT) == 0 && fullMaker.countItem(Items.EMERALD) == 1
+                    && fullBuyer.countItem(Items.BREAD) == 1 && fullBuyer.countItem(Items.EMERALD) == 0,
+                    "Paid order failed to use slots released by ingredients and payment");
+            var supply = new SimpleContainer(3);
+            supply.setItem(0, Items.MILK_BUCKET.getDefaultInstance());
+            var before = NpcFood.snapshot(supply);
+            manager.replaceRecipes(List.of());
+            NpcKitchen.recipesChanged(level);
+            test.assertTrue(!NpcKitchen.make(mob, supply, null) && NpcFood.unchanged(supply, before),
+                    "Removed recipe still produced food or withdrew materials");
+        } finally {
+            manager.replaceRecipes(previous);
+            NpcKitchen.recipesChanged(level);
+        }
+        test.succeed();
+    }
+}
