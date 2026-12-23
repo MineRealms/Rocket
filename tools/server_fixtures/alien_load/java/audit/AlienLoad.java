@@ -34,10 +34,15 @@ public final class AlienLoad {
             "proxima_ant_scout", "proxima_ant_grower"};
     private static final int SCALE=Integer.getInteger("astra.residentScale",200);
     private static final int[] TIERS = SCALE>=1000?new int[]{0,20,80,200,500,1000}:
-            SCALE>=500?new int[]{0,20,80,200,500}:new int[]{0,20,80,200};
+            SCALE>=500?new int[]{0,20,80,200,500}:SCALE==100?new int[]{0,20,80,100}:new int[]{0,20,80,200};
     private static final int WIDTH=SCALE>=1000?8:SCALE>=500?5:4;
     private static final long SOAK=Math.min(86400,Math.max(0,Integer.getInteger("astra.residentSoakSeconds",0)));
     private static long soakStart;
+    private static final boolean WEEK=Boolean.getBoolean("astra.marketWeek");
+    private static boolean weekDone;
+    private static final boolean PLANT=Boolean.getBoolean("astra.busyPlant");
+    private static boolean plantDone;
+    private static java.lang.reflect.Method plantStep;
     private static int windows;
 
     private static long openingBalance(net.minecraft.nbt.CompoundTag life) {
@@ -225,6 +230,17 @@ public final class AlienLoad {
         }
         long elapsed = System.nanoTime() - start;
         ServerLevel level = event.getServer().overworld();
+        if (PLANT && tier==TIERS.length-1 && (tick>=200 || plantStep!=null)
+                && !plantDone && !Boolean.getBoolean("astra.verifyResidents")) {
+            try {
+                if (plantStep==null) plantStep=Class.forName("cn.minerealms.astracivilization.bandfolk.BusyPlant")
+                        .getMethod("step",ServerLevel.class);
+                plantDone=(boolean)plantStep.invoke(null,level);
+                if (plantDone) LogUtils.getLogger().info("MIXED60_PLANT_OK population={} tick={}",crowd.size(),tick);
+            } catch (ReflectiveOperationException e) { throw new IllegalStateException("Parallel production trial",e); }
+        }
+        if (WEEK && soakStart!=0 && !weekDone)
+            weekDone=cn.minerealms.ImmersiveAstra.civilization.MarketWeek.step(level);
         if (Boolean.getBoolean("astra.cityTrial")) {
             try {
                 var type=Class.forName("cn.minerealms.astracivilization.bandfolk.CityTrial");
@@ -419,6 +435,8 @@ public final class AlienLoad {
         LogUtils.getLogger().info("ALIEN_SOCIAL connected={} histories={} hobbies={} types={} activities={}",
                 connected, stories, hobbies, interests.size(), activeLives);
         LogUtils.getLogger().info("ALIEN_MARKET purses={} purchases={} supplied={}",purses,trades,supplied);
+        if (WEEK) LogUtils.getLogger().info("ALIEN_MARKET_TRIALS {}",
+                cn.minerealms.ImmersiveAstra.civilization.MarketWeek.summary(crowd));
         if (SOAK>0 && tier==TIERS.length-1) {
             if (soakStart==0) {
                 soakStart=wall;
@@ -427,7 +445,7 @@ public final class AlienLoad {
             measured.add(samples.clone());
             long span=(System.nanoTime()-soakStart)/1_000_000_000L;
             LogUtils.getLogger().info("ALIEN_SOAK window={} seconds={} target={} active={}",++windows,span,SOAK,active);
-            if (span<SOAK) {
+            if (span<SOAK || WEEK && !weekDone) {
                 walking=routes=0;
                 ages=crowd.stream().mapToInt(mob->mob.tickCount).toArray();
                 tick=0;
@@ -440,6 +458,7 @@ public final class AlienLoad {
                     Arrays.stream(all).filter(n->n>50000000).count());
         }
         if (++tier == TIERS.length) {
+            if (PLANT && !plantDone) throw new AssertionError("Parallel production did not finish");
             if (Boolean.getBoolean("astra.responseDrill") && !verified)
                 throw new AssertionError("Factory and habitat drills not completed within sampling time");
             // Synthetic event after measurement. No guaranteed natural attack in a peaceful arena.

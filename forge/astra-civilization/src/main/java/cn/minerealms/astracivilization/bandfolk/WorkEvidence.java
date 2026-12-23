@@ -16,6 +16,7 @@ final class WorkEvidence {
         if (w.now==before.getLong("Seen") && before.hasUUID("Who")
                 && w.hand.getUUID().equals(before.getUUID("Who"))) return;
         int stock=CrewOrder.count(contents,w.product);
+        StockInquiry.observe(w,site,stock);
         int keep=w.reserve(site,w.product);
         String world=w.level.dimension().location().toString();
         remember(observations,site,world,pos,w.hand.getUUID(),w.hand.getName().getString(),w.now,stock,keep);
@@ -52,6 +53,7 @@ final class WorkEvidence {
     static String explain(BandData.Band band,long now) {
         var book=band.workOrder;
         var out=new StringJoiner("\n");
+        if (book.contains("StockInquiry")) out.add(StockInquiry.summary(band,now));
         for (var job:FactoryFleet.jobs(book.getCompound("Job"))) {
             if (!job.contains("Stage")) continue;
             if (job.hasUUID("Issuer") && !band.canManage(job.getUUID("Issuer"))) {
@@ -85,7 +87,16 @@ final class WorkEvidence {
         if (book.contains("ResponseLog")) out.add(Response.report(book));
         for (var raw:book.getCompound("Office").getList("Rules",10)) {
             var r=(CompoundTag)raw;
+            if (!FreightTerms.allowed(band,r) || !FreightTerms.allowed(band,r.getCompound("Depot"))) continue;
             if (r.contains("Terms")) out.add(FreightTerms.describe(r.getCompound("Terms"),now)+" "+r.getString("Note"));
+            if (r.contains("Pact") && FreightTerms.allowed(band,r.getCompound("Pact"))) {
+                var info=r.getCompound("DispatchEstimate");
+                long age=now-info.getLong("Seen");
+                out.add(r.getCompound("Depot").getString("World")+" 目标 "+r.getInt("Target")+" · "
+                        +(info.contains("Seen") && age>=0 && age<1200?info.getString("Reason"):"等待下一次实物复核")
+                        +"，"+r.getString("Note"));
+            }
+            if (r.contains("DispatchPlan")) out.add("上次方案 "+r.getString("DispatchPlan"));
         }
         return out.length()==0?"未记录现场观察，先派单再查看":out.toString();
     }

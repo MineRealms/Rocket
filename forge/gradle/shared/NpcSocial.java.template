@@ -23,6 +23,7 @@ public final class NpcSocial {
     final NpcCivic civic;
     final NpcFamily family;
     final NpcCalling calling;
+    final NpcPromise promises;
 
     public void culture(Supplier<String> origin,String role) {calling.culture(origin,role);}
 
@@ -30,9 +31,20 @@ public final class NpcSocial {
     public void market(Function<PathfinderMob,NpcSocial> resolve) {
         civic.contact((visitor,confidence)->{
             var guest=resolve.apply(visitor);
-            if (guest==null || guest==this || !guest.free() || guest.life.resting() || !willing(visitor)
-                    || !guest.willing(self) || !guest.civic.present() || !civic.present()
-                    || now()<data().getLong("NextTalk") || now()<guest.data().getLong("NextTalk")) return;
+            if (guest==null || guest==this || !guest.free() || guest.life.resting()
+                    || !guest.civic.present() || !civic.present()) {
+                life.market.result("Unavailable");
+                return;
+            }
+            if (resentment(data().getCompound("Bonds").getCompound(visitor.getUUID().toString()))>0
+                    || guest.resentment(guest.data().getCompound("Bonds").getCompound(self.getUUID().toString()))>0) {
+                life.market.result("Unwilling");
+                return;
+            }
+            if (!willing(visitor) || !guest.willing(self) || now()<data().getLong("NextTalk") || now()<guest.data().getLong("NextTalk")) {
+                life.market.result("Cooling");
+                return;
+            }
             if (life.market(guest.life,confidence)) {
                 data().putLong("NextTalk",now()+400);
                 guest.data().putLong("NextTalk",now()+400);
@@ -67,6 +79,7 @@ public final class NpcSocial {
         civic=new NpcCivic(self);
         family=new NpcFamily(self,this::data);
         calling=new NpcCalling(self,this,this::data,lessons);
+        promises=new NpcPromise(self,this,this::data);
         life = new NpcLife(self, this, this::data);
     }
 
@@ -104,7 +117,22 @@ public final class NpcSocial {
         return fade(d.getInt("Mood"), now() - d.getLong("MoodAt"), 40);
     }
 
+    public String conversation(net.minecraft.server.level.ServerPlayer player,boolean comfort) {
+        return NpcExpression.answer(self,data(),this,player,comfort);
+    }
+
+    void acceptSupport(net.minecraft.server.level.ServerPlayer player) {
+        // Listening can ease tension, but cannot grant friendship or cancel a grudge.
+        remember("COMFORT",player,8,true);
+    }
+
+    boolean seeksComfort() {
+        return mood()<=-10 || NpcExpression.distressed(data(),now());
+    }
+
     public String feeling() {
+        String reaction=NpcExpression.mood(data(),now());
+        if (!reaction.isEmpty()) return reaction;
         int m = mood();
         if (m >= 12) return "愉快";
         if (m > -10) return "平静";
@@ -154,6 +182,10 @@ public final class NpcSocial {
         return Mth.clamp(trust(tie) - resentment(tie) + (kin(id)?2:0), -6, 6);
     }
 
+    boolean waryOf(UUID id) {
+        return bond(id)<0 || resentment(data().getCompound("Bonds").getCompound(id.toString()))>0;
+    }
+
     public boolean friend(UUID id) { return bond(id) >= FRIEND; }
 
     private CompoundTag link(LivingEntity other) {
@@ -181,7 +213,9 @@ public final class NpcSocial {
         int value = Mth.clamp(mood() + change, -100, 100);
         d.putInt("Mood", value);
         d.putLong("MoodAt", now());
-        if (change < 0) d.putString("Feeling", event);
+        if (change < 0 && (!event.equals("REST") || !d.contains("Feeling"))) d.putString("Feeling", event);
+        if (!event.equals("REST") && !event.equals("TALK"))
+            NpcExpression.notice(self,d,event,other,event.equals("LOSS") && (kin(other.getUUID()) || friend(other.getUUID())));
         if (!lasting) return;
         family.record(event,other.getUUID());
         var story = d.getList("SocialHistory", Tag.TAG_COMPOUND);
@@ -211,7 +245,8 @@ public final class NpcSocial {
             tie.putLong("OffendedAt", now());
         }
         boolean madeFriend = !familiar && friend(other.getUUID());
-        remember(madeFriend ? "FRIEND" : event, other, morale, madeFriend || significant);
+        boolean announceFriend=madeFriend && !event.equals("COMFORT") && !event.equals("RESCUE") && !event.equals("AMENDS");
+        remember(announceFriend ? "FRIEND" : event, other, morale, madeFriend || significant);
         if (delta > 0 && significant) wary(-1);
         if (event.equals("DELAY")) adapt(true, -2, 1);
         else if (delta > 0 && (significant || madeFriend)) adapt(false, 2, -1);
@@ -254,6 +289,7 @@ public final class NpcSocial {
         if (tie.getBoolean("Lost")) return;
         tie.putBoolean("Lost", true);
         family.loss(lost.getUUID());
+        promises.lost(lost.getUUID());
         remember("LOSS", lost, kin(lost.getUUID())?-75:friend(lost.getUUID()) ? -55 : -30, true);
         adapt(true, -4, 3);
         wary(6);
@@ -264,6 +300,8 @@ public final class NpcSocial {
         civic.practice("救护");
         adjust(patient.self, "HELP", 1, 8, true);
         patient.adjust(self, "RESCUE", 2, 18, true);
+        promises.settle(patient.promises,false,true);
+        patient.promises.owe(self.getUUID(),"Rescued");
     }
 
     public void receipt(NpcSocial worker, boolean delivered) {
@@ -272,7 +310,28 @@ public final class NpcSocial {
         if (delivered) {
             worker.civic.practice("物流");
             worker.adjust(self, "TOGETHER", 1, 6, true);
+            worker.promises.settle(promises,false,true);
+            promises.owe(worker.self.getUUID(),"Reliable");
+        } else {
+            worker.link(self);
+            promises.owe(worker.self.getUUID(),"Missed");
+            worker.promises.owe(self.getUUID(),"Apology");
+            worker.family.record("LATE",self.getUUID());
         }
+    }
+
+    void markPromise(NpcSocial client,boolean kept) {
+        link(client.self);
+        client.adjust(self,kept?"KEPT":"DELAY",kept?1:-1,kept?5:-4,true);
+        client.promises.owe(self.getUUID(),kept?"Reliable":"Missed");
+        if (!kept) promises.owe(client.self.getUUID(),"Apology");
+        family.record(kept?"KEPT":"LATE",client.self.getUUID());
+    }
+
+    void makeAmends(NpcSocial client) {
+        family.record("AMENDS",client.self.getUUID());
+        client.adjust(self,"AMENDS",1,5,true);
+        calling.decision("上次耽误了，这次补偿了同伴");
     }
 
     public double careCost(LivingEntity other) {
@@ -372,15 +431,16 @@ public final class NpcSocial {
             double score = -self.distanceTo(peer) + trust * .5 + life.priority(other.life)
                     + (trust == 0 ? d.getInt("Openness") * .15 : 0);
             if (kin(peer.getUUID())) score+=1.5;
-            if (trust > 0 && other.mood() <= -10) score += 8 + d.getInt("Care") * .05;
+            if (trust > 0 && other.seeksComfort()) score += 8 + d.getInt("Care") * .05;
+            if (trust > 0 && seeksComfort() && other.bond(self.getUUID())>0) score+=4+trust;
             if (score > best) {
                 choice = other;
                 best = score;
             }
         }
         if (choice != null) {
-            boolean comfortMe = mood() <= -10 && choice.bond(self.getUUID()) > 0;
-            boolean comfortOther = choice.mood() <= -10 && bond(choice.self.getUUID()) > 0;
+            boolean comfortMe = seeksComfort() && choice.bond(self.getUUID()) > 0;
+            boolean comfortOther = choice.seeksComfort() && bond(choice.self.getUUID()) > 0;
             if (!comfortMe && !comfortOther && life.approach(choice.life)) return;
             calling.met(choice.self,comfortOther);
             choice.calling.met(self,comfortMe);
@@ -410,6 +470,9 @@ public final class NpcSocial {
             case "WITNESS" -> "目睹朋友受袭";
             case "TAUGHT" -> "传授经验";
             case "LEARNED" -> "向同伴请教";
+            case "KEPT" -> "同伴已兑现备货约定";
+            case "DELAY" -> "到期仍缺物资";
+            case "AMENDS" -> "同伴完成补偿";
             default -> "";
         };
         if (text.isEmpty()) return "";
@@ -430,6 +493,6 @@ public final class NpcSocial {
         return "心情 " + feeling() + "  合群 " + outgoing() + "  耐心 " + d.getInt("Patience")
                 + "  朋友 " + friends + "  心结 " + grudges
                 + (d.contains("Guarded") ? "\n经历影响  合群 " + d.getInt("Openness") + "  戒备 " + d.getInt("Guarded") : "")
-                + life.report() + family.report() + "\n"+outlook()+calling.report() + lastMemory(d) + (lessons == null ? "" : lessons.adviceReport());
+                + life.report() + family.report() + promises.report() + "\n"+outlook()+calling.report() + lastMemory(d) + (lessons == null ? "" : lessons.adviceReport()+lessons.mentorReport());
     }
 }

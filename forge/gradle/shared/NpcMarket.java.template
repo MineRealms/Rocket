@@ -1,0 +1,72 @@
+package @PACKAGE@;
+
+import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+
+/** Counts observations separately from negotiations. One outcome per actual meeting,
+ * never per possible partner, simulated price, path check or inventory slot. */
+final class NpcMarket {
+    private final Supplier<CompoundTag> life;
+    NpcMarket(Supplier<CompoundTag> life) {this.life=life;}
+
+    private CompoundTag data() {
+        var d=life.get();
+        if (!d.contains("Market",Tag.TAG_COMPOUND)) d.put("Market",new CompoundTag());
+        return d.getCompound("Market");
+    }
+
+    void count(String key) {
+        var d=data();
+        d.putLong(key,d.getLong(key)+1);
+    }
+
+    void sample(int stock,int reserve,boolean funded) {
+        count("Surveys");
+        if (stock<2) count("Short");
+        if (stock>reserve) count("Surplus");
+        if (funded) count("Funded");
+    }
+
+    void result(String key) {
+        count(key);
+        data().putString("Last",key);
+    }
+
+    private static String label(String key) {
+        return switch (key) {
+            case "Gift" -> "赠予";
+            case "Relief" -> "救济";
+            case "Barter" -> "以物换物";
+            case "Commission" -> "受托制作";
+            case "Paid" -> "本地购买";
+            case "ForeignPaid" -> "据点互市";
+            case "FirstVisit" -> "初识，等再次接触";
+            case "Suspended" -> "据点暂停往来";
+            case "Reserve" -> "保留应急口粮或备件";
+            case "NoSurplus" -> "双方都缺货";
+            case "NoFunds" -> "采购款不足";
+            case "Full" -> "背包或钱袋已满";
+            case "NoDemand" -> "没人缺货";
+            case "Cooling" -> "刚交流过，稍后再谈";
+            case "Unavailable" -> "对方忙碌或无权接洽";
+            case "Unwilling" -> "对方不愿交换";
+            case "Incompatible" -> "所需物资不同";
+            case "NoWorkshop" -> "材料未加工成货，复查工作台和配方";
+            case "TooFar" -> "尚未走近";
+            case "Recovery" -> "先照顾伤势";
+            default -> "尚无洽谈";
+        };
+    }
+
+    String report() {
+        var lifeBook=life.get();
+        if (!lifeBook.contains("Market")) return "";
+        var m=lifeBook.getCompound("Market");
+        return "\n往来  "+label(m.getString("Last"))+"  救济 "+m.getLong("Relief")+"  赠予 "+m.getLong("Gift")
+                +"  互换 "+m.getLong("Barter")+"  受托 "+m.getLong("Commission")
+                +"  购买 "+m.getLong("Paid")+"  互市 "+m.getLong("ForeignPaid")
+                +"\n未成交  无余货 "+(m.getLong("NoSurplus")+m.getLong("Reserve"))+"  缺钱 "+m.getLong("NoFunds")
+                +"  不愿 "+m.getLong("Unwilling")+"  未遇外地人 "+m.getLong("NoVisitor");
+    }
+}

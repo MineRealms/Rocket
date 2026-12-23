@@ -32,6 +32,7 @@ final class NpcCivic {
 
     void contact(java.util.function.ObjIntConsumer<PathfinderMob> visit) { trade=visit; }
     void wake() {next=now()+1+(self.getId()&127);}
+    String scope() {return community.get();}
 
     // A last-visit badge cannot authorise trade after a move or a change of employer.
     boolean present() {
@@ -114,7 +115,7 @@ final class NpcCivic {
         String kind=topic(machine);
         var t=town(true);
         if (t==null) return;
-        boolean market=units==0 || units>=4;
+        boolean market=units<2 || units>=4;
         // Each sample carries a distinct resident's request for one market period.
         var missing=t.getList("Need"+kind,Tag.TAG_COMPOUND);
         boolean known=false;
@@ -216,11 +217,11 @@ final class NpcCivic {
 
     // Called through the existing availability gate. Neighbours can only exchange
     // advice after a mutual daytime visit. Cash sales require a second confirmation by both parties.
-    void visit(boolean machine,java.util.function.IntSupplier quantity) {
+    void visit(boolean machine,NpcLife life) {
         if (now()<next || !(self.level() instanceof ServerLevel level) || !calm(self)) return;
         next=now()+600+(self.getId() & 63);
         if (community.get().isEmpty()) return;
-        survey(machine,quantity.getAsInt());
+        survey(machine,life.sample());
         long hour=Math.floorMod(level.getDayTime(),24000L);
         if (!diplomat || hour>=12500 && hour<23500) return;
         String code=community.get(), world=level.dimension().location().toString();
@@ -233,27 +234,37 @@ final class NpcCivic {
         level.getEntities(EntityTypeTest.forClass(PathfinderMob.class),self.getBoundingBox().inflate(3),
                 m->m!=self && self.distanceToSqr(m)<=9 && m.getPersistentData().contains(BADGE)
                 && !code.equals(m.getPersistentData().getCompound(BADGE).getString("Town")) && calm(m),near,6);
+        boolean contacted=false;
         for (var other:near) {
             var pass2=other.getPersistentData().getCompound(BADGE);
             if (!world.equals(pass2.getString("World")) || now()-pass2.getLong("At")>800
                     || !self.hasLineOfSight(other) || !other.hasLineOfSight(self)) continue;
             var local=town(true);
             if (local==null) return;
+            contacted=true;
             String peer=pass2.getString("Town");
             SavedData state=level.getDataStorage().<SavedData>computeIfAbsent(Ledger::new,Ledger::new,FILE);
             if (!(state instanceof Supplier<?> supplier) || !(supplier.get() instanceof CompoundTag db) || !db.contains(peer)) continue;
             var foreign=db.getCompound(peer);
             var a=relation(local,peer,now());
             var b=relation(foreign,code,now());
-            if (a==null || b==null || now()<a.getLong("Hold") || now()<b.getLong("Hold")
-                    || a.contains("At") && now()-a.getLong("At")<1200
+            if (a==null || b==null) continue;
+            if (now()<a.getLong("Hold") || now()<b.getLong("Hold")) {
+                life.market.result("Suspended");
+                continue;
+            }
+            if (a.contains("At") && now()-a.getLong("At")<1200
                     || b.contains("At") && now()-b.getLong("At")<1200) continue;
             receive(local,foreign,peer,a,now());
             receive(foreign,local,code,b,now());
             int confidence=Math.min(a.getInt("Trust"),b.getInt("Trust"));
+            life.market.count("ForeignContact");
             if (confidence>=2 && trade!=null) trade.accept(other,confidence);
+            else life.market.result("FirstVisit");
             return;
         }
+        if (!contacted) life.market.count("NoVisitor");
+        else life.market.count("DeferredVisit");
     }
 
     String report(boolean machine) {

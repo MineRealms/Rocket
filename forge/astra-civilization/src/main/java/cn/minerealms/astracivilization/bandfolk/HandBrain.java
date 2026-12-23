@@ -262,6 +262,7 @@ final class HandBrain {
         boolean carryingOrder = CrewOrder.assigned(level, hand);
         if (hand.jobs.delivery.active() || carryingOrder || hand.jobs.gatherId != null)
             nextDecision = Math.min(nextDecision, hand.tickCount + 5);
+        if (carryingOrder && ToolReturn.interrupted(level,hand,band)) carryingOrder=false;
         if (carryingOrder && LunarService.evacuate(level, hand, band)) return;
         if (Response.onDuty(hand) && hand.getTarget()==null) return;
         updateOrder(band.effectiveOrder(hand.getUUID()));
@@ -362,6 +363,10 @@ final class HandBrain {
         if (hand.hunger() >= 80 && (order == Order.WORK || order == Order.PATROL)) {
             hand.jobs.pauseWork(hand);
             roam(hand.blockPosition(), 5, 0.55);
+            return;
+        }
+        if (order == Order.WORK && StockInquiry.visit(level,band,hand)) {
+            stopScavenging();
             return;
         }
         if (order != Order.WORK) hand.jobs.interruptWork(hand);

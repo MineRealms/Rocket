@@ -51,7 +51,14 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         row.putLong("When",now());
         if (group.equals("Plan") || group.equals("Road") || group.equals("Sales")) {
             // A first attempt (including one that contradicts a trusted teacher) settles the question.
-            if (book.contains("Advice")) book.getCompound("Advice").remove(group+"/"+key);
+            if (book.contains("Advice")) {
+                var advice=book.getCompound("Advice");
+                String id=group+"/"+key;
+                if (advice.contains(id)) {
+                    NpcMentors.compare(book,advice.getCompound(id),group,key,ok,ticks,now(),world());
+                    advice.remove(id);
+                }
+            }
             row.putString("World",world());
             row.putBoolean("LastOK",ok);
             row.putString("Outcome",switch(group) {
@@ -84,7 +91,8 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         long age=now()-tip.getLong("When");
         int ttl=group.equals("Road") ? ROAD_LIFE : HORIZON;
         if (age<0 || age>=ttl) return 0;
-        return Mth.clamp(tip.getDouble("Cost"),-2,4)*(1-age/(double)ttl);
+        return Mth.clamp(tip.getDouble("Cost")*NpcMentors.weight(book,tip.getUUID("Teacher"),group,key,now()),-2,4)
+                *(1-age/(double)ttl);
     }
 
     // Invoked only after a meeting. Never enumerate tips as candidate work, or pass a tip on as evidence.
@@ -119,7 +127,8 @@ public abstract class NpcLessons<T extends PathfinderMob> {
                         || row.getInt("Success")*2<row.getInt("Count"))) continue;
                 if (road && !row.getBoolean("Open") && value<=0) continue;
                 double impact=Mth.clamp(value*.5*row.getInt("Count")/(1+row.getInt("Count")),-2,4);
-                double rank=Math.abs(impact)*(1-age/(double)ttl);
+                double rank=Math.abs(impact)*(1-age/(double)ttl)
+                        *NpcMentors.weight(book,self.getUUID(),group,key,now());
                 if (rank<=best) continue;
                 best=rank;
                 chosen=id;
@@ -137,6 +146,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         tip.putLong("When",evidence.getLong("When"));
         tip.putLong("Heard",now());
         tip.putDouble("Cost",cost);
+        tip.putBoolean("ExpectedOK",evidence.getBoolean("LastOK"));
         tip.putString("Outcome",evidence.getString("Outcome"));
         tip.putInt("Ticks",evidence.getInt("Ticks"));
         tips.put(chosen,tip);
@@ -146,6 +156,12 @@ public abstract class NpcLessons<T extends PathfinderMob> {
     }
 
     // Read through the same team/dimension/age filters as the planner. Do not reveal destinations.
+    String mentorReport() {return NpcMentors.report(journal(false),now());}
+
+    public double mentorWeight(java.util.UUID teacher,String group,String key) {
+        return NpcMentors.weight(journal(false),teacher,group,key,now());
+    }
+
     String adviceReport() {
         var book=journal(false);
         if (book==null || !book.contains("Advice")) return "";

@@ -90,6 +90,23 @@ final class NpcCalling {
         };
     }
 
+    String quietLine() {
+        if (onWatch()) return "今天轮到我顾家，有人等我回去。";
+        return switch (culture()) {
+            case LUNAR -> "我出远门，最放心不下的是回程的口粮。";
+            case MARTIAN -> "我挺喜欢看大家拿各自的余货换到急需的东西。";
+            case MERCURY -> "手边备着替换件，我心里才踏实。";
+            case PROXIMA -> "看看新长出来的叶子，我就能静下来。";
+            case PROXIMA_ANT -> "我喜欢和同伴一道备粮，干起活来心里有底。";
+            case PROXIMA_FUNGI -> "蕈城的事，我只同自己人讲。";
+            case VENUS -> "工坊里还有些手艺，我想再学学。";
+            case VENUS_CHOIR -> "听见同伴的声音，我就安心了。";
+            case EUROPA -> "出舱时有同伴照应，我才能放心。";
+            case EXCHANGE -> "还在当班，等交接了再聊吧。";
+            default -> journal.get().getInt("Sociability")<40?"还好。我喜欢清静。":"今天还不错。你呢？";
+        };
+    }
+
     int extraStock() {
         return switch (culture()) {
             case LUNAR,MERCURY,PROXIMA_ANT -> 1;
@@ -159,10 +176,9 @@ final class NpcCalling {
         }
         if (!tried) return;
         boolean ok=row.getBoolean("LastOK");
-        d.putString("Verdict",ok?"亲试完成":"亲试受阻，改找他人");
-        d.putInt("Trials",Math.min(20,Math.max(-3,d.getInt("Trials")+(ok?1:-1))));
-        if (!ok) d.putLong("LookElsewhere",row.getLong("When")+4800);
-        else d.remove("LookElsewhere");
+        d.putString("Verdict",ok?"亲试完成":"亲试受阻，核对现场");
+        // Repeated trials affect the matching subject, never unrelated classes.
+        d.remove("LookElsewhere");
     }
 
     private boolean mentor(UUID other,CompoundTag d) {
@@ -180,7 +196,8 @@ final class NpcCalling {
         if (skill.equals("REPAIR") && d.getString("Role").equals("MACHINE")) preference+=.18;
         if (skill.equals("HAUL") && d.getString("Role").equals("CLERK")) preference+=.18;
         if (d.getString("Lesson").equals("Plan/"+skill) && d.getString("Verdict").equals("亲试完成")
-                && sameContext(d) && now()-d.getLong("Heard")<96000) preference+=.2;
+                && sameContext(d) && now()-d.getLong("Heard")<96000 && lessons!=null
+                && lessons.mentorWeight(d.getUUID("Teacher"),"Plan",skill)>=1) preference+=.2;
         return Math.min(.9,preference);
     }
 
@@ -193,7 +210,14 @@ final class NpcCalling {
         if (trade && (culture()==Custom.MARTIAN || culture()==Custom.PROXIMA_ANT)) score+=2;
         if (phase.equals("研习") && social.friend(id)) score+=1.5;
         var d=data();
-        if (mentor(id,d)) score+=now()<d.getLong("LookElsewhere")?-4:2+.5*Math.min(4,d.getInt("Trials"));
+        if (mentor(id,d)) {
+            String lesson=d.getString("Lesson");
+            int split=lesson.indexOf('/');
+            if (split>0 && lessons!=null) {
+                double weight=lessons.mentorWeight(id,lesson.substring(0,split),lesson.substring(split+1));
+                score+=Math.max(-2,1.5+5*(weight-1));
+            }
+        }
         if ((phase.equals("顾家") || phase.equals("备勤")) && trade) score+=2;
         return score;
     }

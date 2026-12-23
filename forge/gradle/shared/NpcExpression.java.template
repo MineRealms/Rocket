@@ -1,0 +1,177 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** One recent reaction per resident. The long term mood and relationships live in NpcSocial. */
+final class NpcExpression {
+    private NpcExpression() {}
+    private static final String RECORD="Reaction", AUDIENCE="BandfolkHeardAt";
+
+    private enum Reaction {
+        HURT("戒备",4,180), WITNESS("担心",3,180), LOSS("悲伤",5,1200),
+        RESCUE("感激",4,200), COMFORT("宽慰",3,260), FRIEND("亲近",2,280),
+        DELAY("失望",2,300), KEPT("安心",1,200), AMENDS("释怀",2,240),
+        DELIVERY("高兴",1,140), LEARNED("好奇",1,140), HELP("关切",2,140);
+        final String mood;
+        final int weight, duration;
+        Reaction(String mood,int weight,int duration) {
+            this.mood=mood;
+            this.weight=weight;
+            this.duration=duration;
+        }
+        static Reaction of(String event) {
+            return switch (event) {
+                case "HURT" -> HURT;
+                case "WITNESS" -> WITNESS;
+                case "LOSS" -> LOSS;
+                case "RESCUE" -> RESCUE;
+                case "COMFORT" -> COMFORT;
+                case "FRIEND" -> FRIEND;
+                case "DELAY" -> DELAY;
+                case "KEPT" -> KEPT;
+                case "AMENDS" -> AMENDS;
+                case "DELIVERY" -> DELIVERY;
+                case "LEARNED" -> LEARNED;
+                case "HELP" -> HELP;
+                default -> null;
+            };
+        }
+        boolean upset() {return this==HURT || this==WITNESS || this==LOSS || this==DELAY;}
+    }
+
+    private static Reaction current(CompoundTag book,long now) {
+        if (!book.contains(RECORD)) return null;
+        var d=book.getCompound(RECORD);
+        long age=now-d.getLong("Time");
+        var r=Reaction.of(d.getString("What"));
+        return r!=null && age>=0 && age<r.duration?r:null;
+    }
+
+    static boolean distressed(CompoundTag book,long now) {
+        var r=current(book,now);
+        return r!=null && r.upset();
+    }
+
+    static String mood(CompoundTag book,long now) {
+        var r=current(book,now);
+        return r==null?"":r.mood;
+    }
+
+    private static String name(LivingEntity who) {
+        if (!who.hasCustomName()) return "";
+        String text=who.getName().getString().replaceAll("[\\p{Cntrl}§]","").strip();
+        return text.substring(0,text.offsetByCodePoints(0,Math.min(10,text.codePointCount(0,text.length()))));
+    }
+
+    static void notice(PathfinderMob self,CompoundTag book,String event,LivingEntity other,boolean close) {
+        var r=Reaction.of(event);
+        if (r==null || !(self.level() instanceof ServerLevel level) || !self.isAlive()) return;
+        long now=level.getGameTime();
+        var before=current(book,now);
+        var prior=book.getCompound(RECORD);
+        long age=now-prior.getLong("Time");
+        boolean relief=r==Reaction.COMFORT || r==Reaction.RESCUE || r==Reaction.AMENDS && before==Reaction.DELAY;
+        if (before!=null && before.weight>r.weight && !relief
+                && !(r==Reaction.HURT && age>=40) && (before.upset() || age<60)) return;
+        if (before==r && prior.hasUUID("Who") && prior.getUUID("Who").equals(other.getUUID()) && age<60) return;
+        var d=new CompoundTag();
+        d.putString("What",event);
+        d.putLong("Time",now);
+        d.putUUID("Who",other.getUUID());
+        d.putBoolean("Close",close);
+        d.putString("Name",name(other));
+        if (before!=null && before.upset() && relief) d.putString("After",before.name());
+        book.put(RECORD,d);
+        if (self.isSilent() || self.isSleeping() || self.isNoAi() || self.isBaby()) return;
+        // Work chatter stays in the personal interview. Announce important changes only.
+        if (r.weight==1 || r==Reaction.HELP || r==Reaction.DELAY && book.getInt("Mood")>-10) return;
+        if (book.contains("SpokeAt") && book.getLong("SpokeAt")<=now && now-book.getLong("SpokeAt")<160
+                && r.weight<=book.getInt("SpokePriority") && !relief) return;
+        Component speech=null;
+        for (ServerPlayer p:level.players()) {
+            if (p.connection==null || p.isSpectator() || !p.isAlive() || p.distanceToSqr(self)>100 || self.isInvisibleTo(p)) continue;
+            var heard=p.getPersistentData();
+            long ago=now-heard.getLong(AUDIENCE);
+            if (heard.contains(AUDIENCE) && ago>=0 && ago<80
+                    && (ago<30 || heard.getInt("BandfolkHeardWeight")>=r.weight)) continue;
+            if (!p.hasLineOfSight(self)) continue;
+            if (speech==null) speech=Component.empty().append(self.getName())
+                    .append("〔"+r.mood+"〕"+line(r,d,book,null));
+            p.displayClientMessage(speech,true);
+            heard.putLong(AUDIENCE,now);
+            heard.putInt("BandfolkHeardWeight",r.weight);
+            var particle=switch(r) {
+                case LOSS -> ParticleTypes.FALLING_WATER;
+                case WITNESS, HURT, DELAY -> ParticleTypes.ANGRY_VILLAGER;
+                case FRIEND -> ParticleTypes.HEART;
+                default -> ParticleTypes.HAPPY_VILLAGER;
+            };
+            level.sendParticles(p,particle,false,self.getX(),self.getEyeY()+.48,self.getZ(),3,.17,.07,.17,0);
+        }
+        if (speech!=null) {
+            book.putLong("SpokeAt",now);
+            book.putInt("SpokePriority",r.weight);
+        }
+    }
+
+    private static String line(Reaction r,CompoundTag d,CompoundTag book,UUID listener) {
+        boolean direct=listener!=null && d.hasUUID("Who") && listener.equals(d.getUUID("Who"));
+        boolean reserved=book.getInt("Sociability")+book.getInt("Openness")<40;
+        boolean close=d.getBoolean("Close");
+        String name=d.getString("Name");
+        String who=direct?"你":name.isBlank()?"那位同伴":name;
+        return switch (r) {
+            case HURT -> direct?"是你打的我。先别靠近。":reserved?"痛！离远点。":"小心！有人动手了！";
+            case WITNESS -> direct?"我看见你动手了！":"别打了！我朋友受伤了！";
+            case LOSS -> close?(reserved?"我想念"+who+"。让我静静。":"我还没来得及跟"+who+"道别。"):"方才还在一起，转眼人就没了。";
+            case HELP -> "我刚帮了"+who+"，得看看伤势稳没稳。";
+            case RESCUE -> reserved?"谢谢，我缓过来了。":"多亏"+who+"救了我，刚才真险。";
+            case COMFORT -> d.getString("After").equals("LOSS")?"我还是想念故去的人。谢谢你陪我。"
+                    :reserved?"嗯，好些了。":"有人肯听我说，心里轻松多了。";
+            case FRIEND -> reserved?"以后有事，算我一个。":"和"+who+"这么投缘，真好。";
+            case DELAY -> "等的东西没来。我有点失望。";
+            case AMENDS -> "上回耽误的事补上了，我不怪"+who+"了。";
+            case KEPT -> who+"说到做到，我放心了。";
+            case DELIVERY -> "货收到了。这趟没白等！";
+            case LEARNED -> "刚听"+who+"讲了个办法，想亲手试试。";
+        };
+    }
+
+    static String answer(PathfinderMob self,CompoundTag book,NpcSocial social,ServerPlayer p,boolean comfort) {
+        if (!self.isAlive() || self.isSleeping() || self.isBaby() || self.isNoAi() || self.getTarget()!=null
+                || p.level()!=self.level() || !p.isAlive() || p.isSpectator() || p.distanceToSqr(self)>9
+                || self.isInvisibleTo(p) || !p.hasLineOfSight(self) || !self.hasLineOfSight(p)) return "";
+        long now=self.level().getGameTime();
+        var r=current(book,now);
+        var d=book.getCompound(RECORD);
+        boolean wary=social.waryOf(p.getUUID());
+        if (comfort) {
+            if (wary) return "我还记得你做过什么。让我静静。";
+            if ((r==null || !r.upset()) && social.mood()>-10) return "我没事，谢谢你惦记。";
+            if (self.hurtTime>0 || self.isOnFire() || self.getAirSupply()<=0)
+                return "先等一下，我现在顾不上说话。";
+            if (book.contains("TalkSupport") && now>=book.getLong("TalkSupport") && now-book.getLong("TalkSupport")<1200)
+                return "我听到了。让我自己缓一会儿。";
+            book.putLong("TalkSupport",now);
+            social.acceptSupport(p);
+            // A valid path can remain open while the resident stands right beside the speaker.
+            // Never cancel a delivery or redirect a working resident's gaze just to acknowledge them.
+            if (self.getNavigation().isDone()) self.getLookControl().setLookAt(p,30,30);
+            return line(Reaction.COMFORT,book.getCompound(RECORD),book,p.getUUID());
+        }
+        if (r!=null) return line(r,d,book,p.getUUID());
+        if (wary) return "我还没忘记上回的事。";
+        if (social.mood()<=-10) return book.getString("Feeling").equals("LOSS")
+                ?"我还在想念离开的同伴。":"心里有点乱，我想歇一会儿。";
+        if (self.getHealth()<self.getMaxHealth()*.5f) return "伤口还疼，得先顾着自己。";
+        if (social.mood()>=12) return "今天挺顺心，干活也有劲。";
+        return social.calling.quietLine();
+    }
+}

@@ -146,17 +146,74 @@ public final class NpcStoragePath {
     // No chunk tickets or static references. A new server level invalidates it.
     private static final String PORT="AstraWorkPort";
     private static final int MAX_WAITERS=24;
-    public static boolean turn(ServerLevel level,PathfinderMob mob,BlockPos at) {
-        if (mob.level()!=level || !mob.isAlive() || !level.hasChunkAt(at)) return false;
+    private static @Nullable net.minecraft.world.level.block.entity.BlockEntity portTile(ServerLevel level,BlockPos at) {
+        if (!level.hasChunkAt(at)) return null;
         var state=level.getBlockState(at);
         if (state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock
                 && state.getValue(net.minecraft.world.level.block.ChestBlock.TYPE)
                 ==net.minecraft.world.level.block.state.properties.ChestType.LEFT) {
             at=at.relative(net.minecraft.world.level.block.ChestBlock.getConnectedDirection(state));
-            if (!level.hasChunkAt(at)) return false;
+            if (!level.hasChunkAt(at)) return null;
         }
-        var tile=level.getBlockEntity(at);
-        if (tile==null) return true;
+        return level.getBlockEntity(at);
+    }
+
+    private static @Nullable net.minecraft.nbt.CompoundTag live(ServerLevel level,BlockPos at) {
+        var tile=portTile(level,at);
+        if (tile==null || !tile.getPersistentData().contains(PORT,10)) return null;
+        var port=tile.getPersistentData().getCompound(PORT);
+        long age=level.getGameTime()-port.getLong("At");
+        return port.getInt("Epoch")==System.identityHashCode(level) && age>=0 && age<=12?port:null;
+    }
+
+    /** Cost of known traffic only. No remote inventory reads, acquisition or chunk tickets. */
+    public static int delay(ServerLevel level,PathfinderMob mob,BlockPos at) {
+        var port=live(level,at);
+        if (port==null) return 0;
+        long now=level.getGameTime();
+        var id=mob.getUUID();
+        boolean held=port.hasUUID("User") && port.getLong("At")==now;
+        if (held && id.equals(port.getUUID("User"))) return 0;
+        int ticks=held?2:0;
+        var line=port.getList("Line",10);
+        for (int i=0;i<Math.min(line.size(),MAX_WAITERS);i++) {
+            var row=line.getCompound(i);
+            if (!row.hasUUID("Who") || row.getLong("Until")<=now) continue;
+            if (id.equals(row.getUUID("Who"))) break;
+            ticks+=5;
+        }
+        return ticks;
+    }
+
+    // The current transaction is never releasable. Only a queued ticket can yield.
+    public static @Nullable java.util.UUID ahead(ServerLevel level,BlockPos at) {
+        var port=live(level,at);
+        if (port==null) return null;
+        var first=port.getList("Line",10).getCompound(0);
+        return first.hasUUID("Who") && first.getLong("Until")>level.getGameTime()?first.getUUID("Who"):null;
+    }
+
+    public static boolean withdraw(ServerLevel level,BlockPos at,java.util.UUID actor) {
+        var port=live(level,at);
+        if (port==null) return false;
+        var line=port.getList("Line",10);
+        for (int i=0;i<Math.min(line.size(),MAX_WAITERS);i++) {
+            var row=line.getCompound(i);
+            if (!row.hasUUID("Who") || !actor.equals(row.getUUID("Who"))) continue;
+            line.remove(i);
+            return true;
+        }
+        return false;
+    }
+
+    public static boolean turn(ServerLevel level,PathfinderMob mob,BlockPos at) {
+        return turn(level,mob,at,mob.getHealth()<=.4f*mob.getMaxHealth());
+    }
+
+    public static boolean turn(ServerLevel level,PathfinderMob mob,BlockPos at,boolean urgent) {
+        if (mob.level()!=level || !mob.isAlive() || !level.hasChunkAt(at)) return false;
+        var tile=portTile(level,at);
+        if (tile==null) return !(level.getBlockState(at).getBlock() instanceof net.minecraft.world.level.block.ChestBlock);
         long now=level.getGameTime();
         int epoch=System.identityHashCode(level);
         var data=tile.getPersistentData();
@@ -175,6 +232,7 @@ public final class NpcStoragePath {
         var first=line.getCompound(0);
         if (!held && (line.isEmpty() || first.hasUUID("Who") && id.equals(first.getUUID("Who")))) {
             if (!line.isEmpty()) line.remove(0);
+            port.putInt("Rush",urgent?Math.min(2,port.getInt("Rush")+1):0);
             port.putLong("At",now);
             port.putUUID("User",id);
             // Do not let a missing or interrupted worker hold a port for a whole line.
@@ -192,7 +250,19 @@ public final class NpcStoragePath {
             var ticket=new net.minecraft.nbt.CompoundTag();
             ticket.putUUID("Who",id);
             ticket.putLong("Until",now+7);
-            line.add(ticket);
+            ticket.putLong("Since",now);
+            ticket.putBoolean("Urgent",urgent);
+            int index=line.size();
+            if (urgent && port.getInt("Rush")<2) {
+                // At most two medical turns may pass a waiting ordinary turn.
+                int priority=port.getInt("Rush");
+                for (int i=0;i<line.size();i++) {
+                    var other=line.getCompound(i);
+                    if (other.getBoolean("Urgent")) priority++;
+                    else if (now-other.getLong("Since")<20 && priority<2) { index=i; break; }
+                }
+            }
+            line.add(index,ticket);
         }
         return false;
     }

@@ -99,6 +99,7 @@ final class CrewOrder {
     }
 
     void pause(String why) {
+        if (job.hasUUID("HaulTeacher")) TeachingEvidence.haulPause(this);
         // Route updates overwrite Message while rechecking stock. Keep the last
         // alert separate so an unchanged shortage doesn't spam the issuer.
         if (!why.equals(actor.getString("LastAlert")) || now - actor.getLong("AlertAt") >= 1200) {
@@ -275,6 +276,9 @@ final class CrewOrder {
     }
 
     void advance() {
+        if (job.hasUUID("HaulTeacher") && !band.canManage(job.getUUID("HaulTeacher"))) {
+            pause("搬运示范者已撤权，暂停原单。请管理者复核或取消");return;
+        }
         if (job.hasUUID("Rule")) {
             if (!ModList.get().isLoaded("gtceu")) { pause("格雷未加载，保留工厂订单"); return; }
             if (job.contains("Depot") && PlanetSupply.advance(this)) return;
@@ -347,6 +351,7 @@ final class CrewOrder {
                 if (dest == null) return;
                 int missing = Math.max(0, job.getInt("Count") - count(dest, product));
                 int moved = put(dest, 0, missing);
+                if (job.hasUUID("HaulTeacher")) TeachingEvidence.haulReceipt(this,moved);
                 if (job.contains("Trial")) job.putInt("TrialStored",job.getInt("TrialStored")+moved);
                 missing -= moved;
                 job.putInt("Need", missing);
@@ -405,7 +410,7 @@ final class CrewOrder {
                     planner.fail(choice,SupplyPlan.Failure.BLOCKED);
                     hand.getNavigation().stop();
                 } else {
-                    actor.putString("Message","前往"+key+" "+pos.toShortString());
+                    actor.putString("Message","前往"+key+" "+pos.toShortString()+planner.estimate());
                     hand.brain.walkToStorage(pos,1.0);
                     return null;
                 }
@@ -427,6 +432,7 @@ final class CrewOrder {
                 else {
                     NpcStorageLids.open(level,pos,hand);
                     ZombieChestOwnership.recordUse(level,pos);
+                    WorkEvidence.see(this,key,pos,box);
                     int missing = quantity - held.getCount();
                     for (int i=0; i<box.getContainerSize(); i++) {
                         var item = box.getItem(i);
@@ -442,8 +448,9 @@ final class CrewOrder {
                         pause("实领数量发生变化，保留已领物资并复查");
                         return null;
                     }
-                    planner.fail(choice,need==SupplyPlan.Need.CUTTER && ToolReturn.out(level,pos)
-                            ? SupplyPlan.Failure.LOAN : SupplyPlan.Failure.EMPTY);
+                    boolean loan=need==SupplyPlan.Need.CUTTER && ToolReturn.out(level,pos);
+                    if (loan) hand.jobs.traffic.waitFor(level,hand,pos,DockTraffic.Kind.CUTTER);
+                    planner.fail(choice,loan?SupplyPlan.Failure.LOAN:SupplyPlan.Failure.EMPTY);
                 }
             }
             if (planner.hasAlternative()) return null;
@@ -463,6 +470,7 @@ final class CrewOrder {
     }
 
     void complete() {
+        if (job.hasUUID("HaulTeacher")) TeachingEvidence.haulComplete(this);
         if (job.contains("Trial") && ModList.get().isLoaded("gtceu")) { CommissionGT.finish(this); return; }
         if (job.hasUUID("Rule")) FactoryOffice.finish(this);
         stage("完成");

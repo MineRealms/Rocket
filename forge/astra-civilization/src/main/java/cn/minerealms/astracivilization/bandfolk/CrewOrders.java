@@ -34,7 +34,9 @@ final class CrewOrders {
         var level = p.serverLevel();
         if (message.equals("公共维护仓") || message.equals("捐胶带"))
             return ModList.get().isLoaded("gtceu") ? reply(p,WorkshopCare.register(p,message)) : reply(p,"需要 GTCEu");
-        if (message.strip().equals("资助") || message.strip().equals("近况")) {
+        String contact=message.strip();
+        if (contact.equals("说 心情")) contact="心情";
+        if (contact.equals("资助") || contact.equals("近况") || contact.equals("心情") || contact.equals("安慰")) {
             var eye = p.getEyePosition();
             var ray = p.getViewVector(1).scale(3);
             var hit = ProjectileUtil.getEntityHitResult(p,eye,eye.add(ray),p.getBoundingBox().expandTowards(ray).inflate(1),
@@ -42,14 +44,21 @@ final class CrewOrders {
             if (hit == null || !(hit.getEntity() instanceof net.minecraft.world.entity.PathfinderMob mob)
                     || !mob.isAlive() || mob.getTarget()!=null || p.distanceToSqr(mob)>9)
                 return reply(p,"请靠近并对准空闲居民");
-            if (message.strip().equals("近况")) {
+            if (!contact.equals("资助")) {
                 if (mob.isSleeping() || mob.isBaby()) return reply(p,"请等成年居民醒来再交谈");
                 String report;
                 if (mob instanceof HandEntity h) {
                     if (h.commander()!=null && BandData.get(level).managed(p.getUUID(),h.commander())==null)
                         return reply(p,"对方正在为其他队伍工作");
-                    report=h.mind.social.report();
-                } else report=CrewSpace.call("residentReport",level,mob.blockPosition(),mob,p.getUUID()).getString("Report");
+                    report=contact.equals("近况")?h.mind.social.report():h.mind.social.conversation(p,contact.equals("安慰"));
+                } else {
+                    String op=switch(contact) {
+                        case "心情" -> "residentMood";
+                        case "安慰" -> "residentComfort";
+                        default -> "residentReport";
+                    };
+                    report=CrewSpace.call(op,level,mob.blockPosition(),mob,p.getUUID()).getString("Report");
+                }
                 return reply(p,report.isEmpty()?"对方现在不愿交谈":mob.getName().getString()+" · "+report);
             }
             boolean ok = mob instanceof HandEntity h
@@ -85,6 +94,7 @@ final class CrewOrders {
             BandData.get(level).setDirty();
             return reply(p,"供氧优先已"+(text.endsWith("开")?"启用，告急时延后本维度新加工批次":"关闭"));
         }
+        if (words[0].equals("核实")) return reply(p,StockInquiry.request(p,band,words));
         if (text.equals("为什么")) return reply(p,WorkEvidence.explain(band,level.getGameTime()));
         if (words[0].equals("复盘") || words[0].equals("诊断")) return reply(p,FactoryReview.report(book));
         if (words[0].equals("教学")) return reply(p,FieldTeaching.command(p,band,words));

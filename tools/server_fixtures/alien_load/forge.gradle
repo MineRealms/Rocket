@@ -17,6 +17,8 @@ gradle.afterProject { p ->
             systemProperty 'astra.residentPlayerCount', observers.toString()
             systemProperty 'astra.decisionTrial', p.providers.gradleProperty('decisionTrial').getOrElse('false')
             systemProperty 'astra.residentTrial', 'true'
+            systemProperty 'astra.busyPlant', p.providers.gradleProperty('busyPlant').getOrElse('false')
+            systemProperty 'astra.marketWeek', p.providers.gradleProperty('marketWeek').getOrElse('false')
             systemProperty 'astra.contractTrial', p.providers.gradleProperty('contractTrial').getOrElse('false')
             systemProperty 'astra.settlementTrial', p.providers.gradleProperty('settlementTrial').getOrElse('false')
             systemProperty 'astra.cityTrial', p.providers.gradleProperty('cityTrial').getOrElse('false')

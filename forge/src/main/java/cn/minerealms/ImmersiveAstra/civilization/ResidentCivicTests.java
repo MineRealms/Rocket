@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage;
+import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -18,6 +19,8 @@ public final class ResidentCivicTests {
     @GameTest(template="drift_empty",batch="allCivilizations")
     public static void residentRoster(GameTestHelper t) {
         var level=t.getLevel();
+        level.setDayTime(3000);
+        var place=t.absolutePos(new BlockPos(5,3,5));
         var seen=new java.util.TreeSet<String>();
         for (var entry:net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getEntries()) {
             var id=entry.getKey().location();
@@ -27,20 +30,63 @@ public final class ResidentCivicTests {
             if (!(type.create(level) instanceof PathfinderMob resident)) continue;
             var mind=ResidentBehavior.social(resident);
             if (mind==null) continue;
-            mind.helped(ResidentBehavior.social(Civilization.PORTER.get().create(level)));
+            // The registry check observes memory events, not eligibility for a trade or a job.
+            // Only same-species peers are used, including guards, leaders and hostile groups.
+            var teacher=(PathfinderMob)type.create(level);
+            var client=(PathfinderMob)type.create(level);
+            var guide=new ResidentMind(teacher);
+            var partner=new ResidentMind(client);
+            var pupil=new ResidentMind(resident);
+            resident.moveTo(place.east(2),90,0);
+            teacher.moveTo(place,-90,0);
+            teacher.setYHeadRot(-90);
+            teacher.setXRot(0);
+            boolean volunteer=ResidentBehavior.volunteer(resident);
+            t.assertTrue(level.addFreshEntity(resident),"Could not index "+id);
+            for (int i=0;i<3;i++) guide.social.receipt(mind,true);
+            guide.route(place,place.north(6),true,4);
+            guide.social.idle(level,PathfinderMob.class,h->h==resident?mind:null);
+            pupil.route(place,place.north(6),true,5);
+            double credit=pupil.mentorWeight(teacher.getUUID(),"Road","");
+            t.assertTrue(credit>1 && pupil.mentorWeight(teacher.getUUID(),"Plan","REPAIR")==1,
+                    "Missing subject-specific validation "+id+" "+mind.report());
+            guide.social.helped(mind);
+            t.assertTrue(mind.feeling().equals("感激"),"No visible gratitude "+id);
+            partner.social.receipt(mind,false);
+            var ledger=resident.getPersistentData().getCompound("AstraResidentLessons");
+            var bonds=ledger.getCompound("Bonds");
+            t.assertTrue(bonds.getCompound(teacher.getUUID().toString()).contains("Rescued")
+                    && bonds.getCompound(client.getUUID().toString()).contains("Apology")
+                    && !ledger.getCompound("Life").contains("Bought"),"Wrong beneficiary or fictitious trade "+id);
             var report=mind.report();
             t.assertTrue(report.contains("心情") && report.contains("作息") && report.contains("生涯")
                     && report.contains("亲属"),"Incomplete life record "+id);
             var backup=resident.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+            resident.discard();
             var restored=(PathfinderMob)type.create(level);
             restored.load(backup);
             var next=ResidentBehavior.social(restored);
-            t.assertTrue(next!=null && next.report().equals(report),"Lost personal history "+id);
+            t.assertTrue(next!=null && next.feeling().equals("感激") && next.report().equals(report)
+                    && new ResidentMind(restored).mentorWeight(teacher.getUUID(),"Road","")==credit,
+                    "Lost personal history "+id);
+            var after=restored.getPersistentData().getCompound("AstraResidentLessons");
+            var ties=after.getCompound("Bonds");
+            next.helped(guide.social);
+            t.assertTrue(after.getCompound("Biography").contains("报恩")
+                    && !ties.getCompound(teacher.getUUID().toString()).contains("Rescued")
+                    && ties.getCompound(client.getUUID().toString()).contains("Apology"),
+                    "Repayment settled the wrong obligation "+id);
+            next.helped(partner.social);
+            t.assertTrue(after.getCompound("Biography").contains("和解")
+                    && !ties.getCompound(client.getUUID().toString()).contains("Apology")
+                    && ResidentBehavior.volunteer(restored)==volunteer && restored.getTarget()==null
+                    && after.getCompound("Life").getInt("Bought")==0,"Changed duty or lost amends "+id);
             seen.add(id.getPath());
         }
         t.assertTrue(seen.containsAll(java.util.List.of("lunar_villager","pump_engineer","venus_resident",
                 "mercury_solar_clerk","europa_medusan","proxima_ant_grower","proxima_fungal_guard",
                 "mars_city_grower","interstellar_banker")),"Missing civilization "+seen);
+        com.mojang.logging.LogUtils.getLogger().info("RESIDENT58_MEMORIES count={} road=true repayment=true reconciliation=true emotionReload=true",seen.size());
         com.mojang.logging.LogUtils.getLogger().info("RESIDENT40_PROFILES count={} types={}",seen.size(),seen);
         t.succeed();
     }

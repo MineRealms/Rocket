@@ -455,6 +455,12 @@ public final class ResidentBehavior {
                 && available(mob,mind);
     }
 
+    public static String conversation(PathfinderMob mob,net.minecraft.server.level.ServerPlayer player,boolean comfort) {
+        if (!volunteer(mob) && !(mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)) return "";
+        var mind=social(mob);
+        return mind==null?"":mind.conversation(player,comfort);
+    }
+
     public static String interview(PathfinderMob mob) {
         return volunteer(mob) ? of(mob).learning.social.report() : "";
     }
@@ -844,7 +850,16 @@ public final class ResidentBehavior {
 
         private boolean findBox(ServerLevel level, List<BlockPos> stores, Predicate<Container> useful) {
             int routes = 0;
-            for (var pos : stores.stream().limit(12).toList()) {
+            record Stop(BlockPos pos,double cost) {}
+            var ranked=new ArrayList<Stop>();
+            for (var point:stores.stream().limit(12).toList()) {
+                if (!level.hasChunkAt(point) || !local(point)) continue;
+                int delay=NpcStoragePath.delay(level,mob,point);
+                ranked.add(new Stop(point,learning.storeCost(point)+.23*delay));
+            }
+            ranked.sort(Comparator.comparingDouble(Stop::cost));
+            for (var candidate:ranked) {
+                var pos=candidate.pos();
                 var inventory = storage(level, pos);
                 if (inventory == null || !useful.test(inventory)) continue;
                 if (reaches(level, pos)) {
@@ -916,7 +931,7 @@ public final class ResidentBehavior {
                 learning.arrive(true);
                 var container = storage(level, box);
                 if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, mob)) { done = true; return; }
-                if (!NpcStoragePath.turn(level,mob,box)) return;
+                if (!NpcStoragePath.turn(level,mob,box,patient!=null || mob.getHealth()<=.4f*mob.getMaxHealth())) return;
                 boolean used;
                 if (patient == null) {
                     used = treat(container);

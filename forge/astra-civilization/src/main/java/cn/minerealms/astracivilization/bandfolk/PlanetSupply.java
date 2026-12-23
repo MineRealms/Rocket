@@ -274,7 +274,7 @@ final class PlanetSupply {
             local.put("采收口",job.getCompound("Destination"));
         }
         if (job.contains("Line")) local.put(LineOrders.BOX,base.getCompound("仓库"));
-        for (var k:List.of("Office","Job","Keep","KeepPump","Responders","ResponseLog"))
+        for (var k:List.of("Office","Job","Keep","KeepPump","Responders","ResponseLog","AirFirst","SafetyHolds"))
             if (root.contains(k)) local.put(k,root.get(k));
         return local;
     }

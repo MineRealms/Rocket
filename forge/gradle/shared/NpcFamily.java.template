@@ -36,6 +36,11 @@ final class NpcFamily {
             case "TRADE" -> "供货";
             case "TAUGHT" -> "授业";
             case "LEARNED" -> "求学";
+            case "PLEDGE" -> "约定";
+            case "LATE" -> "失约";
+            case "KEPT" -> "履约";
+            case "RETURN" -> "报恩";
+            case "AMENDS" -> "和解";
             case "FRIEND" -> "挚友";
             case "HURT" -> "负伤";
             case "KIN" -> "成家";
@@ -154,6 +159,9 @@ final class NpcFamily {
         }
         return "\n亲属  家长 "+parents+"  子女 "+children+"  同户 "+partners+"  故去 "+lost
                 +"\n生涯  志向 "+wish+"  经历 "+Math.max(0,now()-b.getLong("First"))/24000+" 天"
+                +(b.contains("约定") || b.contains("失约") || b.contains("报恩") ?
+                    "\n承诺  履约 "+b.getCompound("履约").getInt("Total")+"  失约 "+b.getCompound("失约").getInt("Total")
+                    +"  报恩 "+b.getCompound("报恩").getInt("Total")+"  和解 "+b.getCompound("和解").getInt("Total"):"")
                 +(b.contains("Latest")?"  "+b.getString("Latest")+" "+b.getCompound(b.getString("Latest")).getInt("Total")+" 次":"");
     }
 }

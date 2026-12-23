@@ -147,6 +147,62 @@ public final class HandMindTests {
                 "Triage failed, friend " + friend.getHealth() + ", stranger " + stranger.getHealth()));
     }
 
+    @GameTest(template="hand_meadow", batch="mind_voice")
+    public static void feelingsAndBoundaries(GameTestHelper t) {
+        var site=site(t);
+        var actor=person(t,site);
+        var companion=person(t,site.east());
+        var witness=person(t,site.west());
+        var social=actor.mind.social;
+        var level=t.getLevel();
+        var listener=new net.minecraftforge.common.util.FakePlayer(level,
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"Visitor"));
+        var attacker=new net.minecraftforge.common.util.FakePlayer(level,
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"Offender"));
+        attacker.moveTo(t.absolutePos(site.north()),0,0);
+        listener.moveTo(t.absolutePos(site.south(2)),180,0);
+        for(int i=0;i<14;i++) social.receipt(companion.mind.social,true);
+        t.assertTrue(social.mood()>60 && social.friend(companion.getUUID()),"Missing positive baseline");
+        social.offended(attacker,false);
+        t.assertTrue(social.mood()>0 && social.feeling().equals("戒备")
+                && social.conversation(attacker,false).contains("你打的我"),"Good mood hid current assault");
+        int before=social.mood();
+        t.assertTrue(social.conversation(attacker,true).contains("静静") && social.mood()==before,
+                "Offender erased their own attack");
+        witness.mind.social.offended(attacker,true);
+        t.assertTrue(witness.mind.social.feeling().equals("担心"),"Witness treated as victim");
+        companion.mind.social.helped(social);
+        t.assertTrue(social.feeling().equals("感激"),"Aid not expressed");
+        companion.setCustomName(net.minecraft.network.chat.Component.literal("石青"));
+        social.mourn(companion);
+        t.assertTrue(social.feeling().equals("悲伤") && social.conversation(listener,false).contains("石青"),
+                "Forgot who was lost "+social.feeling()+" "+social.conversation(listener,false));
+        var save=actor.saveWithoutId(new CompoundTag());
+        actor.load(save);
+        t.assertTrue(social.conversation(listener,false).contains("石青"),"Lost expression after save");
+        for (int j=0;j<3;j++) t.setBlock(site.south().above(j),Blocks.STONE);
+        t.assertTrue(social.conversation(listener,true).isEmpty(),"Comfort through wall");
+        for (int j=0;j<3;j++) t.setBlock(site.south().above(j),Blocks.AIR);
+        before=social.mood();
+        int bond=social.bond(listener.getUUID());
+        var dest=t.absolutePos(site.north(2));
+        var path=new net.minecraft.world.level.pathfinder.Path(java.util.List.of(
+                new net.minecraft.world.level.pathfinder.Node(dest.getX(),dest.getY(),dest.getZ())),dest,true);
+        t.assertTrue(actor.getNavigation().moveTo(path,1.0) && !actor.getNavigation().isDone(),"No pending walk");
+        var line=social.conversation(listener,true);
+        t.assertTrue(actor.getNavigation().getPath()==path && !actor.getNavigation().isDone(),"Comfort interrupted work");
+        t.assertTrue(line.contains("想念") && social.feeling().equals("宽慰") && social.mood()==before+8,
+                "No specific condolence "+line);
+        for(int i=0;i<5;i++) social.conversation(listener,true);
+        t.assertTrue(social.mood()==before+8 && social.bond(listener.getUUID())==bond
+                && social.bond(attacker.getUUID())<0,"Repeated comfort farmed trust or erased harm");
+        var book=actor.getPersistentData().getCompound(HandMind.KEY);
+        book.getCompound("Reaction").putLong("Time",level.getGameTime()-1300);
+        t.assertFalse(social.feeling().equals("宽慰"),"Reaction never expired");
+        com.mojang.logging.LogUtils.getLogger().info("EMOTION60_OK hurt=true witness=true rescue=true grief=true reload=true occluded=true comfort=8");
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow", batch="mind_reconcile")
     public static void experienceCanRebuildTrust(GameTestHelper t) {
         var pos = site(t);

@@ -50,38 +50,72 @@ public final class ResidentLearningTests {
         var level=t.getLevel();
         level.setDayTime(3000);
         for (var p:BlockPos.betweenClosed(new BlockPos(1,2,1),new BlockPos(13,2,12))) t.setBlock(p,Blocks.STONE);
-        var teacher=t.spawn(Civilization.PORTER.get(),new BlockPos(4,3,5));
-        var student=t.spawn(Civilization.PORTER.get(),new BlockPos(6,3,9));
-        var enemy=t.spawnWithNoFreeWill(EntityType.HUSK,new BlockPos(8,3,5));
+        // A test can straddle a chunk boundary. Spawn the participants only
+        // once each chunk is ticking and its entity list has been loaded.
+        var teacherAt=new BlockPos(4,3,5);
+        var targetAt=new BlockPos(8,3,5);
+        var observerAt=new BlockPos(6,3,9);
+        t.startSequence().thenWaitUntil(()->{
+            for (var local:java.util.List.of(teacherAt,targetAt,observerAt)) {
+                var at=t.absolutePos(local);
+                t.assertTrue(level.isPositionEntityTicking(at)
+                        && level.areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(at).toLong()),
+                        "Waiting for the archery range "+at);
+            }
+        }).thenExecute(()->shootObservedArrow(t,teacherAt,targetAt,observerAt));
+    }
+
+    private static void shootObservedArrow(GameTestHelper t,BlockPos teacherAt,BlockPos targetAt,BlockPos observerAt) {
+        var level=t.getLevel();
+        var teacher=t.spawn(Civilization.PORTER.get(),teacherAt);
+        var student=t.spawn(Civilization.PORTER.get(),observerAt);
+        var enemy=t.spawnWithNoFreeWill(EntityType.HUSK,targetAt);
         var home=t.absolutePos(new BlockPos(6,3,6));
         teacher.restrictTo(home,12);
         student.restrictTo(home,12);
-        var a=new ResidentMind(teacher);
-        var b=new ResidentMind(student);
-        for (int i=0;i<3;i++) a.social.receipt(b.social,true);
-        var combat=new NpcCombat(student,java.util.List::of,(mob,p)->false);
-        student.setPos(enemy.position().add(-4.12,0,0));
-        t.assertTrue(combat.shouldCloseForMelee(enemy),"Bad baseline");
-        reset(student,home.south(3));
-        student.setYHeadRot(180);
-        student.setXRot(0);
-        teacher.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.BOW));
-        var arrow=new Arrow(level,teacher);
-        arrow.setPos(teacher.position().add(0,1.2,0));
-        arrow.shoot(1,0,0,2.5f,0);
-        level.addFreshEntity(arrow);
-        // Tick the real projectile before a random look goal can turn the observer away.
-        // The observer must see both living entities on the actual damage event.
-        t.assertTrue(b.social.friend(teacher.getUUID()) && NpcCombat.canNotice(student,teacher)
-                && NpcCombat.canNotice(student,enemy),"Invalid observation setup");
-        for (int i=0;i<4 && arrow.isAlive() && enemy.getHealth()==enemy.getMaxHealth();i++) arrow.tick();
-        t.assertTrue(enemy.getHealth()<enemy.getMaxHealth(),"Arrow missed");
-        enemy.setDeltaMovement(Vec3.ZERO);
-        student.setPos(enemy.position().add(-4.12,0,0));
-        var entry=student.getPersistentData().getCompound("AstraTactics").getCompound("Open");
-        t.assertTrue(entry.getBoolean("Bow") && entry.getUUID("Teacher").equals(teacher.getUUID())
-                && !combat.shouldCloseForMelee(enemy),"No tactical transfer "+entry);
-        t.succeed();
+        teacher.setNoAi(true);
+        student.setNoAi(true);
+        t.startSequence().thenWaitUntil(()->{
+            for (var participant:java.util.List.of(teacher,student,enemy))
+                t.assertTrue(level.getEntitiesOfClass(PathfinderMob.class,participant.getBoundingBox()).contains(participant),
+                        "Participant not indexed "+participant.blockPosition());
+        }).thenExecute(()->{
+            reset(teacher,t.absolutePos(teacherAt));
+            reset(enemy,t.absolutePos(targetAt));
+            teacher.setNoAi(false);
+            student.setNoAi(false);
+            var a=new ResidentMind(teacher);
+            var b=new ResidentMind(student);
+            for (int i=0;i<3;i++) a.social.receipt(b.social,true);
+            var combat=new NpcCombat(student,java.util.List::of,(mob,p)->false);
+            student.setPos(enemy.position().add(-4.12,0,0));
+            t.assertTrue(combat.shouldCloseForMelee(enemy),"Bad baseline");
+            reset(student,home.south(3));
+            student.setYHeadRot(180);
+            student.setXRot(0);
+            teacher.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.BOW));
+            var arrow=new Arrow(level,teacher);
+            arrow.setPos(teacher.position().add(0,1.2,0));
+            // A husk can spawn as a baby. Aim at the actual hit box so both sizes
+            // exercise the same damage and observation events.
+            var aim=enemy.getBoundingBox().getCenter().subtract(arrow.position());
+            arrow.shoot(aim.x,aim.y,aim.z,2.5f,0);
+            level.addFreshEntity(arrow);
+            // Tick the real projectile before a random look goal can turn the observer away.
+            // The observer must see both living entities on the actual damage event.
+            t.assertTrue(b.social.friend(teacher.getUUID()) && NpcCombat.canNotice(student,teacher)
+                    && NpcCombat.canNotice(student,enemy),"Invalid observation setup");
+            for (int i=0;i<4 && arrow.isAlive() && enemy.getHealth()==enemy.getMaxHealth();i++) arrow.tick();
+            t.assertTrue(enemy.getHealth()<enemy.getMaxHealth(),"Arrow missed "+arrow.position()
+                    +" alive="+arrow.isAlive()+" target="+enemy.getBoundingBox()+" hurt="+enemy.invulnerableTime
+                    +" at="+level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                            enemy.getBoundingBox()).stream().map(x->x.getType().toString()).toList());
+            enemy.setDeltaMovement(Vec3.ZERO);
+            student.setPos(enemy.position().add(-4.12,0,0));
+            var entry=student.getPersistentData().getCompound("AstraTactics").getCompound("Open");
+            t.assertTrue(entry.getBoolean("Bow") && entry.getUUID("Teacher").equals(teacher.getUUID())
+                    && !combat.shouldCloseForMelee(enemy),"No tactical transfer "+entry);
+        }).thenSucceed();
     }
 
     private static void reset(PathfinderMob porter,BlockPos pos) {

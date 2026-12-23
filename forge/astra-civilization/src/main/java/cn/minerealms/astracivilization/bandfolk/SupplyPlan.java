@@ -7,10 +7,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 
 /** Rank known sites without reading remote inventories. Each worker keeps at most
- * one small set of observations per activity. A chosen route is sticky until it fails. */
+ * one small set of observations per activity. Changed traffic must beat the switch cost. */
 final class SupplyPlan {
     enum Need { STOCK, BATCH, TAPE, TOOL, MATERIAL, BUILD, CUTTER }
-    enum Failure { EMPTY, BLOCKED, DENIED, BUSY, UNLOADED, LOAN }
+    enum Failure { EMPTY, BLOCKED, DENIED, BUSY, UNLOADED, LOAN, AIR }
     record Site(String key, BlockPos pos) {}
     private final List<Site> sites = new ArrayList<>();
     private final HandEntity hand;
@@ -18,6 +18,8 @@ final class SupplyPlan {
     private final CompoundTag state;
     private final long now;
     private final BlockPos destination;
+    private String estimate="";
+    String estimate() { return estimate; }
 
     SupplyPlan(ServerLevel level, HandEntity hand, Need need, String goal, BlockPos destination) {
         this.level = level;
@@ -53,7 +55,11 @@ final class SupplyPlan {
 
     Site choose() {
         Site best = null;
-        double low = Double.POSITIVE_INFINITY;
+        var team=BandData.get(level).forHand(hand.getUUID());
+        Site committed=null;
+        double low = Double.POSITIVE_INFINITY, prior=Double.POSITIVE_INFINITY;
+        int bestWait=0,priorWait=0;
+        boolean reconsider=now>=state.getLong("Review");
         for (var s : sites) {
             var n = note(s);
             if (n.getBoolean("Visited")) continue;
@@ -71,20 +77,36 @@ final class SupplyPlan {
                 fail(s, hand.brain.congested(s.pos) ? Failure.BUSY : Failure.BLOCKED);
                 continue;
             }
-            if (state.getString("Choice").equals(s.key)) {
-                WorkLessons.advance(state,WorkLessons.pulse(state,now));
-                return s;
+            boolean current=state.getString("Choice").equals(s.key);
+            if (!current && !reconsider && state.contains("Choice")) continue;
+            if (team!=null && (!CrewSpace.mayUse(level,s.pos,team.commander) || !DockPermit.valid(level,s.pos,team))) {
+                fail(s,Failure.DENIED);
+                continue;
             }
-            // Estimate travel to the store and on to the job, not just the nearest chest.
-            double cost = Math.sqrt(s.pos.distToCenterSqr(hand.position()))
-                    + (destination == null ? 0 : Math.sqrt(s.pos.distSqr(destination)) * .7)
+            int waiting=HandJobs.delay(level,s.pos,hand);
+            if (!DockRoute.safe(level,hand,s.pos,destination,waiting)) {
+                fail(s,Failure.AIR);
+                continue;
+            }
+            double cost=DockRoute.cost(level,hand,s.pos,destination,waiting)
                     + n.getInt("Misses") * Math.max(0, 1 - (now - n.getLong("Last")) / 600.0) * 3;
-            double history=hand.mind.lessons.routeCost(hand.blockPosition(),s.pos);
-            if (history!=0 && !HandStorage.inReach(level,hand,s.pos)) cost+=history;
             if (n.contains("Success") && now - n.getLong("Success") < 1200) cost -= 3;
-            if (cost < low) { best = s; low = cost; }
+            if (current) { committed=s; prior=cost; priorWait=waiting; }
+            if (cost < low) { best = s; low = cost; bestWait=waiting; }
+        }
+        if (reconsider) state.putLong("Review",now+12);
+        if (committed!=null && prior<=low+3) {
+            WorkLessons.advance(state,WorkLessons.pulse(state,now));
+            estimate="，预计排队 "+priorWait+" 刻";
+            return committed;
         }
         if (best != null) {
+            estimate=(committed!=null?"，换仓":"")+"，预计排队 "+bestWait+" 刻";
+            if (committed!=null) {
+                hand.getNavigation().stop();
+                cn.minerealms.astracivilization.storage.NpcStoragePath.withdraw(level,committed.pos,hand.getUUID());
+                state.putInt("Reroutes",state.getInt("Reroutes")+1);
+            }
             state.putString("Choice",best.key);
             state.putLong("Start", now);
             state.putLong("Origin",hand.blockPosition().asLong());
@@ -114,7 +136,7 @@ final class SupplyPlan {
     }
 
     void fail(Site s, Failure why) {
-        if (why!=Failure.UNLOADED && why!=Failure.BUSY) trip(s,why!=Failure.BLOCKED);
+        if (why==Failure.EMPTY || why==Failure.LOAN || why==Failure.BLOCKED) trip(s,why!=Failure.BLOCKED);
         var n = note(s);
         int times = now - n.getLong("Last") > 600 ? 1 : Math.min(4, n.getInt("Misses")+1);
         n.putInt("Misses",times);
@@ -122,7 +144,7 @@ final class SupplyPlan {
         n.putBoolean("Deferred",why==Failure.BLOCKED && hand.brain.routeDeferred(s.pos));
         n.putBoolean("Visited",true);
         n.putLong("Last",now);
-        n.putLong("Retry",now + (why == Failure.BUSY || why == Failure.LOAN ? 20 : (40L << (times-1))));
+        n.putLong("Retry",now + (why == Failure.BUSY || why == Failure.LOAN || why == Failure.AIR ? 20 : (40L << (times-1))));
         n.remove("Success");
         if (s.key.equals(state.getString("Choice"))) state.remove("Choice");
         if (why == Failure.BLOCKED) {
@@ -145,6 +167,8 @@ final class SupplyPlan {
         n.remove("Retry");
         n.remove("Reason");
         n.remove("Misses");
+        n.remove("Deferred");
+        n.remove("Last");
         n.putLong("Success",now);
         state.remove("Choice");
     }
@@ -172,6 +196,7 @@ final class SupplyPlan {
             String reason = switch (note(s).getString("Reason")) {
                 case "BLOCKED" -> "无安全通道";
                 case "UNLOADED" -> "区块未加载";
+                case "AIR" -> "出舱防护或往返氧气不足";
                 case "LOAN" -> "剪线钳仍在外借，等实物归还";
                 case "DENIED" -> "未获准或已锁";
                 case "BUSY" -> "占用中";

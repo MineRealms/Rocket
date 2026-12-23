@@ -1,0 +1,151 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** At most one open request and one volunteered supply commitment per resident.
+ * This is a personal intention, never a reservation on a player, job, or inventory. */
+final class NpcPromise {
+    private final PathfinderMob self;
+    private final NpcSocial social;
+    private final Supplier<CompoundTag> book;
+    private static final long DAY=24000L;
+    private static final String OFFER="SupplyPromise", REQUEST="SupplyRequest";
+
+    NpcPromise(PathfinderMob self,NpcSocial social,Supplier<CompoundTag> book) {
+        this.self=self;
+        this.social=social;
+        this.book=book;
+    }
+
+    private long now() {return self.level().getGameTime();}
+    private UUID id() {return self.getUUID();}
+    private CompoundTag bond(UUID who) {
+        return book.get().getCompound("Bonds").getCompound(who.toString());
+    }
+
+    private CompoundTag plan(String key) {
+        var d=book.get();
+        if (!d.contains(key)) return null;
+        var p=d.getCompound(key);
+        if (!p.hasUUID("Who") || now()<p.getLong("At") || now()-p.getLong("At")>=7*DAY
+                || !p.getString("World").equals(self.level().dimension().location().toString())
+                || !p.getString("Group").equals(social.civic.scope())) return null;
+        return p;
+    }
+    private boolean with(String key,UUID who) {
+        var p=plan(key);
+        return p!=null && who.equals(p.getUUID("Who"));
+    }
+
+    private void start(String key,UUID other,boolean machine) {
+        var p=new CompoundTag();
+        p.putUUID("Who",other);
+        p.putLong("At",now());
+        p.putLong("Due",now()+DAY);
+        p.putString("World",self.level().dimension().location().toString());
+        p.putString("Group",social.civic.scope());
+        p.putString("Goods",machine?"铜锭":"口粮");
+        book.get().put(key,p);
+    }
+
+    boolean sign(NpcPromise client,boolean machine) {
+        if (client==this || plan(OFFER)!=null || client.plan(REQUEST)!=null
+                || with(REQUEST,client.id()) || client.with(OFFER,id())) return false;
+        start(OFFER,client.id(),machine);
+        client.start(REQUEST,id(),machine);
+        social.family.record("PLEDGE",client.id());
+        social.calling.decision("答应一天内备好一份"+(machine?"铜锭":"口粮"));
+        client.social.calling.decision("有同伴愿意备货，下次见面核对");
+        return true;
+    }
+
+    boolean preparing() {return plan(OFFER)!=null;}
+
+    private void close(NpcPromise client) {
+        book.get().remove(OFFER);
+        if (client.with(REQUEST,id())) client.book.get().remove(REQUEST);
+    }
+
+    void lost(UUID who) {
+        for (String key:new String[]{OFFER,REQUEST}) {
+            var d=book.get().getCompound(key);
+            if (d.hasUUID("Who") && d.getUUID("Who").equals(who)) book.get().remove(key);
+        }
+    }
+
+    // An elapsed deadline is not evidence of a broken promise. Check the other
+    // person's real need, in sight and in reach, before reacting to a delay.
+    void check(NpcPromise client,boolean needed) {
+        if (!with(OFFER,client.id())) return;
+        if (!needed || !client.with(REQUEST,id())) {
+            close(client);
+            social.calling.decision("同伴已有补给或委托已结束，不再重复备货");
+            return;
+        }
+        var p=plan(OFFER);
+        if (now()<=p.getLong("Due") || p.getBoolean("Late")) return;
+        p.putBoolean("Late",true);
+        social.markPromise(client.social,false);
+        social.calling.decision("没能按期备好物资，优先补交");
+    }
+
+    void owe(UUID helper,String reason) {
+        var link=bond(helper);
+        if (!link.hasUUID("Who")) return;
+        link.putLong(reason,now());
+    }
+
+    private boolean open(CompoundTag link,String key) {
+        return link.contains(key) && now()>=link.getLong(key) && now()-link.getLong(key)<7*DAY;
+    }
+
+    boolean repay(UUID who) {
+        var link=bond(who);
+        return with(OFFER,who) || open(link,"Rescued") || open(link,"Apology");
+    }
+
+    double priority(UUID who,boolean useful) {
+        var link=bond(who);
+        double score=with(OFFER,who) || with(REQUEST,who)?(useful?9:3):0;
+        if (open(link,"Rescued")) score+=useful?5:1;
+        if (open(link,"Apology")) score+=useful?7:1;
+        if (open(link,"Reliable")) score+=1.5;
+        if (open(link,"Missed")) score-=2;
+        return score;
+    }
+
+    // Only called after a physical transfer, recorded delivery, or real treatment.
+    void settle(NpcPromise client,boolean supplies,boolean gift) {
+        if (supplies && with(OFFER,client.id()) && client.with(REQUEST,id())) {
+            social.markPromise(client.social,true);
+            close(client);
+        }
+        var link=bond(client.id());
+        if (gift && open(link,"Rescued")) {
+            link.remove("Rescued");
+            social.family.record("RETURN",client.id());
+            social.calling.decision("曾受对方救助，这次回报了他");
+        }
+        if (gift && open(link,"Apology")) {
+            link.remove("Apology");
+            client.bond(id()).remove("Missed");
+            social.makeAmends(client.social);
+        }
+    }
+
+    String report() {
+        var offer=plan(OFFER);
+        var order=plan(REQUEST);
+        return describe(offer,"答应备好")+describe(order,"等同伴带来");
+    }
+
+    private String describe(CompoundTag p,String task) {
+        if (p==null) return "";
+        long left=p.getLong("Due")-now();
+        return "\n约定  "+task+"一份"+p.getString("Goods")+(left>=0?"，还剩 "+left/20+" 秒":
+                p.getBoolean("Late")?"，优先补交":"，再见面确认是否还缺");
+    }
+}

@@ -60,6 +60,7 @@ public final class HandJobs {
         return null;
     }
 
+    final DockTraffic traffic=new DockTraffic();
     final HandDelivery delivery = new HandDelivery();
     final net.minecraft.world.SimpleContainer freight = new net.minecraft.world.SimpleContainer(9);
     // Gathering shares the saved freight bag. Slot 0 is the tool, 1–8 are the actual drops.
@@ -93,8 +94,43 @@ public final class HandJobs {
     }
 
     static boolean turn(ServerLevel level,BlockPos pos,HandEntity hand) {
-        return availableTo(level,pos,hand)
-                && cn.minerealms.astracivilization.storage.NpcStoragePath.turn(level,hand,pos);
+        // Priority is for an actual rescue or meal request. Injury alone
+        // must not skip the queue while doing ordinary industrial work.
+        return turn(level,pos,hand,false);
+    }
+
+    static boolean turn(ServerLevel level,BlockPos pos,HandEntity hand,boolean urgent) {
+        var traffic=hand.jobs.traffic;
+        if (traffic.yielded(level,pos) && !urgent) return false;
+        if (!availableTo(level,pos,hand)) {
+            traffic.waitFor(level,hand,pos,DockTraffic.Kind.PICKUP);
+            if (!availableTo(level,pos,hand)) return false;
+        }
+        if (!cn.minerealms.astracivilization.storage.NpcStoragePath.turn(level,hand,pos,urgent)) {
+            traffic.waitFor(level,hand,pos,DockTraffic.Kind.TURN);
+            return false;
+        }
+        traffic.obtained(level,pos);
+        return true;
+    }
+
+    static UUID holder(ServerLevel level,BlockPos pos) {
+        var map=LOCKS.get(level);
+        var lock=map==null?null:map.get(pos);
+        return lock!=null && level.getGameTime()<lock.end?lock.holder:null;
+    }
+
+    static boolean renounce(ServerLevel level,BlockPos pos,UUID id) {
+        var map=LOCKS.get(level);
+        return map!=null && id.equals(holder(level,pos)) && map.remove(pos)!=null;
+    }
+
+    static int delay(ServerLevel level,BlockPos pos,HandEntity hand) {
+        var map=LOCKS.get(level);
+        var lock=map==null?null:map.get(pos);
+        int delay=lock==null || lock.holder.equals(hand.getUUID()) ? 0
+                :(int)Math.max(0,Math.min(40,lock.end-level.getGameTime()));
+        return delay+cn.minerealms.astracivilization.storage.NpcStoragePath.delay(level,hand,pos);
     }
 
     static void release(ServerLevel level, HandEntity hand) {
@@ -107,7 +143,12 @@ public final class HandJobs {
         long now = level.getGameTime();
         locks.values().removeIf(l -> l.end <= now);
         Lease prior = locks.get(pos.pos());
-        if (prior != null && !prior.holder.equals(hand.getUUID())) return false;
+        if (!pos.dimension().equals(level.dimension()) || hand.jobs.traffic.yielded(level,pos.pos())) return false;
+        if (prior != null && !prior.holder.equals(hand.getUUID())) {
+            hand.jobs.traffic.waitFor(level,hand,pos.pos(),DockTraffic.Kind.PICKUP);
+            if (!availableTo(level,pos.pos(),hand)) return false;
+        }
+        hand.jobs.traffic.obtained(level,pos.pos());
         locks.put(pos.pos(),new Lease(hand.getUUID(), now+40));
         return true;
     }
@@ -589,6 +630,7 @@ public final class HandJobs {
     }
 
     public void load(CompoundTag tag) {
+        traffic.clear();
         reset();
         delivery.load(tag);
         freight.clearContent();

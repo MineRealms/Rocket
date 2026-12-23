@@ -111,6 +111,7 @@ final class Watch {
             var at=location("供氧机");
             if (at!=null && checked.add(at)) habitat("供氧机",at);
         }
+        if (available.isEmpty()) return;
         if (active && job.contains("Workshop")) WorkshopRelief.propose(level,band,job,brain,this::relieve);
         if (!gt()) return;
         if (job.contains("Lanes")) {
@@ -174,6 +175,17 @@ final class Watch {
         var state=CrewSpace.call("read",level,pos,null,band.commander);
         if (managed && (!record.contains("Checked") || now-record.getLong("Checked")>=20))
             ColonyCare.sample(record,state,now);
+        var incident=AirIncident.evaluate(history,state,now);
+        if (incident.hold()) {
+            StationWatch.hold(book,level,pos,now);
+            status.add(level.dimension().location()+" "+name+" "+incident.text());
+            if (available.isEmpty()) status.add("无可出勤人员，请求当地支援");
+            if (!record.contains("Outage")) {
+                record.putLong("Outage",now);
+                log.putInt("Incidents",log.getInt("Incidents")+1);
+                changed();
+            }
+        }
         if (!state.getBoolean("Known")) { status.add("值守设备不可读 "+pos.toShortString()); return; }
         int minimum=state.getInt("MinPower");
         int energy=state.getInt("Power");
@@ -188,18 +200,9 @@ final class Watch {
         if (falling) history.putLong("FallingUntil",now+20);
         if (crisis || history.getLong("FallingUntil")>now)
             StationWatch.hold(book,level,pos,now);
-        if (!state.getBoolean("Enabled")) { status.add("手动关闭，等玩家开启"); return; }
-        if (state.contains("Breach")) {
-            status.add("请玩家修复破口 "+BlockPos.of(state.getLong("Breach")).toShortString());
-            return;
-        }
+        if (incident.isolation()) return;
         // Recharging a low reserve is not another outage. Keep the two thresholds separate.
         int deadline=StationWatch.deadline(history,pressure,energy,minimum,now);
-        if (crisis && !record.contains("Outage")) {
-            record.putLong("Outage",now);
-            log.putInt("Incidents",log.getInt("Incidents")+1);
-            changed();
-        }
         int runway=FactoryReview.remaining(history,now,energy,minimum);
         boolean soon=runway>=0 && runway<=200 && energy<minimum*8;
         if (soon) status.add("供氧电量按当前消耗约 "+runway+" 刻到下限，提前备电");
@@ -212,8 +215,9 @@ final class Watch {
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
         int earlier=history.contains("Pressure")?history.getInt("Pressure"):pressure;
         if (active && pressure<earlier) status.add("设备运行但气压下降 "+earlier+"→"+pressure);
-        if (!crisis && pressure>=earlier && (pressure>earlier || pressure>=95) && record.contains("Outage")) {
+        if (incident.verified() && !crisis && pressure>=earlier && record.contains("Outage")) {
             record.remove("Outage");
+            status.add(AirIncident.report(history,now));
             log.putInt("Restored",log.getInt("Restored")+1);
         }
         history.putInt("Power",energy);
@@ -466,6 +470,7 @@ final class Watch {
     private Direction face(String name) { return Direction.from3DDataValue(mark(name).getInt("Face")); }
 
     private void power(String name,BlockPos pos,String task) {
+        if (task.equals("产线补电") && !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
         var actor=assign("Cell",task,pos,null);
         if (actor==null) return;
         var kit=kit(actor);
@@ -518,6 +523,7 @@ final class Watch {
         for (var level:world.getServer().getAllLevels()) {
             if (!level.dimension().location().toString().equals(mark.getString("World")) || !level.hasChunkAt(pos)
                     || !(level.getEntity(id) instanceof PathfinderMob mob)) continue;
+            if (!StationWatch.pause(team.workOrder,level,now).isEmpty()) return;
             var kit=kit(mob);
             if (!kit.hasUUID("Team") || !team.commander.equals(kit.getUUID("Team")) || !kit.hasUUID("Issuer")
                     || !team.canManage(kit.getUUID("Issuer")) || !onDuty(mob) || !"产线补电".equals(kit.getString("Task"))

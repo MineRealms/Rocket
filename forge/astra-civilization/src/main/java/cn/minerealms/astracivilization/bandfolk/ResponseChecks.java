@@ -224,6 +224,24 @@ public final class ResponseChecks {
         return true;
     }
 
+    void unattended(net.minecraft.gametest.framework.GameTestHelper t) {
+        var loc=book.getCompound("值守站");
+        loc.putUUID("Issuer",band.commander);
+        book.putBoolean("AirFirst",true);
+        var map=new HashMap<ServerLevel,List<PathfinderMob>>();
+        AirIncident.unmanned(ground,band,map);
+        t.assertTrue(map.containsKey(moon) && map.get(moon).isEmpty(),"Missing passive watch");
+        var status=new StringJoiner(" ");
+        var log=new CompoundTag();
+        new Watch(moon,band,log,map.get(moon),status).run();
+        t.assertTrue(book.contains("Outage") && status.toString().contains("无可出勤人员")
+                && !StationWatch.pause(book,moon,moon.getGameTime()).isEmpty(),"Missing warning "+status);
+        map.clear();
+        loc.putUUID("Issuer",UUID.randomUUID());
+        AirIncident.unmanned(ground,band,map);
+        t.assertFalse(map.containsKey(moon),"Watched after revocation");
+    }
+
     void twoStations(net.minecraft.gametest.framework.GameTestHelper t) {
         var lessUrgent=moon.getBlockEntity(base);
         var first=lessUrgent.saveWithoutMetadata();

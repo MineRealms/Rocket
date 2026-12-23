@@ -98,6 +98,7 @@ public final class CycleReceipt {
         if (!finished) {
             var recipe=logic.getLastOriginRecipe();
             if (recipe==null) recipe=logic.getLastRecipe();
+            if (recipe!=null) receipt.putString("ActualRecipe",recipe.id.toString());
             if (recipe==null || !receipt.getString("Recipe").equals(recipe.id.toString()))
                 receipt.putBoolean("Mismatch",true);
             else receipt.putBoolean("Seen",true);

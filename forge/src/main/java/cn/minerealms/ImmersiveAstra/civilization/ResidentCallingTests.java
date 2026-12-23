@@ -17,6 +17,53 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(IA.MODID)
 @PrefixGameTestTemplate(false)
 public final class ResidentCallingTests {
+    @GameTest(template="drift_empty",batch="mentor56")
+    public static void teachersBySubject(GameTestHelper t) {
+        var level=t.getLevel();
+        level.setDayTime(3000);
+        var base=new BlockPos(4,3,5);
+        var tutor=t.spawn(Civilization.PORTER.get(),base);
+        var pupil=t.spawn(Civilization.PORTER.get(),base.east(2));
+        var alternate=t.spawn(Civilization.PORTER.get(),base.south(2));
+        var teacher=new ResidentMind(tutor);
+        var student=new ResidentMind(pupil);
+        var home=t.absolutePos(base);
+        var shelf=home.east(8);
+        for (int i=0;i<3;i++) teacher.social.receipt(student.social,true);
+        teacher.route(home,shelf,true,5);
+        teacher.result("REPAIR",true,15);
+        teacher.result("FARM",true,16);
+        for (int i=0;i<3;i++) {
+            for (var who:new PathfinderMob[]{tutor,pupil}) {
+                var other=who==tutor?pupil:tutor;
+                var journal=who.getPersistentData().getCompound("AstraResidentLessons");
+                journal.remove("NextTalk");
+                journal.getCompound("Bonds").getCompound(other.getUUID().toString()).remove("Talked");
+            }
+            tutor.setYHeadRot(-90);
+            tutor.setXRot(0);
+            new ResidentMind(tutor).social.idle(level,PathfinderMob.class,h->h==pupil?student.social:null);
+        }
+        var book=pupil.getPersistentData().getCompound("AstraResidentLessons");
+        t.assertTrue(book.getCompound("Advice").size()==3 && !book.contains("Mentors"),"Advice counted as work "+book);
+        student.route(home,shelf,true,6);
+        student.result("REPAIR",true,240);
+        student.result("FARM",false,3);
+        var who=tutor.getUUID();
+        t.assertTrue(student.mentorWeight(who,"Road","")>1 && student.mentorWeight(who,"Plan","REPAIR")<1
+                && student.mentorWeight(who,"Plan","FARM")==1
+                && student.mentorWeight(alternate.getUUID(),"Plan","REPAIR")==1
+                && student.social.report().contains("原因未明"),"Wrong teacher penalized or failure blamed without evidence "+book);
+        var previous=student.mentorWeight(who,"Road","");
+        student.route(home,shelf,false,17);
+        var restored=Civilization.PORTER.get().create(level);
+        restored.load(pupil.saveWithoutId(new CompoundTag()));
+        var after=new ResidentMind(restored);
+        t.assertTrue(previous==after.mentorWeight(who,"Road","") && after.mentorWeight(who,"Plan","REPAIR")<1
+                && book.getCompound("Advice").isEmpty(),"Reused old advice or forgot counterexample");
+        t.succeed();
+    }
+
     @GameTest(template="drift_empty",batch="mentor48")
     public static void mentorTrial(GameTestHelper t) {
         var level=t.getLevel();

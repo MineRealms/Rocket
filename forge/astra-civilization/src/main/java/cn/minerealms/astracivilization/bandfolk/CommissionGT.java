@@ -21,7 +21,7 @@ import net.minecraftforge.fluids.capability.IFluidHandler;
 /** Single, explicitly authorized, pinned GT cycle. No direct or speculative stock counts as a receipt. */
 final class CommissionGT {
     private CommissionGT() {}
-    private static final String USAGE="联检 机器 [配方ID]。持目标样品 试车 机器 配方ID [流体] [回流]。查看 试车报告";
+    private static final String USAGE="联检 机器 [配方ID] 或 联检 全厂 [页]。持样品 试车 机器 配方ID [流体] [回流] [核管]。查看 试车报告";
 
     static String command(ServerPlayer player,BandData.Band band,String[] args) {
         if (!band.canManage(player.getUUID()) || !player.isAlive() || player.isSpectator()) return "没有派工权限";
@@ -32,17 +32,22 @@ final class CommissionGT {
             return book.contains("TrialReceipt")?book.getString("TrialReceipt"):"暂无完结的试车凭证";
         }
         boolean inspect=args[0].equals("联检");
-        if (args.length<(inspect?2:3) || args.length>(inspect?3:5) || !FactoryFleet.machine(args[1])) return USAGE;
+        boolean factory=inspect && args.length>=2 && args[1].equals("全厂");
+        if (args.length<(inspect?2:3) || args.length>(inspect?3:6) || !factory && !FactoryFleet.machine(args[1])) return USAGE;
+        if (factory && args.length==3 && !args[2].matches("[1-8]")) return USAGE;
         var opts=new HashSet<>(Arrays.asList(args).subList(Math.min(3,args.length),args.length));
-        if (!Set.of("流体","回流").containsAll(opts)) return USAGE;
+        if (!Set.of("流体","回流","核管").containsAll(opts)) return USAGE;
         var key=args[1];
-        if (!book.contains(key)) return "未登记 "+key;
+        if (!factory && !book.contains(key)) return "未登记 "+key;
         var level=player.serverLevel();
-        var hand=CrewOrders.nearby(player,band).stream()
+        var hands=inspect?level.getEntitiesOfClass(HandEntity.class,player.getBoundingBox().inflate(32),
+                h->h.isAlive() && band.commander.equals(h.commander()) && band.hands.containsKey(h.getUUID())):CrewOrders.nearby(player,band);
+        var hand=hands.stream()
                 .filter(h->!book.hasUUID("First") || book.getUUID("First").equals(h.getUUID()))
-                .filter(h->!CrewOrder.assigned(level,h)).min(Comparator.comparingDouble(player::distanceToSqr)).orElse(null);
+                .filter(h->inspect || !CrewOrder.assigned(level,h)).min(Comparator.comparingDouble(player::distanceToSqr)).orElse(null);
         if (hand==null) return "请准备附近空闲、处于干活状态的受雇伙计，核对主办人";
         var w=new CrewOrder(level,hand,band);
+        if (factory) return PlantDiagnosis.page(w,args.length==3?Integer.parseInt(args[2]):1);
         var port=IndustryPort.open(w,key);
         if (port==null) return key+" 未加载、未授权或不支持";
         var sheet=args.length>2?WetDesignGT.describe(WetDesignGT.byId(level,args[2])):null;
@@ -50,7 +55,12 @@ final class CommissionGT {
         if (book.getCompound("Job").getBoolean("Active")) return "请先结束当前派工";
         if (book.contains("输入箱") || book.contains("输出箱")) return "试车需登记直连设备，请解绑外接物品箱";
         var sample=player.getMainHandItem().copyWithCount(1);
-        return start(w,player.getUUID(),port,sheet,sample,opts.contains("流体"),opts.contains("回流"));
+        String reply=start(w,player.getUUID(),port,sheet,sample,opts.contains("流体"),opts.contains("回流"));
+        if (opts.contains("核管") && book.getCompound("Job").getBoolean("Active")) {
+            book.getCompound("Job").getCompound("Trial").putBoolean("TracePipes",true);
+            reply+="。投料前先核对流体管";
+        }
+        return reply;
     }
 
     static String inspect(CrewOrder w,IndustryPort p,WetDesignGT.Sheet sheet) {
@@ -65,40 +75,14 @@ final class CommissionGT {
                         ?"未授权或未加载":hatch.hasMaintenanceProblems()?"需检修":hatch.isFullAuto()?"自动":"正常"));
             }
         } else parts.add("单方块");
-        String why=blocker(p,sheet);
+        String why=PlantDiagnosis.conditions(w,p,sheet);
         return p.key+" "+p.at.toShortString()+" "+parts+" 物品进/出 "+p.inputs.keySet()+"/"+p.outputs.keySet()
                 +" 流体进/出 "+p.sources.keySet()+"/"+p.drains.keySet()+" "+p.voltage+" V 储能 "+p.energy+"/"+p.capacity+" EU"
                 +(sheet==null?"":"\n"+sheet.notes()+" 基础 "+sheet.recipe().getInputEUt().getTotalEU()+" EU/t")
-                +pipeStatus(w,p)+"\n"+(why.isEmpty()?"设备预检通过。备料、仓容和实际配方仍需试车核实":why);
+                +PlantDiagnosis.pipeStatus(w,p)+"\n"+(why.isEmpty()?"设备预检通过。备料、仓容和实际配方仍需试车核实":why);
     }
 
-    // Only explicit inspections follow connected, loaded pipes. A sealed face is
-    // reported, never unsealed. No searches every tick or across unloaded chunks.
-    private static String pipeStatus(CrewOrder w,IndustryPort p) {
-        var todo=new ArrayDeque<BlockPos>();
-        var seen=new HashSet<BlockPos>();
-        var docks=new LinkedHashSet<>(p.sources.keySet());
-        docks.addAll(p.drains.keySet());
-        for (var at:docks) {
-            if (todo.size()>=72) break;
-            for (var d:net.minecraft.core.Direction.values()) todo.add(at.relative(d));
-        }
-        int pipes=0;
-        while (!todo.isEmpty() && pipes<24) {
-            var at=todo.removeFirst();
-            if (!seen.add(at) || !w.level.hasChunkAt(at)
-                    || !(w.level.getBlockEntity(at) instanceof com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity pipe)
-                    || !CrewSpace.mayUse(w.level,at,w.band.commander)) continue;
-            pipes++;
-            for (var d:net.minecraft.core.Direction.values()) {
-                if (pipe.isBlocked(d)) return "\n流体管封闭 "+at.toShortString()+" 面 "+d+"，核对是否有意隔离";
-                if (pipe.isConnected(d)) todo.add(at.relative(d));
-            }
-        }
-        return pipes==0?"":"\n已检查 "+pipes+" 节管道的封闭面，未验证流量";
-    }
-
-    private static String blocker(IndustryPort p,WetDesignGT.Sheet sheet) {
+    static String blocker(IndustryPort p,WetDesignGT.Sheet sheet) {
         String issue=p.blocked();
         if (!issue.isEmpty()) return issue;
         if (!CycleReceipt.read(p).isEmpty()) return "已有在机批次";
@@ -132,7 +116,9 @@ final class CommissionGT {
         if (!band.canManage(issuer) || book.getCompound("Job").getBoolean("Active")
                 || !CrewOrders.eligible(w.hand,band) || !ProductionChain.permitted(w,p.key)) return "试车未获授权或队伍忙碌";
         var issue=blocker(p,sheet);
-        if (!issue.isEmpty()) return p.at.toShortString()+" "+issue;
+        if (!issue.isEmpty() && !issue.equals("电源不足") && !issue.equals("设备已关闭")
+                && !issue.startsWith("请腾空物品输出") && !issue.startsWith("请先清空流体输出"))
+            return p.at.toShortString()+" "+issue;
         String dest=fluid?"流体交付罐":"交付箱";
         if (!ProductionChain.permitted(w,dest) || !ProductionChain.permitted(w,"仓库"))
             return "请在本维度登记仓库和"+dest;
@@ -156,6 +142,10 @@ final class CommissionGT {
         test.putString("World",w.level.dimension().location().toString());
         test.putLong("Start",w.now);
         test.putBoolean("Reclaim",recycle);
+        if (p.machine instanceof SimpleTieredMachine mill) {
+            test.putString("LessonSetup",MethodTrial.setup(mill,w.book.getCompound(p.key).getInt("Face")));
+            test.putString("FullRecipe",MethodTrial.recipeKey(sheet));
+        }
         if (fluid) {
             job.putString("Tank",dest);
             job.put("Fluid",liquid.writeToNBT(new CompoundTag()));
@@ -163,7 +153,7 @@ final class CommissionGT {
         job.put("Trial",test);
         book.put("Job",job);
         BandData.get(w.level).setDirty();
-        return "已授权单批试车 "+sheet.notes()+"。"+(recycle?"副液装入仓库空容器后归仓":"副液留在设备输出仓")+"，以试车报告为准";
+        return "已授权单批试车 "+(issue.isEmpty()?"":issue+"，暂不投料，恢复后复查。")+sheet.notes()+"。"+(recycle?"副液装入仓库空容器后归仓":"副液留在设备输出仓")+"，以试车报告为准";
     }
 
     static ProcessPlanner.Option plan(CrewOrder w,ListTag seen) {
@@ -177,6 +167,10 @@ final class CommissionGT {
         WetDesignGT.Sheet sheet;
         try { sheet=WetDesignGT.describe(WetDesignGT.byId(w.level,test.getString("Recipe"))); }
         catch (IllegalArgumentException e) { w.pause(e.getMessage()); return null; }
+        if (!MethodTrial.setupUnchanged(w,p,test,sheet)) {
+            w.pause("试车配方或输入设置已变化，暂不领料 "+p.at.toShortString());
+            return null;
+        }
         String issue=blocker(p,sheet);
         if (!issue.isEmpty()) { w.pause("试车 "+p.at.toShortString()+" "+issue);return null; }
         var quote=new ProcessPlanner(w,seen).trial(key,sheet.recipe());
@@ -314,7 +308,7 @@ final class CommissionGT {
         return true;
     }
 
-    private static boolean fits(Container box,List<ItemStack> stacks) {
+    static boolean fits(Container box,List<ItemStack> stacks) {
         int slots=box.getContainerSize();
         if (slots>1024) return false;
         var shadow=new ItemStack[slots];
@@ -413,6 +407,8 @@ final class CommissionGT {
         test.putInt("Required",lot.getInt("Required"));
         test.putBoolean("UnexpectedInput",lot.getBoolean("UnexpectedInput"));
         test.putUUID("Ticket",lot.getUUID("Ticket"));
+        if (lot.hasUUID("Instructor")) for (String k:List.of("Instructor","Practiced","Example","PracticeAt","ReviewedPractice"))
+            if (lot.contains(k)) test.put(k,lot.get(k).copy());
         for (String key:List.of("Rows","Flows","Side","ActualSide","SideLiquids")) test.put(key,lot.getList(key,10).copy());
         if (deliver) w.stage("交货");
         else finish(w);
@@ -454,6 +450,9 @@ final class CommissionGT {
             ok&=flow.getInt("Initial")+flow.getInt("Added")-flow.getInt("Left")==FluidStack.loadFluidStackFromNBT(flow).getAmount();
         }
         test.putBoolean("Verified",ok);
+        if (test.hasUUID("Instructor"))
+            MethodTrial.result(w,test,ok?TeachingEvidence.Cause.PASS:actual==0 && test.getInt("Required")==0
+                    ?TeachingEvidence.Cause.CHANCE:TeachingEvidence.Cause.UNKNOWN);
         test.putLong("End",w.now);
         w.stage(ok?"试车签收":actual==0?"试车结束，目标未实收":"试车账目待复核");
         w.receipt();
@@ -472,6 +471,8 @@ final class CommissionGT {
         var result=new StringJoiner("\n");
         result.add(job.getString("Stage")+" "+t.getString("Recipe")+" "+t.getString("World")+" "+BlockPos.of(t.getLong("At")).toShortString());
         if (job.getBoolean("Active")) result.add(job.getCompound("A").getString("Message"));
+        String faults=PlantDiagnosis.summary(job);
+        if (!faults.isEmpty()) result.add(faults);
         if (data.hasUUID("Ticket")) result.add("凭证 "+data.getUUID("Ticket"));
         var inputs=new StringJoiner("、");
         for (var raw:data.getList("Rows",10)) {

@@ -1,0 +1,95 @@
+package @PACKAGE@;
+
+import java.util.Comparator;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+
+/** Confidence belongs to one learner, one teacher and one subject. It never validates
+ * a recipe or overrides direct experience. Only a matching first-hand trial votes. */
+final class NpcMentors {
+    private static final int LIMIT=24;
+    private static final long FADE=7*24000L;
+
+    private static String subject(String group,String key) {
+        if (group.equals("Road")) return "路线";
+        if (group.equals("Sales")) return "市况";
+        return switch (key) {
+            case "AID" -> "急救";
+            case "FARM" -> "耕作";
+            case "REPAIR" -> "修缮";
+            case "HAUL","DELIVER" -> "搬运";
+            default -> "工序";
+        };
+    }
+
+    private static String slot(UUID tutor,String subject) {return tutor+"/"+subject;}
+
+    static double weight(CompoundTag book,UUID tutor,String group,String key,long now) {
+        if (book==null || !book.contains("Mentors")) return 1;
+        var grades=book.getCompound("Mentors");
+        var id=slot(tutor,subject(group,key));
+        if (!grades.contains(id)) return 1;
+        var row=grades.getCompound(id);
+        long age=now-row.getLong("At");
+        if (age<0 || age>=FADE) return 1;
+        return 1+Mth.clamp(row.getInt("Score"),-4,4)*.16*(1-age/(double)FADE);
+    }
+
+    static void compare(CompoundTag book,CompoundTag tip,String group,String key,
+                        boolean ok,int ticks,long now,String world) {
+        if (!tip.hasUUID("Teacher") || !tip.contains("ExpectedOK") || !tip.getString("World").equals(world)
+                || now<tip.getLong("Heard") || now-tip.getLong("When")>=(group.equals("Road")?6000:NpcLessons.HORIZON)) return;
+        var tutor=tip.getUUID("Teacher");
+        var area=subject(group,key);
+        var grades=book.getCompound("Mentors");
+        var id=slot(tutor,area);
+        if (grades.size()>=LIMIT && !grades.contains(id))
+            grades.getAllKeys().stream().min(Comparator.comparingLong(k->grades.getCompound(k).getLong("At")))
+                    .ifPresent(grades::remove);
+        var row=grades.getCompound(id);
+        if (now-row.getLong("At")>=FADE) row=new CompoundTag();
+        int expected=Math.max(1,tip.getInt("Ticks"));
+        int vote;
+        String reason;
+        if (group.equals("Road")) {
+            boolean same=ok==tip.getBoolean("ExpectedOK");
+            vote=same?1:-1;
+            reason=same?"实走吻合":ok?"旧阻碍已消失":"原路现已受阻";
+        } else if (!ok) {
+            // A failed machine is not evidence against a teacher's method.
+            vote=0;
+            reason="操作受阻，原因未明，不扣分";
+        } else if (group.equals("Sales")) {
+            vote=1;
+            reason="同类货物确有成交";
+        } else {
+            // Compare active work ticks only. A timeout or queue wait alone is not a counterexample.
+            boolean opposite=tip.getDouble("Cost")<0 && ticks>Math.max(expected*3L,expected+40L)
+                    || tip.getDouble("Cost")>0 && expected>Math.max(ticks*3L,ticks+40L);
+            vote=opposite?-1:1;
+            reason=opposite?"实做耗时与预期相反":"工序完成，耗时没有明显相反";
+        }
+        row.putInt("Score",Mth.clamp(row.getInt("Score")+vote,-4,4));
+        String counter=vote>0?"Confirmed":vote<0?"Conflict":"Unknown";
+        row.putInt(counter,Math.min(1000000,row.getInt(counter)+1));
+        row.putLong("At",now);
+        row.putInt("Expected",expected);
+        row.putInt("Observed",Math.max(1,ticks));
+        row.putString("Why",reason);
+        row.putString("Topic",area);
+        grades.put(id,row);
+        book.put("Mentors",grades);
+        book.putString("MentorLatest",id);
+    }
+
+    static String report(CompoundTag book,long now) {
+        if (book==null || !book.contains("Mentors")) return "";
+        var row=book.getCompound("Mentors").getCompound(book.getString("MentorLatest"));
+        if (row.isEmpty()) return "";
+        return "\n老师经验  "+row.getString("Topic")+"  "+row.getString("Why")
+                +"  原 "+row.getInt("Expected")+" 刻，亲试 "+row.getInt("Observed")+" 刻"
+                +"  吻合 "+row.getInt("Confirmed")+"  反例 "+row.getInt("Conflict")
+                +(now-row.getLong("At")>=FADE?"  已过期":"");
+    }
+}

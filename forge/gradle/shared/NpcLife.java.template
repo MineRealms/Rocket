@@ -25,6 +25,7 @@ import net.minecraft.world.phys.Vec3;
 public final class NpcLife {
     private final PathfinderMob self;
     private final NpcSocial social;
+    final NpcMarket market=new NpcMarket(this::data);
     private final Supplier<CompoundTag> journal;
     private Supplier<SimpleContainer> supplies;
     private IntSupplier hunger;
@@ -102,6 +103,7 @@ public final class NpcLife {
         var bag = supplies.get();
         if (!bag.canAddItem(stack.copyWithCount(1))) return false;
         boolean coin = stack.is(Items.EMERALD);
+        if (coin && data().getInt("Purse")>=64) return false;
         if (!bag.addItem(stack.split(1)).isEmpty()) { stack.grow(1); return false; }
         if (coin) data().putInt("Purse", Math.min(64, data().getInt("Purse") + 1));
         return true;
@@ -130,7 +132,14 @@ public final class NpcLife {
             d.putInt("Rechecked",quantity());
             social.calling.decision(d.getInt("Rechecked")==0?"回来清点随身物资，缺补给":"回来核对过随身余量");
         }
-        social.civic.visit(machine,this::quantity);
+        social.civic.visit(machine,this);
+    }
+
+    int sample() {
+        int n=quantity();
+        market.sample(n,social.civic.reserve(machine)+social.calling.extraStock(),
+                data().getInt("Purse")>0 && NpcEconomy.stock(supplies.get(),Items.EMERALD)>0);
+        return n;
     }
 
     private String need() {
@@ -244,6 +253,7 @@ public final class NpcLife {
             int nutrition = NpcMedicine.administer(meal, self);
             if (crew) fed.accept(Math.max(20, nutrition * 8));
             d.putLong("Ate", now());
+            market.count("Meals");
             did("吃过" + phase);
             return false;
         }
@@ -267,7 +277,7 @@ public final class NpcLife {
     }
 
     private boolean generous(NpcLife peer) {
-        return social.friend(peer.self.getUUID()) || social.kin(peer.self.getUUID())
+        return social.promises.repay(peer.self.getUUID()) || social.friend(peer.self.getUUID()) || social.kin(peer.self.getUUID())
                 || peer.self.getHealth()<peer.self.getMaxHealth() && social.medical()
                 || social.calling.shareWith(peer.self)
                 || journal.get().getInt("Care")+social.family.level("救助")*2 >= 65;
@@ -301,26 +311,54 @@ public final class NpcLife {
     // Actual face-to-face sale between two cooperating settlements. Never combine
     // inputs, deliver on credit, or offer an employer's provisions to another group.
     boolean market(NpcLife other,int confidence) {
-        if (confidence<2 || !canExchange(other) || self.distanceToSqr(other.self)>REACH_SQ
-                || duty || other.duty || supplies.get()==other.supplies.get()) return false;
-        return importOne(other,confidence) || other.importOne(this,confidence);
+        if (confidence<2 || duty || other.duty) return declined("Unavailable");
+        if (!negotiable(other)) return false;
+        int a=quantity(),b=other.quantity();
+        // Keep enough for a meal plus two emergency rations. Repeated purchases are
+        // only possible after consumption. Neither party can sell its last reserves.
+        if (Math.min(a,b)>=(machine?2:3)) return declined("NoDemand");
+        if (a==b) return declined("NoSurplus");
+        return a<b?importOne(other,confidence):other.importOne(this,confidence);
+    }
+
+    private boolean declined(String reason) {
+        market.result(reason);
+        return false;
+    }
+
+    private boolean negotiable(NpcLife peer) {
+        if (supplies==null || peer.supplies==null || machine!=peer.machine || self.isBaby() || peer.self.isBaby()
+                || supplies.get()==peer.supplies.get()) return declined("Incompatible");
+        if (self.distanceToSqr(peer.self)>REACH_SQ) return declined("TooFar");
+        if (self.getHealth()<self.getMaxHealth()*.7 || peer.self.getHealth()<peer.self.getMaxHealth()*.7)
+            return declined("Recovery");
+        if (now()<data().getLong("NextSwap") || now()<peer.data().getLong("NextSwap")) return declined("Cooling");
+        market.count("Eligible");
+        return true;
+    }
+
+    private int spareSlot(SimpleContainer bag,SimpleContainer to) {
+        for (int i=0;i<bag.getContainerSize();i++) {
+            var item=bag.getItem(i);
+            if (usable(item) && to.canAddItem(item.copyWithCount(1))) return i;
+        }
+        return -1;
     }
 
     private boolean importOne(NpcLife seller,int confidence) {
-        if (quantity()!=0) return false;
         var buyer=supplies.get();
         var store=seller.supplies.get();
-        int slot=seller.offer(store,buyer);
-        if (slot<0) return false;
         int keep=seller.social.civic.reserve(machine)+seller.social.calling.extraStock();
-        if (seller.quantity()<=keep || seller.data().getInt("Purse")>=64) {
+        if (seller.quantity()<=keep) {
             seller.social.calling.decision("留作本地储备，暂不外卖");
-            return false;
+            return declined("Reserve");
         }
+        int slot=seller.spareSlot(store,buyer);
+        if (slot<0) return declined("Full");
         int price=confidence>=3?1:seller.social.civic.price(machine);
         if (!payable(seller,price,false) || seller.data().getInt("Purse")+price>64) {
             social.calling.decision("交易条件不足，等补给再谈");
-            return false;
+            return declined(data().getInt("Purse")<price || NpcEconomy.stock(buyer,Items.EMERALD)<price?"NoFunds":"Full");
         }
         // Both are ordinary personal SimpleContainers. offer and payable checked room
         // for the exact quantities on this server thread before either bag is touched.
@@ -328,6 +366,7 @@ public final class NpcLife {
         NpcEconomy.spend(buyer,Items.EMERALD,price);
         store.addItem(new ItemStack(Items.EMERALD,price));
         account(seller,price);
+        market.result("ForeignPaid");
         seller.data().putInt("Supplied",seller.data().getInt("Supplied")+1);
         data().putLong("NextSwap",now()+2400);
         seller.data().putLong("NextSwap",now()+2400);
@@ -353,24 +392,40 @@ public final class NpcLife {
         boolean free = maker.generous(this) || lot < 0 && shared;
         int price=free?0:maker.social.civic.price(machine);
         boolean buy = !free && payable(maker,price,machine && lot<0);
-        if (!free && !buy) return false;
-        if (lot < 0 && !NpcEconomy.hasInputs(store, buyer, machine)) return false;
+        if (lot<0 && !NpcEconomy.hasInputs(store, buyer, machine)) {
+            if (!commit) return false;
+            if (maker.quantity()>=3 && maker.spareSlot(store,buyer)<0) return declined("Full");
+            if (free && !machine && NpcEconomy.stock(store,Items.WHEAT)>0) maker.social.promises.sign(social.promises,false);
+            return declined(maker.quantity()>0?"Reserve":"NoSurplus");
+        }
+        if (!free && !buy) {
+            if (!commit) return false;
+            return declined(data().getInt("Purse")<price || NpcEconomy.stock(buyer,Items.EMERALD)<price?"NoFunds":"Full");
+        }
         if (!commit) return true;
         if (lot >= 0) buyer.addItem(store.removeItem(lot, 1));
-        else if (!NpcEconomy.make(maker.self, store, buyer, machine)) return false;
+        else if (!NpcEconomy.make(maker.self, store, buyer, machine)) {
+            if (free) maker.social.promises.sign(social.promises,machine);
+            return declined("NoWorkshop");
+        }
         if (buy) {
             NpcEconomy.spend(buyer, Items.EMERALD, price);
             store.addItem(new ItemStack(Items.EMERALD,price));
             account(maker,price);
         }
         String what = machine ? "备用铜锭" : "口粮";
-        if (lot<0) maker.made();
+        if (lot<0) {
+            maker.made();
+            market.result("Commission");
+            if (buy) market.count("PaidCommission");
+        } else market.result(buy?"Paid":self.getHealth()<self.getMaxHealth()?"Relief":"Gift");
         social.civic.supplied(machine);
         maker.social.family.record("TRADE",self.getUUID());
         did((buy ? "花"+price+"绿宝石采购" : "求助得到") + what);
         maker.did((lot < 0 ? "应求制作" : "卖出") + what);
         social.calling.decision(buy?"随身短缺，向同伴采购":"缺少"+what+"，向同伴求助");
         maker.social.calling.decision(lot<0?"用材料现做"+what:"分出有余的"+what);
+        maker.social.promises.settle(social.promises,true,!buy);
         maker.data().putInt("Supplied", maker.data().getInt("Supplied") + 1);
         data().putLong("NextSwap", now() + 2400);
         maker.data().putLong("NextSwap", now() + 2400);
@@ -380,13 +435,29 @@ public final class NpcLife {
     // Called synchronously after checking both actors' availability and line of sight.
     // Only vanilla SimpleContainers with empty destination slots and plain items qualify.
     private boolean exchange(NpcLife peer) {
-        if (!canExchange(peer) || self.distanceToSqr(peer.self) > REACH_SQ) return false;
+        market.count("LocalContact");
+        if (!negotiable(peer)) return false;
         var a = supplies.get();
         var b = peer.supplies.get();
         int x = offer(a, b);
         int y = peer.offer(b, a);
-        if (x < 0 && y < 0 || y < 0 && !generous(peer) || x < 0 && !peer.generous(this))
-            return orderFrom(peer, true) || peer.orderFrom(this, true);
+        int myStock=quantity(),theirStock=peer.quantity();
+        social.promises.check(peer.social.promises,theirStock==0);
+        peer.social.promises.check(social.promises,myStock==0);
+        if ((x<0 || y<0) && myStock>0 && theirStock>0)
+            return declined(myStock<2 && theirStock<2?"NoSurplus":"NoDemand");
+        if (myStock==0 && theirStock==0 && !NpcEconomy.hasInputs(a,b,machine) && !NpcEconomy.hasInputs(b,a,machine)) {
+            if (!machine && generous(peer) && NpcEconomy.stock(a,Items.WHEAT)>0) social.promises.sign(peer.social.promises,false);
+            else if (!machine && peer.generous(this) && NpcEconomy.stock(b,Items.WHEAT)>0) peer.social.promises.sign(social.promises,false);
+            return declined("NoSurplus");
+        }
+        if (x < 0 && y < 0 || y < 0 && !generous(peer) || x < 0 && !peer.generous(this)) {
+            // Two candidates, one actual attempt and one terminal result per conversation.
+            if (myStock==0 && (theirStock>0 || orderFrom(peer,false))) return orderFrom(peer,true);
+            if (theirStock==0 && (myStock>0 || peer.orderFrom(this,false))) return peer.orderFrom(this,true);
+            if (NpcEconomy.hasInputs(b,a,machine)) return orderFrom(peer,true);
+            return peer.orderFrom(this,true);
+        }
         if (y < 0 && (peer.quantity() > 0 || !generous(peer))) return false;
         if (x < 0 && (quantity() > 0 || !peer.generous(this))) return false;
         if (x >= 0) b.addItem(a.removeItem(x, 1));
@@ -394,11 +465,21 @@ public final class NpcLife {
         if (x>=0) peer.social.civic.supplied(machine);
         if (y>=0) social.civic.supplied(machine);
         boolean barter = x >= 0 && y >= 0;
+        if (barter) market.result("Barter");
+        else {
+            var receiver=x>=0?peer:this;
+            receiver.market.result(receiver.self.getHealth()<receiver.self.getMaxHealth()?"Relief":"Gift");
+        }
         String goods = machine ? "备用铜锭" : "口粮";
         did(barter ? "互换口粮" : (x >= 0 ? "分出" : "收到") + goods);
         peer.did(barter ? "互换口粮" : (y >= 0 ? "分出" : "收到") + goods);
         social.calling.decision(barter?"与同伴交换余粮":x>=0?"同伴缺"+goods+"，分出一份":"短缺时得到同伴帮助");
         peer.social.calling.decision(barter?"与同伴交换余粮":y>=0?"同伴缺"+goods+"，分出一份":"短缺时得到同伴帮助");
+        if (!barter) {
+            var giver=x>=0?this:peer;
+            var receiver=x>=0?peer:this;
+            giver.social.promises.settle(receiver.social.promises,true,true);
+        }
         data().putLong("NextSwap", now() + 2400);
         peer.data().putLong("NextSwap", now() + 2400);
         return true;
@@ -462,7 +543,8 @@ public final class NpcLife {
         boolean trade=opportunity(peer);
         if (trade) bonus += (phase.equals("理货") ? 8 : 5) + (social.logistics()?2:0)
                 + social.family.level("供货")*.35;
-        return bonus+social.calling.priority(peer.self,trade,phase);
+        return bonus+social.calling.priority(peer.self,trade,phase)
+                +social.promises.priority(peer.self.getUUID(),trade);
     }
 
     double soloPriority() {
@@ -561,6 +643,7 @@ public final class NpcLife {
     }
 
     private void made() {
+        market.count(machine?"CopperBatches":"Baked");
         social.civic.practice(machine?"冶铜":"烘焙");
         social.family.record("COOK",null);
     }
@@ -578,10 +661,15 @@ public final class NpcLife {
                 return;
             }
         }
-        if (phase.equals("理货") || phase.endsWith("饭") || phase.equals("值夜")
+        boolean pending=social.promises.preparing();
+        if (pending || phase.equals("理货") || phase.endsWith("饭") || phase.equals("值夜")
                 || phase.equals("顾家") || phase.equals("备勤")
                 || phase.equals("闲趣") && social.family.level("手艺")>=3) {
-            if (supplies != null && !self.isBaby() && quantity() < social.civic.reserve(machine)+social.calling.extraStock()
+            // Keep the last batch of grain available for joint processing when a promised
+            // recipient returns. No physical reservation or subtraction is performed here.
+            boolean waitForPeer=pending && !machine && supplies!=null && quantity()<2
+                    && NpcEconomy.stock(supplies.get(),Items.WHEAT)<6;
+            if (!waitForPeer && supplies != null && !self.isBaby() && quantity() < social.civic.reserve(machine)+social.calling.extraStock()+(pending?1:0)
                     && NpcEconomy.make(self, supplies.get(), null, machine)) {
                 made();
                 did(machine ? "制作铜锭备件" : "制作面包");
@@ -592,7 +680,11 @@ public final class NpcLife {
             if (quantity() < 2 && supplies != null) { did("清点余量，寻找补给"); return; }
         }
         String hobby = d.getString("Hobby");
-        if (social.mood() < -20 && !duty) {
+        if (!duty && (social.mood() < -20 || social.seeksComfort() && social.feeling().equals("悲伤"))) {
+            if (self.getNavigation().isDone() && self.getTarget()==null) {
+                var point=self.getEyePosition().add(self.getViewVector(1).scale(1.5)).add(0,-1,0);
+                self.getLookControl().setLookAt(point.x,point.y,point.z,25,25);
+            }
             social.relax(4);
             did("独自平复心情");
             return;
@@ -700,7 +792,7 @@ public final class NpcLife {
                 + (supplies != null && (d.contains("Purse") || d.contains("Supplied"))
                     ? "\n采购金 " + Math.min(d.getInt("Purse"), NpcEconomy.stock(supplies.get(), Items.EMERALD))
                         + "  购入 " + d.getInt("Bought") + "  供货 " + d.getInt("Supplied") : "")
-                + social.civic.report(machine)
+                + market.report() + social.civic.report(machine)
                 + (n == null ? "" : "\n听说  " + n.getString("News") + "  可信度 " + n.getInt("Confidence") + "/5");
     }
 }
