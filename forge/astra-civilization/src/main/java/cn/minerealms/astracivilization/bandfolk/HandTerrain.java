@@ -136,7 +136,12 @@ final class HandTerrain {
         }
     }
 
+    static void forgetSelection(ServerPlayer player) {
+        drafts.remove(player);
+    }
+
     static void select(ServerPlayer player, BandData.Band band, Kind kind) {
+        LineOrders.hide(player);
         if (kind == Kind.INSPECT && !ModList.get().isLoaded("gtceu")) {
             drafts.remove(player);
             tell(player, "inspect_unavailable");
@@ -575,7 +580,7 @@ final class HandTerrain {
     }
 
     static boolean editable(ServerLevel level, BlockPos pos) {
-        return level.hasChunkAt(pos) && level.getWorldBorder().isWithinBounds(pos) && VillageTerritories.at(level, pos) == null;
+        return level.hasChunkAt(pos) && level.getWorldBorder().isWithinBounds(pos) && !VillageTerritories.protectsTerrain(level, pos);
     }
 
     private static void tell(ServerPlayer player, String key) {

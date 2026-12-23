@@ -164,7 +164,7 @@ final class CrewRecall extends Item {
         text.add(Component.translatable("recall.bandfolk.hint"));
     }
 
-    private record RecallTeleporter(Vec3 landing) implements ITeleporter {
+    record RecallTeleporter(Vec3 landing) implements ITeleporter {
         @Override public PortalInfo getPortalInfo(Entity entity, ServerLevel destination,
                                                   Function<ServerLevel, PortalInfo> vanilla) {
             return new PortalInfo(landing, Vec3.ZERO, entity.getYRot(), entity.getXRot());

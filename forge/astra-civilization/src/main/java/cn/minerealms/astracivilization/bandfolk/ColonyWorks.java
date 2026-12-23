@@ -53,7 +53,7 @@ public final class ColonyWorks {
         plots.add(point);
         base.put("Plots",plots);
         BandData.get(player.serverLevel()).setDirty();
-        return "基地已登记 厂址 "+plots.size()+" "+ground.above().toShortString()+"，可向四周各延伸两格";
+        return "基地已登记 厂址 "+plots.size()+" "+ground.above().toShortString()+"，聚落向东西各延伸三格";
     }
 
     static String authorize(CompoundTag base,CompoundTag r,ItemStack product,String[] args) {
@@ -114,16 +114,8 @@ public final class ColonyWorks {
 
     static boolean settle(ServerLevel level,Band band,CompoundTag r,ItemStack material) {
         var depot=PlanetSupply.pos(r.getCompound("Depot"));
-        var here=level.getEntitiesOfClass(HandEntity.class,new net.minecraft.world.phys.AABB(depot).inflate(24),
-                h->h.isAlive() && band.commander.equals(h.commander()) && band.hands.containsKey(h.getUUID()));
-        int crew=here.size();
+        int crew=ColonyGrowth.population(level,band,depot);
         var adviser=PlanetNetwork.adviser(level,band,r,depot);
-        var board=band.workOrder.getCompound("Responders");
-        for (var key:board.getAllKeys()) if (board.hasUUID(key)
-                && level.getEntity(board.getUUID(key)) instanceof net.minecraft.world.entity.PathfinderMob m
-                && !(m instanceof HandEntity) && m.isAlive() && depot.closerToCenterThan(m.position(),24)
-                && band.commander.equals(m.getPersistentData().getCompound(Response.KEY).hasUUID("Team")
-                        ?m.getPersistentData().getCompound(Response.KEY).getUUID("Team"):null)) crew++;
         if (crew<r.getInt("Population")) {
             r.putString("Note","到岗 "+crew+"/"+r.getInt("Population")+"，暂缓拓建");return false;
         }
@@ -137,8 +129,8 @@ public final class ColonyWorks {
                     || !CrewSpace.call("depot",level,at,null,band.commander).getBoolean("Gravity")) continue;
             var plan=new CompoundTag();
             if (BaseWorks.validate(level,issuer,band,plan,material,at,r.getString("Design"))!=null) continue;
-            int cost=at.distManhattan(depot)*2+(adviser==null?0:adviser.cost(at,"建站"));
-            if (cost<best) { chosen=plan;best=cost; }
+            int cost=at.distManhattan(depot)*2+ColonyCharter.siteCost(level,band,r,at)+(adviser==null?0:adviser.cost(at,"建站"));
+            if (cost<100000 && cost<best) { chosen=plan;best=cost; }
         }
         if (chosen==null) { r.putString("Note","等待空闲厂址，请核对平地、重力和建材");return false; }
         r.putLong("Center",chosen.getLong("Center"));
@@ -152,7 +144,7 @@ public final class ColonyWorks {
         var base=base(book,r);
         var product=ItemStack.of(r.getCompound("Sample"));
         int limit=Math.max(PlanetSupply.keep(book,r,product),CrewOrder.reserve(book,"仓库",product));
-        int minimum=r.getInt("Threshold");
+        int minimum=ColonyGrowth.expansion(r,level.getGameTime());
         for (var raw:book.getCompound("Office").getList("Rules",10)) {
             var other=(CompoundTag)raw;
             if (other.contains("Freight") && other.getCompound("Depot").equals(r.getCompound("Depot"))
@@ -183,7 +175,14 @@ public final class ColonyWorks {
         var warehouse=PlanetSupply.pos(r.getCompound("Depot"));
         var adviser=PlanetNetwork.adviser(level,band,r,warehouse);
         if (adviser!=null) r.putString("Planner",adviser.mob().getName().getString());
-        for (var raw:base.getList("Plots",10)) {
+        var plots=base.getList("Plots",10);
+        if (r.contains("CityLines")) {
+            var city=CityPlan.find(book.getCompound("Office"),r.getCompound("Depot"));
+            if (city==null || (plots=CityPlan.plants(city)).isEmpty()) {
+                r.putString("Note","等待工业区通路和厂房地基");return false;
+            }
+        }
+        for (var raw:plots) {
             var plot=(CompoundTag)raw;
             var origin=PlanetSupply.pos(plot);
             if (!band.canManage(plot.getUUID("Issuer")) || !level.hasChunkAt(origin)
@@ -217,6 +216,7 @@ public final class ColonyWorks {
             }
         }
         if (best==null) { r.putString("Note","厂址受阻、失重或未授权，等待复查");return false; }
+        if (r.contains("CityLines")) r.putLong("Plant",best.pos.asLong());
         r.put("Layout",best.plan.save());
         r.putString("Chosen",best.pos.toShortString()+" 矿 "+best.ore+(best.power?" 邻近电源":" 需供电"));
         return true;
@@ -230,6 +230,7 @@ public final class ColonyWorks {
     }
 
     static void finish(CrewOrder w,CompoundTag rule) {
+        if (w.job.getBoolean("MunicipalInstalled")) return;
         var local=base(w.band.workOrder,rule);
         int index=1;
         for (var c:LinePlan.read(w.job.getCompound("Line")).cells()) {
@@ -243,5 +244,6 @@ public final class ColonyWorks {
         rule.putBoolean("Done",true);
         rule.putInt("Placed",w.job.getInt("Placed"));
         rule.putString("Note",w.job.getBoolean("PowerDone")?"验收并接电":"已验收并登记，检查外部供电");
+        CityPlan.commissioned(w,rule);
     }
 }

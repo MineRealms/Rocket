@@ -1,6 +1,8 @@
 package @PACKAGE@;
 
 import java.util.Set;
+import java.util.function.Predicate;
+import net.minecraft.world.level.block.Block;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Mob;
@@ -21,8 +23,15 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     private BlockPos failedTo;
     private long retryStepAt;
 
+    private final @Nullable Predicate<Block> avoid;
+
     public NpcGroundNavigation(Mob mob, Level level) {
+        this(mob, level, null);
+    }
+
+    public NpcGroundNavigation(Mob mob, Level level, @Nullable Predicate<Block> avoid) {
         super(mob, level);
+        this.avoid = avoid;
     }
 
     public boolean readyForWorkPath() {
@@ -35,6 +44,21 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         return createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4);
     }
 
+    // The same short-lived edge veto as a failed step. Never penalise a whole
+    // corridor, another worker or a different order's unobstructed approach.
+    public void bypass(Path failed) {
+        if (failed == null || failed.isDone()) return;
+        var here = mob.blockPosition();
+        var next = failed.getNextNodePos();
+        if (here.equals(next) && failed.getNextNodeIndex()+1 < failed.getNodeCount())
+            next = failed.getNode(failed.getNextNodeIndex()+1).asBlockPos();
+        if (!here.equals(next) && here.closerThan(next,2.5)) {
+            failedFrom=here;
+            failedTo=next;
+            retryStepAt=level.getGameTime()+35;
+        }
+    }
+
     @Override protected PathFinder createPathFinder(int maxNodes) {
         nodeEvaluator = new WalkNodeEvaluator() {
             @Override public int getNeighbors(Node[] neighbors, Node from) {
@@ -44,6 +68,9 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                 for (int i = 0; i < found; i++) {
                     var candidate = neighbors[i];
                     var destination = candidate.asBlockPos();
+                    // Some partial blocks are classified as a step, but leave no usable foothold.
+                    if (avoid != null && (avoid.test(level.getBlockState(destination).getBlock())
+                            || avoid.test(level.getBlockState(destination.below()).getBlock()))) continue;
                     if (from.y > candidate.y) {
                         if (Double.isNaN(floor)) floor = getFloorLevel(from.asBlockPos());
                         if (floor - getFloorLevel(destination) > MAX_STEP_DOWN) continue;
@@ -78,6 +105,49 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         doStuckDetection(getTempMobPos());
     }
 
+    // Path nodes alone do not protect against corners cut during pursuit,
+    // strafe controls or a floor removed after the path was built.
+    private boolean supported(double x,double z) {
+        double y=mob.getY();
+        var below=BlockPos.containing(x,y-.08,z);
+        if (!level.hasChunkAt(below)) return false;
+        var state=level.getBlockState(below);
+        if (state.isCollisionShapeFullBlock(level,below)
+                || state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) return true;
+        var column=new net.minecraft.world.phys.AABB(x-.09,y-2.05,z-.09,x+.09,y+.08,z+.09);
+        return level.getBlockCollisions(mob,column).iterator().hasNext();
+    }
+
+    private void checkFooting() {
+        if (!mob.onGround() || mob.isPassenger() || mob.isInWater()
+                || mob.isNoGravity() || mob.hurtTime>0 || mob.isSleeping()) return;
+        var v=mob.getDeltaMovement();
+        var control=mob.getMoveControl();
+        double x=mob.getX(), z=mob.getZ();
+        double dx=v.x, dz=v.z;
+        if (control.hasWanted()) {
+            double ax=control.getWantedX()-x, az=control.getWantedZ()-z;
+            double scale=.32/Math.max(.32,Math.sqrt(ax*ax+az*az));
+            dx+=ax*scale;
+            dz+=az*scale;
+        }
+        if (dx*dx+dz*dz<.0004 || v.y>.05) return;
+        if (net.minecraft.util.Mth.floor(x)==net.minecraft.util.Mth.floor(x+dx)
+                && net.minecraft.util.Mth.floor(z)==net.minecraft.util.Mth.floor(z+dz)) return;
+        if (mob.onClimbable() || supported(x+dx,z+dz)) return;
+        if (!isDone()) {
+            failedFrom=mob.blockPosition();
+            failedTo=path.getNextNodePos();
+            retryStepAt=level.getGameTime()+80;
+            stop();
+        }
+        // A turn along a ledge is still possible. Brake only the unsafe direction.
+        boolean slideX=Math.abs(dx)>.01 && supported(x+dx,z);
+        boolean slideZ=!slideX && Math.abs(dz)>.01 && supported(x,z+dz);
+        mob.setDeltaMovement(slideX?v.x:0,v.y,slideZ?v.z:0);
+        control.setWantedPosition(x+(slideX?dx:0),mob.getY(),z+(slideZ?dz:0),(slideX || slideZ) ? .65 : 0);
+    }
+
     @Override public void tick() {
         if (!isDone() && lastNode != null && !mob.onGround() && !mob.isInWater()
                 && groundedY - mob.getY() > MAX_STEP_DOWN && mob.getDeltaMovement().y < 0) {
@@ -87,6 +157,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
             stop();
         }
         super.tick();
+        checkFooting();
         if (isDone() || mob.isInWater() || mob.isPassenger()) {
             lastNode = null;
             intendedNode = null;

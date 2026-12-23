@@ -1,0 +1,275 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.entity.EntityTypeTest;
+
+/**
+ * Shared settlement facts, never a shadow inventory. Both optional jars may open the same
+ * dimension file. Its runtime contract uses only SavedData, Supplier and game NBT classes.
+ */
+final class NpcCivic {
+    private static final String FILE="astra_civil_contacts_v1", BADGE="AstraCivicVisit";
+    private static final int CAP=512, TECH=4, AGE=12000;
+    private static final class Ledger extends SavedData implements Supplier<CompoundTag> {
+        final CompoundTag data;
+        Ledger() { this(new CompoundTag()); }
+        Ledger(CompoundTag data) { this.data=data; }
+        public CompoundTag get() {return data;}
+        @Override public CompoundTag save(CompoundTag target) {return target.merge(data);}
+    }
+
+    private final PathfinderMob self;
+    private Supplier<String> community=()->"";
+    private boolean diplomat;
+    private java.util.function.ObjIntConsumer<PathfinderMob> trade;
+
+    void contact(java.util.function.ObjIntConsumer<PathfinderMob> visit) { trade=visit; }
+    void wake() {next=now()+1+(self.getId()&127);}
+
+    // A last-visit badge cannot authorise trade after a move or a change of employer.
+    boolean present() {
+        if (!diplomat || !calm(self)) return false;
+        String home=community.get();
+        if (home.isEmpty() || home.startsWith("Crew/")) return false;
+        var pass=self.getPersistentData().getCompound(BADGE);
+        return home.equals(pass.getString("Town")) && now()>=pass.getLong("At") && now()-pass.getLong("At")<=800
+                && self.level().dimension().location().toString().equals(pass.getString("World"));
+    }
+    private long next;
+    private static final String[] TECHS={"烘焙","冶铜","救护","物流"};
+
+    NpcCivic(PathfinderMob who) {self=who;}
+    void membership(Supplier<String> group,boolean diplomacy) {community=group;diplomat=diplomacy;}
+    private long now() {return self.level().getGameTime();}
+
+    // No stored entity references. Per-dimension limits have a bounded cold-entry eviction
+    // budget, so walking into a new village cannot force a scan of every existing household.
+    private CompoundTag town(boolean write) {
+        if (!(self.level() instanceof ServerLevel level)) return null;
+        var code=community.get();
+        if (code.isEmpty()) return null;
+        SavedData state=level.getDataStorage().<SavedData>computeIfAbsent(Ledger::new,Ledger::new,FILE);
+        if (!(state instanceof Supplier<?> supplier) || !(supplier.get() instanceof CompoundTag db)) return null;
+        if (!db.contains(code)) {
+            if (!write) return null;
+            if (db.size()>=CAP) {
+                String retire=null;
+                long oldest=Long.MAX_VALUE;
+                int checked=0;
+                for (var id:db.getAllKeys()) {
+                    if (checked++>=CAP) break;
+                    long at=db.getCompound(id).getLong("Visited");
+                    if (at<oldest) {oldest=at;retire=id;}
+                }
+                if (retire==null || now()-oldest<240000) return null;
+                db.remove(retire);
+            }
+            db.put(code,new CompoundTag());
+        }
+        var t=db.getCompound(code);
+        if (write) {state.setDirty(); t.putLong("Visited",now());}
+        return t;
+    }
+
+    private static int rating(CompoundTag town,String topic) {
+        return town==null?0:town.getInt(topic);
+    }
+
+    boolean skilled(String topic) {return rating(town(false),topic)>=TECH;}
+
+    private static void teach(CompoundTag t,String topic,long now) {
+        if (t.getInt(topic)>=TECH || t.contains("At"+topic) && now-t.getLong("At"+topic)<600) return;
+        t.putLong("At"+topic,now);
+        t.putInt(topic,t.getInt(topic)+1);
+    }
+
+    // Only proven practice advances a town. Learned skills improve reserve and prioritization;
+    // no recipe, research flag, permissions, or goods are created.
+    void practice(String topic) {
+        var t=town(true);
+        if (t!=null) teach(t,topic,now());
+    }
+
+    private static String topic(boolean machine) {return machine?"冶铜":"烘焙";}
+    private static int pressure(CompoundTag t,String kind,long now) {
+        if (t==null) return 0;
+        // Count distinct, live signals only. Seeing one caller over and over cannot increase demand.
+        int missing=0;
+        for (var raw:t.getList("Need"+kind,Tag.TAG_COMPOUND)) {
+            var entry=(CompoundTag)raw;
+            if (now-entry.getLong("At")<4800) missing+=entry.getBoolean("Surplus")?-1:1;
+        }
+        int foreign=t.getLong("RequestUntil"+kind)>now?1:0;
+        return Math.max(0,Math.max(foreign,missing));
+    }
+
+    void survey(boolean machine,int units) {
+        String kind=topic(machine);
+        var t=town(true);
+        if (t==null) return;
+        boolean market=units==0 || units>=4;
+        // Each sample carries a distinct resident's request for one market period.
+        var missing=t.getList("Need"+kind,Tag.TAG_COMPOUND);
+        boolean known=false;
+        for (int i=missing.size()-1;i>=0;i--) {
+            var req=missing.getCompound(i);
+            boolean own=req.hasUUID("Who") && req.getUUID("Who").equals(self.getUUID());
+            if (now()-req.getLong("At")>=4800 || (own && !market)) missing.remove(i);
+            else if (own) {req.putLong("At",now());req.putBoolean("Surplus",units>=4);known=true;}
+        }
+        if (market && !known && missing.size()<24) {
+            var req=new CompoundTag();
+            req.putUUID("Who",self.getUUID());
+            req.putBoolean("Surplus",units>=4);
+            req.putLong("At",now());
+            missing.add(req);
+        }
+        t.put("Need"+kind,missing);
+
+    }
+
+    int price(boolean machine) {
+        return pressure(town(false),topic(machine),now())>=4?2:1;
+    }
+
+    int reserve(boolean machine) {
+        var t=town(false);
+        String kind=topic(machine);
+        int missing=pressure(t,kind,now());
+        if (missing==0) return 2;
+        return rating(t,kind)>=TECH?Math.min(6,3+missing):3;
+    }
+
+    void supplied(boolean machine) {
+        var t=town(true);
+        if (t==null) return;
+        String kind=topic(machine);
+
+        var missing=t.getList("Need"+kind,Tag.TAG_COMPOUND);
+        for (int i=missing.size()-1;i>=0;i--)
+            if (missing.getCompound(i).hasUUID("Who") && self.getUUID().equals(missing.getCompound(i).getUUID("Who"))) missing.remove(i);
+    }
+
+    private static CompoundTag relation(CompoundTag t,String partner,long now) {
+        var links=t.getCompound("Links");
+        if (!links.contains(partner) && links.size()>=12) {
+            for (var key:links.getAllKeys()) {
+                if (now-links.getCompound(key).getLong("At")>=48000) {links.remove(key);break;}
+            }
+            if (links.size()>=12) return null;
+        }
+        if (!links.contains(partner)) links.put(partner,new CompoundTag());
+        t.put("Links",links);
+        return links.getCompound(partner);
+    }
+
+    private static void receive(CompoundTag local,CompoundTag foreign,String key,CompoundTag row,long now) {
+        int level=now-row.getLong("At")>=48000?1:Math.min(3,row.getInt("Trust")+1);
+        row.putInt("Trust",level);
+        row.putLong("At",now);
+        local.putString("Latest",key);
+        if (level>=2) {
+            for (var kind:new String[]{"烘焙","冶铜"}) {
+                // Only relay a current firsthand request. Never copy reported demand onward.
+                for (var raw:foreign.getList("Need"+kind,Tag.TAG_COMPOUND)) {
+                    var request=(CompoundTag)raw;
+                    if (request.getBoolean("Surplus") || now-request.getLong("At")>=4800) continue;
+                    local.putLong("RequestUntil"+kind,Math.min(now+2400,request.getLong("At")+4800));
+                    break;
+                }
+            }
+        }
+        if (level>=3) for (var kind:TECHS) {
+            // A mentor can teach one step, the receiving settlement must practice the last one.
+            if (rating(foreign,kind)>=TECH && rating(local,kind)<TECH-1) {
+                teach(local,kind,now);
+                break;
+            }
+        }
+    }
+
+    void incident(PathfinderMob attacker) {
+        var tag=attacker.getPersistentData().getCompound(BADGE);
+        String other=tag.getString("Town");
+        if (other.isEmpty() || !tag.getString("World").equals(self.level().dimension().location().toString())
+                || other.equals(community.get()) || now()-tag.getLong("At")>AGE) return;
+        var t=town(true);
+        if (t==null) return;
+        var row=relation(t,other,now());
+        if (row==null) return;
+        row.putInt("Trust",0);row.putLong("At",now());row.putLong("Hold",now()+AGE);
+        t.putString("Latest",other);
+    }
+
+    private static boolean calm(PathfinderMob mob) {
+        return mob.isAlive() && mob.getTarget()==null && !mob.isSleeping() && !mob.isBaby()
+                && !mob.isNoAi() && !mob.isPassenger() && !mob.isInvisible() && mob.hurtTime==0
+                && !(mob instanceof AbstractVillager seller && seller.isTrading());
+    }
+
+    // Called through the existing availability gate. Neighbours can only exchange
+    // advice after a mutual daytime visit. Cash sales require a second confirmation by both parties.
+    void visit(boolean machine,java.util.function.IntSupplier quantity) {
+        if (now()<next || !(self.level() instanceof ServerLevel level) || !calm(self)) return;
+        next=now()+600+(self.getId() & 63);
+        if (community.get().isEmpty()) return;
+        survey(machine,quantity.getAsInt());
+        long hour=Math.floorMod(level.getDayTime(),24000L);
+        if (!diplomat || hour>=12500 && hour<23500) return;
+        String code=community.get(), world=level.dimension().location().toString();
+        var pass=new CompoundTag();
+        pass.putString("Town",code);
+        pass.putString("World",world);
+        pass.putLong("At",now());
+        self.getPersistentData().put(BADGE,pass);
+        var near=new ArrayList<PathfinderMob>(6);
+        level.getEntities(EntityTypeTest.forClass(PathfinderMob.class),self.getBoundingBox().inflate(3),
+                m->m!=self && self.distanceToSqr(m)<=9 && m.getPersistentData().contains(BADGE)
+                && !code.equals(m.getPersistentData().getCompound(BADGE).getString("Town")) && calm(m),near,6);
+        for (var other:near) {
+            var pass2=other.getPersistentData().getCompound(BADGE);
+            if (!world.equals(pass2.getString("World")) || now()-pass2.getLong("At")>800
+                    || !self.hasLineOfSight(other) || !other.hasLineOfSight(self)) continue;
+            var local=town(true);
+            if (local==null) return;
+            String peer=pass2.getString("Town");
+            SavedData state=level.getDataStorage().<SavedData>computeIfAbsent(Ledger::new,Ledger::new,FILE);
+            if (!(state instanceof Supplier<?> supplier) || !(supplier.get() instanceof CompoundTag db) || !db.contains(peer)) continue;
+            var foreign=db.getCompound(peer);
+            var a=relation(local,peer,now());
+            var b=relation(foreign,code,now());
+            if (a==null || b==null || now()<a.getLong("Hold") || now()<b.getLong("Hold")
+                    || a.contains("At") && now()-a.getLong("At")<1200
+                    || b.contains("At") && now()-b.getLong("At")<1200) continue;
+            receive(local,foreign,peer,a,now());
+            receive(foreign,local,code,b,now());
+            int confidence=Math.min(a.getInt("Trust"),b.getInt("Trust"));
+            if (confidence>=2 && trade!=null) trade.accept(other,confidence);
+            return;
+        }
+    }
+
+    String report(boolean machine) {
+        var t=town(false);
+        if (t==null) return "";
+        var contact=t.getCompound("Links").getCompound(t.getString("Latest"));
+        String trade=contact.isEmpty()?"":now()<contact.getLong("Hold")?"暂停往来":
+                now()-contact.getLong("At")>=48000?"疏远":switch (contact.getInt("Trust")) {
+                    case 1 -> "初识";
+                    case 2 -> "互通需求，可议价";
+                    case 3 -> "互授技艺，优先互市";
+                    default -> "冷淡";
+                };
+        return "\n市况  "+(machine?"铜锭":"口粮")+"需求 "+pressure(t,topic(machine),now())
+                +"  参考价 "+price(machine)+"  目标备货 "+reserve(machine)
+                +"\n技艺  烘焙 "+rating(t,"烘焙")+"  冶铜 "+rating(t,"冶铜")+"  救护 "+rating(t,"救护")
+                +"  物流 "+rating(t,"物流")+"/4"+(trade.isEmpty()?"":"  外交 "+trade);
+    }
+}

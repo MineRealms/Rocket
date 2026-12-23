@@ -32,8 +32,21 @@ final class BandLedger extends Item {
                 buf -> buf.writeNbt(snapshot));
     }
 
+    @Override public InteractionResult onItemUseFirst(ItemStack stack, net.minecraft.world.item.context.UseOnContext context) {
+        if (context.getPlayer() == null || !context.getPlayer().isShiftKeyDown()) return InteractionResult.PASS;
+        if (context.getPlayer() instanceof ServerPlayer server) {
+            var pos = context.getClickedPos();
+            if (!LineOrders.mark(server, pos) && !HandTerrain.mark(server, pos)) open(server, null);
+        }
+        return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
+    }
+
     @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        if (player instanceof ServerPlayer server) open(server, null);
+        if (player instanceof ServerPlayer server) {
+            var owner = LineOrders.resume(server);
+            if (owner == null) open(server, null);
+            else show(server, new BandMenu.View(BandMenu.Page.BLUEPRINTS, null, 0, owner));
+        }
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
     }
 

@@ -15,6 +15,188 @@ import net.minecraft.world.phys.Vec3;
 public final class NpcStoragePath {
     private NpcStoragePath() {}
 
+    /** Per traveller, never a global map of paths. Progress is measured from
+     * real feet, not the number of navigation resets or client animations. */
+    public static final class Progress {
+        private BlockPos goal, lastEnd, sample;
+        private double best;
+        private long since, checked, retry, yieldAfter;
+        private int signature, failures;
+        private boolean crowded, yield;
+
+        public void clear() { goal=null; lastEnd=null; sample=null; failures=0; retry=0; crowded=false; yield=false; }
+
+        private void start(ServerLevel level,PathfinderMob mob,BlockPos at) {
+            if (at.equals(goal)) return;
+            clear();
+            goal=at.immutable();
+            best=at.distToCenterSqr(mob.position());
+            since=level.getGameTime();
+        }
+
+        public boolean congested(BlockPos at) { return crowded && at.equals(goal); }
+
+        // Restricted to the traveller's own doorway and the actual failed edge.
+        // A distant unobserved change is caught by the bounded fallback timer.
+        private int scene(ServerLevel level,PathfinderMob mob) {
+            var here=mob.blockPosition();
+            int hash=here.hashCode();
+            for (var d:Direction.Plane.HORIZONTAL) {
+                var p=here.relative(d);
+                if (!level.hasChunkAt(p)) continue;
+                for (int y=-1;y<=1;y++) hash=31*hash+level.getBlockState(p.above(y)).hashCode();
+            }
+            if (sample!=null && here.closerThan(sample,4) && level.hasChunkAt(sample))
+                hash=31*hash+level.getBlockState(sample).hashCode();
+            return hash;
+        }
+
+        public boolean deferred(ServerLevel level,PathfinderMob mob,BlockPos at) {
+            if (!at.equals(goal)) return false;
+            if (level.getGameTime()>=retry) {
+                // Give a retry its own observation window. Reusing the elapsed
+                // time of a failed path would immediately defer every retry.
+                if (retry!=0) { since=level.getGameTime(); retry=0; }
+                return false;
+            }
+            if (level.getGameTime()>=checked) {
+                checked=level.getGameTime()+5;
+                if (signature!=scene(level,mob)) { clear(); return false; }
+            }
+            return true;
+        }
+
+        public void failed(ServerLevel level,PathfinderMob mob,BlockPos at) {
+            start(level,mob,at);
+            long now=level.getGameTime();
+            failures=Math.min(4,failures+1);
+            signature=scene(level,mob);
+            checked=now+3;
+            retry=now+(crowded ? 8 : 15L<<failures)+(mob.getId()&3);
+            since=now;
+        }
+
+        /** True means stop this path and ask for a different one. Only inspect
+         * nearby bodies after a real stall, never for every mob every tick. */
+        public boolean repath(ServerLevel level,PathfinderMob mob,BlockPos at,@Nullable Path path) {
+            start(level,mob,at);
+            long now=level.getGameTime();
+            double remaining=at.distToCenterSqr(mob.position());
+            if (remaining+.25<best) {
+                best=remaining;
+                since=now;
+                failures=0;
+                crowded=false;
+                return false;
+            }
+            // A genuine winding route can move away from the target. Permit
+            // a longer detour while new waypoints are actually being reached.
+            if (path!=null && !path.isDone() && path.getNextNodeIndex()>2 && now-since<76) return false;
+            if (path==null || path.isDone() || now-since<32 || !mob.onGround()) return false;
+            since=now;
+            if (path!=null) {
+                lastEnd=path.getTarget().immutable();
+                if (!path.isDone()) sample=path.getNextNodePos();
+            }
+            var nearby=level.getEntities(mob,mob.getBoundingBox().inflate(1.2,.2,1.2),
+                    e->e instanceof net.minecraft.world.entity.LivingEntity && e.isAlive() && !e.isSpectator());
+            crowded=!nearby.isEmpty();
+            // Stable tie-break: do not ask two head-on porters to mirror each other.
+            yield=crowded && now>=yieldAfter && nearby.stream().anyMatch(e->e.getId()<mob.getId());
+            if (mob.getNavigation() instanceof NpcGroundNavigation ground) ground.bypass(path);
+            if (path!=null && path==mob.getNavigation().getPath()) mob.getNavigation().stop();
+            if (++failures>=3) failed(level,mob,at);
+            return true;
+        }
+
+        public @Nullable Path alternate(ServerLevel level,PathfinderMob mob,BlockPos at,@Nullable BlockPos other) {
+            if (!at.equals(goal) || lastEnd==null) return null;
+            var sites=new LinkedHashSet<BlockPos>();
+            if (yield) {
+                yield=false;
+                yieldAfter=level.getGameTime()+80;
+                var here=mob.blockPosition();
+                for (var d:Direction.Plane.HORIZONTAL) {
+                    var p=here.relative(d);
+                    if (p.equals(sample) || !level.hasChunkAt(p) || !mob.isWithinRestriction(p)
+                            || !level.getWorldBorder().isWithinBounds(p) || !level.isEmptyBlock(p)
+                            || !level.isEmptyBlock(p.above())
+                            || !level.getBlockState(p.below()).isFaceSturdy(level,p.below(),Direction.UP)
+                            || level.getBlockState(p.below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)
+                            || !level.noCollision(mob,mob.getBoundingBox().move(Vec3.atBottomCenterOf(p).subtract(mob.position()))))
+                        continue;
+                    sites.add(p);
+                }
+                var aside=sites.isEmpty()?null:mob.getNavigation().createPath(sites,0);
+                if (aside!=null && aside.canReach() && aside.getNodeCount()<=3) return aside;
+                sites.clear();
+            }
+            collect(level,mob,at,other,sites);
+            shelves(level,mob,at,other,sites);
+            sites.remove(lastEnd);
+            sites.remove(mob.blockPosition());
+            sites.removeIf(p->!mob.isWithinRestriction(p));
+            var alternate=path(mob,at,sites);
+            return alternate!=null && alternate.canReach()?alternate:null;
+        }
+    }
+
+    // All generated copies share a very short turn on the actual block entity.
+    // A queue is never permission, stock, or a persisted promise to extract.
+    // No chunk tickets or static references. A new server level invalidates it.
+    private static final String PORT="AstraWorkPort";
+    private static final int MAX_WAITERS=24;
+    public static boolean turn(ServerLevel level,PathfinderMob mob,BlockPos at) {
+        if (mob.level()!=level || !mob.isAlive() || !level.hasChunkAt(at)) return false;
+        var state=level.getBlockState(at);
+        if (state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock
+                && state.getValue(net.minecraft.world.level.block.ChestBlock.TYPE)
+                ==net.minecraft.world.level.block.state.properties.ChestType.LEFT) {
+            at=at.relative(net.minecraft.world.level.block.ChestBlock.getConnectedDirection(state));
+            if (!level.hasChunkAt(at)) return false;
+        }
+        var tile=level.getBlockEntity(at);
+        if (tile==null) return true;
+        long now=level.getGameTime();
+        int epoch=System.identityHashCode(level);
+        var data=tile.getPersistentData();
+        var port=data.getCompound(PORT);
+        if (port.getInt("Epoch")!=epoch || port.getLong("At")>now || now-port.getLong("At")>12) {
+            port=new net.minecraft.nbt.CompoundTag();
+            port.putInt("Epoch",epoch);
+            data.put(PORT,port);
+        }
+        var id=mob.getUUID();
+        boolean held=port.hasUUID("User") && port.getLong("At")==now;
+        if (held && id.equals(port.getUUID("User"))) return true;
+        var line=port.getList("Line",10);
+        if (!port.contains("Line")) port.put("Line",line);
+        while (!line.isEmpty() && line.getCompound(0).getLong("Until")<=now) line.remove(0);
+        var first=line.getCompound(0);
+        if (!held && (line.isEmpty() || first.hasUUID("Who") && id.equals(first.getUUID("Who")))) {
+            if (!line.isEmpty()) line.remove(0);
+            port.putLong("At",now);
+            port.putUUID("User",id);
+            // Do not let a missing or interrupted worker hold a port for a whole line.
+            if (!line.isEmpty()) line.getCompound(0).putLong("Until",now+7);
+            return true;
+        }
+        for (int i=0;i<line.size();i++) {
+            var row=line.getCompound(i);
+            if (row.hasUUID("Who") && id.equals(row.getUUID("Who"))) {
+                row.putLong("Until",now+7);
+                return false;
+            }
+        }
+        if (line.size()<MAX_WAITERS) {
+            var ticket=new net.minecraft.nbt.CompoundTag();
+            ticket.putUUID("Who",id);
+            ticket.putLong("Until",now+7);
+            line.add(ticket);
+        }
+        return false;
+    }
+
     public static @Nullable Path approach(ServerLevel level, PathfinderMob mob, BlockPos container) {
         return approach(level, mob, container, null);
     }
@@ -24,29 +206,70 @@ public final class NpcStoragePath {
         var approaches = new LinkedHashSet<BlockPos>();
         collect(level, mob, container, other, approaches);
         if (other != null) collect(level, mob, other, container, approaches);
-        if (approaches.isEmpty()) return null;
+        Path first=path(mob,container,approaches);
+        if (first!=null && first.canReach()) return first;
+        // Try a second local ring only if a reachable neighbouring face did not
+        // exist. No distant scans, new chunks, inventory lookups or extra reach.
+        approaches.clear();
+        shelves(level,mob,container,other,approaches);
+        if (other!=null) shelves(level,mob,other,container,approaches);
+        Path second=path(mob,container,approaches);
+        return second!=null && second.canReach() ? second : first;
+    }
+
+    private static @Nullable Path path(PathfinderMob mob,BlockPos container,LinkedHashSet<BlockPos> sites) {
+        if (sites.isEmpty()) return null;
         if (mob.getNavigation() instanceof NpcGroundNavigation ground
-                && !container.closerToCenterThan(mob.position(), 8)) return ground.workPath(approaches);
-        return mob.getNavigation().createPath(approaches, 0);
+                && !container.closerToCenterThan(mob.position(),8)) return ground.workPath(sites);
+        return mob.getNavigation().createPath(sites,0);
     }
 
     private static void collect(ServerLevel level, PathfinderMob mob, BlockPos container,
                                 @Nullable BlockPos other, LinkedHashSet<BlockPos> approaches) {
         for (var direction : Direction.Plane.HORIZONTAL) {
             var side = container.relative(direction);
-            for (int height = -1; height <= 1; height++) {
-                var feet = side.above(height);
-                if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
-                        || level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty()) continue;
-                var standing = Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y, WalkNodeEvaluator.getFloorLevel(level, feet));
-                var body = mob.getBoundingBox().move(standing.subtract(mob.position()));
-                if (level.getBlockCollisions(mob, body).iterator().hasNext()) continue;
-                var eyes = standing.add(0, mob.getEyeHeight(), 0);
-                if (other != null && (!other.closerToCenterThan(standing, 2.75)
-                        || !canReachFrom(level, mob, other, eyes))) continue;
-                if (canReachFrom(level, mob, container, eyes)) approaches.add(feet);
+            for (int height = -1; height <= 1; height++)
+                offer(level,mob,container,other,approaches,side.above(height),false);
+        }
+    }
+
+    private static void shelves(ServerLevel level, PathfinderMob mob, BlockPos container,
+                                @Nullable BlockPos other, LinkedHashSet<BlockPos> approaches) {
+        if (!level.hasChunkAt(container)) return;
+        for (var dir:Direction.Plane.HORIZONTAL) {
+            var side=container.relative(dir);
+            offer(level,mob,container,other,approaches,side.below(2),true);
+            for (int y=-1;y<=1;y++) {
+                offer(level,mob,container,other,approaches,side.relative(dir.getClockWise()).above(y),true);
+                offer(level,mob,container,other,approaches,side.relative(dir).above(y),true);
             }
         }
+    }
+
+    private static boolean loaded(ServerLevel level,BlockPos a,BlockPos b) {
+        return level.hasChunksAt(Math.min(a.getX(),b.getX()),Math.min(a.getZ(),b.getZ()),
+                Math.max(a.getX(),b.getX()),Math.max(a.getZ(),b.getZ()));
+    }
+
+    private static void offer(ServerLevel level,PathfinderMob mob,BlockPos container,
+                              @Nullable BlockPos other,LinkedHashSet<BlockPos> sites,BlockPos feet,boolean extra) {
+        if (sites.contains(feet) || !level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
+                || level.getBlockState(feet.below()).getCollisionShape(level,feet.below()).isEmpty()) return;
+        if (extra && (!mob.isWithinRestriction(feet) || !level.getWorldBorder().isWithinBounds(feet)
+                || !level.getFluidState(feet.above()).isEmpty() || !loaded(level,feet,container)
+                || other!=null && !loaded(level,feet,other))) return;
+        var standing=Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y,WalkNodeEvaluator.getFloorLevel(level,feet));
+        if (extra && (!container.closerToCenterThan(standing,2.75)
+                || level.getBlockState(feet.below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)
+                || level.getBlockState(feet.below()).is(net.minecraft.world.level.block.Blocks.CACTUS)
+                || level.getBlockState(feet).is(net.minecraft.tags.BlockTags.FIRE)
+                || level.getBlockState(feet).is(net.minecraft.world.level.block.Blocks.POWDER_SNOW))) return;
+        if (other!=null && !other.closerToCenterThan(standing,2.75)) return;
+        var body=mob.getBoundingBox().move(standing.subtract(mob.position()));
+        if (level.getBlockCollisions(mob,body).iterator().hasNext()) return;
+        var eyes=standing.add(0,mob.getEyeHeight(),0);
+        if (other!=null && !canReachFrom(level,mob,other,eyes)) return;
+        if (canReachFrom(level,mob,container,eyes)) sites.add(feet);
     }
 
     public static boolean canReachFrom(ServerLevel level, PathfinderMob mob, BlockPos pos, Vec3 eyes) {

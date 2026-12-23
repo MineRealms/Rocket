@@ -109,6 +109,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 && cityGuardPost() == null && !isVillageLord() && level() instanceof ServerLevel server
                 && atLeisure(server)));
     }
+    @Override public Villager getBreedOffspring(ServerLevel level, net.minecraft.world.entity.AgeableMob partner) {
+        var child=super.getBreedOffspring(level,partner);
+        if (child instanceof HandEntity newborn && partner instanceof HandEntity other && other!=this)
+            newborn.mind.social.parents(mind.social,other.mind.social);
+        return child;
+    }
+
     public HandTrades handTrades() { return trades; }
     public Profession profession() { return Profession.values()[entityData.get(JOB)]; }
     public TradeTheme theme() { return theme; }
@@ -126,7 +133,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         return !isTrading() && !combatReady() && !escapingPit && !emergency.isWorking() && !emergency.isEvading()
                 && !recovery.critical() && !recovery.occupied() && !farming.isWorking() && !emergency.hasLiveFuse()
                 && !jobs.delivery.active() && !jobs.pursuingWork() && !jobs.storingSupplies() && !restoreMembership
-                && jobs.gatherId == null && jobs.buildId == null && jobs.freight.isEmpty()
+                && jobs.gatherId == null && jobs.freight.isEmpty()
                 && (commander == null ? !level.isNight() : brain.atRest() && !CrewOrder.assigned(level, this));
     }
 
@@ -309,7 +316,9 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override protected PathNavigation createNavigation(Level level) {
-        return new NpcGroundNavigation(this, level);
+        return net.minecraftforge.fml.ModList.get().isLoaded("gtceu")
+                ? new NpcGroundNavigation(this, level, LineGT::isPipe)
+                : new NpcGroundNavigation(this, level);
     }
 
     boolean swimFollowing() { return waterNavigation != null && navigation == waterNavigation; }
@@ -372,6 +381,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             restoreMembership = false;
         }
         if (commander == null || !isInWater()) swimFollowing(false);
+        if ((tickCount+getId())%80==0) mind.social.life.surroundings(level);
         recovery.tickRest();
         if (emergency.hasLiveFuse()) {
             endEscape();
@@ -489,6 +499,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 && jobs.delivery.escape(level, this)) {
             endEscape();
             brain.usePathDoors();
+            return;
+        }
+        if (commander != null && ColonyMigration.stayAtDock(this,level)) {
+            getNavigation().stop();
             return;
         }
         if (commander != null && CrewOrder.assigned(level, this)) {
@@ -676,6 +690,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             getBrain().eraseMemory(MemoryModuleType.HOME);
         }
         commander = band.commander;
+        if (joining && !level().isClientSide) member.joined(this);
         wasHired = true;
         loyalty = member.loyalty;
         if (!entityData.get(HIRED) || member.profession != profession()) {

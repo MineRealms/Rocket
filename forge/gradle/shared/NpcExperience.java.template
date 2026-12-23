@@ -13,6 +13,7 @@ final class NpcExperience {
     private static final long MAX_AGE = 24000;
     private final PathfinderMob mob;
     private String current;
+    private String method;
     ResidentMind mind;
     private long since;
 
@@ -37,7 +38,12 @@ final class NpcExperience {
         var stats = diary.getCompound("Experience").getCompound(key(action, item, target));
         int ok = stats.getInt("Success"), failed = stats.getInt("Failure");
         double road = mind != null && target != null ? mind.routeCost(mob.blockPosition(), target) * 4 : 0;
-        if (ok + failed == 0) return road == 0 ? Estimate.NEW : new Estimate(0, 0, road);
+        if (ok + failed == 0) {
+            // The wood planner has already checked its real recipe and inputs. A mentor's
+            // experience can only break a close comparison with fetching a finished piece.
+            double hint = mind != null && action == NpcTask.Action.MAKE ? mind.estimate("Plan", method(item)) : 0;
+            return road + hint == 0 ? Estimate.NEW : new Estimate(0, 0, road + hint);
+        }
         long age = Math.max(0, mob.level().getGameTime() - stats.getLong("At"));
         double freshness = Math.max(0, 1.0 - age / (double) MAX_AGE);
         // Smooth short runs. Even an unreliable store remains eligible if it is the only option.
@@ -45,9 +51,14 @@ final class NpcExperience {
                 road + freshness * 40.0 * failed / (ok + failed + 1.0));
     }
 
+    private static String method(Item item) {
+        return "wood/" + BuiltInRegistries.ITEM.getKey(item);
+    }
+
     void start(NpcTask.Action action, Item item, BlockPos target) {
         since = mob.level().getGameTime();
         current = key(action, item, target);
+        method = action == NpcTask.Action.MAKE ? method(item) : null;
     }
 
     void cancel() { current = null; }
@@ -76,6 +87,7 @@ final class NpcExperience {
         stats.putLong("At", now);
         history.put(current, stats);
         diary.put("Experience", history);
+        if (mind != null && method != null) mind.result(method, success, (int)Math.max(1, now - since));
         current = null;
     }
 }

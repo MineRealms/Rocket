@@ -47,7 +47,7 @@ final class Response {
             if (book.getCompound("Job").getBoolean("Active")) return "开工后不能更换候选机器";
             if (!gt() || !GridPlan.supports(level,pos) || !FactoryGT.allowed(level,pos,band.commander))
                 return "请指向获授权的格雷单方块机器或电力多方块控制器";
-        } else if (key.equals("值守站")) {
+        } else if (StationWatch.STATIONS.contains(key)) {
             if (!CrewSpace.call("read",level,pos,player,band.commander).getBoolean("Known"))
                 return "请指向队长拥有的基地供氧设备";
         } else if (!safe(level,pos.above(),null) || !level.isEmptyBlock(pos.above()) || !level.isEmptyBlock(pos.above(2))
@@ -57,7 +57,7 @@ final class Response {
             for (var name:CrewOrders.SITES) {
                 var other=group.workOrder.getCompound(name);
                 if (CrewOrders.samePlace(other,level,pos) && (group!=band
-                        || (key.startsWith("机器") || key.startsWith("流体交付罐")) && !key.equals(name)))
+                        || (key.startsWith("机器") || key.startsWith("流体交付罐") || StationWatch.STATIONS.contains(key) && StationWatch.STATIONS.contains(name)) && !key.equals(name)))
                     return "该工位已登记";
             }
         }
@@ -109,8 +109,8 @@ final class Response {
         if (!willing(level,mob,band)) return "对方忙碌、未获授权或不愿参与互助";
         if (!board.contains(id) && board.size()>=12) return "每队最多登记 12 位互助成员";
         ItemStack held=player.getMainHandItem();
-        if (count>0 && (!gt() || !WorkshopRecipes.plain(held) || count>held.getCount() || count>64))
-            return "请手持足量普通格雷加工原料，每次最多一组";
+        if (count>0 && (!WorkshopRecipes.plain(held) || count>held.getCount() || count>64))
+            return "请手持足量普通协作或格雷加工原料，每次最多一组";
         String slot=count>0 ? "Stock" : slot(held);
         if (!held.isEmpty() && slot==null) return "空手登记，或提供可放电电池、流体容器、充足的宇航服、维护胶带";
         if (slot!=null) {
@@ -218,10 +218,11 @@ final class Response {
 
     static void tick(ServerLevel world) {
         var data=BandData.get(world);
+        if (gt()) CitySurvey.tick(world);
         for (var band:data.bands()) {
             if (band.workOrder.contains("Office") && gt()) FactoryOffice.tick(world,band);
             if (!band.workOrder.contains("Responders")) continue;
-            if (world.getGameTime()%5!=0) {
+            if (Math.floorMod(world.getGameTime()+band.commander.hashCode(),5)!=0) {
                 if (band.workOrder.contains("Job")) for (var duty:FactoryFleet.jobs(band.workOrder.getCompound("Job")))
                     Watch.sustain(world,band,duty);
                 continue;

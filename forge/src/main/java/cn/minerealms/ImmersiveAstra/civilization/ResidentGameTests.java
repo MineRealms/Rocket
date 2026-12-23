@@ -104,6 +104,12 @@ public final class ResidentGameTests {
         floor(test);
         test.getLevel().setDayTime(3000);
         var level = test.getLevel();
+        // Keep adjacent combat trials and surface patrols out of this pathfinding test.
+        // The pedestal, worker, barrel and three independent repair rounds stay unchanged.
+        for (var p : BlockPos.betweenClosed(new BlockPos(1, 3, 1), new BlockPos(13, 7, 12))) {
+            if (p.getX()==1 || p.getX()==13 || p.getZ()==1 || p.getZ()==12)
+                test.setBlock(p, Blocks.STONE);
+        }
         var post = test.absolutePos(new BlockPos(4, 3, 7));
         var store = post.north(2);
         var site = post.east(3).above();

@@ -46,6 +46,12 @@ public final class NpcFarm {
         final Map<BlockPos, WorkClaim> claims = new HashMap<>();
     }
 
+    // Skip creating a query volume and a set of capturing lambdas for every
+    // other member while this district is still on its shared census cooldown.
+    public static boolean censusDue(ServerLevel level,long key) {
+        return level.getGameTime()>=district(level,key).nextCount;
+    }
+
     private static Settlement district(ServerLevel level, long key) {
         return LEVELS.computeIfAbsent(level, ignored -> new HashMap<>()).computeIfAbsent(key, ignored -> new Settlement());
     }

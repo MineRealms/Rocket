@@ -92,6 +92,11 @@ public final class HandJobs {
         return lock == null || lock.end <= level.getGameTime() || lock.holder.equals(hand.getUUID());
     }
 
+    static boolean turn(ServerLevel level,BlockPos pos,HandEntity hand) {
+        return availableTo(level,pos,hand)
+                && cn.minerealms.astracivilization.storage.NpcStoragePath.turn(level,hand,pos);
+    }
+
     static void release(ServerLevel level, HandEntity hand) {
         var locks = LOCKS.get(level);
         if (locks != null) locks.values().removeIf(l -> l.holder.equals(hand.getUUID()));
@@ -193,6 +198,8 @@ public final class HandJobs {
             return true;
         }
         if (!ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
+        if (!turn(level,pos,hand)) return false;
+        hand.brain.arrived(pos);
         NpcStorageLids.open(level, pos, hand);
         insert(storage, item);
         hand.valuables.setChanged();
@@ -257,6 +264,11 @@ public final class HandJobs {
                         && HandStorage.inReach(level, hand, source.pos())
                         && lease(level,source,hand) && HandStorage.unlocks(level, source.pos(), hand)
                         && ForgeEventFactory.getMobGriefingEvent(level, hand) ? HandStorage.available(level,band,source.pos()) : null;
+                if (chest!=null && !turn(level,source.pos(),hand)) {
+                    release(level,hand);
+                    step=Step.GOTO_SOURCE;
+                    return;
+                }
                 int slot=chest==null?-1:firstSlot(chest);
                 if (slot<0) {
                     if (chest != null) delivery.observe(level, hand, band, source.pos(), chest);
@@ -328,6 +340,7 @@ public final class HandJobs {
                 Container dest=accessible(hand,destination) && HandStorage.inReach(level, hand, destination.pos()) && allowedDestination(band)
                         && HandStorage.unlocks(level, destination.pos(), hand) && ForgeEventFactory.getMobGriefingEvent(level, hand)
                         ? HandStorage.available(level,band,destination.pos()):null;
+                if (dest!=null && !turn(level,destination.pos(),hand)) return;
                 if (dest!=null && capacity(dest,cargo)>=cargo.getCount()) {
                     if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} inserts {} at {}",hand.getUUID(),cargo,destination);
                     NpcStorageLids.open(level, destination.pos(), hand);

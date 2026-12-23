@@ -125,7 +125,7 @@ final class FactoryGT {
         boolean busy = logic.isWorking() || logic.isWaiting() || logic.getProgress() > 0;
         String problem = reason(mill);
         if (busy) return new Line(null, in, out, true, problem);
-        for (var recipe : level.getRecipeManager().getAllRecipesFor(mill.getRecipeType())) {
+        for (var recipe : ProcessPlanner.candidates(level,mill.getRecipeType(),sample)) {
             Batch batch = batch(recipe, sample, setting);
             if (batch == null) continue;
             if (batch.voltage() > mill.getOverclockVoltage()) continue;

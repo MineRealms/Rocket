@@ -10,9 +10,55 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.common.util.BlockSnapshot;
 
-/** A construction order uses slot zero of the existing durable freight bag. */
+/** Slots 0–5 hold the next construction runs. 6–8 remain available for restock, crafting and tools. */
 final class LineWork {
+    static final int MATERIAL_SLOTS = 6;
     private LineWork() {}
+
+    private static int materialSlot(CrewOrder w, ItemStack item) {
+        int result = -1;
+        for (int slot=0; slot<MATERIAL_SLOTS; slot++) {
+            var cargo=w.bag.getItem(slot);
+            if (CrewOrder.same(cargo,item)) return slot;
+            if (!cargo.isEmpty()) result=-2;
+        }
+        return result;
+    }
+
+    // Take just a prefix of the remaining layout. If another order depleted a stack,
+    // finish the already supplied prefix before requesting more. There is no virtual stock.
+    private static void loadRuns(CrewOrder w, LinePlan plan, int at, net.minecraft.world.Container inventory) {
+        int slots = !w.job.contains("Depot") && (plan.cells().size()>10 || LineSite.shared(w.job)) ? MATERIAL_SLOTS : 1;
+        while (at<plan.cells().size()) {
+            var block=plan.cells().get(at).block();
+            var item=new ItemStack(block);
+            int slot=0;
+            // Merge recurring barrels/machines into their earlier stack. Never
+            // take a later station if we can't supply the one immediately before it.
+            for (; slot<slots; slot++) {
+                var held=w.bag.getItem(slot);
+                if (held.isEmpty() || CrewOrder.same(held,item) && held.getCount()<held.getMaxStackSize()) break;
+            }
+            if (slot==slots) return;
+            int run=1;
+            while (run<item.getMaxStackSize() && at+run<plan.cells().size()
+                    && plan.cells().get(at+run).block()==block) run++;
+            int loaded=w.take(LineOrders.BOX,inventory,item,run,slot);
+            if (loaded==0 && w.bag.getItem(0).isEmpty()) {
+                // Only the foreman can issue a workshop request or carry slot 6.
+                if (!w.role.equals("A")) {
+                    w.job.putBoolean("SiteShort",true);
+                    w.actor.put("Short",item.copyWithCount(run).save(new net.minecraft.nbt.CompoundTag()));
+                    w.pause("等主办补料 "+item.getHoverName().getString()+" ×"+run);
+                } else request(w,item,run);
+                return;
+            }
+            w.actor.remove("Short");
+            w.actor.remove("Message");
+            if (loaded<run || slots==1) return;
+            at+=run;
+        }
+    }
 
     static Map<BlockPos,String> obstacles(ServerLevel level,BandData.Band band,ServerPlayer issuer,LinePlan plan) {
         var result = new LinkedHashMap<BlockPos,String>();
@@ -93,6 +139,23 @@ final class LineWork {
         w.actor.remove("Message");
     }
 
+    // Pipe links are made only at final inspection. Within an uninterrupted run
+    // of the same cable we can skip a blocked segment without jumping ahead to
+    // machines, feeders or another worker's sector, or claiming a second load.
+    private static LinePlan.Cell segment(CrewOrder w,LinePlan run) {
+        var first=run.cells().get(0);
+        if (!LineGT.isPipe(first.block()) || materialSlot(w,new ItemStack(first.block()))<0) return first;
+        for (int i=0;i<Math.min(8,run.cells().size());i++) {
+            var candidate=run.cells().get(i);
+            if (candidate.block()!=first.block()) break;
+            var pos=candidate.pos();
+            if (!w.hand.brain.routeDeferred(pos) && w.level.hasChunkAt(pos) && w.level.isEmptyBlock(pos)
+                    && (new AABB(pos).intersects(w.hand.getBoundingBox())
+                    || w.level.isUnobstructed(candidate.state(),pos,CollisionContext.empty()))) return candidate;
+        }
+        return first;
+    }
+
     static void tick(CrewOrder w) {
         if (!w.job.getString("World").equals(w.level.dimension().location().toString())) {
             w.pause("请返回施工维度"); return;
@@ -104,13 +167,41 @@ final class LineWork {
         var tools = w.hand.jobs;
         var plan = layout(w);
         if (plan==null) return;
-        if (!w.stage().equals("施工")) { LinePower.tick(w,player,plan); return; }
-        int index = w.job.getInt("Placed");
-        if (index==plan.cells().size()) {
-            finish(w,player,plan);
+        boolean shared=LineSite.shared(w.job);
+        boolean lead=w.role.equals("A");
+        if (!w.stage().equals("施工")) {
+            if (lead) LinePower.tick(w,player,plan);
+            else LineSite.waitFor(w,"等主办接电");
             return;
         }
-        var cell = plan.cells().get(index);
+        int placed=w.job.getInt("Placed");
+        if (placed<0 || placed>plan.cells().size() || !shared && !lead) {
+            w.pause("施工记录异常，请核对订单"); return;
+        }
+        if (shared && (!w.band.hands.containsKey(w.hand.getUUID()) || !w.job.getCompound("A").hasUUID("Worker")
+                || !w.band.hands.containsKey(w.job.getCompound("A").getUUID("Worker")))) {
+            w.pause("主办或施工成员已离队，请核对原订单"); return;
+        }
+        if (lead && shared && w.job.contains("Restock")) {
+            restock(w,player);
+            return;
+        }
+        if (lead && shared && w.bag.isEmpty()) {
+            var missing=LineSite.shortage(w);
+            if (!missing.isEmpty()) {
+                request(w,missing,missing.getCount());
+                return;
+            }
+        }
+        if (LineAccess.retreat(w) || LineAccess.stepAside(w,plan)) return;
+        var run=shared ? LineSite.pending(w,plan) : plan;
+        if (run==null) return;
+        int index=shared ? 0 : placed;
+        if (placed==plan.cells().size()) {
+            if (lead) finish(w,player,plan);
+            return;
+        }
+        var cell = shared ? segment(w,run) : run.cells().get(index);
         var pos = cell.pos();
         var issue = check(w.level,w.band,player,cell,false);
         if (issue!=null) {
@@ -129,7 +220,8 @@ final class LineWork {
             return;
         }
         var item = new ItemStack(cell.block());
-        if (w.bag.getItem(0).isEmpty()) {
+        int slot = materialSlot(w,item);
+        if (slot == -1) {
             var chest = LineOrders.boxPos(w.level,w.book);
             if (chest==null || !w.level.hasChunkAt(chest) || !w.level.mayInteract(player,chest)
                     || HandStorage.locked(w.level,chest) || HandStorage.streetBin(w.level,chest)) {
@@ -137,27 +229,25 @@ final class LineWork {
             }
             var inventory = w.box(LineOrders.BOX);
             if (inventory==null) return;
-            if (index==0) {
+            if (placed==0 && !w.job.getBoolean("SiteReady")) {
                 var missing = LineOrders.missing(w.book,LineOrders.bill(plan),inventory);
                 if (!missing.isEmpty()) {
                     var row=missing.entrySet().iterator().next();
                     request(w,new ItemStack(row.getKey()),row.getValue());
                     return;
                 }
+                if (shared) {
+                    w.job.putBoolean("SiteReady",true);
+                    w.job.putLong("SiteOpened",w.now);
+                }
             }
-            int run=1;
-            while (run<item.getMaxStackSize() && index+run<plan.cells().size()
-                    && plan.cells().get(index+run).block()==cell.block()) run++;
-            if (w.take(LineOrders.BOX,inventory,item,run,0)==0) {
-                request(w,item,run);
-                return;
-            }
-            w.actor.remove("Message");
+            loadRuns(w,run,index,inventory);
             return;
         }
-        if (!CrewOrder.same(w.bag.getItem(0),item)) { w.pause("携带的物资与蓝图不符，暂停核对"); return; }
+        if (slot<0) { w.pause("携带的物资与蓝图不符，暂停核对"); return; }
         if (!pos.equals(tools.routeTarget)) { tools.routeTarget=pos; tools.routeTicks=0; }
         if (!HandStorage.inReach(w.level,w.hand,pos) || new AABB(pos).intersects(w.hand.getBoundingBox())) {
+            if (w.hand.blockPosition().equals(pos) && w.hand.onGround() && LineAccess.leaveCell(w,pos)) return;
             if (++tools.routeTicks>45 || w.hand.brain.routeDeferred(pos)) {
                 tools.routeTicks=0;
                 w.pause("施工点无安全通路，请清障或搭脚手架 "+pos.toShortString()); return;
@@ -181,11 +271,18 @@ final class LineWork {
         }
         w.hand.getNavigation().stop();
         if (!cell.state().canSurvive(w.level,pos) || !w.level.isUnobstructed(cell.state(),pos,CollisionContext.empty())) {
-            w.pause("请让开施工点或检查支撑 "+pos.toShortString()); return;
+            if (!LineAccess.requestSpace(w,pos,plan)) {
+                var blocking=w.level.getEntities(w.hand,new AABB(pos),e->e.blocksBuilding && !e.isSpectator());
+                w.pause((blocking.isEmpty()?"请检查施工支撑 ":"请让"+blocking.get(0).getName().getString()+"离开工位 ")+pos.toShortString());
+            }
+            return;
         }
+        if (!LineAccess.clear(w,pos)) return;
         if (!place(w,cell)) { w.pause("放置被拒绝，建材仍在伙计身上 "+pos.toShortString()); return; }
-        w.bag.removeItem(0,1);
-        w.job.putInt("Placed",index+1);
+        w.hand.brain.arrived(pos);
+        w.bag.removeItem(slot,1);
+        if (shared) LineSite.commit(w,plan,cell);
+        w.job.putInt("Placed",placed+1);
         if (w.job.contains("Depot")) FactoryOffice.rule(w.book,w.job).putInt("Placed",index+1);
         w.actor.remove("Message");
         tools.routeTicks=0;
@@ -214,11 +311,13 @@ final class LineWork {
     }
 
     private static void finish(CrewOrder w,ServerPlayer player,LinePlan plan) {
+        if (!LineSite.release(w)) return;
         var positions=new HashSet<BlockPos>();
         for (var cell:plan.cells()) {
             var pos=cell.pos();
             if (!w.level.hasChunkAt(pos) || !w.level.mayInteract(player,pos) || !CrewSpace.mayUse(w.level,pos,w.band.commander)
-                    || VillageTerritories.at(w.level,pos)!=null || !LineGT.matches(w.level,cell)) {
+                    || VillageTerritories.at(w.level,pos)!=null || !LineGT.matches(w.level,cell)
+                    || cell.auto() && !FactoryGT.allowed(w.level,pos,w.band.commander)) {
                 w.pause("复检未通过，请核对工位和授权 "+pos.toShortString()); return;
             }
             positions.add(pos);

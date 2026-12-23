@@ -1,0 +1,230 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.PathfinderMob;
+
+/**
+ * An individual's choices during leisure, and small tie breakers for already authorised work.
+ * Nothing here can create an assignment, grant a skill, consume an item or operate a machine.
+ */
+final class NpcCalling {
+    private final PathfinderMob self;
+    private final NpcSocial social;
+    private final Supplier<CompoundTag> journal;
+    private final NpcLessons<?> lessons;
+    private Supplier<String> origin;
+    private String role;
+
+    NpcCalling(PathfinderMob self,NpcSocial social,Supplier<CompoundTag> journal,NpcLessons<?> lessons) {
+        this.self=self;
+        this.social=social;
+        this.journal=journal;
+        this.lessons=lessons;
+    }
+
+    void culture(Supplier<String> culture,String role) {
+        origin=culture;
+        this.role=role;
+    }
+
+    private enum Custom {
+        EARTH("城邦","照应家人","AID"),
+        LUNAR("月球","留足行粮","DELIVER"),
+        MARTIAN("火星","互通有无","HAUL"),
+        MERCURY("水星","备件轮换","MAKE"),
+        PROXIMA("林冠","照看花草","FARM"),
+        PROXIMA_ANT("蚁穴","结伴备粮","FARM"),
+        PROXIMA_FUNGI("蕈城","同族传习","MAKE"),
+        VENUS("金星","工坊传习","REPAIR"),
+        VENUS_CHOIR("金星合唱团","同伴互助","AID"),
+        EUROPA("木卫二","结伴救护","AID"),
+        EXCHANGE("交易所","轮值交流","HAUL"),
+        LOCAL("当地","因地制宜","");
+
+        final String name, habit, skill;
+        Custom(String name,String habit,String skill) {this.name=name;this.habit=habit;this.skill=skill;}
+    }
+    private long now() {return self.level().getGameTime();}
+    private String dimension() {return self.level().dimension().location().toString();}
+    private CompoundTag data() {
+        var book=journal.get();
+        if (!book.contains("Calling",Tag.TAG_COMPOUND)) book.put("Calling",new CompoundTag());
+        return book.getCompound("Calling");
+    }
+
+    // Rescue/work scorers may create short-lived ResidentMind views of the same journal.
+    // They may read the owner's actual origin but must never overwrite it with a default.
+    private Custom culture() {
+        var d=data();
+        String key=origin==null ? d.getString("Origin") : origin.get();
+        if (origin!=null && !key.equals(d.getString("Origin"))) d.putString("Origin",key);
+        if (role!=null && !role.equals(d.getString("Role"))) d.putString("Role",role);
+        if (key.isEmpty()) return Custom.LOCAL;
+        try {return Custom.valueOf(key);}
+        catch (IllegalArgumentException ignored) {return Custom.LOCAL;}
+    }
+
+    private UUID partner() {
+        var book=journal.get();
+        return book.hasUUID("Housemate") ? book.getUUID("Housemate") : null;
+    }
+
+    // Alternate the household's free afternoon. No changes to guard posts, sleep or assigned work.
+    private boolean onWatch() {
+        var mate=partner();
+        return mate!=null && (self.getUUID().compareTo(mate)<0)==((now()/24000L&1L)==0);
+    }
+
+    String daytime(String usual) {
+        if (!usual.equals("闲趣")) return usual;
+        if (self.getHealth()<self.getMaxHealth()*.6) return "疗养";
+        if (onWatch()) return "顾家";
+        return switch (culture()) {
+            case LUNAR,MERCURY,PROXIMA_ANT -> "备勤";
+            case VENUS,PROXIMA_FUNGI -> "研习";
+            case VENUS_CHOIR,EUROPA,MARTIAN,EXCHANGE -> "会友";
+            case PROXIMA,EARTH,LOCAL -> usual;
+        };
+    }
+
+    int extraStock() {
+        return switch (culture()) {
+            case LUNAR,MERCURY,PROXIMA_ANT -> 1;
+            default -> onWatch()?1:0;
+        };
+    }
+
+    boolean shareWith(PathfinderMob other) {
+        if (other.getHealth()>=other.getMaxHealth()) return false;
+        var custom=culture();
+        return custom==Custom.EUROPA || custom==Custom.VENUS_CHOIR || social.family.level("获救")>=2;
+    }
+
+    private boolean sameContext(CompoundTag d) {
+        if (!d.hasUUID("Teacher") || !dimension().equals(d.getString("World"))) return false;
+        if (d.hasUUID("Team")) {
+            var work=lessons==null?null:lessons.journal(false);
+            return work!=null && work.hasUUID("Team") && work.getUUID("Team").equals(d.getUUID("Team"));
+        }
+        return true;
+    }
+
+    // Track at most one real exchange. Never look inside a peer's project or copy another rumour.
+    void studied(UUID who,String topic) {
+        var book=lessons.journal(false);
+        if (book==null) return;
+        var tips=book.getCompound("Advice");
+        for (String id:tips.getAllKeys()) {
+            var tip=tips.getCompound(id);
+            if (!tip.hasUUID("Teacher") || !who.equals(tip.getUUID("Teacher")) || now()!=tip.getLong("Heard")
+                    || !dimension().equals(tip.getString("World")) || id.length()>208) continue;
+            var d=data();
+            if (!sameContext(d) || !who.equals(d.getUUID("Teacher"))) {
+                d.remove("Trials");
+                d.remove("Lessons");
+                d.remove("LookElsewhere");
+            }
+            if (book.hasUUID("Team")) d.putUUID("Team",book.getUUID("Team")); else d.remove("Team");
+            d.putUUID("Teacher",who);
+            d.putString("World",dimension());
+            d.putString("Lesson",id);
+            d.putString("Topic",topic);
+            d.putInt("Lessons",Math.min(100,d.getInt("Lessons")+1));
+            d.putLong("Heard",now());
+            d.putLong("SourceAt",tip.getLong("When"));
+            d.remove("Verdict");
+            return;
+        }
+    }
+
+    // The original advice itself remains under NpcLessons' TTL and permissions.
+    // Only a matching, first-hand attempt can graduate one pending lesson.
+    void verify() {
+        var d=data();
+        if (!sameContext(d) || d.contains("Verdict") || lessons==null) return;
+        var id=d.getString("Lesson");
+        int sep=id.indexOf('/');
+        if (sep<=0) return;
+        String group=id.substring(0,sep);
+        var row=lessons.read(group,id.substring(sep+1));
+        boolean tried=row!=null && row.getLong("When")>=d.getLong("Heard") && row.getLong("When")<=now()
+                && dimension().equals(row.getString("World"));
+        long age=(tried?row.getLong("When"):now())-d.getLong("SourceAt");
+        if (age<0 || age>=(group.equals("Road")?6000:NpcLessons.HORIZON)) {
+            d.putString("Verdict","旧经验待重问");
+            return;
+        }
+        if (!tried) return;
+        boolean ok=row.getBoolean("LastOK");
+        d.putString("Verdict",ok?"亲试完成":"亲试受阻，改找他人");
+        d.putInt("Trials",Math.min(20,Math.max(-3,d.getInt("Trials")+(ok?1:-1))));
+        if (!ok) d.putLong("LookElsewhere",row.getLong("When")+4800);
+        else d.remove("LookElsewhere");
+    }
+
+    private boolean mentor(UUID other,CompoundTag d) {
+        return d.hasUUID("Teacher") && other.equals(d.getUUID("Teacher")) && sameContext(d)
+                && now()-d.getLong("Heard")<96000 && social.friend(other);
+    }
+
+    double preference(String skill) {
+        var custom=culture();
+        var d=data();
+        double preference=custom!=Custom.LOCAL && custom.skill.equals(skill)?.3:0;
+        if (skill.equals("AID")) preference+=.08*social.family.level("获救");
+        if (skill.equals("DELIVER") || skill.equals("HAUL")) preference+=.08*social.family.level("供货");
+        if (skill.equals("MAKE") || skill.equals("FACTORY")) preference+=.08*social.family.level("手艺");
+        if (skill.equals("REPAIR") && d.getString("Role").equals("MACHINE")) preference+=.18;
+        if (skill.equals("HAUL") && d.getString("Role").equals("CLERK")) preference+=.18;
+        if (d.getString("Lesson").equals("Plan/"+skill) && d.getString("Verdict").equals("亲试完成")
+                && sameContext(d) && now()-d.getLong("Heard")<96000) preference+=.2;
+        return Math.min(.9,preference);
+    }
+
+    double priority(PathfinderMob peer,boolean trade,String phase) {
+        var id=peer.getUUID();
+        double score=0;
+        if (social.kin(id)) score+=phase.equals("顾家")?4:1;
+        if (shareWith(peer)) score+=2;
+        if ((social.kin(id) || social.friend(id)) && peer.getHealth()<peer.getMaxHealth()) score+=1.5;
+        if (trade && (culture()==Custom.MARTIAN || culture()==Custom.PROXIMA_ANT)) score+=2;
+        if (phase.equals("研习") && social.friend(id)) score+=1.5;
+        var d=data();
+        if (mentor(id,d)) score+=now()<d.getLong("LookElsewhere")?-4:2+.5*Math.min(4,d.getInt("Trials"));
+        if ((phase.equals("顾家") || phase.equals("备勤")) && trade) score+=2;
+        return score;
+    }
+
+    void decision(String text) {
+        var d=data();
+        d.putString("Why",text);
+        d.putLong("At",now());
+    }
+
+    void met(PathfinderMob peer,boolean comfort) {
+        if (comfort) decision("同伴情绪低落，先陪伴");
+        else if (social.kin(peer.getUUID())) decision(onWatch()?"今天轮我照看家人":"见到家人，问问近况");
+        else if (mentor(peer.getUUID(),data())) decision("见到熟悉的师傅，核对经验");
+        else if (shareWith(peer)) decision("留意受伤的伙伴");
+        else decision("同伴在身边，交流近况");
+    }
+
+    String outlook(String hobby) {
+        var c=culture();
+        var d=data();
+        String reason=d.contains("Why") && now()>=d.getLong("At") && now()-d.getLong("At")<24000?
+                "。"+(now()-d.getLong("At"))/20+" 秒前，"+d.getString("Why"):"";
+        return "喜欢"+hobby+"，"+c.name+"习惯"+c.habit+(onWatch()?"，今天轮我顾家":"")+reason;
+    }
+
+    String report() {
+        verify();
+        var d=data();
+        if (!sameContext(d)) return "";
+        return "\n跟师请教  "+d.getString("Topic")+"  同一位老师共 "+d.getInt("Lessons")+" 次  "
+                +(d.contains("Verdict")?d.getString("Verdict"):"等自己实践再判断");
+    }
+}

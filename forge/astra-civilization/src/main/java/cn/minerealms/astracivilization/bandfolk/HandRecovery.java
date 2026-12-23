@@ -368,6 +368,7 @@ final class HandRecovery {
         String key = foodStore(level,team,pos,task);
         var container = supplies(level,team,pos,key);
         if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
+        if (supplySlot(container,task,team,key,pos)<0 || !HandJobs.turn(level,pos,hand)) return false;
         boolean took = switch (task) {
             case MEAL -> takeMeal(container, supplySlot(container,task,team,key,pos));
             case GEAR -> takeGear(container, supplySlot(container,task,team,key,pos));

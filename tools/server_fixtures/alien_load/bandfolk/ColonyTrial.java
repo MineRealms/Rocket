@@ -23,7 +23,9 @@ final class ColonyTrial {
     private final ServerLevel earth,moon;
     private final BlockPos b,at=new BlockPos(712,224,712);
     private final Container local;
-    private boolean produced,repaired;
+    private final boolean growth=Boolean.getBoolean("astra.growthTrial");
+    private boolean produced,repaired,replaced;
+    private long before;
     private Container reserve;
 
     ColonyTrial(BandData.Band band,ServerLevel moon,BlockPos b) {
@@ -102,7 +104,15 @@ final class ColonyTrial {
         if (reserve==null && tick>=720) outage();
         if (tick==940) {
             if (!ColonyCare.hold(moon,band)) throw new IllegalStateException("recovered without supplies");
-            reserve.setItem(0,ResponseChecks.cell());
+            var first=ResponseChecks.cell();
+            if (growth) {
+                var cap=first.getCapability(com.gregtechceu.gtceu.api.capability.forge.GTCapability.CAPABILITY_ELECTRIC_ITEM)
+                        .orElseThrow(IllegalStateException::new);
+                if (cap.discharge(32000,cap.getTier(),true,true,false)!=32000 || GridPower.available(first)!=8000)
+                    throw new IllegalStateException("could not prepare partial cell");
+                before=band.workOrder.getCompound("ResponseLog").getLong("EU");
+            }
+            reserve.setItem(0,first);
             reserve.setItem(1,new ItemStack(Items.WATER_BUCKET));
         }
         if (tick>940 && !repaired && !ColonyCare.hold(moon,band)) {
@@ -112,6 +122,7 @@ final class ColonyTrial {
                     !state.getBoolean("Breathable") || ColonyCycle.local(band.workOrder,moon).getInt("Recovered")<1)
                 throw new IllegalStateException("unconfirmed recovery "+stats);
             repaired=true;
+            if (growth) reserve.setItem(0,ResponseChecks.cell());
             LogUtils.getLogger().info("COLONY16_AIR_OK power={} pressure={} water=1000",state.getInt("Power"),state.getInt("Pressure"));
         }
         if (!produced && local.countItem(Items.COAL_BLOCK)==1) {
@@ -124,6 +135,15 @@ final class ColonyTrial {
             produced=true;
             LogUtils.getLogger().info("COLONY16_MINE_OK authorized=1 adjacentUntouched=1 wear=1 coal=9 block=1");
         }
-        return repaired && produced;
+        if (growth && repaired && !replaced) {
+            var stats=band.workOrder.getCompound("ResponseLog");
+            long power=stats.getLong("EU")-before;
+            if (power>8000 && stats.getInt("Refills")>=4 && GridPower.available(reserve.getItem(0))==0
+                    && !ColonyCare.hold(moon,band)) {
+                replaced=true;
+                LogUtils.getLogger().info("GROWTH17_CELL_OK first=8000 restored=true refillCount={} totalEU={}",stats.getInt("Refills"),power);
+            }
+        }
+        return repaired && produced && (!growth || replaced);
     }
 }

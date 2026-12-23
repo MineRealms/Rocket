@@ -16,7 +16,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
 final class BandMenu extends AbstractContainerMenu {
-    enum Page { HANDS, PEOPLE, ORDERS, PROFESSION, THEME, PERSONAL, DISMISS, GUIDE, TERRAIN }
+    enum Page { HANDS, PEOPLE, ORDERS, PROFESSION, THEME, PERSONAL, DISMISS, GUIDE, TERRAIN, BLUEPRINTS }
     record View(Page page, UUID selected, int offset, UUID commander) {
         View(Page page, UUID selected, int offset) { this(page, selected, offset, null); }
     }
@@ -26,6 +26,10 @@ final class BandMenu extends AbstractContainerMenu {
     static final int FOLLOW_COMBAT_BUTTON = 32;
     static final int TERRAIN_BUTTON = 33;
     static final int CANCEL_TERRAIN_BUTTON = 34;
+    static final int QUICK_ORDER = 40;
+    static final int BLUEPRINTS = 44;
+    static final int BIND_BOX = 45, ROTATE = 46, MATERIALS = 47, START_LINE = 48, HIDE_PLAN = 49, PROGRESS = 50;
+    static final int PLAN_BASE = 60, PLAN_COUNT = LinePlan.PRESETS.size() + 8;
     final CompoundTag data;
 
     BandMenu(int id, Inventory inventory, FriendlyByteBuf input) {
@@ -46,6 +50,9 @@ final class BandMenu extends AbstractContainerMenu {
         var captain = person(player, band.commander, "commander");
         data.putBoolean("owner", player.getUUID().equals(band.commander));
         data.putUUID("crew", band.commander);
+        boolean gt = net.minecraftforge.fml.ModList.get().isLoaded("gtceu");
+        data.putBoolean("gt", gt);
+        if (gt && view.page() == Page.BLUEPRINTS) LineOrders.snapshot(player, band, data);
         data.putString("captainName", captain.getString("name"));
         data.putBoolean("canSwitchCrew", crews.manageable(player.getUUID()).size() > 1);
         BandService.pruneLoadedMarks(player.serverLevel(), band);
@@ -83,7 +90,7 @@ final class BandMenu extends AbstractContainerMenu {
                     .filter(other -> BandService.near(player, other) || party.members().contains(other.getUUID()))
                     .map(other -> person(player, other.getUUID(), BandService.near(player, other) ? "nearby" : "ftb_party"))
                     .sorted(BY_NAME).forEach(entries::add);
-        } else if (view.page() != Page.ORDERS && view.page() != Page.GUIDE && view.page() != Page.TERRAIN) {
+        } else if (view.page() != Page.ORDERS && view.page() != Page.GUIDE && view.page() != Page.TERRAIN && view.page() != Page.BLUEPRINTS) {
             band.hands.forEach((id, hand) -> {
                 var row = row(id, hand.name);
                 row.putString("profession", key(hand.profession));
@@ -161,17 +168,35 @@ final class BandMenu extends AbstractContainerMenu {
             return true;
         }
         if (commander == null) return false;
-        if (page == Page.ORDERS && button == TERRAIN_BUTTON) {
+        if (!player.isAlive() || player.isSpectator()) return false;
+        if (page == Page.HANDS && id != null && button >= QUICK_ORDER && button < QUICK_ORDER + BandData.Order.values().length) {
+            var order = BandData.Order.values()[button - QUICK_ORDER];
+            if (!BandService.action(player, commander, "personal", id, order.name())) return false;
+            BandLedger.show(player, new View(Page.HANDS, id, offset, commander));
+            return true;
+        }
+        boolean dispatch = page == Page.HANDS || page == Page.ORDERS;
+        if (dispatch && button == BLUEPRINTS && data.getBoolean("gt")) {
+            BandLedger.show(player, new View(Page.BLUEPRINTS, null, 0, commander));
+            return true;
+        }
+        if (page == Page.BLUEPRINTS && button != SWITCH_CREW_BUTTON) {
+            var crew = BandData.get(player.serverLevel()).managed(player.getUUID(), commander);
+            return crew != null && data.getBoolean("gt") && LineOrders.click(player, crew, data, button);
+        }
+        if (dispatch && button == TERRAIN_BUTTON) {
             BandLedger.show(player, new View(Page.TERRAIN, null, 0, commander));
             return true;
         }
-        if (page == Page.TERRAIN) {
+        if (page == Page.TERRAIN && button != SWITCH_CREW_BUTTON) {
             int index = button - 20;
             if (button == CANCEL_TERRAIN_BUTTON)
                 BandService.action(player, commander, "cancel_terrain", null, "");
-            else if (index >= 0 && index < HandTerrain.Kind.values().length)
-                BandService.action(player, commander, "terrain_kind", null, HandTerrain.Kind.values()[index].name());
-            else return false;
+            else if (index >= 0 && index < HandTerrain.Kind.values().length) {
+                if (!BandService.action(player, commander, "terrain_kind", null, HandTerrain.Kind.values()[index].name())) return false;
+                player.closeContainer();
+                return true;
+            } else return false;
             BandLedger.show(player, new View(Page.TERRAIN, null, 0, commander));
             return true;
         }

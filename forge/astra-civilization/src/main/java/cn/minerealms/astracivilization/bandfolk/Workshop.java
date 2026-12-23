@@ -53,6 +53,10 @@ final class Workshop {
         if (!job.getBoolean("Active")) return null;
         if (CrewOrder.matches(job,"A",worker)) return "A";
         if (CrewOrder.matches(job,"B",worker)) return "B";
+        if (job.contains("SiteIndex")) {
+            String onSite=LineSite.extraRole(job,worker);
+            if (onSite!=null) return onSite;
+        }
         if (job.contains("Workshop")) for (String key : HELPERS)
             if (CrewOrder.matches(job,key,worker)) return key;
         return null;
@@ -89,16 +93,20 @@ final class Workshop {
                 +(claim.contains("Item") ? " "+label(ItemStack.of(claim.getCompound("Item"))) : "");
     }
 
-    private boolean safe(String key) {
+    private WorkFault.Cause obstacle(String key) {
         var pos=w.site(key);
-        if(pos==null || !w.level.hasChunkAt(pos)) return false;
+        if (pos==null || !w.level.hasChunkAt(pos)) return WorkFault.Cause.UNLOADED;
+        if (!w.band.canManage(w.job.getUUID("Issuer")) || !CrewSpace.mayUse(w.level,pos,w.band.commander))
+            return WorkFault.Cause.ACCESS;
         var block=w.level.getBlockState(pos);
-        return (block.is(Blocks.BARREL) || block.is(Blocks.CHEST) || block.is(Blocks.TRAPPED_CHEST))
-                && BandService.canonical(w.level,pos).pos().equals(pos)
-                && !HandStorage.locked(w.level,pos) && !HandStorage.streetBin(w.level,pos)
-                && CrewSpace.mayUse(w.level,pos,w.band.commander)
-                && w.band.canManage(w.job.getUUID("Issuer"));
+        if (!(block.is(Blocks.BARREL) || block.is(Blocks.CHEST) || block.is(Blocks.TRAPPED_CHEST))
+                || !BandService.canonical(w.level,pos).pos().equals(pos) || HandStorage.streetBin(w.level,pos))
+            return WorkFault.Cause.CHANGED;
+        if (HandStorage.locked(w.level,pos)) return WorkFault.Cause.LOCK;
+        return null;
     }
+
+    private boolean safe(String key) { return obstacle(key)==null; }
 
     private Map<Item,Integer> inventory(String key,Container box) {
         var result=new LinkedHashMap<Item,Integer>();
@@ -114,12 +122,15 @@ final class Workshop {
         var tag=new CompoundTag();
         inventory(key,box).forEach((item,n)->tag.putInt(id(item),n));
         memories.put(key,tag);
+        WorkFault.clear(w.job,w.level,"查仓",w.site(key));
         w.hand.mind.sawStock(w.job.getUUID("Issuer"),w.site(key));
     }
 
-    private void blocked(String key) {
+    private void blocked(String key,WorkFault.Cause cause) {
         var tag=new CompoundTag();
-        tag.putLong("BlockedUntil",w.now+120);
+        var pos=w.site(key);
+        tag.putLong("BlockedUntil",pos==null?w.now+40:WorkFault.record(w.job,w.level,"查仓",pos,cause));
+        tag.putString("Obstacle",cause.label);
         memories.put(key,tag);
     }
 
@@ -192,7 +203,8 @@ final class Workshop {
         var pos=w.site(key);
         if (!returning && (w.role.equals("A") && w.stage().equals("装货") ? !w.bag.getItem(slot).isEmpty() : !w.bag.isEmpty())) { w.pause("背包已有货物，等待核对"); return; }
         int elapsed=WorkLessons.pulse(claim,w.now);
-        boolean allowed=safe(key);
+        var problem=obstacle(key);
+        boolean allowed=problem==null;
         boolean arrived=allowed && HandStorage.inReach(w.level,w.hand,pos);
         boolean stalled=allowed && !arrived && (w.hand.brain.routeDeferred(pos)
                 || w.hand.jobs.routeTicks>=48 && pos.equals(w.hand.jobs.routeTarget));
@@ -201,10 +213,12 @@ final class Workshop {
             if (arrived || stalled) journey(claim,pos,arrived);
         }
         if (!allowed || stalled) {
-            if (returning) { w.pause("协作箱不可达，保留货物 "+w.site(BOX).toShortString()); return; }
-            if (!making) blocked(key);
+            var cause=stalled?WorkFault.Cause.ROUTE:problem;
+            String why=key+" "+cause.label+(pos==null?"":" "+pos.toShortString());
+            if (returning) { w.pause(why+"，保留货物"); return; }
+            if (!making) blocked(key,cause);
             else request.putLong("RetryCraft",w.now+80);
-            finish(key+" 被锁、未加载或无安全通道");
+            finish(why);
             return;
         }
         WorkLessons.advance(claim,elapsed);
@@ -222,7 +236,7 @@ final class Workshop {
         var box=w.box(key);
         if (box==null) {
             if (!returning && w.now-claim.getLong("Since")>240) {
-                if (!making) blocked(key);
+                if (!making) blocked(key,HandJobs.availableTo(w.level,pos,w.hand)?WorkFault.Cause.ACCESS:WorkFault.Cause.BUSY);
                 finish("容器占用或权限不足 "+key);
             }
             return;
@@ -346,6 +360,9 @@ final class Workshop {
                 continue;
             }
             boolean gone=w.now-claim.getLong("Heartbeat")>120 || w.band.effectiveOrder(id)!=BandData.Order.WORK;
+            if ("送回".equals(claim.getString("Task")) && w.level.getEntity(id) instanceof HandEntity carrier
+                    && (carrier.getHealth()<=.4f*carrier.getMaxHealth() || carrier.recovery.urgent() || Response.onDuty(carrier))
+                    && relay(key,carrier,claim)) return true;
             if (gone && !claim.getString("Task").equals("送回")) {
                 w.job.remove(key);
                 memories.remove(claim.getString("Site"));
@@ -355,6 +372,54 @@ final class Workshop {
         }
         if (waiting==null) return false;
         w.actor.putString("Message",waiting);
+        return true;
+    }
+
+    /** Relieve an injured runner. Only the existing leader may take over,
+     * and only the current, uncredited remainder moves. An unloaded or off-duty
+     * carrier keeps both the freight and the original reservation. */
+    private boolean relay(String role,HandEntity carrier,CompoundTag claim) {
+        if (!"A".equals(w.role) || carrier==w.hand || !carrier.isAlive() || carrier.isPassenger()
+                || carrier.isTrading() || w.hand.recovery.urgent() || !w.hand.isAlive()
+                || w.band.effectiveOrder(carrier.getUUID())!=BandData.Order.WORK
+                || w.band.effectiveOrder(w.hand.getUUID())!=BandData.Order.WORK
+                || !w.band.commander.equals(carrier.commander()) || !w.band.commander.equals(w.hand.commander())
+                || !w.job.hasUUID("Issuer") || !w.band.canManage(w.job.getUUID("Issuer"))
+                || !w.job.hasUUID("Team") || !w.band.commander.equals(w.job.getUUID("Team"))
+                || !w.job.getBoolean("Active") || !CrewOrder.matches(w.job,"A",w.hand.getUUID())
+                || !w.bag.getItem(slot).isEmpty() || claim.getBoolean("Done") || claim.contains("Relay")
+                || w.actor.contains("Claim") || !safe(BOX)
+                || !net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(w.level,w.hand)
+                || !net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(w.level,carrier)) return false;
+        var held=carrier.jobs.freight.getItem(5);
+        var expected=ItemStack.of(claim.getCompound("Item"));
+        var reserved=ItemStack.of(claim.getCompound("Reserved"));
+        if (held.isEmpty() || !CrewOrder.same(held,expected) || held.getCount()!=expected.getCount()
+                || !CrewOrder.same(reserved,held) || reserved.getCount()<held.getCount()) return false;
+        var point=carrier.blockPosition();
+        if (!w.level.hasChunkAt(point) || !CrewSpace.mayUse(w.level,point,w.band.commander)) return false;
+        if (w.hand.distanceToSqr(carrier)>9 || !w.hand.hasLineOfSight(carrier)) {
+            if (point.closerToCenterThan(w.hand.position(),24) && !w.hand.brain.routeDeferred(point)) {
+                w.actor.putString("Message","前往接应 "+carrier.getName().getString()+" "+point.toShortString());
+                w.hand.brain.walkToStorage(point,1.05);
+                return true;
+            }
+            return false;
+        }
+        // Server thread, no callbacks or parallel operations between debit and credit.
+        w.bag.setItem(slot,carrier.jobs.freight.removeItemNoUpdate(5));
+        claim.putUUID("Relay",carrier.getUUID());
+        claim.putLong("From",w.hand.blockPosition().asLong());
+        claim.putLong("Heartbeat",w.now);
+        claim.putLong("Pulse",w.now);
+        claim.remove("Leg");
+        w.actor.put("Claim",claim);
+        w.job.remove(role);
+        w.job.putInt("RelayCount",w.job.getInt("RelayCount")+1);
+        w.actor.putString("Message","已接手 "+label(held)+"，送回协作箱");
+        w.hand.getNavigation().stop();
+        w.hand.jobs.routeTicks=0;
+        w.receipt();
         return true;
     }
 
@@ -422,6 +487,7 @@ final class Workshop {
 
     private void dispatch() {
         if (pending()) return;
+        request.remove("Shortfall");
         if (!w.bag.getItem(slot).isEmpty()) { w.pause("还有未交材料，请核对货单"); return; }
         // A player can resolve the shortage at the original destination too.
         // Yield back to the parent for an on-site recount, never during a transfer.
@@ -431,7 +497,8 @@ final class Workshop {
             w.actor.remove("Message");
             return;
         }
-        if (!safe(BOX)) { w.pause("协作箱已锁、未加载或没有权限"); return; }
+        var problem=obstacle(BOX);
+        if (problem!=null) { w.pause("协作箱 "+problem.label+" "+w.site(BOX).toShortString()); return; }
         var box=w.box(BOX);
         if (box==null) return;
         var local=inventory(BOX,box);
@@ -441,13 +508,13 @@ final class Workshop {
         var sites=new ArrayList<String>();
         var checks=new ArrayList<Task>();
         var detours=new ArrayList<Task>();
-        String blocked=null;
+        var blocked=new StringJoiner("，");
         var total=new HashMap<>(local);
         for (var key:STORES) {
             if (w.site(key)==null) continue;
             var stock=memories.getCompound(key);
             if (stock.contains("BlockedUntil") && stock.getLong("BlockedUntil")>w.now) {
-                blocked=key;
+                blocked.add(key+" "+(stock.contains("Obstacle")?stock.getString("Obstacle"):"待复查")+" "+w.site(key).toShortString());
                 continue;
             }
             if (!memories.contains(key) || stock.contains("BlockedUntil")) {
@@ -474,17 +541,27 @@ final class Workshop {
                     sites.forEach(memories::remove);
                     request.putLong("NextSurvey",w.now+160);
                 }
-                if (blocked == null && procure(box,local,total)) return;
+                // Keep checking the original delivery target while waiting on a
+                // route or a grant. The player may have supplied it directly.
                 if (!request.contains("Review")) request.putLong("Review",w.now+220);
+                if (blocked.length()>0) {
+                    w.pause("库存未核实，"+blocked+"，保留原单，改查其他可用仓库或等候复查");
+                    return;
+                }
+                boolean authorized=WorkshopRelief.permitted(w.band,w.job);
+                if (!authorized && procure(box,local,total)) return;
+                if (WorkshopRelief.request(w,request,box,target,target.getCount()-ready,
+                        new ItemStack(plan.missing),plan.shortage)) return;
+                if (authorized && procure(box,local,total)) return;
                 String lack=new ItemStack(plan.missing).getHoverName().getString()+" ×"+plan.shortage;
-                w.pause("协作缺 "+lack+"，请补料或提供成品"+(blocked==null?"":"，"+blocked+" 无安全通道或未获准"));
+                w.pause("协作缺 "+lack+"，请补料或提供成品");
                 return;
             }
         }
         request.remove("Review");
         if (request.getBoolean("FuelNeeded") && plan.pull.isEmpty()
                 && WorkshopFurnace.FUEL.stream().noneMatch(f -> local.getOrDefault(f,0)>0)
-                && blocked==null) {
+                && blocked.length()==0) {
             for (var fuel:WorkshopFurnace.FUEL)
                 if (Demand.buy(w,box,new ItemStack(fuel),1)) return;
         }
@@ -577,6 +654,12 @@ final class Workshop {
 
     private void resume(Container box,int n) {
         String next=request.getString("Resume");
+        if ("联产复查".equals(next) && w.job.getBoolean("Adaptive")) {
+            TaskTrace.record(w,"复查",label(target)+" 已在协作箱，按实存重排下游");
+            w.job.remove("Workshop");
+            w.stage("清点");
+            return;
+        }
         int slot=switch(next) { case "投料","转补" -> 7; case "维护" -> 8; case "施工" -> 6; default -> 0; };
         if (!w.bag.getItem(slot).isEmpty() || w.take(BOX,box,target,n,slot)!=n) {
             w.pause("交接数量变化，请核对协作箱和背包"); return;

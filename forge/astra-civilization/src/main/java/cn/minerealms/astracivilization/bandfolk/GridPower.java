@@ -22,8 +22,10 @@ final class GridPower {
         if (cell==null || !cell.canProvideChargeExternally() || port==null || !port.inputsEnergy(side)
                 || port.getInputAmperage()<=0) return 0;
         long packet=Math.min(cell.getTransferLimit(),port.getInputVoltage());
-        packet=Math.min(packet,port.getEnergyCapacity()-port.getEnergyStored());
-        if (packet<=0 || cell.getCharge()<packet) return 0;
+        // Offer the remaining charge as a smaller packet. Otherwise a partial
+        // cell is considered usable forever and prevents the next refill.
+        packet=Math.min(Math.min(packet,cell.getCharge()),port.getEnergyCapacity()-port.getEnergyStored());
+        if (packet<=0) return 0;
         long before=cell.getCharge();
         if (cell.discharge(packet,cell.getTier(),false,true,true)!=packet
                 || cell.discharge(packet,cell.getTier(),false,true,false)!=packet

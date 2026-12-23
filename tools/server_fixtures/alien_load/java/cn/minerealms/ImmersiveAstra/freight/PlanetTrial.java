@@ -14,7 +14,7 @@ public final class PlanetTrial {
     private final ServerLevel space,moon;
     private final FreightPort origin,target,backup;
     private final boolean expand=Boolean.getBoolean("astra.expansionTrial");
-    private boolean blocked,rerouted;
+    private boolean blocked,rerouted,heldLot;
     private final StationData.Station station;
     private FreightData.Route route;
     private String state="";
@@ -67,6 +67,11 @@ public final class PlanetTrial {
         LogUtils.getLogger().info("PLANET14_SETUP source={} destination={} travel={}",space.dimension(),moon.dimension(),expand?0:route.freighter.travelTicks(server));
     }
 
+    public static void cityDock(ServerLevel level,BlockPos pos,UUID owner) {
+        level.setBlockAndUpdate(pos,FreightBlocks.RECEIVE.get().defaultBlockState());
+        ((FreightPortBlockEntity)level.getBlockEntity(pos)).claim(owner);
+    }
+
     private FreightPort bus(ServerLevel level,BlockPos pos,boolean send) {
         var chunk=new ChunkPos(pos);
         for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)level.setChunkForced(chunk.x+x,chunk.z+z,true);
@@ -96,6 +101,8 @@ public final class PlanetTrial {
         LogUtils.getLogger().info("PLANET14_RELOAD_OK trips=1 signed=10 retained=1 port=1 built=9");
     }
 
+    private static int revisit=-1;
+
     // Second JVM, same save. No respawning crew, restoring stock, issuing orders or topping up the ship.
     public static boolean resume(ServerLevel level,int tick) {
         var server=level.getServer();
@@ -123,7 +130,21 @@ public final class PlanetTrial {
         if (route.delivered!=10 || route.freighter!=null || receiver.count(route.filter)!=1) return false;
         for (var p:BlockPos.betweenClosed(b.south(4).west(),b.south(6).east()))
             if (!lunar.getBlockState(p).is(net.minecraft.world.level.block.Blocks.IRON_BLOCK)) return false;
-        reloaded(level);
+        if (Boolean.getBoolean("astra.settlementTrial")) {
+            // An empty orbit unloads when the freighter returns. Visit both sides of
+            // the chunk boundary *after* the build and wait for asynchronous entity IO.
+            var home=server.getLevel(StationService.host(server));
+            var dock=new ChunkPos(station.anchor().offset(45,18,0));
+            if (revisit<0) {
+                revisit=tick;
+                LogUtils.getLogger().info("SETTLEMENT18_VISIT afterBuild=true loaded={}",home.hasChunk(dock.x,dock.z));
+                for (int z=dock.z-1;z<=dock.z;z++) home.setChunkForced(dock.x,z,true);
+                return false;
+            }
+            if (tick-revisit<80) return false;
+            reloaded(level);
+            for (int z=dock.z-1;z<=dock.z;z++) home.setChunkForced(dock.x,z,false);
+        } else reloaded(level);
         LogUtils.getLogger().info("COLONY16_RESTART_OK trips=1 signed=10 retained=1 built=9");
         return true;
     }
@@ -145,6 +166,9 @@ public final class PlanetTrial {
                 LogUtils.getLogger().info("COLONY15_INTERRUPTION primary closed before loading");
             } else if (!rerouted && route.sources.contains(backup.id)) {
                 rerouted=true;
+                // Compress only the grace period. The real freight engine still has
+                // to decline a 9/10 lot and wait for the compressor to finish.
+                if (Boolean.getBoolean("astra.contractTrial")) route.waitSeconds=1;
                 LogUtils.getLogger().info("COLONY15_SWITCH_OK backup bound, no duplicate order");
             }
         }
@@ -153,6 +177,13 @@ public final class PlanetTrial {
             state=route.status;
             LogUtils.getLogger().info("PLANET14_ROUTE tick={} state={} stock={} receiver={} signed={} trips={} drive={} fuel={} EU={}",
                     ticks,state,source,received,route.delivered,route.trips,charge,station.fuel,station.energy);
+        }
+        if (Boolean.getBoolean("astra.contractTrial") && rerouted && !heldLot && source==10
+                && route.shortageSince>=0 && space.getGameTime()-route.shortageSince>route.waitSeconds*20L+40) {
+            if (route.signedLimit!=10 || !route.status.equals("waiting_supply") || route.trips!=0 || route.delivered!=0)
+                throw new IllegalStateException("Contract left short "+route.status);
+            heldLot=true;
+            LogUtils.getLogger().info("CONTRACT50_HOLD_OK tick={} available=9 reserve=1 requested=10",ticks);
         }
         boolean built=(boolean)crew.getClass().getMethod("step",int.class).invoke(crew,ticks);
         if(state.equals("freighter_cruise") && source==1 && received==0 && charge<1000 && previous-station.energy>120000) {
@@ -168,6 +199,7 @@ public final class PlanetTrial {
         if(state.equals("freighter_returning") && route.delivered==10)returning=true;
         if(ticks>(expand?3100:2250) || route.delivered>10)throw new IllegalStateException("freight timeout/duplicate "+state);
         if(!built || !returning || !state.equals("stocked") && !(expand && state.equals("paused")) || route.replenishing)return false;
+        if (Boolean.getBoolean("astra.contractTrial") && !heldLot) throw new AssertionError("Short lot not exercised");
         if (expand && (!rerouted || !origin.empty())) throw new IllegalStateException("failed failover");
         if(!flew || source!=1 || received!=1 || route.trips!=1 || station.fuel>=8000 || station.oxidizer>=16000)
             throw new IllegalStateException("wrong balance "+flew+" "+source+" "+received);

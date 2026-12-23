@@ -6,9 +6,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.PathfinderMob;
 
-/** Same bounded, expiring estimates in both mods. The owner defines the scope of the journal. */
+/** Personal evidence and weaker, single-hop advice. The owner defines the scope of the journal. */
 public abstract class NpcLessons<T extends PathfinderMob> {
     protected static final int HORIZON=48000;
+    private static final int ROAD_LIFE=6000, ADVICE_LIMIT=8;
     protected final T self;
 
     protected NpcLessons(T self) { this.self=self; }
@@ -48,14 +49,120 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         if (ok) row.putInt("Success",Math.min(1000000,row.getInt("Success")+1));
         row.putInt("Ticks",(int)Math.round((row.getInt("Ticks")*(double)n+ticks)/(n+1)));
         row.putLong("When",now());
+        if (group.equals("Plan") || group.equals("Road") || group.equals("Sales")) {
+            // A first attempt (including one that contradicts a trusted teacher) settles the question.
+            if (book.contains("Advice")) book.getCompound("Advice").remove(group+"/"+key);
+            row.putString("World",world());
+            row.putBoolean("LastOK",ok);
+            row.putString("Outcome",switch(group) {
+                case "Sales" -> "实际成交";
+                case "Road" -> !ok ? "未能到达" : delta>0 ? "路程较慢" : "顺利到达";
+                default -> !ok ? "工序未完成" : delta>0 ? "完成较慢" : "顺利完成";
+            });
+        }
         rows.put(key,row);
         book.putString(group+"Last",label+"  成功 "+row.getInt("Success")+"/"+row.getInt("Count")
-                +"  平均 "+row.getInt("Ticks")+" 刻"+(ok ? "" : "  上次受阻"));
+                +"  平均 "+row.getInt("Ticks")+" 刻"+(ok ? "" : "  上次受阻")
+                +(row.contains("Outcome") ? "  "+row.getString("Outcome") : ""));
         book.putLong(group+"At",now());
     }
 
     protected double estimate(String group,String key) {
-        return estimate(read(group,key));
+        var own=read(group,key);
+        if (own==null && (group.equals("Plan") || group.equals("Sales"))) return advice(group,key);
+        return estimate(own);
+    }
+
+    private double advice(String group,String key) {
+        var book=journal(false);
+        if (book==null || !book.contains("Advice")) return 0;
+        var tips=book.getCompound("Advice");
+        String id=group+"/"+key;
+        if (!tips.contains(id)) return 0;
+        var tip=tips.getCompound(id);
+        if (!tip.hasUUID("Teacher") || !world().equals(tip.getString("World"))) return 0;
+        long age=now()-tip.getLong("When");
+        int ttl=group.equals("Road") ? ROAD_LIFE : HORIZON;
+        if (age<0 || age>=ttl) return 0;
+        return Mth.clamp(tip.getDouble("Cost"),-2,4)*(1-age/(double)ttl);
+    }
+
+    // Invoked only after a meeting. Never enumerate tips as candidate work, or pass a tip on as evidence.
+    String teach(NpcLessons<?> student) {
+        var source=journal(false);
+        if (source==null || student.getClass()!=getClass() || self==student.self || self.level()!=student.self.level()
+                || !source.contains("Road") && !source.contains("Plan") && !source.contains("Sales")) return null;
+        var book=student.journal(true);
+        if (book==null || source.hasUUID("Team") && (!book.hasUUID("Team")
+                || !source.getUUID("Team").equals(book.getUUID("Team")))) return null;
+        var tips=book.getCompound("Advice");
+        String chosen=null;
+        CompoundTag evidence=null;
+        double best=0, cost=0;
+        String dim=world();
+        for (String group:new String[]{"Plan","Road","Sales"}) {
+            if (!source.contains(group) || group.equals("Sales") && self.getType()!=student.self.getType()) continue;
+            boolean road=group.equals("Road");
+            int ttl=road ? ROAD_LIFE : HORIZON;
+            var rows=source.getCompound(group);
+            var practiced=book.getCompound(group);
+            for (var key:rows.getAllKeys()) {
+                var row=rows.getCompound(key);
+                long when=row.getLong("When"), age=now()-when;
+                if (key.length()>192 || practiced.contains(key) || age<0 || age>=ttl
+                        || !dim.equals(row.getString("World"))) continue;
+                var id=group+"/"+key;
+                if (tips.contains(id) && tips.getCompound(id).getLong("When")>=when) continue;
+                // Ignore ambiguous timings and one-off failed recipes. A fresh blocked road is urgent.
+                double value=row.getDouble("Cost");
+                if (!Double.isFinite(value) || Math.abs(value)<.2 || !road && (!row.getBoolean("LastOK")
+                        || row.getInt("Success")*2<row.getInt("Count"))) continue;
+                if (road && !row.getBoolean("Open") && value<=0) continue;
+                double impact=Mth.clamp(value*.5*row.getInt("Count")/(1+row.getInt("Count")),-2,4);
+                double rank=Math.abs(impact)*(1-age/(double)ttl);
+                if (rank<=best) continue;
+                best=rank;
+                chosen=id;
+                evidence=row;
+                cost=impact;
+            }
+        }
+        if (evidence==null) return null;
+        if (!tips.contains(chosen) && tips.size()>=ADVICE_LIMIT)
+            tips.getAllKeys().stream().min(Comparator.comparingLong(k->tips.getCompound(k).getLong("When")))
+                    .ifPresent(tips::remove);
+        var tip=new CompoundTag();
+        tip.putUUID("Teacher",self.getUUID());
+        tip.putString("World",dim);
+        tip.putLong("When",evidence.getLong("When"));
+        tip.putLong("Heard",now());
+        tip.putDouble("Cost",cost);
+        tip.putString("Outcome",evidence.getString("Outcome"));
+        tip.putInt("Ticks",evidence.getInt("Ticks"));
+        tips.put(chosen,tip);
+        book.put("Advice",tips);
+        if (chosen.startsWith("Sales/")) return "畅销货物";
+        return chosen.startsWith("Road/") ? cost>0 ? "绕行" : "近路" : cost>0 ? "费时工序" : "省时工序";
+    }
+
+    // Read through the same team/dimension/age filters as the planner. Do not reveal destinations.
+    String adviceReport() {
+        var book=journal(false);
+        if (book==null || !book.contains("Advice")) return "";
+        var tips=book.getCompound("Advice");
+        String latest="";
+        long last=Long.MIN_VALUE;
+        for (var id:tips.getAllKeys()) {
+            var tip=tips.getCompound(id);
+            int split=id.indexOf('/');
+            if (tip.getLong("Heard")<=last || split<=0
+                    || advice(id.substring(0,split),id.substring(split+1))==0) continue;
+            last=tip.getLong("Heard");
+            String topic=id.startsWith("Road/") ? "路线" : "工序 "+id.substring(split+1);
+            latest=id.startsWith("Sales/") ? "\n同伴提醒  畅销货物 "+id.substring(split+1)
+                    : "\n同伴提醒  "+topic+"  "+tip.getString("Outcome")+"  对方平均 "+tip.getInt("Ticks")+" 刻";
+        }
+        return latest;
     }
 
     protected double estimate(CompoundTag row) {
@@ -75,15 +182,54 @@ public abstract class NpcLessons<T extends PathfinderMob> {
     // A receipt proves the store is reachable from somewhere. If the worker started
     // elsewhere, retire the veto without inventing an outbound travel time.
     public void reconsider(BlockPos bench,BlockPos store) {
-        var old=read("Road",path(bench,store));
+        approach(bench,store,true);
+        var key=path(bench,store);
+        var old=read("Road",key);
         if (old!=null && !old.getBoolean("Open")) old.putDouble("Cost",0);
+        var book=journal(false);
+        if (book!=null && book.contains("Advice")) book.getCompound("Advice").remove("Road/"+key);
+    }
+
+    // Two different unreachable shelves are evidence of a blocked approach,
+    // not proof that every nearby container is inaccessible. Never transfer to
+    // another floor, a different direction of approach, or over direct evidence.
+    private boolean comparable(CompoundTag clue,BlockPos from,BlockPos to) {
+        if (clue==null || !clue.getString("World").equals(world()) || now()<clue.getLong("When")
+                || now()-clue.getLong("When")>=600) return false;
+        var dst=BlockPos.of(clue.getLong("Dest"));
+        return dst.getY()==to.getY() && dst.distSqr(to)<=9 && sameLeg(BlockPos.of(clue.getLong("Start")),from,to);
+    }
+
+    private void approach(BlockPos from,BlockPos to,boolean open) {
+        var book=journal(true);
+        if (book==null) return;
+        var clue=book.getCompound("Approach");
+        boolean related=comparable(clue,from,to);
+        if (open) {
+            if (related) book.remove("Approach");
+            return;
+        }
+        boolean pattern=related && (clue.getBoolean("Repeated") || clue.getLong("Dest")!=to.asLong());
+        clue.putBoolean("Repeated",pattern);
+        clue.putLong("Dest",to.asLong());
+        clue.putLong("Start",from.asLong());
+        clue.putString("World",world());
+        clue.putLong("When",now());
+        book.put("Approach",clue);
     }
 
     public double routeCost(BlockPos from,BlockPos to) {
         var key=path(from,to);
         var row=read("Road",key);
-        if (row==null) return 0;
-        return estimate(row)*Mth.clamp(1-(now()-row.getLong("When"))/6000.0,0,1);
+        if (row==null) {
+            double heard=advice("Road",key);
+            var book=journal(false);
+            if (heard!=0 || book==null || !book.contains("Approach")) return heard;
+            var clue=book.getCompound("Approach");
+            return clue.getBoolean("Repeated") && comparable(clue,from,to)
+                    ? 3*(1-(now()-clue.getLong("When"))/600.0) : 0;
+        }
+        return estimate(row)*Mth.clamp(1-(now()-row.getLong("When"))/(double)ROAD_LIFE,0,1);
     }
 
     public void route(BlockPos from,BlockPos to,boolean reached,int ticks) {
@@ -91,6 +237,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         String key=path(from,to);
         var last=read("Road",key);
         if (!reached && last!=null && !last.getBoolean("Open") && now()-last.getLong("When")<100) return;
+        approach(from,to,reached);
         double travel=Math.max(5,(Math.sqrt(from.distSqr(to))-2)*5);
         // Evidence that a closed route has reopened supersedes the old obstruction.
         if (reached && last!=null && !last.getBoolean("Open")) last.putDouble("Cost",0);

@@ -61,7 +61,7 @@ final class WorkLessons extends NpcLessons<HandEntity> {
         row.putString("Work",work.name());
     }
 
-    double method(String recipe) { return estimate("Plan",recipe); }
+    double method(String recipe) { return estimate("Plan",recipe)+FieldTeaching.adjustment(self,recipe); }
 
     void production(String recipe,boolean ok,int ticks) {
         if (ticks<=0 || recipe.isEmpty()) return;

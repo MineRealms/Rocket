@@ -18,9 +18,11 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 /** A depot is an explicit local inventory, never a virtual pool shared across worlds. */
 final class PlanetSupply {
     private PlanetSupply() {}
-    private static final String HELP="基地 仓库、机器[编号]、应急箱、值守站、避难点、采区、采集/采收/生产 下限 目标 [优先级]、厂址、拓建 平台/前哨 到岗人数、扩产 线名 电压 缺货线、联运 开/关、供给 保留 [优先级]、需求 下限 目标 [优先级]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
+    private static final String HELP="基地 城市 半径 街区上限、市产 线名 电压 下限 线数、市贸 人均 目标上限、开拓 聚落/前哨/平台 到岗人数、移民 留守人数/关、城务、发展、规划、仓库、机器[编号]、应急箱、值守站、避难点、采区、采集/采收/生产 下限 目标 [优先级]、厂址、拓建 平台/前哨 到岗人数、扩产 线名 电压 缺货线、联运 开/关、供给 保留 [优先级]、需求 下限 目标 [优先级]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
     static String configure(ServerPlayer player, Band band, String[] args) {
         if (args.length<2) return HELP;
+        if (args[1].equals("发展") || args[1].equals("规划")) return ColonyGrowth.configure(player,band,args);
+        if (args[1].equals("城务")) return ColonyCharter.report(band.workOrder.getCompound("Office"));
         if (args[1].equals("状态")) return FactoryOffice.report(band.workOrder.getCompound("Office"));
         if (args[1].equals("联运")) {
             if (!band.commander.equals(player.getUUID())) return "只有队长能授权使用闲置货船";
@@ -90,6 +92,18 @@ final class PlanetSupply {
         var depot=base.getCompound("仓库");
         if (depot.isEmpty() || !band.canManage(depot.getUUID("Issuer")) || !pos(depot).closerThan(at,32))
             return "请先在本维度 32 格内登记 基地 仓库";
+        if (op.equals("城市")) return pos(depot).equals(at)?CityPlan.enable(player,band,o,depot,args):"请对准开拓仓库";
+        boolean industry=op.equals("市产"),trade=op.equals("市贸");
+        if (industry || trade) {
+            if (!issuer.equals(band.commander) || CityPlan.find(o,depot)==null) return "请由队长先登记 基地 城市";
+            if (industry && (!pos(depot).equals(at) || args.length<6 || !args[5].matches("[1-8]")))
+                return "请对准仓库，基地 市产 线名 电压 下限 线数(1-8) [优先级]";
+            if (trade && (args.length<4 || !amount(args[2]) || !amount(args[3]) || Integer.parseInt(args[2])<1
+                    || Integer.parseInt(args[2])>64 || Integer.parseInt(args[2])>Integer.parseInt(args[3])))
+                return "请对准收货口，基地 市贸 人均(1-64) 目标上限 [优先级]";
+            op=industry?"扩产":"需求";
+        }
+        if (op.equals("移民")) return ColonyCharter.permit(player,band,base,at,args);
         if (args.length==2 && ColonyCycle.FACILITIES.contains(op)) {
             if (at.equals(pos(depot)) || !band.commander.equals(player.getUUID())) return "请由队长登记独立设备";
             if (op.equals("应急箱")) {
@@ -118,7 +132,7 @@ final class PlanetSupply {
         if (op.equals("厂址") && args.length==2) return ColonyWorks.mark(player,band,base,at);
         var sample=player.getMainHandItem().copyWithCount(1);
         if (!WorkshopRecipes.plain(sample)) return "请手持普通、可堆叠的实物样品";
-        int priority=op.equals("扩产")?5:(Set.of("入库","需求","拓建").contains(op) || ColonyCycle.MODES.contains(op))?4:3;
+        int priority=industry?6:op.equals("扩产")?5:(Set.of("入库","需求","拓建","开拓").contains(op) || ColonyCycle.MODES.contains(op))?4:3;
         if (args.length<priority || args.length>priority+1 || args.length>priority && !args[priority].matches("[1-9]"))
             return HELP;
         var rule=new CompoundTag();
@@ -136,16 +150,22 @@ final class PlanetSupply {
             if (reason!=null) return reason;
             rule.putInt("Min",Integer.parseInt(args[2]));
             rule.putInt("Target",Integer.parseInt(args[3]));
-        } else if (op.equals("拓建")) {
+        } else if (op.equals("拓建") || op.equals("开拓")) {
             if (!args[3].matches("[1-9][0-9]?") || !base.contains("Plots")) return "请先登记厂址，指定到岗人数 1 至 99";
-            if (!Set.of("平台","前哨").contains(args[2])) return "请选择平台或前哨";
+            int costs=BaseWorks.materials(args[2],sample);
+            if (costs==0) return "请选择平台、前哨或聚落，手持石砖、铁块等结构材料";
+            if (op.equals("开拓")) {
+                if (!band.commander.equals(issuer) || !pos(depot).equals(at)) return "请由队长对准本地仓库授权开拓";
+                rule.putBoolean("Charter",true);
+            }
             rule.putString("Mode","建设");
             rule.putString("Design",args[2]);
             rule.putInt("Population",Integer.parseInt(args[3]));
-            rule.putInt("Target",args[2].equals("平台")?9:55);
+            rule.putInt("Target",costs);
             op="建设";
         } else if (op.equals("扩产")) {
             if (!amount(args[4]) || Integer.parseInt(args[4])<1) return HELP;
+            if (industry) rule.putInt("CityLines",Integer.parseInt(args[5]));
             var reason=ColonyWorks.authorize(base,rule,sample,args);
             if (reason!=null) return reason;
         } else if (op.equals("供给") || op.equals("需求")) {
@@ -162,8 +182,13 @@ final class PlanetSupply {
                 if (!amount(args[3]) || Integer.parseInt(args[2])>Integer.parseInt(args[3])
                         || Integer.parseInt(args[2])==0 && Integer.parseInt(args[3])!=0) return HELP;
                 rule.put("Receipt",new CompoundTag());
-                rule.putInt("Min",Integer.parseInt(args[2]));
-                rule.putInt("Target",Integer.parseInt(args[3]));
+                if (trade) {
+                    rule.putInt("PerResident",Integer.parseInt(args[2]));
+                    rule.putInt("MarketCap",Integer.parseInt(args[3]));
+                } else {
+                    rule.putInt("Min",Integer.parseInt(args[2]));
+                    rule.putInt("Target",Integer.parseInt(args[3]));
+                }
                 rule.putString("Note","等待调度");
             }
         } else if (op.equals("建设")) {
@@ -204,6 +229,7 @@ final class PlanetSupply {
         }
         if (rules.size()>=16) return "工厂和基地合计最多 16 条规则";
         if (rule.contains("Seam")) base.remove("Survey");
+        if (rule.getBoolean("Charter")) base.putBoolean("Frontier",true);
         rules.add(rule);
         o.put("Rules",rules);
         if (!o.contains("Run")) o.putBoolean("Run",true);
@@ -268,14 +294,17 @@ final class PlanetSupply {
         return Response.safe(level,hand.blockPosition(),hand) || CrewSpace.air(hand)>=60;
     }
 
-    private static int demand(CompoundTag o,CompoundTag r,ItemStack sample) {
+    private static int demand(Band band,CompoundTag o,CompoundTag r,ItemStack sample) {
         int n=0;
         for(var raw:o.getList("Rules",10)) {
             var build=(CompoundTag)raw;
+            if (!build.hasUUID("Issuer") || !band.canManage(build.getUUID("Issuer"))) continue;
             if (build.contains("Blueprint") && !build.getBoolean("Done") && build.getBoolean("Requested")
                     && r.getCompound("Depot").equals(build.getCompound("Depot")))
                 n+=ColonyWorks.need(build,sample);
-            if ("建设".equals(build.getString("Mode")) && build.contains("Center") && !build.getBoolean("Done")
+            if (("建设".equals(build.getString("Mode")) || build.hasUUID("City") && build.contains("Cells"))
+                    && (build.contains("Center") || build.getBoolean("Charter") || ColonyGrowth.staging(build))
+                    && !build.getBoolean("Done")
                     && r.getCompound("Depot").equals(build.getCompound("Depot"))
                     && CrewOrder.same(sample,ItemStack.of(build.getCompound("Sample"))))
                 n+=build.getInt("Target")-build.getInt("Placed");
@@ -290,7 +319,8 @@ final class PlanetSupply {
         for (var raw:book.getCompound("Office").getList("Rules",10)) {
             var r=(CompoundTag)raw;
             if (depot.equals(r.getCompound("Depot")) && CrewOrder.same(sample,ItemStack.of(r.getCompound("Sample"))))
-                n=Math.max(n,Math.max(r.getInt("Keep"),r.contains("Receipt")?r.getInt("Min"):0));
+                n=Math.max(n,"供给".equals(r.getString("Mode"))?ColonyGrowth.trigger(r,r.getInt("Keep"))
+                        :Math.max(r.getInt("Keep"),r.contains("Receipt")?r.getInt("Min"):0));
         }
         return n;
     }
@@ -302,7 +332,7 @@ final class PlanetSupply {
                 || !CrewSpace.call("depot",level,pos(rule.getCompound("Destination")),null,band.commander).getBoolean("Gravity")) {
             rule.putString("Note","仓库失重，请给工区防失重装置供电");return false;
         }
-        if (ColonyCare.hold(level,band)) { rule.putString("Note","等待本地供氧恢复");return false; }
+        if (ColonyCare.hold(level,band)) { rule.putString("Note","等待本地供氧或火险解除");return false; }
         var box=store(level,band,pos(mark));
         if (box==null || !band.canManage(mark.getUUID("Issuer"))) {
             rule.putString("Note","等待本地仓库上线或授权");
@@ -324,11 +354,15 @@ final class PlanetSupply {
             }
             return true;
         }
+        if (rule.hasUUID("City") && (!rule.contains("Cells") || rule.getInt("Residents")==0)) return false;
         if (rule.contains("Population") && !rule.contains("Center") && !ColonyWorks.settle(level,band,rule,item)) return false;
-        if (rule.contains("Blueprint")) return ColonyWorks.ready(level,band,rule,box,count);
+        if (rule.contains("Blueprint")) {
+            if (ColonyCharter.waitForTown(band,rule)) return false;
+            return ColonyWorks.ready(level,band,rule,box,count);
+        }
         if (rule.contains("Receipt")) {
             var reply=receipt(level,band,rule,item);
-            int needed=missing(band.workOrder,rule,item,count);
+            int needed=missing(band,rule,item,count);
             rule.putInt("Forecast",needed);
             rule.putInt("Stock",count);
             if (needed<=0) {
@@ -359,14 +393,28 @@ final class PlanetSupply {
         return true;
     }
 
-    static int missing(CompoundTag book,CompoundTag r,ItemStack sample,int stored) {
-        int build=demand(book.getCompound("Office"),r,sample);
+    static int missing(Band band,CompoundTag r,ItemStack sample,int stored) {
+        var book=band.workOrder;
+        int build=demand(band,book.getCompound("Office"),r,sample);
         int floor=Math.max(keep(book,r,sample),CrewOrder.reserve(book,"仓库",sample));
-        if (!r.getBoolean("Restocking") && stored>=floor+build) return 0;
+        if (r.contains("PerResident")) {
+            var city=CityPlan.find(book.getCompound("Office"),r.getCompound("Depot"));
+            int goal=city==null || CityPlan.count(city,CityPlan.MARKET)==0 || CityPlan.count(city,CityPlan.PORT)==0?0:
+                    Math.min(r.getInt("MarketCap"),city.getInt("Residents")*r.getInt("PerResident"));
+            r.putInt("MarketGoal",goal);
+            return Math.max(0,Math.max(floor,goal)+build-stored);
+        }
+        if (!r.getBoolean("Restocking") && stored>=ColonyGrowth.trigger(r,floor)+build) return 0;
         return Math.max(0,Math.max(floor,r.getInt("Target"))+build-stored);
     }
 
     private static CompoundTag receipt(ServerLevel level,Band band,CompoundTag rule,ItemStack item) {
+        if (!PlanetNetwork.bound(rule) && rule.getInt("DockBalance")>0) {
+            var live=PlanetNetwork.port(level,band,rule,new CompoundTag());
+            var result=new CompoundTag();
+            result.putInt("Available",FreightTerms.remaining(rule,live));
+            return result;
+        }
         var reply=FactoryOffice.query("factoryReceipt",level,pos(rule.getCompound("Destination")),band.commander,
                 item,rule.getCompound("Receipt"));
         if (reply.hasUUID("Route")) rule.putLong("Signed",reply.getLong("Signed"));
@@ -374,7 +422,7 @@ final class PlanetSupply {
     }
 
     private static int collect(ServerLevel level,Band band,CompoundTag rule,ItemStack sample,Container box) {
-        int need=missing(band.workOrder,rule,sample,CrewOrder.count(box,sample));
+        int need=missing(band,rule,sample,CrewOrder.count(box,sample));
         int limit=Math.min(need,Math.min(HandJobs.capacity(box,sample),receipt(level,band,rule,sample).getInt("Available")));
         return Math.min(sample.getMaxStackSize(),limit);
     }
@@ -384,7 +432,15 @@ final class PlanetSupply {
         if (amount<=0 || tile==null) return ItemStack.EMPTY;
         var handler=tile.getCapability(ForgeCapabilities.ITEM_HANDLER).orElse(null);
         if (handler!=null) for (int i=0;i<handler.getSlots();i++)
-            if (CrewOrder.same(handler.getStackInSlot(i),sample)) return handler.extractItem(i,amount,false);
+            if (CrewOrder.same(handler.getStackInSlot(i),sample)) {
+                var cargo=handler.extractItem(i,amount,false);
+                if (r.contains("DockBalance")) {
+                    int left=r.getInt("DockBalance")-cargo.getCount();
+                    if (left>0) r.putInt("DockBalance",left);
+                    else r.remove("DockBalance");
+                }
+                return cargo;
+            }
         return ItemStack.EMPTY;
     }
 
@@ -469,7 +525,7 @@ final class PlanetSupply {
         }
         if (store(w.level,w.band,pos(depot))==null) { w.pause("基地仓库离线、被锁或未授权");return true; }
         if (!safe(w.level,w.hand)) { w.pause("请先补足宇航服氧气或恢复安全环境");return true; }
-        if (ColonyCare.hold(w.level,w.band)) { w.pause("基地停工，等待本地恢复供氧");return true; }
+        if (ColonyCare.hold(w.level,w.band)) { w.pause("基地停工，等待本地供氧或火险解除");return true; }
         if (w.job.getBoolean("Cycle")) return ColonyCycle.step(w,r);
         if (w.job.contains("Line")) { LineWork.tick(w);return true; }
         if (w.job.contains("Freight")) {

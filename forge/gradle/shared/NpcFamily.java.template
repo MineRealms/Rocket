@@ -1,0 +1,159 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** Lifelong facts live outside the recent-conversation ring. No parenting is inferred from proximity. */
+final class NpcFamily {
+    private final PathfinderMob self;
+    private final java.util.function.Supplier<CompoundTag> journal;
+    NpcFamily(PathfinderMob self, java.util.function.Supplier<CompoundTag> journal) {
+        this.self=self;
+        this.journal=journal;
+    }
+
+    private CompoundTag book() {
+        var data=journal.get();
+        if (!data.contains("Biography")) {
+            var b=new CompoundTag();
+            b.putLong("First",now());
+            b.putString("Origin",self.level().dimension().location().toString());
+            data.put("Biography",b);
+        }
+        return data.getCompound("Biography");
+    }
+    private long now() { return self.level().getGameTime(); }
+
+    // Preserve one first milestone and cumulative count for each supported domain indefinitely.
+    void record(String type, UUID who) {
+        var b=book();
+        String field=switch(type) {
+            case "LOSS" -> "离别";
+            case "HELP" -> "救助";
+            case "RESCUE" -> "获救";
+            case "COOK" -> "手艺";
+            case "TRADE" -> "供货";
+            case "TAUGHT" -> "授业";
+            case "LEARNED" -> "求学";
+            case "FRIEND" -> "挚友";
+            case "HURT" -> "负伤";
+            case "KIN" -> "成家";
+            case "BIRTH" -> "子女";
+            default -> null;
+        };
+        if (field==null) return;
+        var page=b.getCompound(field);
+        if (page.contains("Last") && now()-page.getLong("Last")<600 && !type.equals("BIRTH")) return;
+        if (!page.contains("At")) {
+            page.putLong("At",now());
+            page.putString("World",self.level().dimension().location().toString());
+            page.putLong("Place",self.blockPosition().asLong());
+            if (who!=null) page.putUUID("With",who);
+        }
+        page.putLong("Last",now());
+        page.putInt("Total",Math.min(10000,page.getInt("Total")+1));
+        b.put(field,page);
+        b.putString("Latest",field);
+    }
+
+    boolean kin(UUID other) {
+        var d=journal.get();
+        return d.contains("Relatives") && d.getCompound("Relatives").contains(other.toString());
+    }
+
+    private void link(NpcFamily other,String kind) {
+        var d=journal.get();
+        var relatives=d.getCompound("Relatives");
+        if (relatives.size()>=16 || relatives.contains(other.self.getUUID().toString())) return;
+        var note=new CompoundTag();
+        note.putString("Kind",kind);
+        note.putLong("Since",now());
+        relatives.put(other.self.getUUID().toString(),note);
+        d.put("Relatives",relatives);
+    }
+
+    void parents(NpcFamily a,NpcFamily b) {
+        if (a==b || a==this || b==this || a.self.level()!=self.level() || b.self.level()!=self.level()) return;
+        link(a,"家长");
+        link(b,"家长");
+    }
+
+    void recognize(NpcFamily other) {
+        if (other.kin(self.getUUID()) && !kin(other.self.getUUID())) {
+            var type=other.journal.get().getCompound("Relatives").getCompound(self.getUUID().toString()).getString("Kind");
+            if (type.equals("家长")) {
+                link(other,"子女");
+                if (kin(other.self.getUUID())) record("BIRTH",other.self.getUUID());
+            }
+        }
+    }
+
+    // Longstanding companions may choose a household. This is not breeding or a change of faction.
+    boolean household(NpcFamily other) {
+        if (self.isBaby() || other.self.isBaby() || self.getType()!=other.self.getType()
+                || kin(other.self.getUUID()) || other.kin(self.getUUID())) return false;
+        var a=journal.get();
+        var b=other.journal.get();
+        if (a.hasUUID("Housemate") || b.hasUUID("Housemate") || a.getCompound("Relatives").size()>=16
+                || b.getCompound("Relatives").size()>=16) return false;
+        var x=a.getCompound("Bonds").getCompound(other.self.getUUID().toString());
+        var y=b.getCompound("Bonds").getCompound(self.getUUID().toString());
+        if (!x.contains("Since") || !y.contains("Since") || now()-Math.max(x.getLong("Since"),y.getLong("Since"))<24000
+                || x.getInt("Meetings")<3 || y.getInt("Meetings")<3) return false;
+        a.putUUID("Housemate",other.self.getUUID());
+        b.putUUID("Housemate",self.getUUID());
+        link(other,"同户");
+        other.link(this,"同户");
+        record("KIN",other.self.getUUID());
+        other.record("KIN",self.getUUID());
+        return true;
+    }
+
+    void loss(UUID id) {
+        var d=journal.get();
+        if (!kin(id)) return;
+        d.getCompound("Relatives").getCompound(id.toString()).putLong("LostAt",now());
+        if (d.hasUUID("Housemate") && id.equals(d.getUUID("Housemate"))) d.remove("Housemate");
+        book().putLong("Bereaved",now());
+    }
+
+    int level(String field) {
+        var d=journal.get();
+        return d.contains("Biography")?Math.min(5,d.getCompound("Biography").getCompound(field).getInt("Total")):0;
+    }
+
+    double caution() {
+        var d=journal.get();
+        if (!d.contains("Biography")) return 0;
+        var b=d.getCompound("Biography");
+        double grief=b.contains("Bereaved") && now()-b.getLong("Bereaved")<24000?.18:0;
+        return grief+.03*(level("负伤")+level("离别")-level("获救"));
+    }
+
+    String report() {
+        var d=journal.get();
+        var kin=d.getCompound("Relatives");
+        if (!d.contains("Biography") && kin.isEmpty()) return "";
+        var b=d.getCompound("Biography");
+        int parents=0,children=0,partners=0,lost=0;
+        for (var id:kin.getAllKeys()) {
+            var link=kin.getCompound(id);
+            if (link.contains("LostAt")) {lost++;continue;}
+            switch (link.getString("Kind")) {
+                case "家长" -> parents++;
+                case "子女" -> children++;
+                case "同户" -> partners++;
+            }
+        }
+        String wish="结识伙伴";
+        int best=0;
+        for (String field:new String[]{"救助","手艺","授业","供货","成家","求学"}) {
+            int count=b.getCompound(field).getInt("Total");
+            if (count>best) {best=count;wish=field;}
+        }
+        return "\n亲属  家长 "+parents+"  子女 "+children+"  同户 "+partners+"  故去 "+lost
+                +"\n生涯  志向 "+wish+"  经历 "+Math.max(0,now()-b.getLong("First"))/24000+" 天"
+                +(b.contains("Latest")?"  "+b.getString("Latest")+" "+b.getCompound(b.getString("Latest")).getInt("Total")+" 次":"");
+    }
+}

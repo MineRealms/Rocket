@@ -17,12 +17,12 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 final class LineOrders {
     static final String BOX = "建材箱";
     private static final String LIBRARY = "LineLibrary";
-    private record Draft(UUID owner, GlobalPos start, LinePlan plan, Rotation rotation) {
+    private record Draft(UUID owner, GlobalPos start, LinePlan plan, Rotation rotation, long until) {
         LinePlan layout() { return plan.transform(start.pos(),rotation); }
     }
     private static final Map<ServerPlayer,Draft> drafts = new WeakHashMap<>();
     private static final Map<ServerPlayer,GlobalPos> corners = new WeakHashMap<>();
-    private static final Set<String> COMMANDS = Set.of("蓝图","框选","记录","预览","旋转","材料","开工","收图","删除蓝图");
+    private static final Set<String> COMMANDS = Set.of("蓝图","设计","规划","工艺","试车","联检","试车报告","框选","记录","预览","旋转","材料","开工","收图","删除蓝图");
     private LineOrders() {}
 
     static boolean handles(String cmd) { return COMMANDS.contains(cmd); }
@@ -32,7 +32,141 @@ final class LineOrders {
                 .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/ia crew "+cmd)));
     }
 
+    private record Selection(UUID owner, String name, String tier, long until) {}
+    private static final Map<ServerPlayer, Selection> pending = new WeakHashMap<>();
+    private static final int PREVIEW_TICKS = 2400;
+
+    private static long now(ServerPlayer player) {
+        return player.getServer().overworld().getGameTime();
+    }
+
+    // Only a visible, local draft may be started. No order or reservation exists at this point.
+    private static Draft current(ServerPlayer player) {
+        Draft draft = drafts.get(player);
+        if (draft == null) return null;
+        var level = player.serverLevel();
+        if (now(player) > draft.until || !draft.start.dimension().equals(level.dimension())
+                || BandData.get(level).managed(player.getUUID(), draft.owner) == null) {
+            drafts.remove(player);
+            return null;
+        }
+        return draft;
+    }
+
+    static UUID resume(ServerPlayer player) {
+        var selection = pending.remove(player);
+        if (selection != null && selection.until >= now(player)
+                && BandData.get(player.serverLevel()).managed(player.getUUID(), selection.owner) != null)
+            return selection.owner;
+        var draft = current(player);
+        return draft == null ? null : draft.owner;
+    }
+
+    static void snapshot(ServerPlayer p, Band band, CompoundTag view) {
+        var book = band.workOrder;
+        var names = new net.minecraft.nbt.ListTag();
+        for (var name : LinePlan.PRESETS) names.add(net.minecraft.nbt.StringTag.valueOf(name));
+        book.getCompound(LIBRARY).getAllKeys().stream().sorted().limit(8)
+                .forEach(name -> names.add(net.minecraft.nbt.StringTag.valueOf(name)));
+        view.put("plans", names);
+        var box = boxPos(p.serverLevel(), book);
+        if (box != null) view.putString("lineBox", box.toShortString());
+        var draft = current(p);
+        if (draft != null && draft.owner.equals(band.commander)) {
+            view.putString("draft", draft.plan.name());
+            view.putString("site", draft.start.pos().toShortString());
+        }
+        var active = book.getCompound("Job");
+        if (active.getBoolean("Active") && active.contains("Line")) {
+            var line = active.getCompound("Line");
+            view.putString("activeLine", line.getString("Name") + " " + active.getInt("Placed")
+                    + "/" + line.getList("Cells",net.minecraft.nbt.Tag.TAG_COMPOUND).size());
+        }
+    }
+
+    static boolean click(ServerPlayer p, Band band, CompoundTag view, int button) {
+        if (!ModList.get().isLoaded("gtceu")) return false;
+        if (button == BandMenu.BIND_BOX || button >= BandMenu.PLAN_BASE) {
+            String name = "", tier = "";
+            if (button != BandMenu.BIND_BOX) {
+                int plan = button - BandMenu.PLAN_BASE, index = plan % BandMenu.PLAN_COUNT;
+                var names = view.getList("plans", net.minecraft.nbt.Tag.TAG_STRING);
+                if (plan >= 3 * BandMenu.PLAN_COUNT || index >= names.size() || index >= LinePlan.PRESETS.size() && plan >= BandMenu.PLAN_COUNT)
+                    return false;
+                name = names.getString(index);
+                tier = List.of("lv","mv","hv").get(plan / BandMenu.PLAN_COUNT);
+            }
+            HandTerrain.forgetSelection(p);
+            if (!name.isEmpty() || drafts.containsKey(p) && !drafts.get(p).owner.equals(band.commander))
+                hide(p);
+            pending.put(p,new Selection(band.commander,name,tier,now(p)+PREVIEW_TICKS));
+            p.closeContainer();
+            p.displayClientMessage(Component.literal(name.isEmpty()
+                    ? "拿账册 Shift + 右键建材箱或木桶" : name + " · 拿账册 Shift + 右键地面预览"), true);
+            return true;
+        }
+        String action = switch (button) {
+            case BandMenu.ROTATE -> "旋转";
+            case BandMenu.MATERIALS -> "材料";
+            case BandMenu.START_LINE -> "开工";
+            case BandMenu.HIDE_PLAN -> "收图";
+            case BandMenu.PROGRESS -> "进度";
+            default -> null;
+        };
+        if (action == null) return false;
+        if (button != BandMenu.PROGRESS && button != BandMenu.MATERIALS && !view.contains("draft")) return false;
+        p.closeContainer();
+        if (button == BandMenu.PROGRESS) say(p, CrewOrders.summary(band.workOrder));
+        else command(p, band, new String[]{action}, true);
+        return true;
+    }
+
+    static void hide(ServerPlayer p) {
+        pending.remove(p);
+        if (drafts.remove(p) != null) BandNetwork.preview(p,"",List.of());
+    }
+
+    // ItemUseFirst runs before a container opens. Resolve the click again on the server,
+    // including reach and line of sight, and re-check the original crew after role changes.
+    static boolean mark(ServerPlayer p, BlockPos clicked) {
+        var pick = pending.get(p);
+        var draft = current(p);
+        if (pick == null && draft == null) return false;
+        var band = BandData.get(p.serverLevel()).managed(p.getUUID(), pick != null ? pick.owner : draft.owner);
+        if (band == null || !p.isAlive() || p.isSpectator() || !BandLedger.held(p)
+                || pick != null && pick.until < now(p)) {
+            hide(p);
+            say(p,"选址已过期或管理权限有变，请重新打开账册");
+            return true;
+        }
+        if (!(p.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK
+                || !clicked.equals(hit.getBlockPos())) {
+            say(p,"请在 6 格内对准目标重试");
+            return true;
+        }
+        if (pick != null && pick.name.isEmpty()) {
+            pending.remove(p);
+            CrewOrders.bindMaterials(p,band);
+            if (draft != null) command(p,band,new String[]{"材料"},true);
+            else BandLedger.show(p,new BandMenu.View(BandMenu.Page.BLUEPRINTS,null,0,band.commander));
+        } else if (hit.getDirection() != Direction.UP) {
+            say(p,"请用账册 Shift + 右键地面的上表面");
+        } else if (pick != null) {
+            pending.remove(p);
+            command(p,band,new String[]{"预览",pick.name,pick.tier},true);
+        } else {
+            drafts.put(p,new Draft(draft.owner, GlobalPos.of(p.level().dimension(), clicked.above()),
+                    draft.plan,draft.rotation,now(p)+PREVIEW_TICKS));
+            command(p,band,new String[]{"移位"},true);
+        }
+        return true;
+    }
+
     static int command(ServerPlayer p, Band band, String[] words) {
+        return command(p,band,words,false);
+    }
+
+    private static int command(ServerPlayer p, Band band, String[] words, boolean fromLedger) {
         if (!ModList.get().isLoaded("gtceu")) return say(p,"建造产线需要 GTCEu");
         try {
             var level = p.serverLevel();
@@ -40,17 +174,20 @@ final class LineOrders {
             var library = book.getCompound(LIBRARY);
             String name = words.length>1 ? words[1] : "";
             switch (words[0]) {
+                case "试车","联检","试车报告" -> { return say(p,CommissionGT.command(p,band,words)); }
                 case "蓝图" -> {
                     var menu = Component.literal("对准地面上表面，点击预览");
                     for (String preset : LinePlan.PRESETS) menu.append(button(preset,"预览 "+preset));
                     for (String saved : new TreeSet<>(library.getAllKeys())) menu.append(button(saved,"预览 "+saved));
                     p.sendSystemMessage(menu);
+                    say(p,"从原料反推整条产线 /ia crew 规划 铜线 16 粗铜 LV。多种原料用 + 分开。");
+                    say(p,"按目标产量设计例子 /ia crew 设计 铜线 120 LV。单位为件/分钟。");
+                    say(p,"带储罐的工位 /ia crew 工艺 配方ID LV。登记设备后 /ia crew 联检 机器 配方ID，持目标样品用 试车，结果用 试车报告。");
                     return say(p,"预设默认 LV，可用 /ia crew 预览 拉丝线 MV。复制设备请对准两角分别输入 /ia crew 框选 和 /ia crew 记录 名称");
                 }
                 case "收图" -> {
-                    drafts.remove(p);
+                    hide(p);
                     corners.remove(p);
-                    BandNetwork.preview(p,List.of());
                     return say(p,"已收起预览，已开工的订单仍继续执行");
                 }
                 case "框选" -> {
@@ -83,36 +220,77 @@ final class LineOrders {
                     BandData.get(level).setDirty();
                     return say(p,"已移除蓝图 "+name+"，不拆除任何设备");
                 }
-                case "预览" -> {
-                    var plan = library.contains(name) ? LinePlan.read(library.getCompound(name))
+                case "预览", "设计", "规划", "工艺" -> {
+                    boolean designing = !words[0].equals("预览");
+                    boolean saved = !designing && library.contains(name);
+                    LinePlan plan;
+                    if (designing) {
+                        // An invalid or over-budget request must not leave a different design ready to start.
+                        hide(p);
+                        String problem;
+                        if (words[0].equals("工艺")) {
+                            var station=WetDesignGT.design(level,p.getMainHandItem(),words);
+                            station.describe(p);
+                            plan=station.plan();
+                            problem=station.problem();
+                        } else if (words[0].equals("规划")) {
+                            var chain=ChainDesignGT.design(level,p.getMainHandItem(),words,band);
+                            chain.describe(p);
+                            plan=chain.plan();
+                            problem=chain.problem();
+                        } else {
+                            var design=LineDesignGT.design(level,p.getMainHandItem(),words);
+                            design.describe(p);
+                            plan=design.plan();
+                            problem=design.problem();
+                        }
+                        if (!problem.isEmpty() || !(p.pick(6,1,false) instanceof BlockHitResult hit)
+                                || hit.getType()!=HitResult.Type.BLOCK || hit.getDirection()!=Direction.UP) {
+                            if (plan != null) {
+                                var bill = bill(plan);
+                                report(p,bill,missing(book,bill,store(p,band)));
+                            }
+                            if (!problem.isEmpty()) return say(p,problem);
+                            p.sendSystemMessage(Component.literal("请对准 6 格内地面上表面，然后点击")
+                                    .append(button("生成预览",String.join(" ",words))));
+                            return 1;
+                        }
+                    } else plan = saved ? LinePlan.read(library.getCompound(name))
                             : LinePlan.preset(name,words.length>2 ? words[2].toLowerCase(Locale.ROOT) : "lv");
                     BlockPos pos = target(p,true).above();
-                    var rotation = library.contains(name) ? Rotation.NONE : switch (p.getDirection()) {
+                    var rotation = saved ? Rotation.NONE : switch (p.getDirection()) {
                         case EAST -> Rotation.CLOCKWISE_90;
                         case WEST -> Rotation.COUNTERCLOCKWISE_90;
                         case SOUTH -> Rotation.CLOCKWISE_180;
                         default -> Rotation.NONE;
                     };
-                    drafts.put(p,new Draft(band.commander,GlobalPos.of(level.dimension(),pos),plan,rotation));
+                    pending.remove(p);
+                    HandTerrain.forgetSelection(p);
+                    drafts.put(p,new Draft(band.commander,GlobalPos.of(level.dimension(),pos),plan,rotation,now(p)+PREVIEW_TICKS));
                 }
             }
-            var draft = drafts.get(p);
+            var draft = current(p);
             var active = book.getCompound("Job");
             if (draft==null && words[0].equals("材料") && active.getBoolean("Active") && active.contains("Line")) {
                 var plan=LinePlan.read(active.getCompound("Line"));
                 int placed=active.getInt("Placed");
                 if (placed>=plan.cells().size()) return say(p,"设备已放完，正在复检");
-                var remaining=bill(new LinePlan(plan.name(),plan.cells().subList(placed,plan.cells().size())));
-                var a=active.getCompound("A");
-                if (a.hasUUID("Worker") && level.getEntity(a.getUUID("Worker")) instanceof HandEntity worker) {
-                    var next=plan.cells().get(placed).block();
-                    var cargo=worker.jobs.freight.getItem(0);
-                    if (CrewOrder.same(cargo,new ItemStack(next))) {
+                var remaining=LineSite.remaining(active,plan);
+                for (String role:LineSite.slots(active)) {
+                    var a=active.getCompound(role);
+                    if (!a.hasUUID("Worker")) continue;
+                    if (!(level.getEntity(a.getUUID("Worker")) instanceof HandEntity worker))
+                        return say(p,"伙计未加载，暂时无法核对所携材料");
+                    for (int slot=0; slot<LineWork.MATERIAL_SLOTS; slot++) {
+                        var cargo=worker.jobs.freight.getItem(slot);
+                        if (cargo.isEmpty()) continue;
+                        var next=Block.byItem(cargo.getItem());
+                        if (!CrewOrder.same(cargo,new ItemStack(next))) continue;
                         int carried=cargo.getCount();
                         remaining.computeIfPresent(next,(key,count)->count>carried?count-carried:null);
                         p.sendSystemMessage(Component.literal("伙计携带 ").append(next.getName()).append(" ×"+carried));
                     }
-                } else return say(p,"伙计未加载，暂时无法核对所携材料");
+                }
                 var inventory=store(p,band);
                 if (inventory==null) return say(p,"建材箱不可用，请检查区块、权限及箱锁");
                 say(p,"剩余待取材料");
@@ -122,29 +300,27 @@ final class LineOrders {
             if (draft==null || !draft.owner.equals(band.commander) || !draft.start.dimension().equals(level.dimension()))
                 return say(p,"先对准地面 /ia crew 预览 拉丝线，或查看 /ia crew 蓝图");
             if (!draft.start.pos().closerToCenterThan(p.position(),32)) return say(p,"请回到工地 32 格内操作");
-            if (words[0].equals("旋转")) {
-                draft = new Draft(draft.owner,draft.start,draft.plan,draft.rotation.getRotated(Rotation.CLOCKWISE_90));
-                drafts.put(p,draft);
-            }
+            Rotation orientation = words[0].equals("旋转") ? draft.rotation.getRotated(Rotation.CLOCKWISE_90) : draft.rotation;
+            draft = new Draft(draft.owner,draft.start,draft.plan,orientation,now(p)+PREVIEW_TICKS);
+            drafts.put(p,draft);
             var plan = draft.layout();
             BlockPos boxPos = boxPos(level,book);
             var box = store(p,band);
             var issues = LineWork.obstacles(level,band,p,plan);
             var needs = bill(plan);
             var missing = missing(book,needs,box);
-            var markers = new ArrayList<BandNetwork.Marker>();
-            for (var cell:plan.cells()) {
-                int color = issues.containsKey(cell.pos()) ? 0xff504f : missing.containsKey(cell.block()) ? 0xffbc40 : 0x38ebbb;
-                markers.add(new BandNetwork.Marker(cell.pos(),cell.state(),color,cell.links()));
+            var markers = markers(plan,issues,needs,missing);
+            BandNetwork.preview(p,plan.name(),markers);
+            if (!fromLedger || words[0].equals("材料")) {
+                p.sendSystemMessage(Component.literal(plan.name()+"  "+plan.cells().size()+" 格  "+draft.start.pos().toShortString()
+                        +"  绿 可建 / 黄 缺料 / 红 受阻"));
+                report(p,needs,missing);
             }
-            BandNetwork.preview(p,markers);
-            p.sendSystemMessage(Component.literal(plan.name()+"  "+plan.cells().size()+" 格  "+draft.start.pos().toShortString()
-                    +"  绿 可建 / 黄 缺料 / 红 受阻"));
-            report(p,needs,missing);
             if (!issues.isEmpty()) say(p,issues.values().iterator().next());
-            if (box==null) say(p,"请对准独立、未上锁的普通箱子或木桶 /ia crew 建材箱，再用 /ia crew 材料 刷新");
+            if (box==null) say(p,fromLedger ? "请在账册蓝图页登记建材箱" :
+                    "请对准独立、未上锁的普通箱子或木桶 /ia crew 建材箱，再用 /ia crew 材料 刷新");
             if (!words[0].equals("开工")) {
-                p.sendSystemMessage(button("旋转90°","旋转").append(button("刷新材料","材料"))
+                if (!fromLedger) p.sendSystemMessage(button("旋转90°","旋转").append(button("刷新材料","材料"))
                         .append(button("确认开工","开工")).append(button("收图","收图")));
                 return 1;
             }
@@ -154,20 +330,45 @@ final class LineOrders {
                 return say(p,"工地各处需在建材箱 32 格内");
             var workers = level.getEntitiesOfClass(HandEntity.class,p.getBoundingBox().inflate(32),
                     h -> CrewOrders.eligible(h,band) && (!book.hasUUID("First") || book.getUUID("First").equals(h.getUUID())));
-            var hand = workers.stream().min(Comparator.comparing((HandEntity h)->h.recovery.hungry())
+            boolean reserveSecond=plan.cells().size()>=24 && book.hasUUID("Second") && !book.hasUUID("First");
+            var hand = workers.stream().min(Comparator.comparing((HandEntity h)->reserveSecond && h.getUUID().equals(book.getUUID("Second")))
+                    .thenComparing(h->h.recovery.hungry())
                     .thenComparingDouble(h->boxPos.distToCenterSqr(h.position()))).orElse(null);
             if (hand==null) return say(p,"需要附近空闲且处于干活状态的雇佣伙计，请检查主办人");
-            start(band,p.getUUID(),hand,plan);
+            if (words.length>2 || words.length==2 && !words[1].matches("[1-9]|1[0-9]|2[0-4]"))
+                return say(p,"开工 [人数上限]，可选 1 到 24 人");
+            start(band,p.getUUID(),hand,plan,words.length==2 ? Integer.parseInt(words[1]) : 0);
             BandData.get(level).setDirty();
-            drafts.remove(p);
-            BandNetwork.preview(p,List.of());
-            return say(p,hand.getName().getString()+" 已接单 "+plan.name()+(missing.isEmpty()?"，正在取料":"，材料放齐将自动施工"));
+            hide(p);
+            int size=Math.max(1,book.getCompound("Job").getInt("SiteSize"));
+            return say(p,hand.getName().getString()+" 已接单 "+plan.name()+"，"+size+" 人施工"+(missing.isEmpty()?"，正在取料":"，材料放齐将自动施工"));
         } catch (IllegalArgumentException bad) {
             return say(p,bad.getMessage());
         }
     }
 
+    // Allocate available pieces in build order: a single missing cable must not mark the entire run yellow.
+    static List<BandNetwork.Marker> markers(LinePlan plan, Map<BlockPos,String> obstacles,
+                                            Map<Block,Integer> needs, Map<Block,Integer> missing) {
+        var available = new HashMap<>(needs);
+        missing.forEach((block,count) -> available.merge(block,-count,Integer::sum));
+        var markers = new ArrayList<BandNetwork.Marker>();
+        for (var cell : plan.cells()) {
+            boolean shortfall = available.merge(cell.block(),-1,Integer::sum) < 0;
+            var problem = obstacles.get(cell.pos());
+            int color = problem != null ? 0xff504f : shortfall ? 0xffbc40 : 0x38ebbb;
+            var issue = problem != null ? problem.replace(" "+cell.pos().toShortString(),"")
+                    : shortfall ? "缺 "+missing.get(cell.block()) : "";
+            markers.add(new BandNetwork.Marker(cell.pos(),cell.state(),color,cell.links(),cell.front(),issue));
+        }
+        return markers;
+    }
+
     static void start(Band band, UUID issuer, HandEntity hand, LinePlan plan) {
+        start(band,issuer,hand,plan,0);
+    }
+
+    static void start(Band band, UUID issuer, HandEntity hand, LinePlan plan,int crewLimit) {
         var job = new CompoundTag();
         job.putUUID("Id",UUID.randomUUID());
         job.putUUID("Team",band.commander);
@@ -184,6 +385,7 @@ final class LineOrders {
         hand.jobs.routeTicks=0;
         hand.jobs.dispatchAfter=0;
         band.workOrder.put("Job",job);
+        LineSite.start(band,hand,plan,crewLimit);
     }
 
     private static Container store(ServerPlayer p,Band band) {

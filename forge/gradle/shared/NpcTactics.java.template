@@ -1,0 +1,126 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+
+/** Only changes the bow/melee transition for an already selected opponent. No target or movement writes. */
+public final class NpcTactics {
+    private static final String KEY = "AstraTactics";
+    private static final int TTL = 12000;
+    private static final Map<LivingEntity,Long> lastStrike = new WeakHashMap<>();
+
+    private NpcTactics() {}
+
+    // Flat approaches only. A fight in confined space does not teach open-ground tactics.
+    private static String terrain(LivingEntity actor, LivingEntity target) {
+        if (actor.isInWater() || target.isInWater()) return "Water";
+        var side = Direction.getNearest(target.getX()-actor.getX(),0,target.getZ()-actor.getZ()).getClockWise();
+        var feet = actor.blockPosition();
+        var level = actor.level();
+        return blocked(level,feet.relative(side)) || blocked(level,feet.relative(side.getOpposite())) ? "Tight" : "Open";
+    }
+
+    private static boolean blocked(net.minecraft.world.level.Level level,BlockPos p) {
+        return !level.hasChunkAt(p) || !level.getBlockState(p).getCollisionShape(level,p).isEmpty();
+    }
+
+    // Each sight ray is shorter than one chunk. Only the two diagonal corners can be unloaded.
+    private static boolean loaded(ServerLevel level,LivingEntity a,LivingEntity b) {
+        if ((a.getBlockX()>>4)==(b.getBlockX()>>4) || (a.getBlockZ()>>4)==(b.getBlockZ()>>4)) return true;
+        return level.hasChunkAt(new BlockPos(a.getBlockX(),a.getBlockY(),b.getBlockZ()))
+                && level.hasChunkAt(new BlockPos(b.getBlockX(),b.getBlockY(),a.getBlockZ()));
+    }
+
+    private static double recent(CompoundTag entry,long now) {
+        long age = now - entry.getLong("When");
+        if (age < 0 || age >= TTL) return 0;
+        return Mth.clamp(entry.getDouble("Bias"),-.4,.4) * (1-age/(double)TTL);
+    }
+
+    static double adjustment(PathfinderMob mob,LivingEntity target,double distanceSqr) {
+        if (!(target instanceof Enemy) || !mob.getPersistentData().contains(KEY)) return 0;
+        var book = mob.getPersistentData().getCompound(KEY);
+        var entry = book.getCompound(terrain(mob,target));
+        // Examples close to this decision have more weight than a distant shot or a point-blank blow.
+        double gap = Math.abs(Math.sqrt(distanceSqr)-entry.getFloat("Distance"));
+        return recent(entry,mob.level().getGameTime()) * Mth.clamp(1-gap/10,.25,1);
+    }
+
+    private static void learn(PathfinderMob pupil, LivingEntity teacher, String terrain, boolean shot,
+                              float distance, long now) {
+        var data = pupil.getPersistentData();
+        var book = data.getCompound(KEY);
+        var entry = book.getCompound(terrain);
+        boolean own = pupil == teacher;
+        double shift = recent(entry,now)*.5 + (shot ? -1 : 1)*(own ? .32 : .20);
+        entry.putDouble("Bias",Mth.clamp(shift,-.4,.4));
+        entry.putFloat("Distance",distance);
+        entry.putBoolean("Bow",shot);
+        entry.putLong("When",now);
+        entry.putUUID("Teacher",teacher.getUUID());
+        book.put(terrain,entry);
+        book.putLong("NextWatch",now+(own ? 120 : 60));
+        data.put(KEY,book);
+    }
+
+    /** Called after armor and absorption, only for teachers recognized by the owning mod. */
+    public static <T extends PathfinderMob> void observe(LivingDamageEvent event, Class<T> type, Predicate<T> trusted) {
+        var victim = event.getEntity();
+        var source = event.getSource();
+        if (!(event.getAmount()>0) || !(victim.level() instanceof ServerLevel level)
+                || !(victim instanceof Enemy) || victim.getType()==EntityType.CREEPER
+                || !(source.getEntity() instanceof LivingEntity teacher) || !teacher.isAlive() || teacher.isSpectator()
+                || teacher.level()!=level || teacher==victim || teacher.isAlliedTo(victim)
+                || teacher.isBaby() || teacher.isSleeping() || Math.abs(teacher.getY()-victim.getY())>.5
+                || victim instanceof NeutralMob neutral && !neutral.isAngryAt(teacher)) return;
+        boolean shot = source.is(DamageTypes.ARROW) && source.getDirectEntity() instanceof AbstractArrow arrow
+                && arrow.getOwner()==teacher && !arrow.shotFromCrossbow()
+                && teacher.isHolding(s->s.getItem() instanceof BowItem);
+        if (!shot && (source.getDirectEntity()!=teacher ||
+                !(source.is(DamageTypes.MOB_ATTACK) || source.is(DamageTypes.PLAYER_ATTACK)))) return;
+        float distance = teacher.distanceTo(victim);
+        if (distance>(shot ? 10 : 3.5) || distance<.5 || shot && distance<2) return;
+        long now = level.getGameTime();
+        var last = lastStrike.get(teacher);
+        if (last!=null && now>=last && now-last<20) return;
+        lastStrike.put(teacher,now);
+        if (!loaded(level,teacher,victim) || !NpcCombat.hasMeleeOpening(teacher,victim)) return;
+        String context = terrain(teacher,victim);
+        if (type.isInstance(teacher)) learn(type.cast(teacher),teacher,context,shot,distance,now);
+        if (teacher.isInvisible() || victim.isInvisible()) return;
+
+        // Hard limits apply before group checks and sight rays. No global roster or chunk search.
+        var nearby = new ArrayList<T>(12);
+        level.getEntities(EntityTypeTest.forClass(type),teacher.getBoundingBox().inflate(10,4,10),
+                m->m!=teacher && m!=victim && m.isAlive() && !m.isNoAi() && !m.isBaby() && !m.isSleeping()
+                        && m.distanceToSqr(teacher)<=100 && m.distanceToSqr(victim)<=144,nearby,12);
+        int taught = 0;
+        for (var pupil:nearby) {
+            if (pupil.isAlliedTo(victim) || pupil.hasEffect(MobEffects.BLINDNESS)
+                    || pupil.getPersistentData().getCompound(KEY).getLong("NextWatch")>now
+                    || !loaded(level,pupil,teacher) || !loaded(level,pupil,victim)
+                    || !trusted.test(pupil) || !NpcCombat.canNotice(pupil,teacher) || !NpcCombat.canNotice(pupil,victim))
+                continue;
+            learn(pupil,teacher,context,shot,distance,now);
+            if (++taught==4) break;
+        }
+    }
+}

@@ -1,5 +1,21 @@
 # 外星居民专用服压测
 
+## 跨任务协作与重启
+
+沿用下面的独立专用服配置。加入 `-PresidentPlayers=true -PresidentPlayerCount=8` 可在原有测区内布置 8 个模拟玩家，数量支持 1 到 8，默认 2。它们是 Forge FakePlayer，没有网络客户端。
+
+```powershell
+.\gradlew.bat --no-daemon --no-configuration-cache --max-workers=2 :runServer -I ../tools/server_fixtures/alien_load/forge.gradle -PdevThief=false -PdevShaders=false -PdevBundledMods=true -PresidentTrial=decision01 -PresidentTicks=1180 -PresponseDrill=true -PdecisionTrial=true -PplanetTrial=true -PexpansionTrial=true -PcolonyTrial=true -PgrowthTrial=true -PsettlementTrial=true -PresidentPlayers=true -PresidentPlayerCount=8
+```
+
+检查 `DECISION20_AID_OK`、`RESPONSE_OK`、`ALIEN_RESPONSE_OK`、四档 `ALIEN_TRIAL count` 和 `ALIEN_TRIAL_END`。输入 `save-all flush`，再用 `stop` 正常退出。同一命令增加 `-PverifyResidents=true` 从同一世界启动，检查 `DECISION20_RELOAD_OK`、`PLANET14_RELOAD_OK`、`ALIEN_RELOADED`。主办背包应为空，交付箱是 8，月球居民仍有 3。检查后照常保存停服。
+
+## 城市实测
+
+- 在下方专用服命令上加 `-PcityTrial=true`。单独选一个新的测试世界，不要和人群压测共用同一存档。保留相同参数，再带 `-PverifyResidents=true` 重启同一世界。夹具使用实际 GTCEu 和货运口，需要启用测试整合包。
+- 城市开工时仓库只够铺平台，验证无料不会空建，补料后检查房屋、工业区、市场、障碍物和第一台压缩机。向营地加入八位已登记互助的月球居民，再查扩建、第二条线、太空港、市贸缺口、每个方块和仓库结余。要求首轮出现 `CITY19_SHORT_OK`、`CITY19_GROWTH_OK`、`CITY19_MARKET_OK`、`CITY19_BUILD_OK`，第二轮出现 `CITY19_RELOAD_OK`。
+- 另用原人群压测及开拓参数跑真实联运。测试夹具在基线阶段异步预热实验场地，启动抢险后第 50 刻移除临时区块票。慢刻日志 `TICK19_SLOW` 分别列游戏和夹具时间，`TICK19_SAMPLE` 为抽样堆栈。两者都只出现在测试服。
+
 只在一次性的 Forge 开发服上运行。脚本会修改时间和刷怪规则、强制加载一片区块、布置据点并加入带有固定 UUID 的真实居民实体。它不会检查或备份已有玩家存档。不要用生产世界。
 
 从 `forge` 目录运行。每轮用全新的 `build/resident-trials/<编号>` 目录，准备已接受许可的测试服配置。测试采用原版平坦世界，草方块在 Y=-61，固定种子 532593，关结构生成，模拟和视距各 4，服务器仅监听本机。不要把这份关结构生成的配置用于自然建筑 GameTest。
@@ -15,6 +31,8 @@
 - 同一轮还须出现 `INDUSTRY_ALLOY_OK`、`INDUSTRY_WASH_OK`、`INDUSTRY_MULTI_OK` 和 `INDUSTRY_COOLANT_OK`。依次核对两步合金合成和换机、洗矿概率实收和空桶、独占总线交货、哈氏合金冷冻前后的两个流体仓。输入原料、模拟电网和断电由测试场提供。加工、抽取、产率与实际耗电交给格雷。测试场适配本仓库整合包的物品和配方，调整魔改配方后可能需要更新样品与断言。
 - 多线演练须出现 `FACTORY12_LINES_OK` 和 `FACTORY12_SHARED_OK`。前者验证四道工序加工青铜箔、提取水并行运行，订单序列化回读，250 mB 底量和 1000 mB 净增量，余料、空桶与货袋对账。后者要求两座成型冷冻机共用输入总线、每座有两个输出口，未经授权拒绝执行，授权后分批交付，月球居民实际交出唯一的热红钢锭，最后解除互锁。两者都通过才会记录 `ALIEN_RESPONSE_OK`。
 - 加入工厂托管演练后建议每档至少 `-PresidentTicks=1180`。检查 `FACTORY13_CONTROL_OK`、`FACTORY13_RESTOCK_OK`、`FACTORY13_CHEM_OK`、`FACTORY13_FREIGHT_OK` 和 `ALIEN_RESPONSE_OK`。维护仓设在检查前 10 个工作刻，预算只够一轮。实物核对包括补货两轮、装罐、退回空桶和月球库存。货运测试故意留空发射位，断言备货后没有假签收或再次发货。需要另测真实飞船的全航程。
+- 验证开拓时，在发展规划参数上加 `-PsettlementTrial=true`，首次与重启参数保持一致。取代直接在月面生成第三名居民的做法，改由地球轨道留守 1 人，另一人随真实运单迁往月面。综合测试月面先有 2 名居民，抢修另登记 2 名工程师，开工门槛设为 5。完整压测检查 `SETTLEMENT18_ARRIVAL_OK`、`SETTLEMENT18_REDIRECT_OK`、`SETTLEMENT18_DISASTER_OK` 和 `SETTLEMENT18_TOWN_OK`。独立工区仅有一名农夫，授权煤矿点 1 块，矿机桶补 2 份煤；两个候选址选远处矿点，施工中在仓库附近加入熔岩并核对停工，再清除危险。实物验收 51 块双院建筑和独立 LV 压缩线。二次启动检查 `SETTLEMENT18_TOWN_RELOAD_OK` 和 `SETTLEMENT18_RELOAD_OK`。另用新目录加 `-PflightOnly=true` 让月球基地从无人状态起步，轨道 3 人留 1 人并搭载 2 人，第一次出航时保存退出。重启核对 `SETTLEMENT18_PIONEERS_OK`、1 趟运输、10 块签收、9 块平台、原 UUID 到达且源端没有重复实体。测试夹具生成材料、试验地、模拟玩家及初始队伍，发行版不含这些代码。
+- 验证发展规划时，在下方多星球殖民地、扩建和联运压测参数上再加 `-PgrowthTrial=true`，首次和重启须一致。轨道扩产原阈值降到 1，实际可用库存为 10，人均储备 12，按在场人数计算预测线。月球先到 2 人，配船并改线后第 3 人才进场。供氧事故第一次补给用 8,000 EU 电池，电池剩余量不足额定单次输出时应继续放电，然后领用下一块电池。另有主世界独立矿区从 1 人增加到 2 人，提取 3 份煤后撤掉加载票，等待真实卸载至少 720 刻。重新加载核实实物后再取走 1 份煤。检查 `GROWTH17_CENSUS_OK`、`GROWTH17_EXPANSION_OK`、`GROWTH17_ROUTE_OK`、`GROWTH17_UNLOAD_OK`、`GROWTH17_RECONCILE_OK`、`GROWTH17_MINE_OK`、`GROWTH17_CELL_OK` 和重启后的 `GROWTH17_BOUNDS_OK`、 `GROWTH17_RELOAD_OK`。单独航行中断参数在这一模式下只验证联运和扩产，不加载独立矿区。
 - 验证多星球殖民地时，在下方联运和扩建参数基础上，两次启动都加 `-PcolonyTrial=true`。轨道仓库初始无铁锭，独立采收桶提供 9 锭，施工后的压缩机从零电量开始，互助居民从应急箱取电池。主世界另一条线只有 8 份煤，等待压缩订单唤醒矿工，核对相邻未授权矿石、铁镐磨损和成品。月面供氧机断电缺水，先空箱等候，再补入电池和水桶。必须看到 `COLONY16_POWER_OK`、`COLONY16_MINE_OK`、`COLONY16_OUTAGE_OK`、`COLONY16_AIR_OK` 及下方联运和重载结果。
 - 单独复测飞行中断时，用全新目录，两次启动都加 `-PflightOnly=true -PexpansionTrial=true -PcolonyTrial=true -PresidentPlayers=true`。首轮等到 `COLONY16_SAVE_IN_FLIGHT` 和 `ALIEN_TRIAL_END` 后执行 `save-all flush` 和 `stop`。第二次追加 `-PverifyResidents=true`，检查 `COLONY16_RESTART_OK` 的签收、航次、燃料、月面施工和仓库余量。这组不运行主世界矿区、供氧事故和分档压测。
 - 验证自主扩建时，在下方联运参数基础上，首轮和重启都加 `-PexpansionTrial=true`。首轮同时检验两个授权厂址、延迟提供双股锡线、真实 LV 压缩机施工及接单、两人到岗自动选月面工地、主发货口装货前封闭、备用口接手。测试设施提供初始物资、机器电量和重力装置供电。月球居民参与调度和公共卸货，受雇伙计施工。受阻退料后，脚本暂停施工伙计的实体更新，检查没有提前派工或扣料，再恢复更新核对最后一格。必须看到 `COLONY15_SHORTAGE_OK`、`COLONY15_EXPANSION_OK`、`COLONY15_SETTLE_OK`、`COLONY15_SWITCH_OK`、`COLONY15_RESUME_OK`、`PLANET14_BASE_OK` 和 `PLANET14_FLIGHT_OK`，重启先独立核对登记，再模拟回访并检查压缩机实体，应看到 `COLONY15_MACHINE_OK`、`PLANET14_CLAIM_OK` 和 `PLANET14_RELOAD_OK`。若只复现航次，可在新世界首轮加 `-PflightOnly=true`，不用于居民分档或重启测试。
