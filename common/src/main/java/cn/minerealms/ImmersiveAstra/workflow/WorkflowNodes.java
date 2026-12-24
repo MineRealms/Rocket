@@ -97,9 +97,23 @@ public final class WorkflowNodes {
                 "next:exec,failed:exec,request:text", "asset:route,value:number,timeout:number", "value=4,timeout=24000");
         define("bus_stock", "Freight", "logistics", "bus", "asset:text,item:item", "value:number",
                 "asset:bus,item:item", "item=minecraft:iron_ingot");
-        define("cargo_handoff", "Freight", "logistics", "bus", "in:exec,asset:text,destination:text,item:item,value:number",
+        define("cargo_handoff", "Freight", "logistics", "asset", "in:exec,asset:text,destination:text,item:item,value:number",
                 "next:exec,waiting:exec,failed:exec,moved:number",
-                "asset:bus,destination:bus,item:item,value:number", "item=minecraft:iron_ingot,value=4");
+                "asset:asset,destination:asset,item:item,value:number,timeout:number", "item=minecraft:iron_ingot,value=4,timeout=1200");
+        define("machine_stock", "Factory", "factory", "machine", "asset:text,item:item", "value:number",
+                "asset:machine,item:item", "item=minecraft:iron_ingot");
+        define("machine_status", "Factory", "factory", "machine", "asset:text", "value:text",
+                "asset:machine", "");
+        define("machine_progress", "Factory", "factory", "machine", "asset:text", "value:number,max:number",
+                "asset:machine", "");
+        define("machine_control", "Factory", "factory", "machine", "in:exec,asset:text", "next:exec,failed:exec",
+                "asset:machine,enabled:boolean", "enabled=true");
+        define("ae2_craft", "Factory", "factory", "bus", "in:exec,asset:text,item:item,value:number",
+                "next:exec,failed:exec,request:text", "asset:bus,item:item,value:number,timeout:number", "value=1,timeout=36000");
+        define("ae2_craft_wait", "Factory", "factory", "bus", "in:exec,request:text",
+                "next:exec,failed:exec,value:number,status:text", "timeout:number", "timeout=36000");
+        define("ae2_craft_status", "Factory", "factory", "bus", "request:text", "value:text",
+                "request:text", "");
         define("freight_wait", "Freight", "logistics", "route", "in:exec,request:text",
                 "next:exec,failed:exec,value:number,ship:text", "milestone:milestone,timeout:number", "milestone=complete,timeout=36000");
         define("wait_delivery", "Freight", "logistics", "route", "in:exec,asset:text", "next:exec,failed:exec",

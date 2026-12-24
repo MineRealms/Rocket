@@ -30,6 +30,13 @@ final class InterplanetaryFreight {
     record RoutePlan(UUID ship, UUID home, Endpoint source, Endpoint target) {
         boolean startsAtHome() { return home.equals(source.station()); }
 
+        boolean startsAtHome(String vesselBody) {
+            if (home.equals(source.station())) return true;
+            if (source.station() != null || vesselBody == null) return false;
+            String body = vesselBody.startsWith("immersiveastra:") ? vesselBody : "immersiveastra:" + vesselBody;
+            return body.equals(source.body());
+        }
+
         long travelTicks(MinecraftServer server) {
             if(CelestialService.freightTransferTicks(source.body(),target.body())<=0)return 0;
             return TransitPlan.duration(source.body(),target.body(),OrbitalVessels.drive(server.overworld(),ship));
@@ -100,6 +107,12 @@ final class InterplanetaryFreight {
         return vessel != null && vessel.owner().equals(actor)
                 && vessel.hull() == OrbitalShipyardTier.Hull.FREIGHTER
                 && vessel.phase() == OrbitalVessels.Phase.IN_SERVICE;
+    }
+
+    static boolean homeBodyMatches(String vesselBody, Endpoint source, Endpoint target) {
+        if (vesselBody == null || source == null || target == null) return false;
+        String home = vesselBody.startsWith("immersiveastra:") ? vesselBody : "immersiveastra:" + vesselBody;
+        return home.equals(source.body()) || home.equals(target.body());
     }
 
     static Endpoint endpoint(MinecraftServer server, FreightAddress address, UUID actor) {
