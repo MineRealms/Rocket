@@ -154,6 +154,10 @@ final class CommissionChecks {
             pipe.setBlocked(Direction.WEST,true);
             var w=new CrewOrder(level,hand,band);
             var port=IndustryPort.open(w,"机器");
+            var teach=FieldTeaching.command(player,band,new String[]{"教学","试车"});
+            t.assertTrue(teach.startsWith("已学会") && MethodTrial.preference(w,port,id)<0,teach);
+            t.assertTrue(!FieldTeaching.command(player,band,new String[]{"教学","试车"}).startsWith("已学会"),
+                    "Duplicate teaching credit");
             var audit=CommissionGT.inspect(w,port,sheet);
             t.assertTrue(audit.contains("流体管封闭 "+point.toShortString()) && pipe.isBlocked(Direction.WEST),
                     "Inspection missed or changed the sealed GT pipe "+audit);
@@ -170,8 +174,12 @@ final class CommissionChecks {
     }
 
     static void run(GameTestHelper t,boolean fluid) {
+        run(t,fluid,false);
+    }
+
+    static void run(GameTestHelper t,boolean fluid,boolean simultaneous) {
         var level=t.getLevel();
-        var base=t.absolutePos(new BlockPos(2,0,2)).atY(fluid?214:208);
+        var base=t.absolutePos(new BlockPos(2,0,2)).atY(simultaneous?232:fluid?214:208);
         var chunks=new HashSet<ChunkPos>();
         for (var at:BlockPos.betweenClosed(base.offset(-5,-1,-5),base.offset(5,-1,5))) {
             var chunk=new ChunkPos(at);
@@ -213,7 +221,8 @@ final class CommissionChecks {
         book.putUUID("First",hand.getUUID());
         var audit=CommissionGT.command(player,band,new String[]{"联检","机器",recipe.id.toString()});
         t.assertTrue(audit.contains("预检通过") && !book.contains("Job"),"Unexpected dispatch "+audit);
-        String order="试车 机器 "+recipe.id+(fluid?" 流体":"");
+        var failures=simultaneous?new FaultRig(t,player,band,base,machine):null;
+        String order="试车 机器 "+recipe.id+(fluid?" 流体":"")+(simultaneous?" 核管":"");
         var answer=CommissionGT.command(player,band,order.split(" "));
         t.assertTrue(book.getCompound("Job").contains("Trial"),answer);
         boolean[] blocked={false},outage={false},saved={false},interrupted={false};
@@ -222,7 +231,11 @@ final class CommissionChecks {
             var job=book.getCompound("Job");
             var lot=job.getCompound("Industrial").getCompound("Lot");
             var alert=job.getCompound("A").getString("LastAlert");
-            if (!blocked[0] && !fluid && alert.contains("副产物缓冲不足")) {
+            if (simultaneous) {
+                if (failures.step(job,side)) { blocked[0]=true;outage[0]=true; }
+                else t.assertTrue(!lot.hasUUID("Ticket") && hand.jobs.freight.isEmpty() && CrewOrder.count(stock,feed)==feed.getCount(),
+                        "Deducted goods before checking the remaining fault");
+            } else if (!blocked[0] && !fluid && alert.contains("副产物缓冲不足")) {
                 t.assertTrue(!lot.hasUUID("Ticket") && hand.jobs.freight.isEmpty() && CrewOrder.count(stock,feed)==feed.getCount(),
                         "Premature withdrawal");
                 blocked[0]=true;
@@ -266,6 +279,7 @@ final class CommissionChecks {
                         && trial.getList("ActualSide",10).size()==iron+1 && job.getInt("TrialStored")==1,
                         "Receipt including chance output did not match stock "+book.getString("TrialReceipt"));
             }
+            if (simultaneous) failures.verify(job);
             com.mojang.logging.LogUtils.getLogger().info("COMMISSION_TRIAL_OK fluid={} saved={} bufferFull={} outage={} midCycle={} receipt={}",
                     fluid,saved[0],blocked[0],outage[0],interrupted[0],book.getString("TrialReceipt"));
             data.removeHand(band,hand.getUUID());

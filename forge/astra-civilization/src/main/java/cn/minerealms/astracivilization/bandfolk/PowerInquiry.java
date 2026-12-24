@@ -18,6 +18,15 @@ final class PowerInquiry {
     }
 
     static String trace(CrewOrder w,BlockPos start) {
+        return trace(w.level,w.band.commander,start,null);
+    }
+
+    // A known endpoint is evidence only if its output actually faces this network.
+    static boolean linked(net.minecraft.server.level.ServerLevel level,UUID owner,BlockPos start,BlockPos wanted) {
+        return trace(level,owner,start,wanted).isEmpty();
+    }
+
+    private static String trace(net.minecraft.server.level.ServerLevel level,UUID owner,BlockPos start,BlockPos wanted) {
         var queue=new ArrayDeque<BlockPos>();
         var seen=new HashSet<BlockPos>();
         queue.add(start);
@@ -27,26 +36,27 @@ final class PowerInquiry {
         String empty=null;
         while (!queue.isEmpty() && cables<24) {
             var here=queue.removeFirst();
-            var tile=w.level.getBlockEntity(here);
+            var tile=level.getBlockEntity(here);
             if (tile instanceof CableBlockEntity) cables++;
             for (var dir:Direction.values()) {
                 if (tile instanceof CableBlockEntity cable && !cable.isConnected(dir)) continue;
                 if (here.equals(start)) {
-                    var input=GTCapabilityHelper.getEnergyContainer(w.level,start,dir);
+                    var input=GTCapabilityHelper.getEnergyContainer(level,start,dir);
                     if (input==null || !input.inputsEnergy(dir)) continue;
                 }
                 var at=here.relative(dir);
                 if (seen.contains(at)) continue;
-                if (!w.level.hasChunkAt(at) || !CrewSpace.mayUse(w.level,at,w.band.commander)) { unknown=true;continue; }
+                if (!level.hasChunkAt(at) || !CrewSpace.mayUse(level,at,owner)) { unknown=true;continue; }
                 var back=dir.getOpposite();
-                if (w.level.getBlockEntity(at) instanceof CableBlockEntity next) {
+                if (level.getBlockEntity(at) instanceof CableBlockEntity next) {
                     if (next.isConnected(back) && seen.add(at)) queue.addLast(at);
                     continue;
                 }
-                if (!w.level.getBlockState(at).hasBlockEntity()) continue;
-                if (!FactoryGT.allowed(w.level,at,w.band.commander)) { unknown=true; continue; }
-                var source=GTCapabilityHelper.getEnergyContainer(w.level,at,back);
+                if (!level.getBlockState(at).hasBlockEntity()) continue;
+                if (!FactoryGT.allowed(level,at,owner)) { unknown=true; continue; }
+                var source=GTCapabilityHelper.getEnergyContainer(level,at,back);
                 if (source==null || !source.outputsEnergy(back) || source.getOutputVoltage()<=0) continue;
+                if (wanted!=null && at.equals(wanted) && source.getEnergyStored()==0) return "";
                 if (source.getEnergyStored()>0) return "上游 "+at.toShortString()+" 有储能，检查输出档位、线损和负载";
                 empty="输出端 "+at.toShortString()+" 储能为零，请检查上游供能或燃料";
             }

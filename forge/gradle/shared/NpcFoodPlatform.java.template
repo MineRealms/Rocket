@@ -1,0 +1,33 @@
+package @PACKAGE@;
+
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
+
+final class NpcFoodPlatform {
+    private NpcFoodPlatform() {}
+
+    static int nutrition(ItemStack stack, Mob mob) {
+        var food = stack.getFoodProperties(mob);
+        return food == null ? 0 : food.getNutrition();
+    }
+
+    static boolean safeFood(ItemStack stack, Mob mob) {
+        var food = stack.getFoodProperties(mob);
+        return food != null && food.getNutrition() > 0 && food.getEffects().stream()
+                .noneMatch(effect -> effect.getFirst() != null
+                        && effect.getFirst().getEffect().getCategory() == MobEffectCategory.HARMFUL);
+    }
+
+    static boolean ordinary(ItemStack stack) {
+        if (stack.hasCustomHoverName()) return false;
+        var tag = stack.getTag();
+        return tag == null || !tag.contains("display") && !tag.contains("BlockEntityTag")
+                && !tag.contains("EntityTag") && !tag.contains("AttributeModifiers")
+                && !tag.contains("StoredEnchantments") && !NpcFood.privateData(tag);
+    }
+
+    static boolean same(ItemStack first, ItemStack second) { return ItemStack.isSameItemSameTags(first, second); }
+
+    static ItemStack remainder(ItemStack original, ItemStack completed, Mob eater) { return completed; }
+}

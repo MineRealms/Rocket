@@ -35,12 +35,23 @@ public final class CrewPort {
                         || cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent.toleratesVenus(entity,level));
                 reply.putBoolean("Safe",nativeSafe || climate.breathable() && climate.temperate());
             }
-            case "residentReport" -> {
+            case "residentReport", "residentMood", "residentComfort", "residentWitness", "residentNeeds", "residentIntent", "residentOffer", "residentThinking", "residentBiography" -> {
                 if (level.getPlayerByUUID(owner) instanceof ServerPlayer player
                         && entity instanceof net.minecraft.world.entity.PathfinderMob resident
                         && resident.level()==level && player.isAlive() && !player.isSpectator()
                         && player.distanceToSqr(resident)<=9 && player.hasLineOfSight(resident))
-                    reply.putString("Report",cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.interview(resident));
+                    reply.putString("Report",op.equals("residentReport")
+                            ?cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.interview(resident)
+                            :cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.conversation(resident,player,switch(op) {
+                                case "residentWitness" -> "刚才发生了什么";
+                                case "residentNeeds" -> "需要什么";
+                                case "residentIntent" -> "打算做什么";
+                                case "residentOffer" -> "我能帮忙吗";
+                                case "residentThinking" -> "思考";
+                                case "residentBiography" -> "人生";
+                                case "residentComfort" -> "安慰";
+                                default -> "心情";
+                            }));
             }
             case "sponsor" -> {
                 if (level.getPlayerByUUID(owner) instanceof ServerPlayer player && entity instanceof net.minecraft.world.entity.PathfinderMob resident
@@ -60,6 +71,7 @@ public final class CrewPort {
                 if (op.equals("consume") && !safe && LunarEVA.protectedEntity(entity) && EvaSuitPower.consumeSecond(armor))
                     armor.getOrCreateTag().putInt("UsedSeconds",LunarEVA.CAPACITY_SECONDS-LunarEVA.remainingSeconds(armor)+1);
                 reply.putBoolean("Safe",safe);
+                reply.putBoolean("Protected",LunarEVA.protectedEntity(entity));
                 reply.putInt("Seconds", (int)Math.min(LunarEVA.remainingSeconds(armor),
                         EvaSuitPower.get(armor)/EvaSuitPower.CONSUMPTION_PER_SECOND));
             }

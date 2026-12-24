@@ -355,8 +355,9 @@ if __name__=='__main__':
     before={s.split()[0]:data[s.split()[0]] for s in briefs}
     assert set(before)=={p.stem for p in (ART/'original').glob('*.png')}
     for entry in briefs:paint(entry,data[entry.split()[0]])
-    from bandfolk import uniforms, DEST, roles, humanoid
+    from bandfolk import uniforms, DEST, roles, humanoid, classic_face
     uniforms()
+    uniforms(acting=True)
     data.update({role:humanoid() for role in roles})
     cache=ART.parents[1]/'.local-cache/p1'
     cache.mkdir(exist_ok=True,parents=True)
@@ -366,7 +367,21 @@ if __name__=='__main__':
             pack.writestr('pack.mcmeta',json.dumps({'pack':{'pack_format':15,'description':f'Immersive Astra  /  Fauna  /  {key}'}}))
             for name in before:
                 pack.write(path/f'{name}.png',f'assets/immersiveastra/textures/entity/{name}.png')
+            if key == '32x':
+                pack.write(OUT/'resident_faces.v1', 'assets/immersiveastra/textures/entity/resident_faces.v1')
             for name in roles:
                 skins=ART/'bandfolk' if key=='classic' else DEST
                 pack.write(skins/f'{name}.png',f'assets/bandfolk/textures/entity/{name}.png')
-    print(len(before)+len(roles),'UV skins and two switchable packs')
+                if name.startswith('hand_'):
+                    clean=classic_face(name) if key=='classic' else (DEST/'acting'/f'{name}.png').read_bytes()
+                    pack.writestr(f'assets/bandfolk/textures/entity/acting/{name}.png',clean)
+    # The archive of original skins includes aliens with older UV layouts.
+    # A uniforms-only pack can coexist with the two supported Frontier packs.
+    with ZipFile(cache/'Astra-fauna-classic.zip') as archive, \
+            ZipFile(cache/'Bandfolk-Hands-16x.zip', 'w', ZIP_DEFLATED) as pack:
+        pack.writestr('pack.mcmeta', json.dumps({'pack': {'pack_format': 15,
+                'description': 'Bandfolk | 16x hand uniforms and expressions'}}))
+        for asset in archive.namelist():
+            if asset.startswith('assets/bandfolk/'):
+                pack.writestr(asset, archive.read(asset))
+    print(len(before)+len(roles),'UV skins and three switchable packs')

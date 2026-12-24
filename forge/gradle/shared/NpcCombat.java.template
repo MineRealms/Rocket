@@ -47,6 +47,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -69,6 +70,9 @@ public final class NpcCombat {
     private int nextFiringPosition;
     private LivingEntity firingTarget;
     private BlockPos firingPosition;
+    private Path firingRoute;
+    private BlockPos blockedShot;
+    private int blockedUntil;
     private int nextPillarPath;
     private NpcRescue ascent;
     private LivingEntity climbingTo;
@@ -171,7 +175,8 @@ public final class NpcCombat {
     }
 
     public boolean shoot(ServerLevel level, LivingEntity target, @Nullable ServerPlayer issuer) {
-        if (mob.isBaby() || mob.distanceToSqr(target) <= 4 && hasMeleeOpening(mob, target) || !inBowRange(target)
+        if (mob.isBaby() || mob.tickCount < blockedUntil && mob.blockPosition().equals(blockedShot)
+                || mob.distanceToSqr(target) <= 4 && hasMeleeOpening(mob, target) || !inBowRange(target)
                 || isStealthyThief(target) && !canSee(mob, target)) {
             stopBow();
             return false;
@@ -211,6 +216,14 @@ public final class NpcCombat {
             shot.shoot(velocity.x, velocity.y, velocity.z, (float)velocity.length(), .5f);
         } else {
             shot.shoot(delta.x, delta.y + delta.horizontalDistance() * .14, delta.z, 1.55f, 1.5f);
+        }
+        // Check the actual launch velocity (including spread) before spending ammunition.
+        if (!safeTrajectory(level, shot, target)) {
+            blockedShot = mob.blockPosition();
+            blockedUntil = mob.tickCount + 16;
+            nextFiringPosition = 0;
+            stopBow();
+            return false;
         }
         // Orders can be canceled or replaced while an arrow is already in flight.
         if (issuer != null) stamp(shot, target, issuer);
@@ -258,6 +271,35 @@ public final class NpcCombat {
         return clearShot(level, target, mob.getEyePosition().add(0, -.1, 0));
     }
 
+    private boolean safeTrajectory(ServerLevel level, AbstractArrow shot, LivingEntity target) {
+        Vec3 start = shot.position(), speed = shot.getDeltaMovement();
+        var bounds = new AABB(start, target.getEyePosition()).inflate(3, 4, 3);
+        var others = new ArrayList<LivingEntity>(8);
+        level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(LivingEntity.class), bounds,
+                e -> e != target && e != mob && e.isAlive() && !e.isSpectator(), others, 24);
+        if (others.isEmpty()) return true;
+        if (others.size() == 24) return false;
+        var swept = new ArrayList<AABB>(others.size());
+        for (var other : others) {
+            swept.add(other.getBoundingBox().inflate(.35).expandTowards(other.getDeltaMovement().scale(3)));
+        }
+        // Predict only to the opponent. Bodies behind the intended impact do not obstruct the lane.
+        var hitbox = target.getBoundingBox().inflate(.25);
+        var direction = target.getBoundingBox().getCenter().subtract(start);
+        for (int tick = 0; tick < 40; tick++) {
+            var end = start.add(speed);
+            var hit = hitbox.clip(start, end);
+            var stop = hit.orElse(end);
+            for (var body : swept) {
+                if (body.contains(start) || body.clip(start, stop).isPresent()) return false;
+            }
+            if (hit.isPresent() || end.subtract(target.getBoundingBox().getCenter()).dot(direction) >= 0) break;
+            start = end;
+            speed = speed.scale(.99).add(0, -.05, 0);
+        }
+        return true;
+    }
+
     @Nullable private Vec3 clearShot(ServerLevel level, LivingEntity target, Vec3 origin) {
         var torso = target.position().add(0, target.getBbHeight() * .55, 0);
         var eyes = target.getEyePosition();
@@ -273,14 +315,15 @@ public final class NpcCombat {
     public boolean takeFiringPosition(ServerLevel level, LivingEntity target, Predicate<BlockPos> allowed) {
         if (mob.distanceToSqr(target) <= 9 || !inReachOfPursuit(mob, target, NpcSight.VIEW_RANGE)) return false;
         var navigation = mob.getNavigation();
-        if (firingTarget == target && !navigation.isDone() && java.util.Objects.equals(firingPosition, navigation.getTargetPos()))
+        if (firingTarget == target && !navigation.isDone() && navigation.getPath() == firingRoute
+                && allowed.test(firingPosition))
             return true;
         if (mob.tickCount < nextFiringPosition) return false;
         nextFiringPosition = mob.tickCount + 16 + (mob.getId() & 7);
         if (!hasUsableBow()) return false;
 
         var delta = target.position().subtract(mob.position()).multiply(1, 0, 1);
-        var toward = delta.normalize();
+        var toward = delta.lengthSqr() < .01 ? Vec3.directionFromRotation(0, mob.getYHeadRot()) : delta.normalize();
         var side = new Vec3(-toward.z, 0, toward.x);
         if ((mob.getId() & 1) != 0) side = side.reverse();
         // The visible enemy can be beyond the navigator's path search budget.
@@ -288,17 +331,21 @@ public final class NpcCombat {
         boolean advance = !inBowRange(target);
         var origin = advance ? mob.position().add(toward.scale(Math.max(2, delta.length() - BOW_RANGE + 2)))
                              : mob.position();
-        for (double offset : advance ? new double[]{0, 2, -2, 4, -4} : new double[]{2, -2, 4, -4}) {
-            var pos = BlockPos.containing(origin.add(side.scale(offset)));
-            if (!level.hasChunkAt(pos) || !allowed.test(pos)
-                    || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) continue;
+        int paths = 0;
+        boolean raised = isRaised(mob, target);
+        double[] offsets = advance ? new double[]{0, 2, -2, 4, -4} : new double[]{2, -2, 4, -4};
+        for (int i = 0; i < offsets.length * (raised ? 3 : 1); i++) {
+            int dy = i < offsets.length ? 0 : i < 2 * offsets.length ? 1 : -1;
+            var pos = BlockPos.containing(origin.add(side.scale(offsets[i % offsets.length])).add(0, dy, 0));
+            if (!level.hasChunkAt(pos) || !allowed.test(pos) || !NpcFormation.safe(level, mob, pos)) continue;
             var feet = Vec3.atBottomCenterOf(pos);
-            if (!level.noCollision(mob, mob.getBoundingBox().move(feet.subtract(mob.position())))
-                    || clearShot(level, target, feet.add(0, mob.getEyeHeight() - .1, 0)) == null) continue;
+            if (clearShot(level, target, feet.add(0, mob.getEyeHeight() - .1, 0)) == null) continue;
+            if (++paths > 4) return false;
             var path = navigation.createPath(pos, 0);
             if (path == null || !path.canReach() || !navigation.moveTo(path, 1.1)) continue;
             firingTarget = target;
             firingPosition = pos;
+            firingRoute = navigation.getPath();
             return true;
         }
         return false;
@@ -423,6 +470,12 @@ public final class NpcCombat {
     }
 
     public boolean retreatToSafety(ServerLevel level, LivingEntity danger, Predicate<BlockPos> allowed) {
+        return retreatToSafety(level, danger, allowed, null);
+    }
+
+    public boolean retreatToSafety(ServerLevel level, LivingEntity danger, Predicate<BlockPos> allowed,
+                                   @Nullable BlockPos cover) {
+        if (cover != null && allowed.test(cover) && escapeAlongPath(danger, Vec3.atBottomCenterOf(cover))) return true;
         Vec3 coveredGround = null;
         Vec3 openGround = null;
         double coverDistance = 0;
@@ -567,6 +620,12 @@ public final class NpcCombat {
     }
 
     public void clearMovement() {
+        if (firingRoute != null && mob.getNavigation().getPath() == firingRoute) mob.getNavigation().stop();
+        firingRoute = null;
+        firingTarget = null;
+        firingPosition = null;
+        blockedShot = null;
+        blockedUntil = 0;
         ascent = null;
         climbingTo = null;
         dropLanding = null;

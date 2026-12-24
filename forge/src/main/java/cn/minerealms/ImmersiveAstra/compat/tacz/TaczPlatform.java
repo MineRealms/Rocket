@@ -26,7 +26,9 @@ public final class TaczPlatform {
     private TaczPlatform() {}
 
     public static void register(IEventBus bus, net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext context) {
-        bus.addListener(TaczPlatform::setup);
+        // The saved retrofit ingredient is needed with GT even when TaCZ is absent.
+        // Resolving TaczRetrofit without GT also resolves GT's recipe capability classes.
+        if (ModList.get().isLoaded("gtceu")) bus.addListener(TaczPlatform::setup);
         if (!ModList.get().isLoaded("tacz")) return;
         context
                 .registerConfig(ModConfig.Type.COMMON, SPEC, "immersiveastra-tacz.toml");
@@ -51,7 +53,7 @@ public final class TaczPlatform {
 
     static boolean enabled() { return ENABLED.get(); }
     static boolean recoil() { return RECOIL.get(); }
-    static boolean retrofit() { return RETROFIT.get(); }
+    static boolean retrofit() { return ModList.get().isLoaded("gtceu") && RETROFIT.get(); }
 
     static double gravity(ServerPlayer p) {
         if (cn.minerealms.ImmersiveAstra.station.StationGravity.hasField(p)) return 1;

@@ -1,0 +1,41 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:martian_lantern_seeds",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:martian_salt_tuber",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:dustroot_seeds",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:silvermoss_spores",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_dusk_berry",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_frost_cap",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:sulfur_cress",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:prism_grain",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:europan_iceleaf",
+      "required": false
+    }
+  ]
+}

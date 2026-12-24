@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:proxima_frost_cap",
+      "required": false
+    }
+  ]
+}

@@ -171,7 +171,9 @@ public final class HabitatController extends BlockEntity {
         if (supplied && shareReserve && kind == Kind.DISTRICT) Habitats.distribute(level, this);
         if (wet && snapshot().growing() && now >= nextEcology) {
             nextEcology = now + 80;
-            HabitatEcology.irrigate(level, this);
+            int irrigationBudget = Math.min(water.getFluidAmount(), kind.water * 4);
+            int irrigated = HabitatEcology.irrigate(level, this, irrigationBudget);
+            if (irrigated > 0) water.drain(irrigated, IFluidHandler.FluidAction.EXECUTE);
         }
         if (previousSignal != signal()) level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
         setChanged();

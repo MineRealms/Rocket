@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -32,6 +33,11 @@ public final class FarmRecipes {
         return type instanceof GTRecipeType gt ? gt : null;
     }
 
+    private static Item item(String path) {
+        var key = ResourceLocation.fromNamespaceAndPath(IA.MODID, path);
+        return BuiltInRegistries.ITEM.containsKey(key) ? BuiltInRegistries.ITEM.get(key) : Items.AIR;
+    }
+
     public static void register(Consumer<FinishedRecipe> out) {
         GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("hydroponic_beds"))
                 .inputItems(MARL.get().asItem(), 4).inputItems(plate, GTMaterials.StainlessSteel, 4)
@@ -48,10 +54,27 @@ public final class FarmRecipes {
             house.recipeBuilder(id("tuber_harvest")).inputItems(TUBER.get()).circuitMeta(5)
                     .inputFluids(GTMaterials.Water.getFluid(2000)).outputItems(TUBER.get(), 7)
                     .duration(1200).EUt(120).save(out);
+            house.recipeBuilder(id("dusk_berry_harvest")).inputItems(ProximaFrontier.BERRY.get()).circuitMeta(6)
+                    .inputFluids(GTMaterials.Water.getFluid(2000)).outputItems(ProximaFrontier.BERRY.get(), 7)
+                    .duration(1000).EUt(120).save(out);
+            house.recipeBuilder(id("frost_cap_harvest")).inputItems(ProximaFrontier.CAP.get()).circuitMeta(7)
+                    .inputFluids(GTMaterials.Water.getFluid(2000)).outputItems(ProximaFrontier.CAP.get(), 7)
+                    .duration(1200).EUt(120).save(out);
+            var dustroot = item("dustroot");
+            var seeds = item("dustroot_seeds");
+            if (dustroot != Items.AIR && seeds != Items.AIR) {
+                house.recipeBuilder(id("dustroot_harvest")).inputItems(seeds).circuitMeta(8)
+                        .inputFluids(GTMaterials.Water.getFluid(2000)).outputItems(seeds)
+                        .outputItems(dustroot, 6).duration(1200).EUt(120).save(out);
+            }
         }
         var slicer = machine("slicer");
         if (slicer != null) slicer.recipeBuilder(id("tuber_slices")).inputItems(TUBER.get())
                 .outputItems(CHIPS.get(), 3).duration(40).EUt(16).save(out);
+
+        var microwave = machine("microwave");
+        if (microwave != null) microwave.recipeBuilder(id("microwaved_tuber")).inputItems(TUBER.get())
+                .outputItems(BAKED.get()).duration(100).EUt(30).save(out);
 
         var cooker = machine("multicooker");
         if (cooker != null) {
@@ -69,6 +92,11 @@ public final class FarmRecipes {
             kitchen.recipeBuilder(id("lantern_pita")).inputItems(bun, 2).inputItems(BAKED.get())
                     .inputItems(FRUIT.get()).inputItems(ProximaFrontier.CAP.get())
                     .outputItems(POCKET.get(), 2).duration(100).EUt(30).save(out);
+        }
+        var loaf = item("proxima_night_loaf");
+        if (kitchen != null && loaf != Items.AIR) {
+            kitchen.recipeBuilder(id("night_loaf")).inputItems(Items.BREAD).inputItems(ProximaFrontier.CAP.get(), 2)
+                    .outputItems(loaf).duration(100).EUt(30).save(out);
         }
     }
 }

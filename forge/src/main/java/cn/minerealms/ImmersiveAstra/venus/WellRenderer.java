@@ -1,10 +1,10 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -24,6 +24,14 @@ public final class WellRenderer extends MobRenderer<VenusActor, WellRenderer.Rig
     private WellRenderer(EntityRendererProvider.Context ctx, DeepVenus.Kind kind) {
         super(ctx, new Rig(kind), kind.wild() ? .38f : .45f);
         texture = VenusContent.id("textures/entity/" + kind.id + ".png");
+        if (!kind.wild()) model.expressions(switch (kind) {
+            case WELL_PATROL -> AlienFace.Style.PATROL;
+            case LIGHT_GATHERER -> AlienFace.Style.GATHERER;
+            case SILENT_PRIEST -> AlienFace.Style.PRIEST;
+            case ECHO_GUARD -> AlienFace.Style.ECHO;
+            case BLIND_PRELATE -> AlienFace.Style.PRELATE;
+            default -> throw new IllegalArgumentException(kind.id);
+        }, texture);
         if (kind.focus != null) addLayer(new ResidentWeaponLayer<>(this, ctx.getItemInHandRenderer(), true));
     }
 
@@ -51,7 +59,7 @@ public final class WellRenderer extends MobRenderer<VenusActor, WellRenderer.Rig
         }
     }
 
-    static final class Rig extends HierarchicalModel<VenusActor> implements ArmedModel {
+    static final class Rig extends AlienFace.Model<VenusActor> implements ArmedModel {
         private final ModelPart root;
         private final ModelPart[] segments;
 
@@ -100,10 +108,20 @@ public final class WellRenderer extends MobRenderer<VenusActor, WellRenderer.Rig
                 }
                 default -> {
                     float stride = Mth.cos(swing*.66f)*amount;
-                    root.getChild("head").yRot = yaw*Mth.DEG_TO_RAD;
-                    root.getChild("head").xRot = pitch*Mth.DEG_TO_RAD;
-                    root.getChild("right_arm").xRot = casting ? -1.38f : -.42f-stride*.72f;
-                    root.getChild("left_arm").xRot = casting ? -1.14f : stride*.72f;
+                    var head = root.getChild("head");
+                    var body = root.getChild("body");
+                    var right = root.getChild("right_arm");
+                    var left = root.getChild("left_arm");
+                    resetPosture(body, right, left);
+                    head.yRot = yaw*Mth.DEG_TO_RAD;
+                    head.xRot = pitch*Mth.DEG_TO_RAD;
+                    right.xRot = casting ? -1.38f : -.42f-stride*.72f;
+                    left.xRot = casting ? -1.14f : stride*.72f;
+                    acting.apply(actor, age, head, body, right, left, casting || AlienFace.busy(actor));
+                    if (casting) {
+                        head.yRot = yaw*Mth.DEG_TO_RAD;
+                        head.xRot = pitch*Mth.DEG_TO_RAD;
+                    }
                     root.getChild("right_leg").xRot = stride;
                     root.getChild("left_leg").xRot = -stride;
                     if (actor.kind == DeepVenus.Kind.BLIND_PRELATE) {

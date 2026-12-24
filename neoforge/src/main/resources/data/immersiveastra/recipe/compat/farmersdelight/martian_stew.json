@@ -1,0 +1,39 @@
+{
+  "type": "farmersdelight:cooking",
+  "recipe_book_tab": "meals",
+  "ingredients": [
+    {
+      "tag": "immersiveastra:foods/cooked_root_vegetables"
+    },
+    {
+      "item": "immersiveastra:martian_lantern_fruit"
+    },
+    {
+      "type": "neoforge:compound",
+      "children": [
+        {
+          "item": "immersiveastra:proxima_frost_cap"
+        },
+        {
+          "item": "minecraft:carrot"
+        }
+      ]
+    }
+  ],
+  "result": {
+    "id": "immersiveastra:martian_stew",
+    "count": 1
+  },
+  "container": {
+    "id": "minecraft:bowl",
+    "count": 1
+  },
+  "experience": 0.3,
+  "cookingtime": 200,
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "farmersdelight"
+    }
+  ]
+}

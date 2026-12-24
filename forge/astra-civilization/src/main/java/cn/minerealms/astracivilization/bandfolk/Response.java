@@ -220,15 +220,17 @@ final class Response {
         var data=BandData.get(world);
         if (gt()) CitySurvey.tick(world);
         for (var band:data.bands()) {
+            if (band.workOrder.contains("StockInquiry") && Math.floorMod(world.getGameTime()+band.commander.hashCode(),20)==0)
+                StockInquiry.review(world,band);
             if (band.workOrder.contains("Office") && gt()) FactoryOffice.tick(world,band);
-            if (!band.workOrder.contains("Responders")) continue;
+            if (!band.workOrder.contains("Responders") && !band.workOrder.getBoolean("AirFirst")) continue;
             if (Math.floorMod(world.getGameTime()+band.commander.hashCode(),5)!=0) {
                 if (band.workOrder.contains("Job")) for (var duty:FactoryFleet.jobs(band.workOrder.getCompound("Job")))
                     Watch.sustain(world,band,duty);
                 continue;
             }
             var board=band.workOrder.getCompound("Responders");
-            if (board.isEmpty()) continue;
+            if (board.isEmpty() && !band.workOrder.getBoolean("AirFirst")) continue;
             var cache=locations.computeIfAbsent(band,b->new HashMap<>());
             if (cache.size()>board.size()) cache.keySet().removeIf(id->!board.hasUUID(id.toString()));
             var byLevel=new HashMap<ServerLevel,List<PathfinderMob>>();
@@ -241,6 +243,7 @@ final class Response {
                         && kit.hasUUID("Issuer") && band.canManage(kit.getUUID("Issuer")) && willing(level,mob,band))
                     byLevel.computeIfAbsent(level,k->new ArrayList<>()).add(mob);
             }
+            AirIncident.unmanned(world,band,byLevel);
             var log=band.workOrder.getCompound("ResponseLog");
             var status=new StringJoiner("  ");
             for (var entry:byLevel.entrySet()) new Watch(entry.getKey(),band,log,entry.getValue(),status).run();

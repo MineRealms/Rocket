@@ -57,6 +57,20 @@ final class HandStorage {
         return hasLock(level, pos) || partner != null && hasLock(level, partner);
     }
 
+    static boolean unlocks(ServerLevel level, BlockPos pos, HandEntity worker) {
+        var partner=otherHalf(level,pos);
+        return opensHalf(level,pos,worker) && (partner==null || opensHalf(level,partner,worker));
+    }
+
+    private static boolean opensHalf(ServerLevel level, BlockPos pos, HandEntity worker) {
+        if (!(level.getBlockEntity(pos) instanceof BaseContainerBlockEntity inventory)) return true;
+        var lock=net.minecraft.world.LockCode.fromTag(inventory.saveWithoutMetadata(level.registryAccess()));
+        if(lock.unlocksWith(worker.getMainHandItem()) || lock.unlocksWith(worker.getOffhandItem())) return true;
+        for(Container bag:java.util.List.of(worker.getInventory(),worker.valuables,worker.provisions))
+            for(int slot=0;slot<bag.getContainerSize();slot++) if(lock.unlocksWith(bag.getItem(slot))) return true;
+        return false;
+    }
+
     private static boolean hasLock(ServerLevel level, BlockPos pos) {
         return level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof BaseContainerBlockEntity inventory
                 && !inventory.saveWithoutMetadata(level.registryAccess()).getString("Lock").isEmpty();

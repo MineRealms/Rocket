@@ -72,6 +72,8 @@ public final class Bandfolk {
         RebelSpawns.register(bus);
         BandConfig.load();
         BandNetwork.register();
+        cn.minerealms.astracivilization.storage.ResidentPose.register(ID,
+                mob -> mob instanceof HandEntity hand && hand.mind != null ? hand.mind.social : null);
         bus.addListener((EntityAttributeModificationEvent event) -> {
             if (!event.has(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE))
                 event.add(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE, 1);

@@ -409,8 +409,8 @@ final class HandRecovery {
     }
 
     private void consume(ItemStack stack) {
-        int nutrition = NpcMedicine.administer(stack, hand);
-        if (nutrition > 0) hand.setHunger(hand.hunger() - Math.max(20, nutrition * 8));
+        int nutrition = NpcMedicine.administer(stack, hand, hand.provisions);
+        if (nutrition > 0) hand.setHunger(hand.hunger() - (int) Math.min(100L, nutrition * 8L));
         nextUse = hand.tickCount + 60;
         restTicks = 0;
     }

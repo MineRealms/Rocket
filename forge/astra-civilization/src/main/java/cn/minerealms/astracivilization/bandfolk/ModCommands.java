@@ -19,7 +19,7 @@ final class ModCommands {
         event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("crew")
                 .executes(ctx -> CrewOrders.command(ctx.getSource().getPlayerOrException(), "帮助"))
                 .then(Commands.argument("message", StringArgumentType.greedyString())
-                        .suggests((ctx,builder) -> SharedSuggestionProvider.suggest(java.util.List.of("帮助","心声","蓝图","预览","框选","记录","建材箱","材料","协作箱","熔炉","协作","主办","协办","交付箱","补货","月球","进度","仓库","取消","机器","机器2","机器3","机器4","工厂","基地","联产","并线","流体","流体交付罐","共享仓口","批次上限","值守站","避难点","互助","互助供料","收回互助","协作借料","教学","常备","采购","停供"),builder))
+                        .suggests((ctx,builder) -> SharedSuggestionProvider.suggest(java.util.List.of("帮助","对话","思考","人生","怎么了","我能帮忙吗","需要什么","打算做什么","刚才发生了什么","心声","蓝图","预览","框选","记录","建材箱","材料","协作箱","熔炉","协作","主办","协办","交付箱","补货","月球","进度","仓库","取消","发电机","机器","机器2","机器3","机器4","工厂","基地","联产","并线","流体","流体交付罐","共享仓口","批次上限","值守站","避难点","互助","互助供料","收回互助","协作借料","教学","常备","采购","停供"),builder))
                         .executes(ctx ->
                         CrewOrders.command(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message"))))));
         event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("errand")

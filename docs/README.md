@@ -28,7 +28,7 @@
 | 出发前 | [目的地和返回路线](53-planet-expeditions.md) · [环境与采气](58-planet-environment.md) · [天气和防护](planet-weather.md) |
 | 资源和工业 | [当地原料](40-planetary-materials.md) · [现场采样](57-planet-industries.md) · [太空矿机](41-space-mining.md) · [月球工业配方](31-lunar-industrial-recipes.md) · [制造等级](39-lv-uhv-manufacturing.md) |
 | 文明与遗址 | [月球古都](lunar-resonance.md) · [火星赤穹城](mars-city-redvault.md) · [星际交易所](mars-exchange.md) · [金星深井](venus-wells.md) · [琉璃圣城](venus-glaze-city.md) |
-| 野外与居民 | [水星](mercury-frontier.md) · [比邻星 b](proxima-frontier.md) · [宜居化](41-planetary-habitats.md) · [原住民](bandfolk/README.md) · [星际劫掠者](interstellar-raiders.md) |
+| 野外与居民 | [水星](mercury-frontier.md) · [比邻星 b](proxima-frontier.md) · [宜居化](41-planetary-habitats.md) · [农业与食物兼容](food-compatibility.md) · [原住民](bandfolk/README.md) · [星际劫掠者](interstellar-raiders.md) |
 | 选装玩法 | [亚尔夫海姆](alfheim-gate.md) · [魔法推进](37-pollution-and-arcane-propulsion-plan.md) · [格雷武库](../armory/README.md) · [TaCZ](wiki/tacz.md) |
 
 ## 开发与维护

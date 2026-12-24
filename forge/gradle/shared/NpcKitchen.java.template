@@ -1,0 +1,248 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.block.Block;
+
+/** Bounded standard recipes at real local workstations, using only the caller's private supplies. */
+public final class NpcKitchen {
+    private static final int INSPECTIONS = 96;
+    private static final int ASSIGNMENTS = 512;
+    private static final Map<PathfinderMob, Cooking> COOKING = new WeakHashMap<>();
+
+    interface Recipe {
+        ResourceLocation id();
+        List<Ingredient> ingredients();
+        int width();
+        Block station();
+        int cookingTime();
+        int fuel(ItemStack stack);
+        ItemStack preview(ServerLevel level);
+        Result evaluate(ServerLevel level, List<ItemStack> grid);
+        boolean active(ServerLevel level);
+    }
+
+    record Result(ItemStack output, List<ItemStack> remainders) {}
+    private record Cooking(ResourceLocation recipe, BlockPos station, long started, long ready) {}
+    private record Plan(Recipe recipe, BlockPos station, List<ItemStack> beforeMaker, List<ItemStack> beforeBuyer,
+                        List<ItemStack> afterMaker, List<ItemStack> afterBuyer, ItemStack output, boolean buyerSupplied) {}
+
+    private NpcKitchen() {}
+
+    private static boolean material(ItemStack stack) {
+        return NpcFood.ordinary(stack) && !stack.is(Items.GOLDEN_APPLE) && !stack.is(Items.ENCHANTED_GOLDEN_APPLE);
+    }
+
+    public static boolean supply(PathfinderMob worker, ItemStack stack) {
+        if (!material(stack) || !(worker.level() instanceof ServerLevel level)) return false;
+        return NpcKitchenPlatform.recipes(level).stream().anyMatch(recipe -> NpcFood.eligible(recipe.preview(level), worker)
+                && (recipe.ingredients().stream().anyMatch(ingredient -> ingredient.test(stack)) || recipe.fuel(stack) > 0));
+    }
+
+    public static boolean canMake(PathfinderMob worker, SimpleContainer maker, SimpleContainer buyer) {
+        return canMakePaid(worker, maker, buyer, 0);
+    }
+
+    public static boolean canMakePaid(PathfinderMob worker, SimpleContainer maker, SimpleContainer buyer, int payment) {
+        return payment >= 0 && payment <= 64 && (payment == 0 || buyer != null)
+                && worker.level() instanceof ServerLevel level && maker != buyer
+                && select(level, worker, maker, buyer, payment, false) != null;
+    }
+
+    public static boolean buyerSupplies(PathfinderMob worker, SimpleContainer maker, SimpleContainer buyer) {
+        if (!(worker.level() instanceof ServerLevel level) || buyer == null || maker == buyer) return false;
+        var plan = select(level, worker, maker, buyer, 0, false);
+        return plan != null && plan.buyerSupplied();
+    }
+
+    public static boolean make(PathfinderMob worker, SimpleContainer maker, SimpleContainer buyer) {
+        return makePaid(worker, maker, buyer, 0);
+    }
+
+    public static boolean makePaid(PathfinderMob worker, SimpleContainer maker, SimpleContainer buyer, int payment) {
+        return makePaid(worker, maker, buyer, payment, false);
+    }
+
+    public static boolean needsVariety(PathfinderMob worker, SimpleContainer supplies) {
+        var kinds = new java.util.HashSet<net.minecraft.world.item.Item>();
+        for (int i = 0; i < supplies.getContainerSize(); i++)
+            if (NpcFood.eligible(supplies.getItem(i), worker)) kinds.add(supplies.getItem(i).getItem());
+        return kinds.size() < 3;
+    }
+
+    public static boolean makeVaried(PathfinderMob worker, SimpleContainer supplies) {
+        return needsVariety(worker, supplies) && makePaid(worker, supplies, null, 0, true);
+    }
+
+    private static boolean makePaid(PathfinderMob worker, SimpleContainer maker, SimpleContainer buyer, int payment, boolean novel) {
+        if (payment < 0 || payment > 64 || payment > 0 && buyer == null) return false;
+        if (!(worker.level() instanceof ServerLevel level) || maker == buyer) return false;
+        var plan = select(level, worker, maker, buyer, payment, novel);
+        if (plan == null) { COOKING.remove(worker); return false; }
+        var recipe = plan.recipe();
+        if (recipe.cookingTime() > 0) {
+            var cooking = COOKING.get(worker);
+            if (cooking == null || !cooking.recipe().equals(recipe.id()) || !cooking.station().equals(plan.station())
+                    || worker.tickCount < cooking.started()) {
+                COOKING.put(worker, new Cooking(recipe.id(), plan.station(), worker.tickCount,
+                        (long) worker.tickCount + recipe.cookingTime()));
+                return false;
+            }
+            if (worker.tickCount < cooking.ready()) return false;
+        }
+        // No input is withdrawn during a wait. Reloads restart cooking; recipe removal cancels it.
+        if (!recipe.active(level) || !NpcFood.reaches(level, worker, plan.station())
+                || !level.getBlockState(plan.station()).is(recipe.station())
+                || !NpcKitchenPlatform.stationAvailable(level, plan.station(), recipe.cookingTime() > 0)
+                || !NpcFood.unchanged(maker, plan.beforeMaker())
+                || buyer != null && !NpcFood.unchanged(buyer, plan.beforeBuyer())) return false;
+        NpcFood.replace(maker, plan.afterMaker());
+        if (buyer != null) NpcFood.replace(buyer, plan.afterBuyer());
+        COOKING.remove(worker);
+        return true;
+    }
+
+    public static void recipesChanged(ServerLevel level) {
+        NpcKitchenPlatform.invalidate(level);
+        COOKING.keySet().removeIf(worker -> worker.level() == level);
+    }
+
+    private static Plan select(ServerLevel level, PathfinderMob worker, SimpleContainer maker, SimpleContainer buyer, int payment, boolean novel) {
+        var recipes = NpcKitchenPlatform.recipes(level).stream().filter(recipe -> recipe.ingredients().stream()
+                .allMatch(ingredient -> ingredient.isEmpty()
+                        || maker.hasAnyMatching(stack -> material(stack) && ingredient.test(stack))
+                        || buyer != null && buyer.hasAnyMatching(stack -> material(stack) && ingredient.test(stack)))).toList();
+        if (recipes.isEmpty()) return null;
+        int start = Math.floorMod(level.getGameTime() / 240 + worker.getId() * 31L, recipes.size());
+        var cooking = COOKING.get(worker);
+        var candidates = new ArrayList<Recipe>();
+        // Keep a waiting recipe stable instead of changing menus during its cooking time.
+        if (cooking != null) for (var recipe : recipes)
+            if (recipe.id().equals(cooking.recipe())) { candidates.add(recipe); break; }
+        for (int i = 0; i < Math.min(INSPECTIONS, recipes.size()); i++) {
+            var recipe = recipes.get((start + i) % recipes.size());
+            if (!candidates.contains(recipe)) candidates.add(recipe);
+        }
+        candidates.sort(Comparator.comparingInt((Recipe recipe) -> cooking != null && recipe.id().equals(cooking.recipe())
+                ? Integer.MIN_VALUE : -NpcFood.preference(worker, recipe.preview(level))));
+        for (var recipe : candidates) {
+            if (!NpcFood.eligible(recipe.preview(level), worker) || !recipe.active(level)) continue;
+            if (novel && maker.hasAnyMatching(stack -> NpcFood.eligible(stack, worker)
+                    && stack.is(recipe.preview(level).getItem()))) continue;
+            var station = NpcFood.workstation(level, worker, recipe.station());
+            if (station == null || !NpcKitchenPlatform.stationAvailable(level, station, recipe.cookingTime() > 0)) continue;
+            var own = NpcFood.snapshot(maker);
+            var peer = buyer == null ? List.<ItemStack>of() : NpcFood.snapshot(buyer);
+            var inputs = new ArrayList<ItemStack>(java.util.Collections.nCopies(9, ItemStack.EMPTY));
+            int[] owners = new int[9];
+            var plan = assign(level, worker, recipe, station, maker, buyer, own, peer,
+                    NpcFood.copy(own), NpcFood.copy(peer), inputs, owners, 0, new int[]{ASSIGNMENTS}, payment);
+            if (plan != null) return plan;
+        }
+        return null;
+    }
+
+    private static Plan assign(ServerLevel level, PathfinderMob worker, Recipe recipe, BlockPos station,
+                               SimpleContainer maker, SimpleContainer buyer, List<ItemStack> beforeMaker,
+                               List<ItemStack> beforeBuyer, List<ItemStack> own, List<ItemStack> peer,
+                               List<ItemStack> grid, int[] owners, int ingredient, int[] budget, int payment) {
+        if (--budget[0] < 0) return null;
+        var ingredients = recipe.ingredients();
+        if (ingredient == ingredients.size())
+            return finish(level, worker, recipe, station, maker, buyer, beforeMaker, beforeBuyer, own, peer, grid, owners, payment);
+        var wanted = ingredients.get(ingredient);
+        if (wanted.isEmpty()) return assign(level, worker, recipe, station, maker, buyer, beforeMaker, beforeBuyer,
+                own, peer, grid, owners, ingredient + 1, budget, payment);
+        int cell = recipe.width() == 0 ? ingredient : ingredient / recipe.width() * 3 + ingredient % recipe.width();
+        if (cell >= grid.size()) return null;
+        for (int owner = 0; owner < (buyer == null ? 1 : 2); owner++) {
+            var bag = owner == 0 ? own : peer;
+            for (int slot = 0; slot < bag.size(); slot++) {
+                var stack = bag.get(slot);
+                if (!material(stack) || !wanted.test(stack)) continue;
+                var taken = stack.split(1);
+                grid.set(cell, taken);
+                owners[cell] = owner;
+                var plan = assign(level, worker, recipe, station, maker, buyer, beforeMaker, beforeBuyer,
+                        own, peer, grid, owners, ingredient + 1, budget, payment);
+                stack.grow(1);
+                grid.set(cell, ItemStack.EMPTY);
+                if (plan != null) return plan;
+            }
+        }
+        return null;
+    }
+
+    private static Plan finish(ServerLevel level, PathfinderMob worker, Recipe recipe, BlockPos station,
+                               SimpleContainer maker, SimpleContainer buyer, List<ItemStack> beforeMaker,
+                               List<ItemStack> beforeBuyer, List<ItemStack> own, List<ItemStack> peer,
+                               List<ItemStack> grid, int[] owners, int payment) {
+        var result = recipe.evaluate(level, NpcFood.copy(grid));
+        if (result == null || !NpcFood.eligible(result.output(), worker) || result.output().getCount() > 64) return null;
+        boolean[] buyerSupplied = {false};
+        for (int i = 0; i < grid.size(); i++)
+            if (!grid.get(i).isEmpty() && owners[i] == 1) buyerSupplied[0] = true;
+        var afterMaker = NpcFood.copy(own);
+        var afterBuyer = NpcFood.copy(peer);
+        var coins = new ItemStack(Items.EMERALD, payment);
+        if (payment > 0) {
+            int unpaid = payment;
+            for (var stack : afterBuyer) {
+                if (!NpcFood.same(stack, coins)) continue;
+                int paid = Math.min(unpaid, stack.getCount());
+                stack.shrink(paid);
+                unpaid -= paid;
+            }
+            if (unpaid > 0) return null;
+        }
+        for (int i = 0; i < result.remainders().size(); i++) {
+            var remaining = result.remainders().get(i);
+            if (remaining.isEmpty()) continue;
+            int owner = owners[Math.min(i, owners.length - 1)];
+            if (!NpcFood.insert(owner == 0 ? afterMaker : afterBuyer, remaining,
+                    owner == 0 ? maker.getMaxStackSize() : buyer.getMaxStackSize())) return null;
+        }
+        if (recipe.cookingTime() > 0 && !fuel(recipe, maker, buyer, afterMaker, afterBuyer, buyerSupplied)) return null;
+        var output = result.output().copy();
+        if (buyer != null && !NpcFood.insert(afterBuyer, output.split(1), buyer.getMaxStackSize())) return null;
+        if (!output.isEmpty() && !NpcFood.insert(afterMaker, output, maker.getMaxStackSize())) return null;
+        if (payment > 0 && !NpcFood.insert(afterMaker, coins, maker.getMaxStackSize())) return null;
+        return new Plan(recipe, station, beforeMaker, beforeBuyer, afterMaker, afterBuyer, result.output().copy(), buyerSupplied[0]);
+    }
+
+    private static boolean fuel(Recipe recipe, SimpleContainer maker, SimpleContainer buyer,
+                                List<ItemStack> own, List<ItemStack> peer, boolean[] buyerSupplied) {
+        // Bound fuel consumption; unused burn capacity is deliberately not credited.
+        int remaining = recipe.cookingTime(), pieces = 0;
+        for (int owner = 0; owner < (buyer == null ? 1 : 2); owner++) {
+            var bag = owner == 0 ? own : peer;
+            for (int slot = 0; slot < bag.size(); slot++) {
+                var stack = bag.get(slot);
+                if (!material(stack) || recipe.fuel(stack) <= 0) continue;
+                while (!stack.isEmpty() && remaining > 0 && pieces < 32) {
+                    int burn = recipe.fuel(stack);
+                    var remainder = NpcKitchenPlatform.fuelRemainder(stack.copyWithCount(1));
+                    stack.shrink(1);
+                    if (owner == 1) buyerSupplied[0] = true;
+                    remaining -= burn;
+                    pieces++;
+                    if (!remainder.isEmpty() && !NpcFood.insert(bag, remainder,
+                            owner == 0 ? maker.getMaxStackSize() : buyer.getMaxStackSize())) return false;
+                }
+                if (remaining <= 0) return true;
+            }
+        }
+        return false;
+    }
+}

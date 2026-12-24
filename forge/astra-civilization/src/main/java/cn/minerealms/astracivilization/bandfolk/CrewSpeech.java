@@ -64,6 +64,7 @@ final class CrewSpeech {
 
     static void forget(ServerPlayer p) {
         POOL.remove(p);
+        SupplyMission.forget(p);
         LunarPact.forget(p);
         WAIT.remove(p);
     }
@@ -73,6 +74,17 @@ final class CrewSpeech {
         String s=command.length<2?"":command[1].strip();
         var old=POOL.remove(p);
         WAIT.remove(p);
+        if (SupplyMission.handles(p,command[0],s)) {
+            LunarPact.forget(p);
+            if (command[0].equals("问模型")) {
+                SupplyMission.forget(p);
+                say(p,"多地条件请用「说」生成可核对的草案，未执行");
+                return 0;
+            }
+            say(p,SupplyMission.request(p,band,command[0],s));
+            return 1;
+        }
+        SupplyMission.forget(p);
         if (LunarPact.handles(p,command[0],s)) {
             if (command[0].equals("问模型")) {
                 LunarPact.forget(p);

@@ -76,11 +76,7 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
         if (hand != InteractionHand.MAIN_HAND || !isAlive() || isSleeping() || isTrading() || player.isSpectator() || getTarget() != null)
             return InteractionResult.PASS;
         if (!level().isClientSide) {
-            long day = level().getGameTime() / 24000;
-            if (day > marketDay) {
-                getOffers().forEach(MerchantOffer::resetUses);
-                marketDay = day;
-            }
+            refreshOffers(level().getGameTime()/24000);
             setTradingPlayer(player);
             openTradingScreen(player, getDisplayName(), 1);
         }
@@ -99,7 +95,22 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
         }
     }
 
-    @Override protected void rewardTradeXp(MerchantOffer offer) {}
+    void refreshOffers(long day) {
+        if (day<=marketDay || isTrading() || level().isClientSide) return;
+        var offers=getOffers();
+        // Actual uses already persist with each direction of exchange. Present yesterday's
+        // busiest side first, without changing terms, limits or indices in a live session.
+        if (day==marketDay+1)
+            offers.sort(java.util.Comparator.comparingInt(MerchantOffer::getUses).reversed());
+        offers.forEach(MerchantOffer::resetUses);
+        marketDay=day;
+    }
+
+    @Override protected void rewardTradeXp(MerchantOffer offer) {
+        if (!(level() instanceof ServerLevel) || !isTrading() || offer.getUses()<=0 || !getOffers().contains(offer)) return;
+        var social=ResidentBehavior.expressionOwner(this);
+        if (social!=null) social.life.exchangeAtPost(!cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity.staff(this));
+    }
     @Override public boolean showProgressBar() { return false; }
     @Override public AgeableMob getBreedOffspring(ServerLevel level, AgeableMob parent) { return null; }
 

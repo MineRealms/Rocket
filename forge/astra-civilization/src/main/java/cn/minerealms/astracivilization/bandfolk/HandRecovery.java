@@ -55,6 +55,21 @@ final class HandRecovery {
         return urgent() || hungry();
     }
 
+    boolean canGiveFieldAid(HandEntity fellow) {
+        return !hand.isBaby() && !critical() && fellow.recovery.urgent()
+                && (fellow.recovery.usableSlot(hand.provisions) >= 0 || fellow.recovery.usableSlot(hand.getInventory()) >= 0);
+    }
+
+    boolean fieldAid(HandEntity fellow) {
+        if (hand.isBaby() || critical() || !fellow.recovery.urgent()
+                || !aid.fieldAid(fellow, () -> fellow.recovery.takeMeal(hand.provisions)
+                || fellow.recovery.takeMeal(hand.getInventory()))) return false;
+        hand.mind.helped(fellow);
+        hand.getLookControl().setLookAt(fellow, 30, 30);
+        hand.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        return true;
+    }
+
     // Keep the actual order and cargo in place while taking a meal. A failed search
     // has its own cooldown, independent of the production/transport retry timer.
     void feedOnDuty(ServerLevel level, BandData.Band team) {
@@ -110,7 +125,7 @@ final class HandRecovery {
                 && (team != null || !hand.getBrain().isActive(Activity.MEET));
         if (!canHelp && patient != null) stopSeeking();
         if (patient != null) {
-            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost);
+            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost,hand.mind.social);
             if (patient == null) stopSupply();
         }
         if (supplyPath != null) {
@@ -128,7 +143,7 @@ final class HandRecovery {
         if (needsMeal && critical && recover(level, team, canLeave)) return true;
         if (!hand.protectedResident() && !hand.isBaby() && hand.brain.armFromGround(canLeave)) return true;
         if (canHelp) {
-            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost);
+            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost,hand.mind.social);
             if (patient != null && help(level, team, canLeave)) return true;
         }
         if (needsMeal && !critical && recover(level, team, canLeave)) return true;
@@ -240,6 +255,7 @@ final class HandRecovery {
         }
         if (slot < 0) {
             if (seekBox(level, team, canLeave, Errand.AID)) return true;
+            aid.requestSupport();
         } else if (aid.inReach(patient)) {
             var dose = source.removeItem(slot, 1);
             if (!dose.isEmpty()) {
@@ -368,7 +384,7 @@ final class HandRecovery {
         String key = foodStore(level,team,pos,task);
         var container = supplies(level,team,pos,key);
         if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
-        if (supplySlot(container,task,team,key,pos)<0 || !HandJobs.turn(level,pos,hand)) return false;
+        if (supplySlot(container,task,team,key,pos)<0 || !HandJobs.turn(level,pos,hand,task==Errand.AID || urgent())) return false;
         boolean took = switch (task) {
             case MEAL -> takeMeal(container, supplySlot(container,task,team,key,pos));
             case GEAR -> takeGear(container, supplySlot(container,task,team,key,pos));
@@ -517,8 +533,8 @@ final class HandRecovery {
     }
 
     private void consume(ItemStack stack) {
-        int nutrition = NpcMedicine.administer(stack, hand);
-        if (nutrition > 0) hand.setHunger(hand.hunger() - Math.max(20, nutrition * 8));
+        int nutrition = NpcMedicine.administer(stack, hand, hand.provisions);
+        if (nutrition > 0) hand.setHunger(hand.hunger() - (int) Math.min(100L, nutrition * 8L));
         nextUse = hand.tickCount + 60;
         restTicks = 0;
     }

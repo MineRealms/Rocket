@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcSocial;
+import cn.minerealms.astracivilization.storage.NpcDeliberation;
 import cn.minerealms.astracivilization.storage.ResidentMind;
 import java.util.*;
 import net.minecraft.core.BlockPos;
@@ -72,10 +73,32 @@ final class CrewBrain {
     }
 
     void run() {
-        choices.sort(Comparator.comparing(Intent::goal).thenComparingInt(Intent::deadline));
+        // Retain emergency ordering. Within routine work age past a long queue
+        // without promoting it above a rescue or a life-support obligation.
+        choices.sort(Comparator.comparingInt(this::rank).thenComparingInt(Intent::deadline));
         for (var choice:choices) {
             remaining.computeIfPresent(choice.slot,(k,n)->n<=1?null:n-1);
             choice.action.run();
+        }
+    }
+
+    private int rank(Intent offer) {
+        int base=offer.goal.ordinal()*10;
+        if (base<20) return base;
+        var wait=job.getCompound("Unserved");
+        if (!wait.contains(offer.slot)) return base;
+        long age=Math.max(0,now-wait.getLong(offer.slot));
+        return Math.max(19,base-(int)Math.min(36,age/80));
+    }
+
+    void service(String slot,boolean accepted) {
+        var d=job.getCompound("Unserved");
+        if (accepted) {
+            d.remove(slot);
+            if (d.isEmpty()) job.remove("Unserved");
+        } else if (!d.contains(slot) || now<d.getLong(slot)) {
+            d.putLong(slot,now);
+            job.put("Unserved",d);
         }
     }
 
@@ -131,7 +154,8 @@ final class CrewBrain {
     }
 
     static double route(HandEntity h,BlockPos pos) {
-        return Math.sqrt(pos.distToCenterSqr(h.position()))*5+h.mind.lessons.routeCost(h.blockPosition(),pos);
+        return Math.sqrt(pos.distToCenterSqr(h.position()))*5+h.mind.lessons.routeCost(h.blockPosition(),pos)
+                +h.mind.social.routeRisk(pos,"搬运");
     }
 
     private ResidentMind mind(PathfinderMob actor) {
@@ -139,16 +163,19 @@ final class CrewBrain {
         return minds.computeIfAbsent(actor.getUUID(),id->new ResidentMind(actor));
     }
 
-    private NpcSocial social(PathfinderMob actor) {
+    NpcSocial social(PathfinderMob actor) {
         return actor instanceof HandEntity hand ? hand.mind.social : mind(actor).social;
     }
 
     double cost(PathfinderMob mob,BlockPos pos,String task,PathfinderMob patient) {
         var kit=mob.getPersistentData().getCompound(Response.KEY);
         boolean rescue=patient!=null;
-        boolean factory=task.equals("协产") || task.equals("联产备料") || task.equals("产线补电");
+        boolean factory=task.equals("协产") || task.equals("联产备料") || task.equals("补充燃料") || task.equals("产线补电");
         double value=Math.sqrt(pos.distToCenterSqr(mob.position()));
         if (Response.onDuty(mob) && task.equals(kit.getString("Task")) && pos.asLong()==kit.getLong("At")) value-=12;
+        if (!rescue) value+=social(mob).routeRisk(pos,task);
+        value-=NpcDeliberation.familiarity(mob,task);
+        if (!(mob instanceof HandEntity)) value-=social(mob).disposition(task);
         if (rescue) {
             value+=social(mob).careCost(patient);
         }
@@ -178,7 +205,12 @@ final class CrewBrain {
     void feedback(PathfinderMob mob,BlockPos pos,String task,boolean ok,WorkFault.Cause reason) {
         var kit=mob.getPersistentData().getCompound(Response.KEY);
         var world=(net.minecraft.server.level.ServerLevel)mob.level();
-        if (ok) WorkFault.clear(kit,world,task,pos);
+        if (ok) {
+            WorkFault.clear(kit,world,task,pos);
+            if (pos.distSqr(mob.blockPosition())<=16 && (Response.safe(world,mob.blockPosition(),mob)
+                    || CrewSpace.call("suit",world,mob.blockPosition(),mob,null).getInt("Seconds")>=40))
+                social(mob).safePassage(pos);
+        }
         else {
             WorkFault.record(kit,world,task,pos,reason);
             kit.remove("Until");
@@ -190,11 +222,22 @@ final class CrewBrain {
         kit.putBoolean("Success",ok);
         kit.putLong("Review",now+120);
         int ticks=(int)Math.max(5,Math.min(1200,now-kit.getLong("Started")));
+        NpcDeliberation.outcome(mob,task,ok,ticks);
+        if (!ok) NpcDeliberation.consider(mob,"重新判断"+task, switch(reason) {
+            case ROUTE -> "通道受阻，换路或请同伴接手。";
+            case ACCESS,LOCK -> "权限不足，等待授权。";
+            case MISSING -> "物资不足，要先补给。";
+            default -> "现场条件有变化，稍后复查。";
+        },true);
         if (mob instanceof HandEntity h) {
+            h.mind.social.practiced(task,ok);
             h.mind.lessons.production("crew/"+task,ok,ticks);
             if (ok) h.mind.success(task.equals("救援")?HandMind.Skill.AID:
-                    task.equals("协产") || task.equals("联产备料") || task.equals("产线补电")?HandMind.Skill.FACTORY:HandMind.Skill.MOON,pos);
-        } else mind(mob).result("crew/"+task,ok,ticks);
+                    task.equals("协产") || task.equals("联产备料") || task.equals("补充燃料") || task.equals("产线补电")?HandMind.Skill.FACTORY:HandMind.Skill.MOON,pos);
+        } else {
+            social(mob).practiced(task,ok);
+            mind(mob).result("crew/"+task,ok,ticks);
+        }
     }
 
     void helped(PathfinderMob helper,PathfinderMob victim) {

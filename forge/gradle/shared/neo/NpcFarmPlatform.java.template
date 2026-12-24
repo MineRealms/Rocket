@@ -1,0 +1,16 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.level.pathfinder.Path;
+
+final class NpcFarmPlatform {
+    private NpcFarmPlatform() {}
+    static boolean mayGrief(ServerLevel level, PathfinderMob mob) {
+        return net.neoforged.neoforge.event.EventHooks.canEntityGrief(level, mob);
+    }
+    static Path approach(ServerLevel level, PathfinderMob mob, BlockPos pos) {
+        return mob.getNavigation().createPath(pos, 1);
+    }
+}

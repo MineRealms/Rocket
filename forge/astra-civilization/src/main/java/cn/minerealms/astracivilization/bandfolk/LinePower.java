@@ -117,6 +117,7 @@ final class LinePower {
     }
 
     static void tick(CrewOrder w,ServerPlayer player,LinePlan plan) {
+        if (w.actor.contains("Relief") && !w.bag.getItem(TOOL).isEmpty()) return;
         if (w.stage().equals("还钳")) {
             if (!w.bag.getItem(TOOL).isEmpty()) {
                 String key=w.job.getString("ToolBox");
@@ -164,6 +165,7 @@ final class LinePower {
         w.hand.getLookControl().setLookAt(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5);
         w.hand.swing(InteractionHand.MAIN_HAND);
         ToolHelper.damageItem(tool,w.hand,1);
+        if (tool.isEmpty()) ToolReturn.settled(w);
         w.job.putBoolean("PowerDone",true);
         w.stage("还钳");
         player.sendSystemMessage(Component.literal("已用剪线钳接通外部电源 "+edge.source().toShortString()

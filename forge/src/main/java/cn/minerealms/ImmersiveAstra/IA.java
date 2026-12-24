@@ -53,6 +53,8 @@ public final class IA {
         cn.minerealms.ImmersiveAstra.compat.tacz.TaczPlatform.register(modEventBus, context);
         modEventBus.addListener(cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior::exposeResidentsToThieves);
         cn.minerealms.ImmersiveAstra.civilization.Civilization.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.storage.ResidentPose.register(MODID,
+                cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior::expressionOwner);
         cn.minerealms.ImmersiveAstra.fauna.PlanetFauna.register(modEventBus);
         cn.minerealms.ImmersiveAstra.venus.VenusContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.HvContent.register(modEventBus);

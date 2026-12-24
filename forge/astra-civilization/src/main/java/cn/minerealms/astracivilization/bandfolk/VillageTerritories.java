@@ -19,6 +19,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -157,8 +158,14 @@ final class VillageTerritories extends SavedData {
 
     void clearAfterDeath(UUID player) {
         deathCounts.merge(player, 1L, Long::sum);
-        territories.values().forEach(territory -> territory.wanted.remove(player));
+        clearWarrants(player);
         setDirty();
+    }
+
+    // Dead hands do not need a permanent player death counter.
+    void clearWarrants(UUID suspect) {
+        for (var territory : territories.values())
+            if (territory.wanted.remove(suspect) != null) setDirty();
     }
 
     @Nullable static Territory at(ServerLevel level, BlockPos pos) {
@@ -247,9 +254,9 @@ final class VillageTerritories extends SavedData {
         return territory;
     }
 
-    @Nullable ServerPlayer enemy(ServerLevel level, Territory territory, HandEntity resident, boolean vengeanceOnly) {
+    @Nullable LivingEntity enemy(ServerLevel level, Territory territory, HandEntity resident, boolean vengeanceOnly) {
         if (!territory.canRespondFrom(resident.blockPosition()) || territory.wanted.isEmpty()) return null;
-        ServerPlayer nearest = null;
+        LivingEntity nearest = null;
         var iterator = territory.wanted.entrySet().iterator();
         while (iterator.hasNext()) {
             var entry = iterator.next();
@@ -259,15 +266,20 @@ final class VillageTerritories extends SavedData {
                 continue;
             }
             boolean vengeance = entry.getValue() == Long.MAX_VALUE;
-            if ((vengeanceOnly && !vengeance) || !(level.getEntity(entry.getKey()) instanceof ServerPlayer suspect)
-                    || !targetable(level, territory, suspect) || !VillageRules.canSeeSuspect(resident, suspect)) continue;
+            if ((vengeanceOnly && !vengeance) || !(level.getEntity(entry.getKey()) instanceof LivingEntity suspect)
+                    || !targetable(level, territory, suspect) || resident == suspect || resident.isAlliedTo(suspect)
+                    || !VillageRules.canSeeSuspect(resident, suspect)) continue;
             if (nearest == null || resident.distanceToSqr(suspect) < resident.distanceToSqr(nearest)) nearest = suspect;
         }
         return nearest;
     }
 
-    static boolean targetable(ServerLevel level, Territory territory, ServerPlayer suspect) {
-        return suspect.level() == level && suspect.isAlive() && !suspect.isCreative() && !suspect.isSpectator()
+    static boolean targetable(ServerLevel level, Territory territory, LivingEntity suspect) {
+        // Wanted entries are keyed by the actual entity UUID. Dismissing a hand does
+        // not transfer its warrant to another hire or grant immediate immunity.
+        return suspect.level() == level && suspect.isAlive() && !suspect.isSpectator()
+                && (suspect instanceof ServerPlayer player && !player.isCreative()
+                    || suspect instanceof HandEntity hand && hand.wasHired())
                 && territory.contains(suspect.blockPosition())
                 && territory.wanted.getOrDefault(suspect.getUUID(), 0L) > level.getGameTime();
     }

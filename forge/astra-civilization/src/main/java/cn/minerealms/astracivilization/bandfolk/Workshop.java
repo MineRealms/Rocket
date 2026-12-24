@@ -437,16 +437,28 @@ final class Workshop {
             var dest=w.site(task.source);
             boolean craft=task.step!=null;
             boolean finishing=craft && !task.step.contains("Raw") && task.item.is(target.getItem());
-            var candidates=helpers.stream().filter(h -> dest.closerToCenterThan(h.position(),48) && !h.brain.routeDeferred(dest));
+            var candidates=helpers.stream().filter(h -> dest.closerToCenterThan(h.position(),48) && !h.brain.routeDeferred(dest)
+                    && !h.recovery.hungry() && w.level.hasChunkAt(dest)
+                    && CrewSpace.mayUse(w.level,dest,w.band.commander)
+                    && DockRoute.safe(w.level,h,dest,center,HandJobs.delay(w.level,dest,h)));
             var skill=craft ? HandMind.Skill.FACTORY : HandMind.Skill.DELIVER;
             var job=!craft ? WorkLessons.Job.HAUL : task.step.contains("Raw") ? WorkLessons.Job.SMELT : WorkLessons.Job.MAKE;
             var pick=finishing ? w.hand : candidates.min(Comparator.comparingDouble(h ->
-                    Math.sqrt(dest.distToCenterSqr(h.position()))+h.mind.assignmentCost(skill)
+                    task.action.equals("查仓") ? Math.sqrt(dest.distToCenterSqr(h.position()))
+                    : Math.sqrt(dest.distToCenterSqr(h.position()))+h.mind.assignmentCost(skill)
                             + h.hunger()*.08 - w.hand.mind.bond(h.getUUID())*.35
                             + h.mind.lessons.routeCost(h.blockPosition(),dest)
                             + w.hand.mind.lessons.colleague(h.getUUID(),job))).orElse(null);
             if (pick==null && claimed!=0) break;
             if (pick==null) pick=w.hand;
+            if (task.action.equals("查仓") && safe(task.source)) {
+                if (claimed==0 && DockRoute.inspection(w.level,w.hand,dest,center)
+                        <DockRoute.inspection(w.level,pick,dest,center)-1) pick=w.hand;
+                if (!craft && !Double.isFinite(DockRoute.inspection(w.level,pick,dest,center))) {
+                    blocked(task.source,WorkFault.Cause.ROUTE);
+                    continue;
+                }
+            }
             var actor=w.actor;
             if (pick!=w.hand) {
                 helpers.remove(pick);

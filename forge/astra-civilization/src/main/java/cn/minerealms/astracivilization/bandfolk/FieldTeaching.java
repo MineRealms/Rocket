@@ -87,15 +87,18 @@ final class FieldTeaching {
         String mode=args.length>1?args[1]:"";
         if (mode.equals("取消") || mode.equals("开始") || mode.equals("忘记")) watching.remove(p);
         var lesson=watching.get(p);
-        boolean novel=Set.of("合成","建造","调机","技能","清除工艺").contains(mode);
+        boolean novel=Set.of("合成","建造","调机","试车","技能","复盘","清除工艺").contains(mode);
         if (!novel && !(lesson!=null && (mode.equals("确认") || mode.equals("预览")))) return HaulLesson.command(p,b,args);
         var book=b.workOrder;
         if (!book.hasUUID("First") || !(p.serverLevel().getEntity(book.getUUID("First")) instanceof HandEntity h)
                 || !b.commander.equals(h.commander())) return "先指定在场的已雇佣主办";
         if (mode.equals("技能")) return "已确认的工序 "+known(h,b).getAllKeys();
+        if (mode.equals("复盘")) return TeachingEvidence.report(h,b);
+        if (mode.equals("试车")) return ModList.get().isLoaded("gtceu")?MethodTrial.teachReceipt(p,b,h):"需要 GTCEu";
         if (mode.equals("清除工艺")) {
             watching.remove(p);
             h.getPersistentData().remove(SKILLS);
+            TeachingEvidence.forget(h,b,TeachingEvidence.MACHINE);
             return "已清除个人工艺示范，原有队伍图纸保留";
         }
         if (novel) {

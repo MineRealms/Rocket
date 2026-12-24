@@ -23,6 +23,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
@@ -104,12 +105,12 @@ public final class VillageRules {
         return VillageTerritories.get(level).byId(resident.homeVillage());
     }
 
-    static ServerPlayer enemy(HandEntity resident) {
+    static LivingEntity enemy(HandEntity resident) {
         return enemy(resident, false);
     }
 
     static ServerPlayer vengeanceEnemy(HandEntity resident) {
-        return enemy(resident, true);
+        return enemy(resident, true) instanceof ServerPlayer player ? player : null;
     }
 
     // Optional host integration. The standalone civilization jar has no dependency on its classes.
@@ -126,7 +127,7 @@ public final class VillageRules {
                 && interstellarWanted(suspect);
     }
 
-    private static ServerPlayer enemy(HandEntity resident, boolean vengeanceOnly) {
+    private static LivingEntity enemy(HandEntity resident, boolean vengeanceOnly) {
         if (resident.wasHired() || vengeanceOnly && resident.isBaby()) return null;
         if (!vengeanceOnly && resident.level() instanceof ServerLevel world) {
             var suspect = world.players().stream().filter(p -> interstellarTarget(resident, p) && NpcCombat.canNotice(resident, p))
@@ -144,8 +145,9 @@ public final class VillageRules {
         return withinPursuit(resident, suspect) && canSeeSuspect(resident, suspect);
     }
 
-    static boolean withinPursuit(HandEntity resident, ServerPlayer suspect) {
-        if (interstellarTarget(resident, suspect)) return true;
+    static boolean withinPursuit(HandEntity resident, LivingEntity suspect) {
+        if (suspect instanceof ServerPlayer player && interstellarTarget(resident, player)) return true;
+        if (resident == suspect || resident.isAlliedTo(suspect)) return false;
         var village = home(resident);
         return !resident.wasHired() && village != null && village.canRespondFrom(resident.blockPosition())
                 && VillageTerritories.targetable((ServerLevel)resident.level(), village, suspect)
@@ -250,6 +252,14 @@ public final class VillageRules {
         if (village == null || player.level() != resident.level() || !village.canRespondFrom(resident.blockPosition())
                 || !village.contains(direct ? player.blockPosition() : resident.blockPosition())) return;
         report(player.serverLevel(), village, player);
+        // orderIssuer has validated the actual melee hit / arrow, shooter and
+        // intended victim. Never infer responsibility from team membership.
+        if (!direct && source.getEntity() instanceof HandEntity hand && hand.wasHired() && hand.isAlive()) {
+            long now = player.serverLevel().getGameTime();
+            boolean first = village.wanted.getOrDefault(hand.getUUID(), 0L) <= now;
+            village.wanted.merge(hand.getUUID(), now + ALERT_TICKS, Math::max);
+            if (first) player.sendSystemMessage(Component.translatable("village.bandfolk.directed_alarm", hand.getName()));
+        }
     }
 
     static void shareMeal(HandEntity donor, VillageTerritories.Territory village) {
@@ -285,11 +295,11 @@ public final class VillageRules {
                         && canWitness(hand, player, pos, beforePlacement));
     }
 
-    static boolean canSeeSuspect(HandEntity resident, ServerPlayer player) {
+    static boolean canSeeSuspect(HandEntity resident, LivingEntity player) {
         return inWitnessRange(resident, player) && NpcCombat.canNotice(resident, player);
     }
 
-    private static boolean inWitnessRange(HandEntity resident, ServerPlayer player) {
+    private static boolean inWitnessRange(HandEntity resident, LivingEntity player) {
         return resident.isAlive() && !resident.isSleeping() && resident.distanceToSqr(player) <= WITNESS_RANGE * WITNESS_RANGE;
     }
 
@@ -421,6 +431,8 @@ public final class VillageRules {
     public static void playerDied(LivingDeathEvent event) {
         if (event.getEntity() instanceof ServerPlayer player)
             VillageTerritories.get(player.serverLevel()).clearAfterDeath(player.getUUID());
+        else if (event.getEntity() instanceof HandEntity hand && hand.wasHired() && hand.level() instanceof ServerLevel level)
+            VillageTerritories.get(level).clearWarrants(hand.getUUID());
     }
 
     record MiningAttempt(ServerLevel level, BlockState state, Runnable report) {

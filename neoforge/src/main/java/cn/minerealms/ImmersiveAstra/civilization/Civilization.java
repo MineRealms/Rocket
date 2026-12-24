@@ -74,6 +74,7 @@ public final class Civilization {
     }
 
     public static void register(IEventBus bus) {
+        AlienCrops.register(bus);
         PROCESSORS.register(bus);
         SiteMaterials.register(bus);
         ExpeditionMaterials.register(bus);

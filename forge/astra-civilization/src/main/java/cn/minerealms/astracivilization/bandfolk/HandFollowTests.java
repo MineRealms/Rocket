@@ -250,8 +250,27 @@ public final class HandFollowTests {
             test.assertTrue(hand.getTarget() == skeleton && skeleton.getHealth() < healthAfterOwnerHit,
                     "The following farmhand did not join its captain's attack");
             test.assertTrue(hand.getAttackAnim(1.0F) > 0, "The farmhand hit without advancing its arm swing");
-            test.assertTrue(!town.wanted.containsKey(owner.getUUID()), "Attacking a monster triggered a village alarm");
+            test.assertTrue(!town.wanted.containsKey(owner.getUUID()) && !town.wanted.containsKey(hand.getUUID()),
+                    "Attacking a monster triggered a village alarm");
         });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_undirected_hit")
+    public static void undirectedDefenseDoesNotChargeCrew(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = new BlockPos(4, 110, 5);
+        floor(test, start.offset(-2, -1, -2), start.offset(3, -1, 2));
+        var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
+        var owner = player(test, "Defender", start.north());
+        recruit(test, hand, owner);
+        var resident = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, start.east());
+        long id = ChunkPos.asLong(resident.blockPosition());
+        var town = VillageTerritories.get(level).register(id, java.util.Set.of(id));
+        resident.setHomeVillage(id);
+        test.assertTrue(hand.hurt(level.damageSources().mobAttack(resident), 2)
+                        && resident.hurt(level.damageSources().mobAttack(hand), 2), "Defensive exchange failed");
+        test.assertTrue(town.wanted.isEmpty(), "An uncommanded defensive hit raised a warrant");
+        test.succeed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_assault_melee", timeoutTicks = 110)
@@ -280,7 +299,12 @@ public final class HandFollowTests {
         var victim = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, start.east(ranged ? 10 : 1));
         var district = new ChunkPos(victim.blockPosition()).toLong();
         var towns = VillageTerritories.get(level);
-        var town = towns.register(district, java.util.Set.of(district));
+        var claim = new java.util.HashSet<Long>();
+        claim.add(district);
+        claim.add(ChunkPos.asLong(hand.blockPosition()));
+        var guardAt = start.east(2);
+        claim.add(ChunkPos.asLong(test.absolutePos(guardAt)));
+        var town = towns.register(district, claim);
         var otherId = new ChunkPos(victim.blockPosition().east(48)).toLong();
         var other = towns.register(otherId, java.util.Set.of(otherId));
         victim.setHomeVillage(district);
@@ -299,7 +323,8 @@ public final class HandFollowTests {
         // Issue the follow order through the damage listener without applying a direct
         // player hit. Only the actual hand's damage can create this wanted entry.
         strike(test, issuer, victim);
-        test.assertTrue(!town.wanted.containsKey(issuer.getUUID()), "An order alone raised the alarm");
+        test.assertTrue(!town.wanted.containsKey(issuer.getUUID()) && !town.wanted.containsKey(hand.getUUID()),
+                "An order alone raised the alarm");
         var fired = new boolean[1];
         test.onEachTick(() -> {
             if (!ranged || fired[0]) return;
@@ -319,11 +344,38 @@ public final class HandFollowTests {
                     "No real hit from the ordered hand, target=" + hand.getTarget() + ", fired=" + fired[0]);
             test.assertTrue(town.wanted.getOrDefault(issuer.getUUID(), 0L) > level.getGameTime(),
                     "The responsible player was not wanted");
+            test.assertTrue(town.wanted.getOrDefault(hand.getUUID(), 0L) > level.getGameTime(),
+                    "The hand that carried out the order was not wanted");
         }).thenExecute(() -> {
             try {
                 test.assertTrue(!ranged || fired[0], "Expected a real arrow");
                 test.assertTrue(!town.wanted.containsKey(innocent.getUUID()) && !other.wanted.containsKey(issuer.getUUID()),
                         "The alarm spread to the wrong player or district");
+                test.assertTrue(!other.wanted.containsKey(hand.getUUID()) && town.wanted.size() == 2,
+                        "Anyone other than the actual issuer and attacker was charged");
+                var restored = VillageTerritories.load(towns.save(new net.minecraft.nbt.CompoundTag())).byId(district);
+                test.assertTrue(VillageTerritories.targetable(level, restored, hand), "Hand warrant lost on save");
+                // With the issuer out of the city a different resident can identify the attacker.
+                var guard = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, guardAt);
+                guard.setHomeVillage(district);
+                guard.setYHeadRot(90);
+                guard.setYRot(90);
+                guard.setXRot(0);
+                movePlayer(test, issuer, start.east(65));
+                test.assertTrue(town.contains(guard.blockPosition()) && VillageRules.canSeeSuspect(guard, hand),
+                        "Observer not in sight of the attacker inside the city " + guard.blockPosition() + " -> " + hand.blockPosition());
+                test.assertTrue(VillageRules.withinPursuit(guard, hand), "Guard rejected the attacker's warrant");
+                test.assertTrue(VillageRules.enemy(guard) == hand, "Guard could not select the attacker after the issuer left");
+                test.assertTrue(!VillageRules.withinPursuit(hand, hand), "Wanted hand joined its own pursuit");
+                var initial = hand.position();
+                hand.setPos(initial.add(64, 0, 0));
+                test.assertTrue(!VillageRules.withinPursuit(guard, hand), "Pursuit crossed the settlement boundary");
+                hand.setPos(initial);
+                restored.wanted.put(hand.getUUID(), level.getGameTime());
+                test.assertTrue(!VillageTerritories.targetable(level, restored, hand), "Expired hand warrant stayed active");
+                hand.hurt(level.damageSources().genericKill(), Float.MAX_VALUE);
+                test.assertTrue(!hand.isAlive() && !town.wanted.containsKey(hand.getUUID())
+                                && town.wanted.containsKey(issuer.getUUID()), "Death cleared the wrong warrant");
                 test.assertTrue(cn.minerealms.astracivilization.storage.NpcCombat.orderIssuer(
                         level.damageSources().mobAttack(hand), victim) == null, "A follow-up defensive hit retained the order");
             } finally {

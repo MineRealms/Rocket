@@ -141,6 +141,9 @@ public final class SocialLearningTests {
         var book=h.getPersistentData().getCompound(HandMind.KEY);
         long now=s.level.getGameTime();
         book.putLong("MoodAt",now-5000);
+        // Advance the acute reaction along with the short-term mood. Otherwise
+        // the tutor is still in shock and quite reasonably asks for comfort.
+        book.getCompound("Reaction").putLong("Time",now-5000);
         book.putLong("WaryAt",now-480000);
         double guarded=memory.risk();
         t.assertTrue(memory.mood()==0 && guarded>baseline,"The lesson ended with the mood");

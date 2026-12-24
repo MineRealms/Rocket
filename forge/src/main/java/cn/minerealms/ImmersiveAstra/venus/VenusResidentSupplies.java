@@ -269,10 +269,11 @@ final class VenusResidentSupplies {
             boolean urgent = resident.getHealth() <= resident.getMaxHealth() * 0.4F;
             if (urgent && needsTreatment() && findStore(level, boxes, candidate -> mealSlot(candidate) >= 0)) return true;
             if (!urgent) {
-                patient = aid.select(level, true, other -> eligiblePatient(level, other), learning::careCost);
+                patient = aid.select(level, true, other -> eligiblePatient(level, other), learning::careCost,learning.social);
                 if (patient != null) {
                     if (patient.supplies().mealSlot(resident.getInventory()) >= 0
                             || findStore(level, boxes, candidate -> medicineSlot(candidate) >= 0)) return true;
+                    aid.requestSupport();
                     clearCare();
                 }
             }

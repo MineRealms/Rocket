@@ -34,6 +34,11 @@ public final class NpcAid<T extends Mob> {
     private long routeDeadline;
     private Path route;
     private BlockPos routedPatientPos;
+    private NpcSocial responder;
+    // Live signals only. Do not serialize a summons or an exclusive treatment claim.
+    private UUID caller, inspected;
+    private BlockPos reportedSite, lastSeen;
+    private long callUntil, inspectedUntil, knownUntil, nextThreatCheck;
 
     private record Retry(BlockPos carerPos, BlockPos patientPos, long until) {}
 
@@ -49,12 +54,18 @@ public final class NpcAid<T extends Mob> {
 
     public T select(ServerLevel level, boolean canWalk, Predicate<T> eligible,
                     java.util.function.ToDoubleFunction<T> tieBreak) {
+        return select(level,canWalk,eligible,tieBreak,null);
+    }
+
+    public T select(ServerLevel level, boolean canWalk, Predicate<T> eligible,
+                    java.util.function.ToDoubleFunction<T> tieBreak, NpcSocial social) {
         long now = level.getGameTime();
         double radius = canWalk ? WALKING_SEARCH_RADIUS : TREATMENT_REACH;
         if (patient != null) {
             T current = patient.carer;
             if (carer.getUUID().equals(patient.reservedBy) && current.isAlive() && current.level() == level
-                    && carer.distanceToSqr(current) <= radius * radius && eligible.test(current)) {
+                    && carer.distanceToSqr(current) <= radius * radius && eligible.test(current)
+                    && stillLocated(level,current)) {
                 patient.reservedUntil = now + 45;
                 return current;
             }
@@ -65,10 +76,14 @@ public final class NpcAid<T extends Mob> {
         retries.values().removeIf(retry -> retry.until() <= now);
         // Ground navigation cannot plan while the helper is briefly airborne, including on spawn.
         boolean canPlan = canWalk && (carer.onGround() || carer.isInWater());
-        var candidates = level.getEntitiesOfClass(type, carer.getBoundingBox().inflate(radius, 3, radius),
+        var candidates = new java.util.ArrayList<T>(12);
+        level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(type),
+                carer.getBoundingBox().inflate(radius, 3, radius),
                 other -> other != carer && other.isAlive() && carer.distanceToSqr(other) <= radius * radius
-                        && eligible.test(other) && aidOf.apply(other).reservedUntil <= now);
+                        && !other.isInvisible() && eligible.test(other) && aidOf.apply(other).reservedUntil <= now,
+                candidates,24);
         var chosen = candidates.stream()
+                .filter(other -> sees(other) || hears(level,aidOf.apply(other)))
                 .filter(other -> inReach(other) || canPlan && !wasUnreachable(other))
                 .sorted(Comparator.comparingDouble((T other) -> other.getHealth() / other.getMaxHealth())
                         .thenComparingDouble(tieBreak))
@@ -76,14 +91,88 @@ public final class NpcAid<T extends Mob> {
                 .filter(other -> canReachPatient(level, other))
                 .findFirst().orElse(null);
         if (chosen == null) return null;
+        responder=social;
+        boolean direct=sees(chosen);
+        // A trained or cautious carer surveys an unfamiliar approach before committing.
+        // A dose already in reach never waits on this inspection.
+        if (social!=null && !inReach(chosen)) {
+            var threat=threatAt(level,chosen);
+            if (threat!=null) {
+                social.holdAid(threat);
+                if (direct) signal(aidOf.apply(chosen));
+                return null;
+            }
+            if (social.surveyAid(chosen) && (!chosen.getUUID().equals(inspected) || now>=inspectedUntil)) {
+                inspected=chosen.getUUID();
+                inspectedUntil=now+180;
+                social.scanAid(chosen,direct);
+                return null;
+            }
+        }
+        if (social!=null) social.respondToAid(chosen,direct);
+        lastSeen=chosen.blockPosition().immutable();
+        knownUntil=now+160;
+        nextThreatCheck=now+20;
         patient = aidOf.apply(chosen);
         patient.reservedBy = carer.getUUID();
         patient.reservedUntil = now + 45;
         return chosen;
     }
 
+    private boolean sees(Mob other) {
+        return !other.isInvisible() && !carer.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                && carer.hasLineOfSight(other);
+    }
+
+    private boolean stillLocated(ServerLevel level,T target) {
+        if (sees(target) || hears(level,patient)) {
+            lastSeen=target.blockPosition().immutable();
+            knownUntil=level.getGameTime()+160;
+            return true;
+        }
+        return level.getGameTime()<knownUntil && target.blockPosition().equals(lastSeen);
+    }
+
+    private Mob threatAt(ServerLevel level,T target) {
+        var nearby=new java.util.ArrayList<Mob>(4);
+        level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(Mob.class),
+                target.getBoundingBox().inflate(5,3,5),m->m!=carer && m!=target && m.isAlive()
+                        && !m.isInvisible() && (m.getTarget()==target || m.getTarget()==carer),nearby,4);
+        for (var danger:nearby)
+            if (sees(danger) && !carer.isAlliedTo(danger)) return danger;
+        return null;
+    }
+
+    private boolean hears(ServerLevel level,NpcAid<T> other) {
+        return other.caller!=null && level.getGameTime()<other.callUntil && !carer.getUUID().equals(other.caller)
+                && other.reportedSite.equals(other.carer.blockPosition())
+                && level.getEntity(other.caller) instanceof Mob source && source.isAlive() && !source.isInvisible()
+                && carer.distanceToSqr(source)<=64 && carer.hasLineOfSight(source);
+    }
+
+    private void signal(NpcAid<T> target) {
+        if (carer.isSilent() || carer.isSleeping() || !sees(target.carer)) return;
+        target.caller=carer.getUUID();
+        target.reportedSite=target.carer.blockPosition().immutable();
+        target.callUntil=carer.level().getGameTime()+80;
+    }
+
+    /** No medicine available. Directly witnessed requests can be heard once, never relayed. */
+    public void requestSupport() {
+        if (patient==null || !sees(patient.carer)) return;
+        signal(patient);
+        if (responder!=null) responder.callForAid(patient.carer);
+    }
+
     public boolean inReach(T target) {
-        return carer.distanceToSqr(target) <= REACH_SQUARED && carer.hasLineOfSight(target);
+        return carer.distanceToSqr(target) <= REACH_SQUARED && sees(target);
+    }
+
+    // A field dose is immediate. Respect existing claims and leave no new reservation.
+    public boolean fieldAid(T target, java.util.function.BooleanSupplier administer) {
+        if (patient != null || target == carer || target.level() != carer.level() || !target.isAlive()
+                || !inReach(target) || aidOf.apply(target).reservedUntil > carer.level().getGameTime()) return false;
+        return administer.getAsBoolean();
     }
 
     public boolean assigned() {
@@ -92,6 +181,16 @@ public final class NpcAid<T extends Mob> {
 
     public boolean approach(ServerLevel level, T target, boolean canWalk) {
         if (!canWalk) return false;
+        if (responder!=null && level.getGameTime()>=nextThreatCheck) {
+            nextThreatCheck=level.getGameTime()+20;
+            var danger=threatAt(level,target);
+            if (danger!=null) {
+                responder.holdAid(danger);
+                if (patient!=null) signal(patient);
+                stop();
+                return false;
+            }
+        }
         var navigation = carer.getNavigation();
         if (route != null && route == navigation.getPath() && !route.isDone()
                 && level.getGameTime() < routeDeadline && routedPatientPos.equals(target.blockPosition())) return true;

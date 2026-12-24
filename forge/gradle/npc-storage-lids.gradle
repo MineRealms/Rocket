@@ -9,6 +9,12 @@ def lidsSources = tasks.register('generateNpcStorageLids', Copy) {
     from(rootProject.file('gradle/shared/NpcSight.java.template'))
     if (project.path != ':astra-thief') {
         from(rootProject.file('gradle/shared/NpcMedicine.java.template'))
+        from(rootProject.file('gradle/shared/NpcFood.java.template'))
+        from(rootProject.file('gradle/shared/NpcFoodPlatform.java.template'))
+        from(rootProject.file('gradle/shared/NpcKitchen.java.template'))
+        from(rootProject.file('gradle/shared/NpcKitchenPlatform.java.template'))
+        from(rootProject.file('gradle/shared/NpcFoodEvents.java.template'))
+        if (project.path == ':astra-civilization') from(rootProject.file('gradle/shared/NpcFoodGameTests.java.template'))
         from(rootProject.file('gradle/shared/NpcAid.java.template'))
         from(rootProject.file('gradle/shared/NpcCombat.java.template'))
         from(rootProject.file('gradle/shared/NpcTactics.java.template'))
@@ -23,8 +29,20 @@ def lidsSources = tasks.register('generateNpcStorageLids', Copy) {
         from(rootProject.file('gradle/shared/NpcLessons.java.template'))
         from(rootProject.file('gradle/shared/ResidentMind.java.template'))
         from(rootProject.file('gradle/shared/NpcSocial.java.template'))
+        from(rootProject.file('gradle/shared/NpcDeliberation.java.template'))
+        from(rootProject.file('gradle/shared/NpcCharacter.java.template'))
+        from(rootProject.file('gradle/shared/NpcCircle.java.template'))
+        from(rootProject.file('gradle/shared/NpcFormation.java.template'))
+        from(rootProject.file('gradle/shared/NpcExpression.java.template'))
+        from(rootProject.file('gradle/shared/NpcActing.java.template'))
+        from(rootProject.file('gradle/shared/ResidentPose.java.template'))
+        from(rootProject.file('gradle/shared/NpcMemory.java.template'))
+        from(rootProject.file('gradle/shared/NpcConversation.java.template'))
         from(rootProject.file('gradle/shared/NpcCivic.java.template'))
         from(rootProject.file('gradle/shared/NpcCalling.java.template'))
+        from(rootProject.file('gradle/shared/NpcMarket.java.template'))
+        from(rootProject.file('gradle/shared/NpcPromise.java.template'))
+        from(rootProject.file('gradle/shared/NpcMentors.java.template'))
         from(rootProject.file('gradle/shared/NpcFamily.java.template'))
         from(rootProject.file('gradle/shared/NpcLife.java.template'))
         from(rootProject.file('gradle/shared/NpcEconomy.java.template'))
@@ -33,12 +51,14 @@ def lidsSources = tasks.register('generateNpcStorageLids', Copy) {
         from(rootProject.file('gradle/shared/NpcStoragePath.java.template'))
         from(rootProject.file('gradle/shared/NpcLoot.java.template'))
         from(rootProject.file('gradle/shared/NpcFarm.java.template'))
+        from(rootProject.file('gradle/shared/NpcFarmPlatform.java.template'))
         from(rootProject.file('gradle/shared/NpcRescue.java.template'))
         from(rootProject.file('gradle/shared/NpcSettlementFootprint.java.template'))
     }
     into(layout.buildDirectory.dir('generated/sources/npcStorage'))
     filteringCharset = 'UTF-8'
-    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: lidsPackage])
+    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: lidsPackage,
+            FOOD_MOD_ID: project.path == ':astra-civilization' ? 'bandfolk' : 'immersiveastra'])
     rename { it.replace('.template', '') }
 }
 

@@ -1,7 +1,10 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -110,16 +113,42 @@ public final class VenusRenderers {
     }
 
     private static final class ResidentModel extends HumanoidModel<VenusResident> {
+        private final AlienFace acting = new AlienFace();
+
         ResidentModel() {
             super(LayerDefinition.create(mesh(), 64, 64).bakeRoot());
+            acting.bind(AlienFace.Style.VENUS, VenusContent.id("textures/entity/venus_resident.png"));
+        }
+
+        @Override public void setupAnim(VenusResident mob, float swing, float amount, float age, float yaw, float pitch) {
+            body.resetPose();
+            rightArm.resetPose();
+            leftArm.resetPose();
+            super.setupAnim(mob, swing, amount, age, yaw, pitch);
+            acting.apply(mob, age, head, body, rightArm, leftArm, attackTime > 0 || AlienFace.busy(mob));
+            hat.copyFrom(head);
+        }
+
+        @Override public void renderToBuffer(PoseStack stack, VertexConsumer out, int light, int overlay,
+                                              float r, float g, float b, float a) {
+            super.renderToBuffer(stack, out, light, overlay, r, g, b, a);
+            if (young) {
+                // Match the head transform of 1.20.1 HumanoidModel.
+                stack.pushPose();
+                stack.scale(.75f, .75f, .75f);
+                stack.translate(0, 1, 0);
+            }
+            acting.draw(stack, out, light, overlay, r, g, b, a);
+            if (young) stack.popPose();
         }
 
         private static MeshDefinition mesh() {
             var mesh = HumanoidModel.createMesh(CubeDeformation.NONE, 0);
             var root = mesh.getRoot();
             root.addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO);
+            // Leave a quarter unit below the outer armor shell for the visor pixels.
             root.addOrReplaceChild("head", CubeListBuilder.create().texOffs(0, 0).addBox(-4, -8, -4, 8, 8, 8)
-                    .texOffs(32, 0).addBox(-5, -6, -5, 10, 3, 2), PartPose.ZERO);
+                    .texOffs(32, 0).addBox(-5, -6, -4.75f, 10, 3, 2), PartPose.ZERO);
             root.addOrReplaceChild("body", CubeListBuilder.create().texOffs(0, 18).addBox(-4, 0, -3, 8, 12, 6)
                     .texOffs(30, 18).addBox(-5, 0, -4, 10, 3, 8), PartPose.ZERO);
             root.addOrReplaceChild("right_arm", CubeListBuilder.create().texOffs(32, 35)

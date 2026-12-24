@@ -2,6 +2,9 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
+import cn.minerealms.ImmersiveAstra.storage.NpcKitchen;
+import cn.minerealms.ImmersiveAstra.storage.NpcMeals;
 import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
 import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
 import java.util.ArrayList;
@@ -113,6 +116,7 @@ public final class ResidentBehavior {
                 () -> active() && mob.getTarget() == null && !trading() && ResidentRest.night(mob.level()),
                 this::claimBed));
         goals.addGoal(carePriority, new SuppliesRun());
+        if (biological() && role != Role.CASTER) goals.addGoal(carePriority + 1, new AlienFarming(mob, this));
     }
 
     @Nullable static ResidentBehavior of(PathfinderMob mob) {
@@ -120,6 +124,8 @@ public final class ResidentBehavior {
     }
 
     boolean active() { return active.getAsBoolean(); }
+    Community community() { return community; }
+    boolean availableForFarming() { return active() && biological() && role != Role.CASTER && !trading() && !busy; }
     public boolean busy() { return busy; }
 
     public void claimBed(BlockPos bed) {
@@ -202,6 +208,7 @@ public final class ResidentBehavior {
 
     private boolean acceptsDrop(ItemStack stack) {
         return (valuable(stack) || (biological() ? NpcMedicine.safeFood(stack, mob) || NpcMedicine.healingPotion(stack)
+                || NpcFarm.supply(stack) || NpcKitchen.supply(mob, stack)
                 : stack.is(Items.COPPER_INGOT))) && inventory().canAddItem(stack);
     }
 
@@ -268,6 +275,7 @@ public final class ResidentBehavior {
         }
         lastInjury = mob.getLastHurtByMobTimestamp();
         if (mob.isSleeping() || trading()) return;
+        if (biological() && mob.getTarget() == null) NpcMeals.tick(mob, inventory(), -1, amount -> {});
         boolean critical = mob.getHealth() <= mob.getMaxHealth() * .4f;
         boolean treated = (!aid.assigned() || critical) && treat(inventory());
         equip(inventory());

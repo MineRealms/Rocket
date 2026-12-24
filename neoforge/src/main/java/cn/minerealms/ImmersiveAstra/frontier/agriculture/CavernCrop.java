@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.agriculture;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
@@ -14,6 +15,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.common.CommonHooks;
 
 final class CavernCrop extends CropBlock {
@@ -29,36 +31,38 @@ final class CavernCrop extends CropBlock {
     }
 
     @Override protected boolean mayPlaceOn(BlockState soil, BlockGetter level, BlockPos pos) {
-        return soil.is(MartianAgriculture.BED.get()) || soil.is(MartianAgriculture.MARL.get()) || soil.is(Blocks.FARMLAND);
+        return soil.is(MartianAgriculture.BED.get()) || soil.is(MartianAgriculture.MARL.get())
+                || soil.getBlock() instanceof FarmBlock;
     }
 
     @Override public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
-        return mayPlaceOn(level.getBlockState(pos.below()), level, pos.below());
+        var soil = level.getBlockState(pos.below());
+        var support = soil.canSustainPlant(level, pos.below(), Direction.UP, state);
+        return support == TriState.TRUE || support == TriState.DEFAULT && mayPlaceOn(soil, level, pos.below());
     }
 
     private boolean fertile(LevelReader level, BlockPos pos) {
         BlockState soil = level.getBlockState(pos.below());
         if (soil.is(MartianAgriculture.MARL.get())) {
-            return level instanceof Level world && MartianSeep.isMars(world) && !level.canSeeSky(pos);
+            return MartianAgriculture.nativeCavePlant(level, pos);
         }
         if (level.getRawBrightness(pos, 0) < 9) return false;
-        return soil.is(MartianAgriculture.BED.get()) && soil.getValue(HydroponicBed.MOISTURE) > 0
-                || soil.is(Blocks.FARMLAND) && soil.getValue(FarmBlock.MOISTURE) > 0;
+        if (soil.is(MartianAgriculture.BED.get())) return MartianAgriculture.bedGrowthAllowed(level, pos);
+        return canSurvive(level.getBlockState(pos), level, pos)
+                && (soil.getBlock() instanceof FarmBlock ? soil.getValue(FarmBlock.MOISTURE) > 0
+                        : soil.isFertile(level, pos.below()));
     }
 
     private void advance(Level level, BlockPos pos, BlockState state, int amount) {
         int age = Math.min(getMaxAge(), getAge(state) + amount);
         if (!level.setBlock(pos, getStateForAge(age), Block.UPDATE_CLIENTS)) return;
-        var soil = level.getBlockState(pos.below());
-        if (age == getMaxAge() && soil.is(MartianAgriculture.BED.get())) {
-            level.setBlockAndUpdate(pos.below(), soil.setValue(HydroponicBed.MOISTURE, soil.getValue(HydroponicBed.MOISTURE) - 1));
-        }
+        MartianAgriculture.cropGrown(level, pos);
     }
 
     @Override public void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (isMaxAge(state) || !level.isAreaLoaded(pos, 1) || !fertile(level, pos)) return;
         var soil = level.getBlockState(pos.below());
-        int interval = soil.is(MartianAgriculture.BED.get()) ? 3 : soil.is(Blocks.FARMLAND) ? 6 : 12;
+        int interval = soil.is(MartianAgriculture.BED.get()) ? 3 : soil.is(MartianAgriculture.MARL.get()) ? 12 : 6;
         if (CommonHooks.canCropGrow(level, pos, state, random.nextInt(interval) == 0)) {
             advance(level, pos, state, 1);
             CommonHooks.fireCropGrowPost(level, pos, state);

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:martian_baked_tuber",
+      "required": false
+    }
+  ]
+}

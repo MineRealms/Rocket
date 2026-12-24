@@ -18,6 +18,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -29,6 +30,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = IA.MODID)
 public final class AlienSettlementLaw extends SavedData {
     private static final int ALARM_TICKS = 1200;
+    private static final String HAND_WARRANT = "immersiveastra:local_hand_warrant";
     private static final ResourceLocation ANT_NEST = ResourceLocation.fromNamespaceAndPath(IA.MODID, "proxima_ant_nest");
 
     private enum Vacancy { FOUNDING, SAME_SPECIES, CLOSED }
@@ -36,7 +38,7 @@ public final class AlienSettlementLaw extends SavedData {
     record District(ResidentBehavior.Community community, AlienTerritory.Claim claim) {
         boolean contains(BlockPos pos) { return claim.contains(pos); }
 
-        boolean coversTarget(PathfinderMob resident, ServerPlayer suspect) {
+        boolean coversTarget(PathfinderMob resident, LivingEntity suspect) {
             var pos = suspect.blockPosition();
             return contains(pos) || pos.getY() > claim.max().getY() && NpcCombat.isRaised(resident, suspect)
                     && contains(pos.atY(claim.max().getY()));
@@ -146,10 +148,21 @@ public final class AlienSettlementLaw extends SavedData {
     }
 
     private void report(ServerLevel level, District district, ServerPlayer player, long until) {
+        report(level, district, player, until, null);
+    }
+
+    private void report(ServerLevel level, District district, ServerPlayer player, long until, @Nullable Villager hand) {
         if (!player.isAlive() || player.isCreative() || player.isSpectator()) return;
         var record = districts.computeIfAbsent(district, ignored -> new Record());
         expire(record, level.getGameTime());
         record.wanted.merge(player.getUUID(), until, Math::max);
+        if (hand != null && hand.isAlive()) {
+            boolean first = !record.wanted.containsKey(hand.getUUID());
+            record.wanted.merge(hand.getUUID(), until, Math::max);
+            // Only affected hands need cross-dimensional cleanup on death.
+            hand.getPersistentData().putBoolean(HAND_WARRANT, true);
+            if (first) player.sendSystemMessage(Component.translatable("village.bandfolk.directed_alarm", hand.getName()));
+        }
         setDirty();
     }
 
@@ -167,31 +180,34 @@ public final class AlienSettlementLaw extends SavedData {
         return record == null ? 0 : record.wanted.getOrDefault(player, 0L);
     }
 
-    @Nullable ServerPlayer target(ServerLevel level, District district, PathfinderMob mob) {
+    @Nullable LivingEntity target(ServerLevel level, District district, PathfinderMob mob) {
         var record = districts.get(district);
         if (record == null || record.wanted.isEmpty()) return null;
         expire(record, level.getGameTime());
-        ServerPlayer best = null;
+        LivingEntity best = null;
         double nearest = Double.MAX_VALUE;
         boolean avenge = false;
         for (var suspect : record.wanted.entrySet()) {
-            if (!(level.getPlayerByUUID(suspect.getKey()) instanceof ServerPlayer player)) continue;
+            if (!(level.getEntity(suspect.getKey()) instanceof LivingEntity actor)) continue;
             boolean killedLeader = suspect.getValue() == Long.MAX_VALUE;
-            double distance = mob.distanceToSqr(player);
-            if (!eligible(district, mob, player, killedLeader) || avenge && !killedLeader
-                    || killedLeader == avenge && distance >= nearest || !NpcCombat.canNotice(mob, player)) continue;
-            best = player;
+            double distance = mob.distanceToSqr(actor);
+            if (!eligible(district, mob, actor, killedLeader) || avenge && !killedLeader
+                    || killedLeader == avenge && distance >= nearest || !NpcCombat.canNotice(mob, actor)) continue;
+            best = actor;
             nearest = distance;
             avenge = killedLeader;
         }
         return best;
     }
 
-    static boolean eligible(District district, PathfinderMob mob, ServerPlayer player, boolean avenging) {
-        return mob.level() == player.level() && player.isAlive() && !player.isCreative() && !player.isSpectator()
-                && !mob.isAlliedTo(player) && district.claim().canRespondFrom(mob.blockPosition())
-                && (!(mob instanceof ResidentBehavior.Resident resident) || resident.mayPursueInTerritory(player))
-                && district.coversTarget(mob, player) && (avenging || NpcCombat.inReachOfPursuit(mob, player, NpcSight.VIEW_RANGE));
+    static boolean eligible(District district, PathfinderMob mob, LivingEntity suspect, boolean avenging) {
+        // The optional Bandfolk mod uses Villager subclasses. The only villager UUIDs
+        // admitted to the district ledger are actual shooters of validated orders.
+        return mob != suspect && mob.level() == suspect.level() && suspect.isAlive() && !suspect.isSpectator()
+                && (suspect instanceof Villager || suspect instanceof ServerPlayer player && !player.isCreative())
+                && !mob.isAlliedTo(suspect) && district.claim().canRespondFrom(mob.blockPosition())
+                && (!(mob instanceof ResidentBehavior.Resident resident) || resident.mayPursueInTerritory(suspect))
+                && district.coversTarget(mob, suspect) && (avenging || NpcCombat.inReachOfPursuit(mob, suspect, NpcSight.VIEW_RANGE));
     }
 
     void tickResident(District district, PathfinderMob mob) {
@@ -294,11 +310,14 @@ public final class AlienSettlementLaw extends SavedData {
         mob.getLookControl().setLookAt(attacker, 30, 30);
         var player = attacker instanceof ServerPlayer direct ? direct
                 : behavior.civilian() ? NpcCombat.orderIssuer(event.getSource(), mob) : null;
-        if (player == null) return;
+        if (player == null || player.isCreative() || player.isSpectator() || !player.isAlive()) return;
         var district = behavior.district(level);
         if (district != null && district.claim().canRespondFrom(mob.blockPosition())
                 && (attacker == player ? district.coversTarget(mob, player) : district.contains(mob.blockPosition()))
-                && !mob.isAlliedTo(player)) report(district, player);
+                && !mob.isAlliedTo(player)) {
+            get(level).report(level, district, player, level.getGameTime() + ALARM_TICKS,
+                    attacker instanceof Villager hand ? hand : null);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -306,6 +325,9 @@ public final class AlienSettlementLaw extends SavedData {
         if (event.getEntity() instanceof ServerPlayer player) {
             for (var level : player.serverLevel().getServer().getAllLevels()) get(level).clear(player.getUUID());
         } else if (event.getEntity() instanceof PathfinderMob mob && mob.level() instanceof ServerLevel level) {
+            if (mob instanceof Villager && mob.getPersistentData().getBoolean(HAND_WARRANT)) {
+                for (var world : level.getServer().getAllLevels()) get(world).clear(mob.getUUID());
+            }
             var behavior = ResidentBehavior.of(mob);
             if (behavior == null) return;
             var district = behavior.district(level);

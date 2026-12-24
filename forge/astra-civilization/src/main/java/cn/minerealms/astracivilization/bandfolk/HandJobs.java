@@ -19,6 +19,8 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraftforge.event.ForgeEventFactory;
 import static cn.minerealms.astracivilization.bandfolk.BandData.*;
@@ -30,6 +32,8 @@ public final class HandJobs {
     private static final Map<ServerLevel,Map<BlockPos,Lease>> LOCKS = new WeakHashMap<>();
     private static final List<TagKey<Item>> SEEDS = tags("seeds","crops");
     private static final TagKey<Item> CROPS = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("minecraft","crops"));
+    private static final TagKey<net.minecraft.world.level.block.Block> FARM_SOILS = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath("bandfolk", "farm_soils"));
 
     private Step step = Step.SEEK_SOURCE;
     private ItemStack cargo = ItemStack.EMPTY;
@@ -43,6 +47,8 @@ public final class HandJobs {
     private Path supplyPath;
     private int supplySlot;
     private BlockPos farmTarget;
+    private ItemStack farmSeed = ItemStack.EMPTY;
+    private GlobalPos farmSeedSource;
 
     private static List<TagKey<Item>> tags(String... names) {
         List<TagKey<Item>> result = new ArrayList<>();
@@ -60,6 +66,7 @@ public final class HandJobs {
         return null;
     }
 
+    final DockTraffic traffic=new DockTraffic();
     final HandDelivery delivery = new HandDelivery();
     final net.minecraft.world.SimpleContainer freight = new net.minecraft.world.SimpleContainer(9);
     // Gathering shares the saved freight bag. Slot 0 is the tool, 1–8 are the actual drops.
@@ -93,8 +100,43 @@ public final class HandJobs {
     }
 
     static boolean turn(ServerLevel level,BlockPos pos,HandEntity hand) {
-        return availableTo(level,pos,hand)
-                && cn.minerealms.astracivilization.storage.NpcStoragePath.turn(level,hand,pos);
+        // Priority is for an actual rescue or meal request. Injury alone
+        // must not skip the queue while doing ordinary industrial work.
+        return turn(level,pos,hand,false);
+    }
+
+    static boolean turn(ServerLevel level,BlockPos pos,HandEntity hand,boolean urgent) {
+        var traffic=hand.jobs.traffic;
+        if (traffic.yielded(level,pos) && !urgent) return false;
+        if (!availableTo(level,pos,hand)) {
+            traffic.waitFor(level,hand,pos,DockTraffic.Kind.PICKUP);
+            if (!availableTo(level,pos,hand)) return false;
+        }
+        if (!cn.minerealms.astracivilization.storage.NpcStoragePath.turn(level,hand,pos,urgent)) {
+            traffic.waitFor(level,hand,pos,DockTraffic.Kind.TURN);
+            return false;
+        }
+        traffic.obtained(level,pos);
+        return true;
+    }
+
+    static UUID holder(ServerLevel level,BlockPos pos) {
+        var map=LOCKS.get(level);
+        var lock=map==null?null:map.get(pos);
+        return lock!=null && level.getGameTime()<lock.end?lock.holder:null;
+    }
+
+    static boolean renounce(ServerLevel level,BlockPos pos,UUID id) {
+        var map=LOCKS.get(level);
+        return map!=null && id.equals(holder(level,pos)) && map.remove(pos)!=null;
+    }
+
+    static int delay(ServerLevel level,BlockPos pos,HandEntity hand) {
+        var map=LOCKS.get(level);
+        var lock=map==null?null:map.get(pos);
+        int delay=lock==null || lock.holder.equals(hand.getUUID()) ? 0
+                :(int)Math.max(0,Math.min(40,lock.end-level.getGameTime()));
+        return delay+cn.minerealms.astracivilization.storage.NpcStoragePath.delay(level,hand,pos);
     }
 
     static void release(ServerLevel level, HandEntity hand) {
@@ -107,7 +149,12 @@ public final class HandJobs {
         long now = level.getGameTime();
         locks.values().removeIf(l -> l.end <= now);
         Lease prior = locks.get(pos.pos());
-        if (prior != null && !prior.holder.equals(hand.getUUID())) return false;
+        if (!pos.dimension().equals(level.dimension()) || hand.jobs.traffic.yielded(level,pos.pos())) return false;
+        if (prior != null && !prior.holder.equals(hand.getUUID())) {
+            hand.jobs.traffic.waitFor(level,hand,pos.pos(),DockTraffic.Kind.PICKUP);
+            if (!availableTo(level,pos.pos(),hand)) return false;
+        }
+        hand.jobs.traffic.obtained(level,pos.pos());
         locks.put(pos.pos(),new Lease(hand.getUUID(), now+40));
         return true;
     }
@@ -124,6 +171,7 @@ public final class HandJobs {
         if (level.getGameTime()<nextWorkTick) return;
         nextWorkTick=level.getGameTime()+20;
         Profession profession = band.hands.get(hand.getUUID()).profession;
+        if (profession != Profession.FARMHAND) returnFarmSeed(hand);
         if (profession == Profession.HAULER) haul(level,hand,band);
         else {
             if (!cargo.isEmpty()) returnCargo(hand);
@@ -458,7 +506,7 @@ public final class HandJobs {
     }
 
     boolean pursuingWork() {
-        return isCarrying() || farmTarget != null || step == Step.GOTO_SOURCE || step == Step.EXTRACT || step == Step.PICKUP;
+        return isCarrying() || !farmSeed.isEmpty() || farmTarget != null || step == Step.GOTO_SOURCE || step == Step.EXTRACT || step == Step.PICKUP;
     }
 
     // Combat and recovery release shared leases, not the underlying job. The next
@@ -480,6 +528,7 @@ public final class HandJobs {
 
     void interruptWork(HandEntity hand) {
         releaseReservations(hand);
+        returnFarmSeed(hand);
         farmTarget=null;
         if (isCarrying()) {
             step = Step.GOTO_DEST;
@@ -490,11 +539,15 @@ public final class HandJobs {
     public void dropCargo(HandEntity hand) {
         if (hand.level().isClientSide) return;
         if (!cargo.isEmpty()) hand.spawnAtLocation(cargo.copy());
+        if (!farmSeed.isEmpty()) hand.spawnAtLocation(farmSeed.copy());
+        farmSeed = ItemStack.EMPTY;
+        farmSeedSource = null;
         reset();
     }
 
     public void returnCargo(HandEntity hand) {
         if (!(hand.level() instanceof ServerLevel level)) return;
+        returnFarmSeed(hand);
         if (!cargo.isEmpty()) {
             Container origin = accessible(hand,source) && HandStorage.inReach(level, hand, source.pos())
                     && HandStorage.unlocks(level, source.pos(), hand) && ForgeEventFactory.getMobGriefingEvent(level, hand)
@@ -522,18 +575,52 @@ public final class HandJobs {
         step=Step.SEEK_SOURCE;
     }
 
+    static boolean farmSoil(BlockState state) {
+        return state.getBlock() instanceof FarmBlock || state.is(FARM_SOILS);
+    }
+
+    private static CropBlock seedCrop(ItemStack seed) {
+        return cn.minerealms.astracivilization.storage.NpcFood.ordinary(seed)
+                && seed.getItem() instanceof BlockItem item && item.getBlock() instanceof CropBlock crop ? crop : null;
+    }
+
+    private void returnFarmSeed(HandEntity hand) {
+        if (farmSeed.isEmpty() || !(hand.level() instanceof ServerLevel level)) return;
+        var retained = farmSeed;
+        var origin = farmSeedSource;
+        farmSeed = ItemStack.EMPTY;
+        farmSeedSource = null;
+        Container storage = accessible(hand, origin) && HandStorage.inReach(level, hand, origin.pos())
+                && HandStorage.unlocks(level, origin.pos(), hand) && ForgeEventFactory.getMobGriefingEvent(level, hand)
+                ? HandStorage.available(level, BandData.get(level).forHand(hand.getUUID()), origin.pos()) : null;
+        if (storage != null) insert(storage, retained);
+        if (!retained.isEmpty()) {
+            var remainder = hand.getInventory().addItem(retained);
+            if (!remainder.isEmpty()) hand.spawnAtLocation(remainder);
+        }
+    }
+
     private void farm(ServerLevel level, HandEntity hand, Band band) {
+        if (!farmSeed.isEmpty() && !cn.minerealms.astracivilization.storage.NpcFood.ordinary(farmSeed)) {
+            returnFarmSeed(hand); farmTarget=null; return;
+        }
         if (!accessible(hand,band.farmCenter)) {
+            returnFarmSeed(hand);
             farmTarget=null;
             if(accessible(hand,band.strongbox) && !near(hand,band.strongbox.pos())) hand.walkTo(band.strongbox.pos(),0.75);
             return;
         }
         if (!accessible(hand,band.strongbox) || !ForgeEventFactory.getMobGriefingEvent(level,hand)) {
+            returnFarmSeed(hand);
             farmTarget=null;
             return;
         }
-        Container chest=BandService.container(level,band.strongbox);
-        if(chest==null) return;
+        Container chest=HandStorage.available(level,band,band.strongbox.pos());
+        if(chest==null || !HandStorage.unlocks(level,band.strongbox.pos(),hand)) {
+            returnFarmSeed(hand);
+            farmTarget=null;
+            return;
+        }
         BlockPos center=band.farmCenter.pos().above();
         int radius=Math.min(4, Math.max(0, BandConfig.get().farmRadius)), width=radius*2+1;
         if(farmTarget==null) {
@@ -543,31 +630,54 @@ public final class HandJobs {
         }
         var pos=farmTarget;
         if(!level.hasChunkAt(pos) || pos.getY()!=center.getY() || Math.abs(pos.getX()-center.getX())>radius
-                || Math.abs(pos.getZ()-center.getZ())>radius || !level.getBlockState(pos.below()).is(Blocks.FARMLAND)) {farmTarget=null;return;}
+                || Math.abs(pos.getZ()-center.getZ())>radius || !farmSoil(level.getBlockState(pos.below()))) {
+            returnFarmSeed(hand); farmTarget=null; return;
+        }
         var state=level.getBlockState(pos);
-        if(!(state.getBlock() instanceof CropBlock crop) || !crop.isMaxAge(state) || travel++>15) {
+        CropBlock crop = state.getBlock() instanceof CropBlock existing && existing.isMaxAge(state) ? existing : null;
+        if (state.isAir()) {
+            crop = seedCrop(farmSeed);
+            for (int i=0; crop==null && i<chest.getContainerSize(); i++) {
+                var candidate=seedCrop(chest.getItem(Math.floorMod(farmCursor+i,chest.getContainerSize())));
+                if(candidate!=null && candidate.getStateForAge(0).canSurvive(level,pos)) crop=candidate;
+            }
+        }
+        if(crop==null || travel++>60) {
+            returnFarmSeed(hand);
             farmTarget=null;
             if(!near(hand,center))hand.walkTo(center,0.75);
             return;
         }
-        if (!HandStorage.inReach(level, hand, pos)) {hand.walkTo(pos,0.85);return;}
-        farmTarget=null;
-        var seed=crop.getCloneItemStack(level,pos,state);
+        var seed=crop.getCloneItemStack(level,pos,crop.getStateForAge(0));
         var replanted = crop.getStateForAge(0);
-        if (!replanted.canSurvive(level, pos)) return;
-        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
-            if (!chest.getItem(slot).is(seed.getItem())) continue;
-            if (level.destroyBlock(pos, true, hand) && level.isEmptyBlock(pos) && replanted.canSurvive(level, pos)
-                    && level.setBlockAndUpdate(pos, replanted)) {
-                chest.removeItem(slot, 1);
-                chest.setChanged();
-                if (HandStorage.inReach(level, hand, band.strongbox.pos())) {
-                    NpcStorageLids.open(level, band.strongbox.pos(), hand);
-                }
-                ZombieChestOwnership.recordUse(level, band.strongbox.pos());
-            }
-            break;
+        if (seed.isEmpty() || !replanted.canSurvive(level, pos)) {
+            returnFarmSeed(hand); farmTarget=null; return;
         }
+        if (!farmSeed.isEmpty() && !farmSeed.is(seed.getItem())) returnFarmSeed(hand);
+        if (farmSeed.isEmpty()) {
+            int slot=-1;
+            for(int i=0;i<chest.getContainerSize();i++) if(chest.getItem(i).is(seed.getItem())
+                    && cn.minerealms.astracivilization.storage.NpcFood.ordinary(chest.getItem(i))) {slot=i;break;}
+            if(slot<0) {farmTarget=null;return;}
+            if(!HandStorage.inReach(level,hand,band.strongbox.pos())) {
+                hand.brain.walkToStorage(band.strongbox.pos(),.85); return;
+            }
+            if(!turn(level,band.strongbox.pos(),hand)) return;
+            farmSeed=chest.removeItem(slot,1);
+            farmSeedSource=band.strongbox;
+            chest.setChanged();
+            NpcStorageLids.open(level,band.strongbox.pos(),hand);
+            ZombieChestOwnership.recordUse(level,band.strongbox.pos());
+        }
+        if(farmSeed.isEmpty()) {farmTarget=null;return;}
+        if(!HandStorage.inReach(level,hand,pos)) {hand.walkTo(pos,.85);return;}
+        // Seed ownership moves before harvesting; only a successful placement consumes it.
+        if ((state.isAir() || level.destroyBlock(pos,true,hand)) && level.isEmptyBlock(pos)
+                && replanted.canSurvive(level,pos) && level.setBlockAndUpdate(pos,replanted)) farmSeed.shrink(1);
+        if(!farmSeed.isEmpty()) returnFarmSeed(hand);
+        farmSeedSource=null;
+        farmTarget=null;
+        travel=0;
     }
 
     public void save(CompoundTag tag) {
@@ -583,12 +693,16 @@ public final class HandJobs {
         tag.putString("JobState",step.name());
         if (ground != null && step == Step.PICKUP) tag.putUUID("JobPickup", ground);
         if (farmTarget != null) tag.putLong("JobCrop", farmTarget.asLong());
+        if (!farmSeed.isEmpty()) tag.put("FarmSeed",farmSeed.save(new CompoundTag()));
+        putPos(tag,"FarmSeedSource",farmSeedSource);
+        tag.putInt("FarmCursor",farmCursor);
         if (!cargo.isEmpty()) tag.put("HeldStack",cargo.save(new CompoundTag()));
         putPos(tag,"HaulSource",source);
         putPos(tag,"HaulDestination",destination);
     }
 
     public void load(CompoundTag tag) {
+        traffic.clear();
         reset();
         delivery.load(tag);
         freight.clearContent();
@@ -600,6 +714,9 @@ public final class HandJobs {
         cargo=ItemStack.of(tag.getCompound("HeldStack"));
         source=getPos(tag,"HaulSource");
         destination=getPos(tag,"HaulDestination");
+        farmSeed=ItemStack.of(tag.getCompound("FarmSeed"));
+        farmSeedSource=getPos(tag,"FarmSeedSource");
+        farmCursor=tag.getInt("FarmCursor");
         // Only restore intent. No lock, route or unchecked extraction survives a reload.
         String saved = tag.getString("JobState");
         if (!cargo.isEmpty()) step=Step.GOTO_DEST;

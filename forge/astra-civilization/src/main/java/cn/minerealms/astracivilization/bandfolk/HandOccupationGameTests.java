@@ -55,7 +55,9 @@ public final class HandOccupationGameTests {
 
     private static Container barrel(ServerLevel level,BlockPos pos) {
         level.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
-        return BandService.container(level,GlobalPos.of(level.dimension(),pos));
+        var storage = BandService.container(level,GlobalPos.of(level.dimension(),pos));
+        storage.clearContent();
+        return storage;
     }
 
     @GameTest(template="job_yard")
@@ -114,6 +116,126 @@ public final class HandOccupationGameTests {
             }
         }).thenSucceed();
     }
+
+
+    @GameTest(template="job_yard", batch="agriculture_supply", timeoutTicks=160)
+    public static void farmhandCarriesRealSeedAcrossReload(GameTestHelper test) {
+        seedTrip(test, false);
+    }
+
+    @GameTest(template="job_yard", batch="agriculture_supply", timeoutTicks=160)
+    public static void farmhandKeepsSeedWhenFarmPermissionIsRevoked(GameTestHelper test) {
+        seedTrip(test, true);
+    }
+
+    private static void seedTrip(GameTestHelper test, boolean revoke) {
+        var level = test.getLevel();
+        var center = test.absolutePos(new BlockPos(5, 1, 5)).atY(level.getMaxBuildHeight() - 74);
+        var crop = center.offset(-4, 1, -4);
+        var source = crop.east(8);
+        var wheat = (CropBlock) Blocks.WHEAT;
+        var soil = Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7);
+        level.setBlockAndUpdate(center, soil);
+        level.setBlockAndUpdate(crop.below(), soil);
+        level.setBlockAndUpdate(crop.above(2), Blocks.SEA_LANTERN.defaultBlockState());
+        var box = barrel(level, source);
+        box.setItem(0, new ItemStack(Items.WHEAT_SEEDS, 2));
+        var crew = new Crew(test, Profession.FARMHAND, crop);
+        crew.band.strongbox = crew.point(source);
+        crew.band.farmCenter = crew.point(center);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(
+                wheat.defaultBlockState().canSurvive(level, crop), "Crop lighting not ready"))
+                .thenExecute(() -> {
+                    level.setBlockAndUpdate(crop, wheat.getStateForAge(7));
+                    crew.hand.jobs.work(crew.hand);
+                    test.assertTrue(box.countItem(Items.WHEAT_SEEDS) == 2, "Farmer extracted seeds remotely");
+                    assertWheat(test, crop, 7, "Farmer harvested before fetching a seed");
+                    crew.hand.moveTo(source.getX() + .5, source.getY(), source.getZ() + 1.5, 0, 0);
+                }).thenExecuteAfter(21, () -> {
+                    try {
+                        crew.hand.jobs.work(crew.hand);
+                        var job = new CompoundTag();
+                        crew.hand.jobs.save(job);
+                        test.assertTrue(box.countItem(Items.WHEAT_SEEDS) == 1 && job.contains("FarmSeed"),
+                                "A reachable source did not transfer exactly one seed to the farmer");
+                        assertWheat(test, crop, 7, "Farmer harvested from the supply chest");
+                        var entity = crew.hand.saveWithoutId(new CompoundTag());
+                        var restored = (HandEntity) EntityType.VILLAGER.create(level);
+                        restored.load(entity);
+                        crew.hand = restored;
+                        restored.syncBand(crew.band, crew.band.hands.get(restored.getUUID()));
+                        restored.moveTo(crop.getX() + .5, crop.getY(), crop.getZ() + .5, 0, 0);
+                        if (revoke) crew.band.farmCenter = null;
+                        restored.jobs.work(restored);
+                        var after = new CompoundTag();
+                        restored.jobs.save(after);
+                        test.assertTrue(box.countItem(Items.WHEAT_SEEDS) == 1 && !after.contains("FarmSeed"),
+                                "Seed was duplicated or remained in the job after completion");
+                        if (revoke) {
+                            assertWheat(test, crop, 7, "Revoked farm permission still allowed harvesting");
+                            test.assertTrue(restored.getInventory().countItem(Items.WHEAT_SEEDS) == 1,
+                                    "A canceled trip lost its carried seed");
+                        } else {
+                            assertWheat(test, crop, 0, "Reloaded farmer failed to replant");
+                            test.assertTrue(restored.getInventory().countItem(Items.WHEAT_SEEDS) == 0,
+                                    "A planted seed remained in inventory");
+                        }
+                    } finally {
+                        crew.close();
+                    }
+                }).thenSucceed();
+    }
+
+    @GameTest(template="job_yard", batch="agriculture_supply", timeoutTicks=120)
+    public static void farmhandPlantsEmptySoilButRespectsChestLock(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = test.absolutePos(new BlockPos(5, 1, 5)).atY(level.getMaxBuildHeight() - 74);
+        var crop = center.offset(-4, 1, -4);
+        var source = crop.south();
+        var soil = Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7);
+        level.setBlockAndUpdate(center, soil);
+        level.setBlockAndUpdate(crop.below(), soil);
+        level.setBlockAndUpdate(crop, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(crop.above(2), Blocks.SEA_LANTERN.defaultBlockState());
+        var box = barrel(level, source);
+        box.setItem(0, new ItemStack(Items.WHEAT_SEEDS, 2));
+        var tile = (net.minecraft.world.level.block.entity.BaseContainerBlockEntity) level.getBlockEntity(source);
+        var locked = tile.saveWithoutMetadata();
+        locked.putString("Lock", "Private seed store");
+        tile.load(locked);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(
+                Blocks.WHEAT.defaultBlockState().canSurvive(level, crop), "Crop lighting not ready"))
+                .thenExecute(() -> {
+                    try (var crew = new Crew(test, Profession.FARMHAND, crop)) {
+                        crew.band.strongbox = crew.point(source);
+                        crew.band.farmCenter = crew.point(center);
+                        crew.hand.jobs.work(crew.hand);
+                        test.assertTrue(level.isEmptyBlock(crop) && box.countItem(Items.WHEAT_SEEDS) == 2,
+                                "Locked supply was used for planting");
+                    }
+                    locked.remove("Lock");
+                    tile.load(locked);
+                    var reserved = new ItemStack(Items.WHEAT_SEEDS, 2);
+                    reserved.setHoverName(net.minecraft.network.chat.Component.literal("Reserved planting stock"));
+                    box.setItem(0, reserved);
+                    try (var crew = new Crew(test, Profession.FARMHAND, crop)) {
+                        crew.band.strongbox = crew.point(source);
+                        crew.band.farmCenter = crew.point(center);
+                        crew.hand.jobs.work(crew.hand);
+                        test.assertTrue(level.isEmptyBlock(crop) && box.getItem(0).getCount() == 2
+                                && box.getItem(0).hasCustomHoverName(), "Reserved seed metadata was consumed");
+                    }
+                    box.setItem(0, new ItemStack(Items.WHEAT_SEEDS, 2));
+                    try (var crew = new Crew(test, Profession.FARMHAND, crop)) {
+                        crew.band.strongbox = crew.point(source);
+                        crew.band.farmCenter = crew.point(center);
+                        crew.hand.jobs.work(crew.hand);
+                        assertWheat(test, crop, 0, "Farmer failed to seed empty farmland");
+                        test.assertTrue(box.countItem(Items.WHEAT_SEEDS) == 1, "Planting did not debit one real seed");
+                    }
+                }).thenSucceed();
+    }
+
 
     private static void assertWheat(GameTestHelper test, BlockPos pos, int age, String check) {
         var state = test.getLevel().getBlockState(pos);

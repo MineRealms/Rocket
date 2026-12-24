@@ -6,10 +6,10 @@
 package cn.minerealms.ImmersiveAstra.lunar.village;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -34,6 +34,7 @@ public final class LunarVillagerRenderer extends MobRenderer<LunarVillager, Luna
 
     private LunarVillagerRenderer(EntityRendererProvider.Context context) {
         super(context, new LegacyModel(context.bakeLayer(LAYER)), 0.5f);
+        model.expressions(AlienFace.Style.LUNAR, TEXTURE);
         addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
     }
 
@@ -53,7 +54,7 @@ public final class LunarVillagerRenderer extends MobRenderer<LunarVillager, Luna
         pose.scale(0.9375f, 0.9375f, 0.9375f);
     }
 
-    static final class LegacyModel extends HierarchicalModel<LunarVillager> implements ArmedModel {
+    static final class LegacyModel extends AlienFace.Model<LunarVillager> implements ArmedModel {
         private final ModelPart root;
         private final ModelPart head;
         private final ModelPart rightLeg;
@@ -107,16 +108,23 @@ public final class LunarVillagerRenderer extends MobRenderer<LunarVillager, Luna
         }
 
         @Override public void setupAnim(LunarVillager mob, float time, float strength, float age, float yaw, float pitch) {
+            ModelPart body = root.getChild("body");
+            resetPosture(body, rightArm, leftArm);
             head.yRot = yaw * Mth.DEG_TO_RAD;
             head.xRot = pitch * Mth.DEG_TO_RAD;
             rightLeg.xRot = Mth.cos(time * 0.6662f) * 0.7f * strength;
             leftLeg.xRot = Mth.cos(time * 0.6662f + Mth.PI) * 0.7f * strength;
-            folded.visible = attackTime == 0 && !ResidentWeaponLayer.weaponsDrawn(mob);
-            rightArm.visible = leftArm.visible = !folded.visible;
             rightArm.xRot = leftLeg.xRot * .5f;
             leftArm.xRot = rightLeg.xRot * .5f;
             var hand = mob.getMainArm() == HumanoidArm.RIGHT ? rightArm : leftArm;
             hand.xRot -= attackTime * 1.8f;
+            boolean busy = attackTime > 0 || AlienFace.busy(mob);
+            acting.apply(mob, age, head, body, rightArm, leftArm, busy);
+            folded.visible = attackTime == 0 && !ResidentWeaponLayer.weaponsDrawn(mob)
+                    && (busy || !acting.movesHand());
+            folded.xRot = -.75f - .14f * acting.tension();
+            rightArm.visible = leftArm.visible = !folded.visible;
+            head.getChild("nose").xRot = -.15f * acting.speech();
         }
     }
 }

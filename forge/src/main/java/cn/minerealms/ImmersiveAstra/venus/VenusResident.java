@@ -122,7 +122,7 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
         if (!hasRestriction()) restrictTo(blockPosition(), POST_RADIUS);
         var target = getTarget();
         if (target == null || NpcCombat.canSee(this, target)) lastSeenThreat = tickCount;
-        if (target != null && (!(target instanceof Player player) || !resident.wantsToDefend(player))
+        if (target != null && !resident.wantsToDefend(target)
                 && (!canDefendAgainst(target) || tickCount - lastSeenThreat > 80
                 || target instanceof Player player && resident.withinTerritory(blockPosition()))) setTarget(null);
         if (getTarget() != null && isTrading()) setTradingPlayer(null);

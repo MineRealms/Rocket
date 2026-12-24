@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:wheat",
+    "minecraft:potato",
+    "minecraft:carrot",
+    "minecraft:beetroot",
+    { "id": "immersiveastra:martian_salt_tuber", "required": false },
+    { "id": "immersiveastra:dustroot", "required": false },
+    { "id": "immersiveastra:proxima_frost_cap", "required": false },
+    { "id": "#forge:crops/cabbage", "required": false },
+    { "id": "#forge:crops/onion", "required": false },
+    { "id": "#forge:crops/tomato", "required": false },
+    { "id": "#forge:crops/rice", "required": false }
+  ]
+}

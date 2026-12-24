@@ -86,6 +86,10 @@ final class Watch {
                 String mode=!mission && Math.floorMod(now+band.commander.hashCode(),20)==0 ? "consume" : "suit";
                 int air=CrewSpace.call(mode,level,mob.blockPosition(),mob,band.commander).getInt("Seconds");
                 if (air<40) {
+                    var memory=kit(mob);
+                    if (!memory.contains("ExposureAt") || now-memory.getLong("ExposureAt")>200)
+                        brain.social(mob).airIncident(mob.blockPosition(),"缺氧撤离");
+                    memory.putLong("ExposureAt",now);
                     exposed.add(mob);
                     brain.danger(mob,air,()->rescue(mob));
                 }
@@ -111,6 +115,7 @@ final class Watch {
             var at=location("供氧机");
             if (at!=null && checked.add(at)) habitat("供氧机",at);
         }
+        if (available.isEmpty()) return;
         if (active && job.contains("Workshop")) WorkshopRelief.propose(level,band,job,brain,this::relieve);
         if (!gt()) return;
         if (job.contains("Lanes")) {
@@ -142,8 +147,17 @@ final class Watch {
             long stop=job.getCompound("Industrial").getCompound("Lot").getLong("StopEU");
             if (job.getBoolean("Blackout") && stored>=(stop>0?stop:Math.max(1024,job.getLong("MinEU")*2)))
                 job.remove("Blackout");
-            if (job.getBoolean("Blackout") && stored>=0 && GridPlan.enabled(level,pos))
+            if (job.getBoolean("Blackout") && stored>=0 && GridPlan.enabled(level,pos)) {
+                if (book.contains("发电机") && !moon && now>=job.getLong("FuelProbe"))
+                    brain.propose(CrewBrain.Goal.RESTART,"Supply",()->generator(pos));
                 brain.propose(CrewBrain.Goal.RESTART,"Cell",()->power(mill,pos,"产线补电"));
+            }
+            if (job.contains("FuelCheck") && job.getLong("FuelCheck")==pos.asLong() && stored>job.getLong("FuelBefore")) {
+                job.remove("FuelCheck");
+                job.putLong("PowerReturned",now);
+                job.putString("FuelReport","补给后机器储能已回升至 "+stored+" EU，继续核对加工产出");
+                changed();
+            }
             if (!moon && job.getCompound("Industrial").contains("Help") && job.getCompound("A").hasUUID("Worker")
                     && level.getEntity(job.getCompound("A").getUUID("Worker")) instanceof HandEntity lead
                     && band.commander.equals(lead.commander()) && band.effectiveOrder(lead.getUUID())==BandData.Order.WORK
@@ -174,6 +188,17 @@ final class Watch {
         var state=CrewSpace.call("read",level,pos,null,band.commander);
         if (managed && (!record.contains("Checked") || now-record.getLong("Checked")>=20))
             ColonyCare.sample(record,state,now);
+        var incident=AirIncident.evaluate(history,state,now);
+        if (incident.hold()) {
+            StationWatch.hold(book,level,pos,now);
+            status.add(level.dimension().location()+" "+name+" "+incident.text());
+            if (available.isEmpty()) status.add("无可出勤人员，请求当地支援");
+            if (!record.contains("Outage")) {
+                record.putLong("Outage",now);
+                log.putInt("Incidents",log.getInt("Incidents")+1);
+                changed();
+            }
+        }
         if (!state.getBoolean("Known")) { status.add("值守设备不可读 "+pos.toShortString()); return; }
         int minimum=state.getInt("MinPower");
         int energy=state.getInt("Power");
@@ -188,18 +213,9 @@ final class Watch {
         if (falling) history.putLong("FallingUntil",now+20);
         if (crisis || history.getLong("FallingUntil")>now)
             StationWatch.hold(book,level,pos,now);
-        if (!state.getBoolean("Enabled")) { status.add("手动关闭，等玩家开启"); return; }
-        if (state.contains("Breach")) {
-            status.add("请玩家修复破口 "+BlockPos.of(state.getLong("Breach")).toShortString());
-            return;
-        }
+        if (incident.isolation()) return;
         // Recharging a low reserve is not another outage. Keep the two thresholds separate.
         int deadline=StationWatch.deadline(history,pressure,energy,minimum,now);
-        if (crisis && !record.contains("Outage")) {
-            record.putLong("Outage",now);
-            log.putInt("Incidents",log.getInt("Incidents")+1);
-            changed();
-        }
         int runway=FactoryReview.remaining(history,now,energy,minimum);
         boolean soon=runway>=0 && runway<=200 && energy<minimum*8;
         if (soon) status.add("供氧电量按当前消耗约 "+runway+" 刻到下限，提前备电");
@@ -212,8 +228,9 @@ final class Watch {
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
         int earlier=history.contains("Pressure")?history.getInt("Pressure"):pressure;
         if (active && pressure<earlier) status.add("设备运行但气压下降 "+earlier+"→"+pressure);
-        if (!crisis && pressure>=earlier && (pressure>earlier || pressure>=95) && record.contains("Outage")) {
+        if (incident.verified() && !crisis && pressure>=earlier && record.contains("Outage")) {
             record.remove("Outage");
+            status.add(AirIncident.report(history,now));
             log.putInt("Restored",log.getInt("Restored")+1);
         }
         history.putInt("Power",energy);
@@ -350,6 +367,12 @@ final class Watch {
             }
         }
         if (!continuing || there) kit.putLong("Since",now);
+        if (!continuing) cn.minerealms.astracivilization.storage.NpcDeliberation.consider(mob,task,switch(task) {
+            case "撤离","救援","供氧抢电" -> "先保住呼吸和同伴的安全，随后再核对原工作。";
+            case "补充燃料" -> "机器断电，已确认上游缺燃料，先补给再检查送电。";
+            case "产线补电" -> "机器储能不足，先补电再检查生产。";
+            default -> "我带着匹配的物资，可以接手这一步。";
+        },true);
         kit.putString("Task",task);
         kit.putLong("At",pos.asLong());
         kit.putLong("Until",now+9);
@@ -378,8 +401,11 @@ final class Watch {
             var bag=kit(mob);
             if (!ready(bag,item) || check!=null && !check.test(ItemStack.of(bag.getCompound(item)))) continue;
             supplied=true;
-            if ((task.equals("供氧抢电") || item.equals("Supply") || patient!=null)
-                    && !returnAir(mob,pos,patient!=null)) {
+            boolean remembered=brain.social(mob).checkAir(pos);
+            boolean needsCheck=remembered || task.equals("供氧抢电") || item.equals("Supply") || patient!=null;
+            boolean enough=!needsCheck || returnAir(mob,pos,patient!=null,remembered);
+            if (remembered) brain.social(mob).airCheck(enough);
+            if (!enough) {
                 deferred=true;
                 status.add(mob.getName().getString()+" 预计往返氧气不足，留在安全处");
                 continue;
@@ -393,10 +419,12 @@ final class Watch {
             var m=option.mob();
             if (!approach(m,pos,task,false)) continue;
             available.remove(m);
+            brain.service(item,true);
             status.add(m.getName().getString()+" "+task);
             if (pos.closerToCenterThan(m.position(),2.75) && NpcStoragePath.canReachFrom(level,m,pos,m.getEyePosition())) return m;
             return null;
         }
+        if (supplied && nearby) brain.service(item,false);
         if (supplier.isEmpty() && !supplied && replenish(item,check,pos)) return null;
         String reason=!nearby?"没有空闲且获准的近邻":!supplied?"未携带匹配物资":
                 deferred && options.isEmpty()?"此前尝试失败，稍后复查":"当前未能抵达，改派或复查路线";
@@ -452,9 +480,11 @@ final class Watch {
     }
 
     // Only for an exposed trip. Never spend the last 20s of suit air on a job.
-    private boolean returnAir(PathfinderMob actor,BlockPos target,boolean rescue) {
-        if (target.closerToCenterThan(actor.position(),2.75)
-                || safe(level,target.above(),actor) && safe(level,BlockPos.containing(actor.getEyePosition()),actor)) return true;
+    private boolean returnAir(PathfinderMob actor,BlockPos target,boolean rescue,boolean remembered) {
+        if (!remembered && target.closerToCenterThan(actor.position(),2.75)) return true;
+        if (safe(level,target.above(),actor) && safe(level,BlockPos.containing(actor.getEyePosition()),actor)
+                && (!remembered || safe(level,BlockPos.containing(actor.position().lerp(
+                        net.minecraft.world.phys.Vec3.atCenterOf(target),.5)).above(),actor))) return true;
         var route=actor.getNavigation().getPath();
         double blocks=Math.sqrt(target.distSqr(actor.blockPosition()));
         if (route!=null && !route.isDone() && route.getTarget().closerThan(target,3))
@@ -465,7 +495,47 @@ final class Watch {
 
     private Direction face(String name) { return Direction.from3DDataValue(mark(name).getInt("Face")); }
 
+    private void generator(BlockPos mill) {
+        if (available.isEmpty() || !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
+        var at=location("发电机");
+        if (at==null || !mark("发电机").hasUUID("Issuer")) return;
+        var side=face("发电机");
+        var tank=GeneratorCare.dry(level,mill,at,side,band.commander);
+        if (tank==null) {
+            job.putLong("FuelProbe",now+40);
+            return;
+        }
+        int count=available.size();
+        var actor=assign("Supply","补充燃料",at,item->GeneratorCare.matches(level,at,tank,item));
+        if (actor==null) {
+            if (count==available.size()) {
+                job.putLong("FuelProbe",now+40);
+                job.putString("FuelReport","上游发电机空仓，检查互助燃料与通道 "+at.toShortString());
+            }
+            return;
+        }
+        var kit=kit(actor);
+        var held=ItemStack.of(kit.getCompound("Supply"));
+        var fuel=FluidUtil.getFluidContained(held.copy()).orElse(null);
+        if (fuel==null || !GeneratorCare.matches(level,at,tank,held)) return;
+        var result=FluidUtil.tryEmptyContainer(held,tank,fuel.getAmount(),null,true);
+        if (!result.isSuccess()) {
+            brain.feedback(actor,at,"补充燃料",false);
+            job.putLong("FuelProbe",now+60);
+            return;
+        }
+        kit.put("Supply",result.getResult().save(new CompoundTag()));
+        job.putLong("FuelProbe",now+200);
+        job.putLong("FuelCheck",mill.asLong());
+        job.putLong("FuelBefore",GridPlan.stored(level,mill));
+        job.putString("FuelReport","已向 "+at.toShortString()+" 补充燃料，等待机器实际回电");
+        log.putLong("FuelMB",log.getLong("FuelMB")+fuel.getAmount());
+        brain.feedback(actor,at,"补充燃料",true);
+        changed();
+    }
+
     private void power(String name,BlockPos pos,String task) {
+        if (task.equals("产线补电") && !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
         var actor=assign("Cell",task,pos,null);
         if (actor==null) return;
         var kit=kit(actor);
@@ -518,6 +588,7 @@ final class Watch {
         for (var level:world.getServer().getAllLevels()) {
             if (!level.dimension().location().toString().equals(mark.getString("World")) || !level.hasChunkAt(pos)
                     || !(level.getEntity(id) instanceof PathfinderMob mob)) continue;
+            if (!StationWatch.pause(team.workOrder,level,now).isEmpty()) return;
             var kit=kit(mob);
             if (!kit.hasUUID("Team") || !team.commander.equals(kit.getUUID("Team")) || !kit.hasUUID("Issuer")
                     || !team.canManage(kit.getUUID("Issuer")) || !onDuty(mob) || !"产线补电".equals(kit.getString("Task"))

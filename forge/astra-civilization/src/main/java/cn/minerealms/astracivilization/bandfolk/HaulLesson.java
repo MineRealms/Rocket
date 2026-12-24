@@ -38,6 +38,27 @@ final class HaulLesson {
                 && source.equals(band.workOrder.getCompound("仓库")) && sink.equals(band.workOrder.getCompound("交付箱"));
     }
 
+    // Keep distinct examples per teacher. Their marks describe the lesson, never grant permissions.
+    private static UUID choose(HandEntity hand,Band band,CompoundTag record,ItemStack item) {
+        if (!record.hasUUID("Team") || !record.getUUID("Team").equals(band.commander)) return null;
+        var witnesses=record.getCompound("Teachers");
+        if (witnesses.isEmpty()) return record.hasUUID("Teacher") && band.canManage(record.getUUID("Teacher"))
+                ?record.getUUID("Teacher"):null;
+        UUID best=null;
+        double score=Double.POSITIVE_INFINITY;
+        for (var key:witnesses.getAllKeys()) {
+            var row=witnesses.getCompound(key);
+            if (!row.hasUUID("Teacher") || !band.canManage(row.getUUID("Teacher"))) continue;
+            var who=row.getUUID("Teacher");
+            double rank=TeachingEvidence.cost(hand,band,who,TeachingEvidence.ROUTE);
+            if (row.getCompound("From").equals(band.workOrder.getCompound("仓库"))
+                    && row.getCompound("To").equals(band.workOrder.getCompound("交付箱"))) rank-=1;
+            if (CrewOrder.same(item,ItemStack.of(row.getCompound("Example")))) rank-=.5;
+            if (best==null || rank<score || rank==score && who.compareTo(best)<0) { best=who;score=rank; }
+        }
+        return best;
+    }
+
     private String preview() {
         return "已观察 "+sample.getHoverName().getString()+" ×"+amount+
                 "。查交付箱 → 从登记仓库取缺额并保留底数 → 复点入箱。缺货就等，不生产。/ia crew 教学 确认 或 教学 取消";
@@ -62,6 +83,7 @@ final class HaulLesson {
         if (mode.equals("忘记")) {
             watching.remove(player);
             data.remove(SKILL);
+            TeachingEvidence.forget(hand,band,TeachingEvidence.ROUTE);
             return "已忘记示范搬运";
         }
         if (mode.equals("确认") || mode.equals("预览")) {
@@ -73,6 +95,17 @@ final class HaulLesson {
             skill.putUUID("Teacher",player.getUUID());
             skill.put("Example",lesson.sample.save(new CompoundTag()));
             skill.putInt("Amount",lesson.amount);
+            var teachers=record.hasUUID("Team") && band.commander.equals(record.getUUID("Team"))
+                    ? record.getCompound("Teachers"):new CompoundTag();
+            String id=player.getUUID().toString();
+            if (!teachers.contains(id) && teachers.size()>=8) teachers.getAllKeys().stream()
+                    .min(java.util.Comparator.comparingLong(k->teachers.getCompound(k).getLong("Time"))).ifPresent(teachers::remove);
+            var row=skill.copy();
+            row.putLong("Time",level.getGameTime());
+            row.put("From",lesson.source);
+            row.put("To",lesson.sink);
+            teachers.put(id,row);
+            skill.put("Teachers",teachers);
             data.put(SKILL,skill);
             watching.remove(player);
             return "已学会按缺额搬运，手持新样品 /ia crew 教学 执行 数量";
@@ -89,14 +122,15 @@ final class HaulLesson {
             return "五分钟内让主办在附近看到你从仓库取样品、关箱，再将等量物品存入交付箱并关箱";
         }
         if (mode.equals("执行") && args.length==3 && args[2].matches("[1-9][0-9]?")) {
-            if (!record.hasUUID("Team") || !record.getUUID("Team").equals(band.commander)
-                    || !record.hasUUID("Teacher") || !band.canManage(record.getUUID("Teacher")))
-                return "此人尚未学习或示范者已撤权";
+            var teacher=choose(hand,band,record,item);
+            if (teacher==null) return "此人尚未学习或示范者已撤权";
             int n=Integer.parseInt(args[2]);
             if (n>item.getMaxStackSize()) return "每单最多一组";
             watching.remove(player);
             CrewOrders.start(band,player.getUUID(),hand,null,item,n);
             book.getCompound("Job").putBoolean("HaulOnly",true);
+            book.getCompound("Job").putUUID("HaulTeacher",teacher);
+            book.getCompound("Job").putLong("LessonStart",level.getGameTime());
             BandData.get(level).setDirty();
             return "仅用仓库现货，补到 "+n+"。"+CrewOrders.summary(book);
         }

@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import cn.minerealms.ImmersiveAstra.storage.NpcSocial;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeGuard;
@@ -9,6 +10,7 @@ import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeMerchant;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcFormation;
 import cn.minerealms.ImmersiveAstra.storage.NpcEmergency;
 import cn.minerealms.ImmersiveAstra.storage.NpcGroundNavigation;
 import cn.minerealms.ImmersiveAstra.storage.NpcRescue;
@@ -97,7 +99,7 @@ public final class ResidentBehavior {
         }
         default boolean standsGround() { return false; }
         default boolean recognizesEnemy(LivingEntity other) { return false; }
-        default boolean mayPursueInTerritory(Player target) { return true; }
+        default boolean mayPursueInTerritory(LivingEntity target) { return true; }
     }
 
     public enum Species { LUNAR_VILLAGER, MARTIAN, MERCURY_CLERK, PROXIMA_CANOPY, PROXIMA_ANT, PROXIMA_FUNGI, VENUSIAN, EUROPA_MEDUSAN }
@@ -122,6 +124,7 @@ public final class ResidentBehavior {
     private final BooleanSupplier active;
     private final NpcAid<PathfinderMob> aid;
     private final NpcCombat combat;
+    private final NpcFormation formation;
     private final NpcEmergency emergency;
     private final NpcRescue rescue;
     private SimpleContainer supplies;
@@ -157,6 +160,7 @@ public final class ResidentBehavior {
         learning.social.life.duty(role == Role.GUARD || role == Role.MACHINE);
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
         combat = new NpcCombat(mob, () -> List.of(inventory()), this::mayClearObstruction);
+        formation = new NpcFormation(mob);
         emergency = new NpcEmergency(mob, () -> List.of(inventory())).woodworking(
                 worker -> worker == mob ? inventory() : belongsToMyGroup(worker) ? of(worker).inventory() : null,
                 ResidentBehavior::storage, this::canDoCivilianWork).learn(new ResidentMind(mob));
@@ -325,12 +329,17 @@ public final class ResidentBehavior {
     }
 
     public boolean wantsToDefend(Player player) {
-        if (!(player instanceof ServerPlayer suspect) || !(mob.level() instanceof ServerLevel level)) return false;
-        if (player.level() == level && ExchangeLaw.hostile(player)
+        return wantsToDefend((LivingEntity)player);
+    }
+
+    public boolean wantsToDefend(@Nullable LivingEntity suspect) {
+        if (!(mob.level() instanceof ServerLevel level) || !(suspect instanceof ServerPlayer
+                || suspect instanceof net.minecraft.world.entity.npc.Villager)) return false;
+        if (suspect instanceof ServerPlayer player && player.level() == level && ExchangeLaw.hostile(player)
                 && NpcCombat.inReachOfPursuit(mob, player, NpcSight.VIEW_RANGE)) return true;
         var district = district(level);
         if (district == null) return false;
-        long until = AlienSettlementLaw.get(level).wantedUntil(district, player.getUUID());
+        long until = AlienSettlementLaw.get(level).wantedUntil(district, suspect.getUUID());
         return until > level.getGameTime() && AlienSettlementLaw.eligible(district, mob, suspect, until == Long.MAX_VALUE);
     }
 
@@ -416,9 +425,38 @@ public final class ResidentBehavior {
                 && area.contains(pos.atY(area.max().getY()));
     }
 
+    private boolean canGiveFieldAid(PathfinderMob patient) {
+        var care = of(patient);
+        return care != null && care.role != Role.TERRITORY_ONLY && role != Role.TERRITORY_ONLY
+                && care.biological() == biological() && care.medicine(inventory()) >= 0;
+    }
+
+    private boolean fieldAid(PathfinderMob patient) {
+        var care = of(patient);
+        if (care == null || care.role == Role.TERRITORY_ONLY || role == Role.TERRITORY_ONLY
+                || care.biological() != biological() || !care.needsCare()
+                || !aid.fieldAid(patient, () -> care.treat(inventory()))) return false;
+        learning.aided(patient, 0);
+        mob.getLookControl().setLookAt(patient);
+        mob.swing(InteractionHand.MAIN_HAND);
+        return true;
+    }
+
+    private boolean withdraw(ServerLevel level, LivingEntity target, java.util.function.Predicate<BlockPos> allowed) {
+        var cover = formation.behindAlly(level, target, this::belongsToMyGroup, allowed);
+        return combat.retreatToSafety(level, target, allowed, cover);
+    }
+
     private void pursue(ServerLevel level, LivingEntity target, boolean replan) {
         if (combat.finishAscentStep(level, target) || combat.continueDescent()) return;
         if (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target)) return;
+        java.util.function.Predicate<BlockPos> allowed = pos -> mob.isWithinRestriction(pos)
+                && (!(target instanceof ServerPlayer) || withinTerritory(pos));
+        if (formation.survey(level, target, this::belongsToMyGroup, this::canGiveFieldAid, this::fieldAid, allowed)) {
+            combat.stopBow();
+            combat.stopDig();
+            return;
+        }
         boolean closing = meleeWeapon(mob.getMainHandItem()) && (mob.swinging
                 && mob.swingingArm == InteractionHand.MAIN_HAND || combat.shouldCloseForMelee(target));
         if (closing) combat.stopBow();
@@ -428,8 +466,8 @@ public final class ResidentBehavior {
         }
         if (combat.diggingFor(target) && combat.dig(level, target) || !replan) return;
         if (combat.openBlockingDoor(level, target)) return;
-        if (!closing && combat.takeFiringPosition(level, target, pos -> mob.isWithinRestriction(pos)
-                && (!(target instanceof ServerPlayer) || withinTerritory(pos)))) return;
+        if (!closing && combat.takeFiringPosition(level, target, allowed)) return;
+        if (formation.approach(level, target, allowed)) return;
         var route = mob.getNavigation().createPath(target, 0);
         if (route != null && route.canReach() && mob.getNavigation().moveTo(route, 1.1)) {
             combat.stopDig();
@@ -453,6 +491,26 @@ public final class ResidentBehavior {
         return mind!=null && mind.community!=Community.PROXIMA_FUNGI && mind.active()
                 && !mob.isBaby() && mob.isAlive() && !mob.isSleeping() && mob.getTarget()==null
                 && available(mob,mind);
+    }
+
+    public static String conversation(PathfinderMob mob,net.minecraft.server.level.ServerPlayer player,boolean comfort) {
+        return conversation(mob,player,comfort?"安慰":"心情");
+    }
+
+    public static String conversation(PathfinderMob mob,ServerPlayer player,String topic) {
+        if (!volunteer(mob) && !(mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)) return "";
+        var mind=social(mob);
+        if (mind==null) return "";
+        String answer=mind.ask(player,topic);
+        if (topic.equals("刚才发生了什么") && !answer.isBlank()) {
+            var host=of(mob);
+            var level=player.serverLevel();
+            var home=host==null?null:host.district(level);
+            if (home!=null && home.contains(player.blockPosition()) && home.contains(mob.blockPosition())
+                    && AlienSettlementLaw.get(level).wantedUntil(home,player.getUUID())>level.getGameTime())
+                return "这里正在通缉你。"+answer;
+        }
+        return answer;
     }
 
     public static String interview(PathfinderMob mob) {
@@ -517,6 +575,7 @@ public final class ResidentBehavior {
 
     private boolean acceptsDrop(ItemStack stack) {
         return (valuable(stack) || (biological() ? NpcMedicine.safeFood(stack, mob) || NpcMedicine.healingPotion(stack)
+                || NpcFarm.supply(stack) || cn.minerealms.ImmersiveAstra.storage.NpcKitchen.supply(mob, stack)
                 : stack.is(Items.COPPER_INGOT))) && inventory().canAddItem(stack);
     }
 
@@ -564,6 +623,14 @@ public final class ResidentBehavior {
         mob.setDropChance(equipment, 2);
         box.setChanged();
         return true;
+    }
+
+    /** Cheap lookup for pose changes. Never query territory, load chunks or change a duty assignment. */
+    @Nullable public static NpcSocial expressionOwner(PathfinderMob mob) {
+        if (mob instanceof ExchangeGuard guard) return guard.social();
+        if (mob instanceof ExchangeMerchant trader) return trader.social();
+        var resident = of(mob);
+        return resident == null || resident.learning == null ? null : resident.learning.social;
     }
 
     @Nullable static NpcSocial social(PathfinderMob mob) {
@@ -808,7 +875,7 @@ public final class ResidentBehavior {
                 if (findBox(level, stores, candidate -> medicine(candidate) >= 0)) return true;
             }
             if (!urgent) {
-                patient = aid.select(level, true, this::eligible, learning::careCost);
+                patient = aid.select(level, true, this::eligible, learning::careCost,learning.social);
                 if (patient != null) {
                     var care = of(patient);
                     if (care.medicine(inventory()) >= 0) return true;
@@ -817,6 +884,7 @@ public final class ResidentBehavior {
                         int slot = care.medicine(candidate);
                         return slot >= 0 && inventory().canAddItem(candidate.getItem(slot).copyWithCount(1));
                     })) return true;
+                    aid.requestSupport();
                     aid.stop();
                     patient = null;
                 }
@@ -844,7 +912,16 @@ public final class ResidentBehavior {
 
         private boolean findBox(ServerLevel level, List<BlockPos> stores, Predicate<Container> useful) {
             int routes = 0;
-            for (var pos : stores.stream().limit(12).toList()) {
+            record Stop(BlockPos pos,double cost) {}
+            var ranked=new ArrayList<Stop>();
+            for (var point:stores.stream().limit(12).toList()) {
+                if (!level.hasChunkAt(point) || !local(point)) continue;
+                int delay=NpcStoragePath.delay(level,mob,point);
+                ranked.add(new Stop(point,learning.storeCost(point)+.23*delay));
+            }
+            ranked.sort(Comparator.comparingDouble(Stop::cost));
+            for (var candidate:ranked) {
+                var pos=candidate.pos();
                 var inventory = storage(level, pos);
                 if (inventory == null || !useful.test(inventory)) continue;
                 if (reaches(level, pos)) {
@@ -916,7 +993,7 @@ public final class ResidentBehavior {
                 learning.arrive(true);
                 var container = storage(level, box);
                 if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, mob)) { done = true; return; }
-                if (!NpcStoragePath.turn(level,mob,box)) return;
+                if (!NpcStoragePath.turn(level,mob,box,patient!=null || mob.getHealth()<=.4f*mob.getMaxHealth())) return;
                 boolean used;
                 if (patient == null) {
                     used = treat(container);
@@ -1079,7 +1156,7 @@ public final class ResidentBehavior {
     }
 
     private final class TerritoryDefense extends Goal {
-        private ServerPlayer target;
+        private LivingEntity target;
         private int nextLook, nextMove, nextHit, nextJudgment;
         private boolean retreat;
 
@@ -1119,6 +1196,8 @@ public final class ResidentBehavior {
                 return;
             }
             if (mob.getTarget() != target) mob.setTarget(target);
+            if (mob.getTarget() != target) return;
+            formation.engaged(target);
             mob.getLookControl().setLookAt(target, 30, 30);
             if (mob.tickCount >= nextJudgment) {
                 boolean withdrawing = shouldRetreat(target, retreat);
@@ -1134,7 +1213,7 @@ public final class ResidentBehavior {
                 stopRangedAndDigging();
                 if (mob.tickCount >= nextMove) {
                     nextMove = mob.tickCount + 12;
-                    if (combat.retreatToSafety(level, target, ResidentBehavior.this::withinTerritory)) return;
+                    if (withdraw(level, target, ResidentBehavior.this::withinTerritory)) return;
                 }
                 if ((!visible || mob.distanceToSqr(target) > 4) || !mob.getNavigation().isDone()) return;
             }
@@ -1157,6 +1236,7 @@ public final class ResidentBehavior {
 
         @Override public void stop() {
             stopRangedAndDigging();
+            formation.finish(ResidentBehavior.this::belongsToMyGroup, biological(), inventory());
             if (mob.getTarget() == target) mob.setTarget(null);
             mob.getNavigation().stop();
             target = null;
@@ -1203,6 +1283,8 @@ public final class ResidentBehavior {
             }
             if (NpcCombat.canSee(mob, target)) lastSeen = mob.tickCount;
             if (mob.getTarget() == null) mob.setTarget(target);
+            if (mob.getTarget() != target) return;
+            formation.engaged(target);
             mob.getLookControl().setLookAt(target, 30, 30);
             boolean replan = mob.tickCount >= nextMove;
             if (replan) nextMove = mob.tickCount + 12;
@@ -1211,6 +1293,7 @@ public final class ResidentBehavior {
 
         @Override public void stop() {
             stopRangedAndDigging();
+            formation.finish(ResidentBehavior.this::belongsToMyGroup, biological(), inventory());
             target = null;
         }
 
@@ -1248,7 +1331,7 @@ public final class ResidentBehavior {
                         && (other.getTarget() != null || threatening(other, armedAtRange, resting)));
                 if (nearby.isEmpty()) return false;
                 target = combat.supportTarget(nearby, ResidentBehavior.this::belongsToMyGroup, other -> legalTarget(other)
-                        && (other instanceof Enemy || other instanceof ServerPlayer player && wantsToDefend(player)));
+                        && (other instanceof Enemy || wantsToDefend(other)));
                 if (target == null) {
                     double best = Double.POSITIVE_INFINITY;
                     for (var other : nearby) {
@@ -1292,6 +1375,8 @@ public final class ResidentBehavior {
         }
 
         @Override public void tick() {
+            if (mob.getTarget() != target) return;
+            formation.engaged(target);
             if (NpcCombat.canSee(mob, target)) lastSeen = mob.tickCount;
             if (mob.tickCount >= nextJudgment) {
                 boolean withdrawing = role == Role.MACHINE || shouldRetreat(target, retreat);
@@ -1308,7 +1393,7 @@ public final class ResidentBehavior {
             if (!(mob.level() instanceof ServerLevel level)) return;
             if (retreat) {
                 stopRangedAndDigging();
-                if (replan && combat.retreatToSafety(level, target, mob::isWithinRestriction)) return;
+                if (replan && withdraw(level, target, mob::isWithinRestriction)) return;
                 if (!mob.getNavigation().isDone()) return;
             }
             if (mob.distanceToSqr(target) <= 4 && NpcCombat.canNotice(mob, target) && NpcCombat.hasMeleeOpening(mob, target)) {
@@ -1328,6 +1413,7 @@ public final class ResidentBehavior {
 
         @Override public void stop() {
             stopRangedAndDigging();
+            formation.finish(ResidentBehavior.this::belongsToMyGroup, biological(), inventory());
             if (mob.getTarget() == target) mob.setTarget(null);
             mob.getNavigation().stop();
             target = null;

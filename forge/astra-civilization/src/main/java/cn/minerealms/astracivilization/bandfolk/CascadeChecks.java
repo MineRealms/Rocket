@@ -46,7 +46,10 @@ public final class CascadeChecks {
     CascadeChecks(ServerLevel level,boolean shortcut) {
         this.shortcut=shortcut;
         this.level=level;
-        var pad=new BlockPos(440,221,408);
+        // The cascade switches off a live bender and changes circuits. Sharing
+        // coordinates let a previous GameTest's GT block entities leak into the
+        // shortcut trial when the forced chunk had not unloaded yet.
+        var pad=new BlockPos(440,shortcut?196:221,408);
         for (var p:BlockPos.betweenClosed(pad.offset(-7,-1,-6),pad.offset(7,-1,6))) {
             var chunk=new ChunkPos(p);
             if (level.setChunkForced(chunk.x,chunk.z,true)) tickets.add(chunk);

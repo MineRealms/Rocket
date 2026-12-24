@@ -32,7 +32,7 @@ final class PlanetNetwork {
         request.putLong("UnloadUntil",now+HANDOVER_TICKS);
     }
 
-    private record Offer(CompoundTag rule,int score) {}
+    private record Offer(CompoundTag rule,int score,DispatchEstimate.Choice forecast) {}
 
     // Residents may advise and handle public deliveries, never withdraw from
     // private stores or place blocks. Their normal route and work memories apply.
@@ -111,7 +111,9 @@ final class PlanetNetwork {
             var r=rows.getCompound(index);
             if (!"需求".equals(r.getString("Mode")) || !office.getBoolean("Run") && !bound(r)) continue;
             office.putInt("Cursor",(index+1)%rows.size());
-            balance(context,band,office,r,now);
+            var selected=DispatchEstimate.first(context,band,office,r,now);
+            balance(context,band,office,selected,now);
+            DispatchEstimate.tried(selected,now);
             BandData.get(context).setDirty();
             break;
         }
@@ -260,7 +262,9 @@ final class PlanetNetwork {
                     +s.getInt("Rank")*10+(factory?20:0)-Math.min(4,s.getInt("Retries"))*80;
             if (adviser!=null) score-=adviser.cost(dock,"调度/"+mark.getString("World"));
             if (s==old) score+=failed?-500:now<r.getLong("Review")?1000:30;
-            candidates.add(new Offer(s,score+FreightTerms.adjust(r,s,stockHere+waiting)));
+            score+=FreightTerms.adjust(r,s,stockHere+waiting);
+            var estimate=DispatchEstimate.compare(r,s,requested,staged,usable,score);
+            candidates.add(new Offer(s,bounded?estimate.score():score,estimate));
         }
         if (candidates.isEmpty() && upstream!=null) {
             ColonyGrowth.request(upstream,requested,now);
@@ -291,6 +295,8 @@ final class PlanetNetwork {
             }
             r.remove("DockBalance");
             FreightTerms.start(r,s,picked,batch,now);
+            if (bounded) r.putString("DispatchPlan",DispatchEstimate.describe(candidate.forecast())
+                    +"，可用方案 "+candidates.size()+" 个，签收以实物为准");
             var point=s.getCompound("Destination");
             var freight=picked.copy();
             freight.putString("World",point.getString("World"));

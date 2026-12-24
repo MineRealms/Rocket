@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersiveastra:martian_pita",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:proxima_night_loaf",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:habitat_civic_ration",
+      "required": false
+    }
+  ]
+}

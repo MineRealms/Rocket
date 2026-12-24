@@ -1,0 +1,215 @@
+package @PACKAGE@;
+
+import java.lang.ref.WeakReference;
+import java.util.WeakHashMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** One eyewitness statement and one attributed report per resident. No arrests or orders from hearsay. */
+final class NpcConversation {
+    private static final int DIRECT_TTL = 6000;
+    private static final int RUMOR_TTL = 1200;
+    private NpcConversation() {}
+
+    // Ephemeral, server-thread only. Pair identity is never saved or sent to spectators.
+    private static final WeakHashMap<NpcSocial,Exchange> conversations=new WeakHashMap<>();
+    private static final class Exchange {
+        final WeakReference<NpcSocial> speaker,listener;
+        final long start;
+        final boolean comfort;
+        long checkAt;
+
+        Exchange(NpcSocial first,NpcSocial second,long now,boolean comfort) {
+            speaker=new WeakReference<>(first);
+            listener=new WeakReference<>(second);
+            start=now;
+            checkAt=now+10;
+            this.comfort=comfort;
+        }
+        void join(NpcSocial mind) {
+            conversations.put(mind,this);
+            mind.gestureAt=start;
+            mind.visibleGesture="TURN";
+            mind.voiced=true;
+        }
+        void leave(NpcSocial mind) {
+            if (mind!=null && conversations.remove(mind,this)) {
+                mind.gestureAt=Long.MIN_VALUE;
+                mind.visibleGesture="NONE";
+                mind.voiced=false;
+            }
+        }
+    }
+
+    private static boolean available(PathfinderMob actor) {
+        return actor.isAlive() && !actor.isSleeping() && !actor.isSilent() && !actor.isUsingItem()
+                && !actor.isInvisible() && actor.getTarget()==null && !actor.isOnFire()
+                && (!actor.isFullyFrozen() || actor.getTicksFrozen()==0) && actor.getAirSupply()>0 && actor.hurtTime<=0
+                && actor.getHealth()>=actor.getMaxHealth()*.24f;
+    }
+
+    static void exchange(PathfinderMob a,PathfinderMob b,boolean comfort) {
+        if (a==b || a.level().isClientSide || a.level()!=b.level() || !available(a) || !available(b)
+                || a.distanceToSqr(b)>16) return;
+        // The planner can be using a temporary view. Cue the registered, tracked actors.
+        var first=ResidentPose.resident(a);
+        var second=ResidentPose.resident(b);
+        if (first==null || second==null || first==second) return;
+        long now=a.level().getGameTime();
+        // tell() runs once per direction. Keep the original order for both.
+        if ("TURN".equals(first.visibleGesture) && first.gestureAt==now) return;
+        if (comfort && (!a.hasLineOfSight(b) || !b.hasLineOfSight(a))) return;
+        interrupt(first);
+        interrupt(second);
+        var exchange=new Exchange(first,second,now,comfort);
+        exchange.join(first);
+        exchange.join(second);
+    }
+
+    static void interrupt(NpcSocial mind) {
+        var exchange=conversations.get(mind);
+        if (exchange==null) return;
+        exchange.leave(exchange.speaker.get());
+        exchange.leave(exchange.listener.get());
+    }
+
+    static int turn(NpcSocial mind,long now) {
+        var exchange=conversations.get(mind);
+        if (exchange==null) return 0;
+        var first=exchange.speaker.get();
+        var second=exchange.listener.get();
+        if (first!=null && second!=null && now>=exchange.start && now-exchange.start<2*ResidentPose.TURN_TICKS) {
+            var a=first.speaker();
+            var b=second.speaker();
+            if (a.level()==b.level() && available(a) && available(b) && a.distanceToSqr(b)<=16
+                    && (now<exchange.checkAt || a.hasLineOfSight(b) && b.hasLineOfSight(a))) {
+                if (now>=exchange.checkAt) exchange.checkAt=now+10;
+                return ResidentPose.TALK | (mind==second?ResidentPose.ANSWER:exchange.comfort?ResidentPose.SOOTHE:0);
+            }
+        }
+        interrupt(mind);
+        return 0;
+    }
+
+    static void recordHit(NpcSocial mind,LivingEntity victim,LivingEntity attacker,boolean personal) {
+        var actor=mind.speaker();
+        if (actor.level().isClientSide || actor.level()!=victim.level() || actor.level()!=attacker.level()
+                || personal!=(actor==victim) || actor==attacker || (!personal && actor.isSleeping())) return;
+        var book=mind.expressionBook();
+        long now=actor.level().getGameTime();
+        var old=book.getCompound("SawAssault");
+        if (fresh(actor,old,now,80) && (old.getBoolean("Personal") && !personal
+                || attacker.getUUID().equals(old.getUUID("Aggressor")) && victim.getUUID().equals(old.getUUID("Victim"))))
+            return;
+        var event=new CompoundTag();
+        event.putUUID("Victim",victim.getUUID());
+        event.putUUID("Aggressor",attacker.getUUID());
+        event.putString("Injured",name(victim,"一位同伴"));
+        event.putString("Actor",name(attacker,"有人"));
+        event.putBoolean("Personal",personal);
+        event.putLong("At",now);
+        event.putString("World",actor.level().dimension().location().toString());
+        book.put("SawAssault",event);
+        book.remove("HeardAssault");
+    }
+
+    private static String name(LivingEntity actor,String fallback) {
+        if (!actor.hasCustomName() && !(actor instanceof ServerPlayer)) return fallback;
+        String text=actor.getName().getString().replaceAll("[\\p{Cntrl}§]","").strip();
+        return text.isBlank()?fallback:text.substring(0,text.offsetByCodePoints(0,Math.min(16,text.codePointCount(0,text.length()))));
+    }
+
+    private static boolean fresh(PathfinderMob self,CompoundTag fact,long now,int ttl) {
+        if (fact.isEmpty() || !fact.hasUUID("Victim") || !fact.hasUUID("Aggressor")) return false;
+        long age=now-fact.getLong("At");
+        return age>=0 && age<ttl && self.level().dimension().location().toString().equals(fact.getString("World"));
+    }
+
+    static void tell(NpcSocial from,NpcSocial to) {
+        var self=from.speaker();
+        var other=to.speaker();
+        if (self==other || self.level()!=other.level() || self.isSleeping() || other.isSleeping()
+                || self.distanceToSqr(other)>16 || !self.hasLineOfSight(other) || !other.hasLineOfSight(self)
+                || !self.isAlive() || !other.isAlive() || to.waryOf(self.getUUID())) return;
+        exchange(self,other,false);
+        var src=from.expressionBook().getCompound("SawAssault");
+        long now=self.level().getGameTime();
+        if (!fresh(self,src,now,RUMOR_TTL) || src.getUUID("Aggressor").equals(other.getUUID())
+                || src.getUUID("Victim").equals(other.getUUID())) return;
+        var book=to.expressionBook();
+        if (fresh(other,book.getCompound("SawAssault"),now,DIRECT_TTL)) return;
+        var prev=book.getCompound("HeardAssault");
+        if (fresh(other,prev,now,RUMOR_TTL) && prev.getLong("At")>=src.getLong("At")) return;
+        var report=src.copy();
+        report.putUUID("Source",self.getUUID());
+        report.putString("From",name(self,"一位同伴"));
+        report.putLong("Heard",now);
+        report.remove("Personal");
+        book.put("HeardAssault",report);
+    }
+
+    private static String evidence(NpcSocial social,ServerPlayer player) {
+        var self=social.speaker();
+        var book=social.expressionBook();
+        long now=self.level().getGameTime();
+        var direct=book.getCompound("SawAssault");
+        if (fresh(self,direct,now,DIRECT_TTL)) {
+            String actor=player.getUUID().equals(direct.getUUID("Aggressor"))?"你":direct.getString("Actor");
+            if (direct.getBoolean("Personal")) return actor+"打伤了我。我只知道是谁动的手。";
+            return "我亲眼看见"+actor+"打伤了"+direct.getString("Injured")+"。我不知道是谁下的令。";
+        }
+        var report=book.getCompound("HeardAssault");
+        if (fresh(self,report,now,RUMOR_TTL)) return report.getString("From")+"说，"+report.getString("Injured")
+                +"受伤了。我没亲眼看见，得先核实。";
+        return "最近我没看到有人动手。";
+    }
+
+    private static String needs(NpcSocial s,boolean offer) {
+        var self=s.speaker();
+        if (self.isOnFire()) return "先帮我灭火！";
+        if (self.getAirSupply()<=0) return "我喘不过气，先带我去安全处！";
+        if (self.getHealth()<self.getMaxHealth()*.55f) return "伤还没好，能帮我找些食物或治疗药水吗？";
+        if (s.needsSpace()) return "谢谢，先让我一个人静一静吧。";
+        if (s.seeksComfort()) return s.reserved()?"能安静陪我一会儿吗？":"我想找个人说说话。";
+        var next=s.nextStep();
+        if (!next.isEmpty()) return next;
+        String need=s.life.need();
+        if (need.contains("缺") || need.startsWith("想")) return "我这里"+need+"。"+(offer?"你愿意帮我留意一下吗？":"");
+        return offer?"眼下不缺东西，谢谢你。":"现在"+need+"，我能照顾好自己。";
+    }
+
+    static String answer(NpcSocial social,ServerPlayer player,String topic) {
+        var self=social.speaker();
+        if (!self.isAlive() || self.isSleeping() || self.isBaby() || self.isNoAi() || self.getTarget()!=null
+                || !player.isAlive() || player.level()!=self.level() || player.isSpectator()
+                || self.distanceToSqr(player)>9 || self.isInvisibleTo(player)
+                || !player.hasLineOfSight(self) || !self.hasLineOfSight(player)) return "";
+        boolean distrust=social.waryOf(player.getUUID());
+        String line=switch(topic) {
+            case "心情","安慰" -> social.conversation(player,topic.equals("安慰"));
+            case "思考","人生" -> distrust?"我现在不想谈这些。":social.reflect(topic);
+            case "刚才发生了什么" -> evidence(social,player);
+            case "需要什么","我能帮忙吗" -> distrust?"请先离我远一点。":needs(social,topic.equals("我能帮忙吗"));
+            case "打算做什么" -> distrust?"我想和你保持距离。":!social.nextStep().isEmpty()?social.nextStep():
+                    !self.getNavigation().isDone()?"我正在赶路，先把手头的事办完。":
+                    social.life.resting()?"我准备歇一会儿。":social.outlook();
+            default -> "";
+        };
+        if (line.isEmpty()) return "";
+        long now=self.level().getGameTime();
+        var d=social.expressionBook();
+        if (!d.contains("ReplyAt") || now<d.getLong("ReplyAt") || now-d.getLong("ReplyAt")>=12) {
+            d.putLong("ReplyAt",now);
+            if (self.getNavigation().isDone() && !self.isUsingItem()) self.getLookControl().setLookAt(player,30,30);
+            String action=distrust || social.needsSpace() ? "SHAKE" :
+                    topic.equals("思考") || topic.equals("人生") ? "PONDER" :
+                    topic.equals("刚才发生了什么") || social.seeksComfort()?"LOOK":
+                    topic.equals("我能帮忙吗") && !social.reserved()?"WAVE":"NOD";
+            interrupt(social);
+            ResidentPose.act(self,action,true);
+        }
+        return line;
+    }
+}

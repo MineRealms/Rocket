@@ -13,12 +13,21 @@ import net.minecraftforge.fml.ModList;
 import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 final class CrewOrders {
-    static final Set<String> SITES = StationWatch.sites(FactoryFleet.sites(Set.of(Workshop.BOX,WorkshopFurnace.KEY,LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
+    static final Set<String> SITES = StationWatch.sites(FactoryFleet.sites(Set.of(Workshop.BOX,WorkshopFurnace.KEY,LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","发电机","维护仓","工具箱",
             "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2",Demand.MARKET,"机器2","机器3","值守站","避难点")));
     private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球|协作|联产)\\s*(\\d{1,2})(?!\\d)");
     private static int reply(ServerPlayer player,String msg) {
         player.sendSystemMessage(Component.literal(msg));
         return 1;
+    }
+
+    private static final List<String> QUESTIONS=List.of("心情","需要什么","打算做什么","刚才发生了什么","我能帮忙吗","安慰","思考","人生");
+    private static String question(String text) {
+        var line=text.startsWith("说 ")?text.substring(2).strip():text;
+        if (line.endsWith("？") || line.endsWith("?")) line=line.substring(0,line.length()-1);
+        if (line.equals("怎么了") || line.equals("你怎么了")) return "心情";
+        if (line.equals("你需要什么")) return "需要什么";
+        return QUESTIONS.contains(line)?line:text;
     }
 
     static int command(ServerPlayer p,String message) {
@@ -34,7 +43,20 @@ final class CrewOrders {
         var level = p.serverLevel();
         if (message.equals("公共维护仓") || message.equals("捐胶带"))
             return ModList.get().isLoaded("gtceu") ? reply(p,WorkshopCare.register(p,message)) : reply(p,"需要 GTCEu");
-        if (message.strip().equals("资助") || message.strip().equals("近况")) {
+        String contact=question(message.strip());
+        if (contact.equals("对话")) {
+            var choices=Component.literal("对准三格内的成年居民，点击提问。");
+            for (String topic : QUESTIONS) {
+                String title=topic.equals("心情")?"怎么了":topic;
+                choices.append(Component.literal(" ["+title+"]").withStyle(style -> style
+                        .withColor(net.minecraft.ChatFormatting.AQUA)
+                        .withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                                net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,"/ia crew "+topic))));
+            }
+            p.sendSystemMessage(choices);
+            return 1;
+        }
+        if (contact.equals("资助") || contact.equals("近况") || QUESTIONS.contains(contact)) {
             var eye = p.getEyePosition();
             var ray = p.getViewVector(1).scale(3);
             var hit = ProjectileUtil.getEntityHitResult(p,eye,eye.add(ray),p.getBoundingBox().expandTowards(ray).inflate(1),
@@ -42,14 +64,33 @@ final class CrewOrders {
             if (hit == null || !(hit.getEntity() instanceof net.minecraft.world.entity.PathfinderMob mob)
                     || !mob.isAlive() || mob.getTarget()!=null || p.distanceToSqr(mob)>9)
                 return reply(p,"请靠近并对准空闲居民");
-            if (message.strip().equals("近况")) {
+            if (!contact.equals("资助")) {
                 if (mob.isSleeping() || mob.isBaby()) return reply(p,"请等成年居民醒来再交谈");
                 String report;
                 if (mob instanceof HandEntity h) {
                     if (h.commander()!=null && BandData.get(level).managed(p.getUUID(),h.commander())==null)
                         return reply(p,"对方正在为其他队伍工作");
-                    report=h.mind.social.report();
-                } else report=CrewSpace.call("residentReport",level,mob.blockPosition(),mob,p.getUUID()).getString("Report");
+                    report=contact.equals("近况")?h.mind.social.report():h.mind.social.ask(p,contact);
+                    if (contact.equals("刚才发生了什么") && !h.wasHired() && !report.isBlank()) {
+                        var home=VillageRules.home(h);
+                        if (home!=null && home.contains(p.blockPosition()) && home.contains(h.blockPosition())
+                                && home.wanted.getOrDefault(p.getUUID(),0L)>level.getGameTime())
+                            report="本城正在通缉你。"+report;
+                    }
+                } else {
+                    String op=switch(contact) {
+                        case "心情" -> "residentMood";
+                        case "安慰" -> "residentComfort";
+                        case "刚才发生了什么" -> "residentWitness";
+                        case "需要什么" -> "residentNeeds";
+                        case "打算做什么" -> "residentIntent";
+                        case "我能帮忙吗" -> "residentOffer";
+                        case "思考" -> "residentThinking";
+                        case "人生" -> "residentBiography";
+                        default -> "residentReport";
+                    };
+                    report=CrewSpace.call(op,level,mob.blockPosition(),mob,p.getUUID()).getString("Report");
+                }
                 return reply(p,report.isEmpty()?"对方现在不愿交谈":mob.getName().getString()+" · "+report);
             }
             boolean ok = mob instanceof HandEntity h
@@ -85,6 +126,7 @@ final class CrewOrders {
             BandData.get(level).setDirty();
             return reply(p,"供氧优先已"+(text.endsWith("开")?"启用，告急时延后本维度新加工批次":"关闭"));
         }
+        if (words[0].equals("核实")) return reply(p,StockInquiry.request(p,band,words));
         if (text.equals("为什么")) return reply(p,WorkEvidence.explain(band,level.getGameTime()));
         if (words[0].equals("复盘") || words[0].equals("诊断")) return reply(p,FactoryReview.report(book));
         if (words[0].equals("教学")) return reply(p,FieldTeaching.command(p,band,words));
@@ -216,7 +258,15 @@ final class CrewOrders {
                 for (String other : SITES) if (!other.equals(text) && samePlace(book.getCompound(other),level,pos))
                     return reply(p,"该位置已指定为" + other + "，请分开存放");
             }
+            if (text.equals("发电机") && (!ModList.get().isLoaded("gtceu")
+                    || !GeneratorCare.allowed(level,pos,hit.getDirection(),band.commander)))
+                return reply(p,"请选择可授权的格雷单方块发电机流体输入面");
             bind(book,text,level,pos,hit.getDirection());
+            if (text.equals("发电机")) {
+                book.getCompound(text).putUUID("Issuer",p.getUUID());
+                data.setDirty();
+                return reply(p,"已授权发电机输入面。手持一桶匹配燃料对准互助成员 /ia crew 互助，空桶仍归携带者。");
+            }
             data.setDirty();
             if (text.equals(Workshop.BOX)) return reply(p,"协作箱 "+pos.toShortString()+"，侧面贴工作台。已授权本队协作使用仓库和原料箱，支持格雷缺料求助。手持样品 /ia crew 协作 16");
             if (text.equals(Demand.MARKET)) return reply(p,"寄售木桶已登记，手持商品样品 /ia crew 采购 单价 总件数");
@@ -255,8 +305,8 @@ final class CrewOrders {
                 if (!worker.isAlive() || p.distanceToSqr(worker) > 9 || !band.hands.containsKey(worker.getUUID()))
                     return reply(p, "请走到本队伙计三格以内");
                 var item = p.getMainHandItem();
-                if (!cn.minerealms.astracivilization.storage.NpcLife.staple(item))
-                    return reply(p, "请手持普通面包、胡萝卜、苹果、烤马铃薯或熟牛肉、鸡肉、猪排、鳕鱼");
+                if (!cn.minerealms.astracivilization.storage.NpcFood.eligible(item, worker))
+                    return reply(p, "请手持可安全日常食用、未命名或保留的食物");
                 if (!worker.provisions.canAddItem(item.copyWithCount(1))) return reply(p, "随身口粮已满");
                 var left = worker.provisions.addItem(item.split(1));
                 if (!left.isEmpty()) { item.grow(left.getCount()); return reply(p, "未能交付"); }
@@ -487,6 +537,7 @@ final class CrewOrders {
         if (j.getBoolean("Process")) result+="\n联产累计实收目标 "+(j.contains("Tank")?j.getInt("DeliveredMB")+" mB":j.getInt("ProcessMade")+" 件")
                 +"，未命中 "+j.getInt("Misses")
                 +" 批，已注入 "+j.getLong("LiquidIn")+" mB，输出仓新增 "+j.getLong("LiquidOut")+" mB";
+        if (j.contains("FuelReport")) result+="\n"+j.getString("FuelReport");
         if (j.contains("Partner")) result+="\n协产成员 "+j.getString("Partner");
         if (j.contains("Spent")) result+="  采购支出 "+j.getInt("Spent")+" 绿宝石";
         if (j.contains("BaseTaken")) result+="  基地领用 "+j.getInt("BaseTaken")+" 件";

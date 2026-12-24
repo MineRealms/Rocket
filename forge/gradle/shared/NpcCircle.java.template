@@ -1,0 +1,119 @@
+package @PACKAGE@;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+
+/** A few partners learned from real work. No membership registry, shared knowledge or borrowed rights. */
+final class NpcCircle {
+    private static final String KEY="Partners";
+    private static final int LIMIT=3;
+    private final NpcSocial social;
+    NpcCircle(NpcSocial social) {this.social=social;}
+
+    private long now() {return social.speaker().level().getGameTime();}
+    private String world() {return social.speaker().level().dimension().location().toString();}
+    private UUID id() {return social.speaker().getUUID();}
+
+    private boolean current(CompoundTag row) {
+        return row.hasUUID("Who") && now()>=row.getLong("At") && now()-row.getLong("At")<14*24000L
+                && row.getString("World").equals(world()) && row.getString("Group").equals(social.identity().civic.scope());
+    }
+
+    private CompoundTag partners() {return social.expressionBook().getCompound(KEY);}
+
+    void worked(NpcSocial other,String task) {
+        if (other==social || other.speaker().level()!=social.speaker().level()
+                || social.speaker().isBaby() || other.speaker().isBaby()) return;
+        UUID who=other.speaker().getUUID();
+        var d=social.expressionBook();
+        var tie=d.getCompound("Bonds").getCompound(who.toString());
+        if (!tie.hasUUID("Who") || tie.getBoolean("Lost") || social.waryOf(who)) return;
+        var record=tie.getCompound("Together");
+        if (!current(record)) {
+            record=new CompoundTag();
+            record.putUUID("Who",who);
+            record.putString("Group",social.identity().civic.scope());
+            record.putString("World",world());
+            tie.put("Together",record);
+        } else if (now()-record.getLong("At")<600) return;
+        record.putLong("At",now());
+        record.putInt("Times",Math.min(100,record.getInt("Times")+1));
+        if (record.getInt("Times")<2 || !social.friend(who) || !other.friend(id()) || other.waryOf(id())) return;
+        var team=partners();
+        var key=who.toString();
+        if (!team.contains(key)) {
+            if (team.size()>=LIMIT) {
+                var oldest=team.getAllKeys().stream().min(Comparator.comparingLong(k->{
+                    var row=team.getCompound(k);
+                    return current(row)?row.getLong("At"):Long.MIN_VALUE;
+                })).orElseThrow();
+                team.remove(oldest);
+            }
+            social.family.record("PARTNER",who);
+        }
+        record.putString("Task",task);
+        team.put(key,record.copy());
+        d.put(KEY,team);
+    }
+
+    boolean partner(UUID who) {
+        return social.expressionBook().contains(KEY) && current(partners().getCompound(who.toString()))
+                && social.friend(who) && !social.waryOf(who);
+    }
+
+    void remove(UUID who) {
+        if (social.expressionBook().contains(KEY)) partners().remove(who.toString());
+    }
+
+    boolean canConvene() {
+        return !social.speaker().isBaby() && !social.speaker().isSilent() && !social.seeksComfort()
+                && (social.character.patience()>=60 || social.family.level("和解")>0);
+    }
+
+    // Participants have already passed the caller's availability, membership, sight and cooldown tests.
+    // Only two mutually willing principals can discuss a specific missed handover, one time.
+    boolean mediate(List<NpcSocial> near,NpcSocial distressed) {
+        for (var provider:near) for (var recipient:near) {
+            if (provider==recipient || !provider.promises.dispute(recipient.promises)) continue;
+            var a=provider.speaker();
+            var b=recipient.speaker();
+            if (distressed!=null && (distressed!=recipient
+                    || !NpcExpression.disappointedBy(recipient.expressionBook(),now(),a.getUUID()))) continue;
+            if (a.distanceToSqr(b)>9 || a.isSilent() || b.isSilent() || a.isBaby() || b.isBaby()
+                    || !a.hasLineOfSight(b) || !b.hasLineOfSight(a)
+                    || provider.waryOf(b.getUUID()) || recipient.waryOf(a.getUUID())
+                    || !provider.friend(id()) || !recipient.friend(id())) continue;
+            provider.promises.mediate(recipient.promises);
+            social.family.record("MEDIATE",a.getUUID());
+            social.calling.decision("当面商量补交，等收到实物再结清");
+            provider.calling.decision("说好下次先补交，再接新的托付");
+            recipient.calling.decision("同意再给一次机会，收到实物才算数");
+            for (var participant:List.of(social,provider,recipient))
+                participant.expressionBook().putLong("NextTalk",now()+240);
+            social.speaker().getLookControl().setLookAt(a,30,30);
+            a.getLookControl().setLookAt(b,30,30);
+            b.getLookControl().setLookAt(a,30,30);
+            NpcExpression.gesture(social.speaker(),"POINT");
+            NpcExpression.gesture(a,"NOD");
+            NpcExpression.gesture(b,"NOD");
+            NpcConversation.exchange(a,b,false);
+            return true;
+        }
+        return false;
+    }
+
+    String summary() {
+        int friends=0,team=0;
+        var ties=social.expressionBook().getCompound("Bonds");
+        for (var key:ties.getAllKeys()) {
+            var tie=ties.getCompound(key);
+            if (!tie.hasUUID("Who") || tie.getBoolean("Lost")) continue;
+            UUID id=tie.getUUID("Who");
+            if (social.friend(id)) friends++;
+            if (partner(id)) team++;
+        }
+        return "朋友 "+friends+"，搭档 "+team+(social.expressionBook().hasUUID("Housemate")?"，已有同户伙伴":"");
+    }
+}

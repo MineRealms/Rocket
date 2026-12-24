@@ -10,6 +10,19 @@
 
 检查 `DECISION20_AID_OK`、`RESPONSE_OK`、`ALIEN_RESPONSE_OK`、四档 `ALIEN_TRIAL count` 和 `ALIEN_TRIAL_END`。输入 `save-all flush`，再用 `stop` 正常退出。同一命令增加 `-PverifyResidents=true` 从同一世界启动，检查 `DECISION20_RELOAD_OK`、`PLANET14_RELOAD_OK`、`ALIEN_RELOADED`。主办背包应为空，交付箱是 8，月球居民仍有 3。检查后照常保存停服。
 
+## 百人混合负载和市场账目
+
+在上面的跨任务测试命令上追加以下参数，换用新的测试实例名。
+
+```text
+-PresidentScale=100 -PresidentSoakSeconds=165 -PbusyPlant=true -PcontractTrial=true
+```
+
+- 采样档位为 0、20、80、100 名居民。另有 8 个模拟玩家。最后一档还会临时加入 8 名受雇工人，运行八台有实际输入、供电和输出的格雷洗矿机。测试中重读工单并恢复夹具提供的供电，等待 `PLANT_PARALLEL_OK` 和 `MIXED60_PLANT_OK`。工人和设备只在该轮存在。首轮完成前不要停服。
+- 如果修改采样窗口长度，确保最后一档覆盖至少 2,400 刻，留给上料及恢复。结束检查 `ALIEN_SOAK_END`、`ALIEN_TRIAL_END`。保存停服后追加 `-PverifyResidents=true` 重启，检查存档身份、个人钱包、关系、工单和货运签收。
+- 可选长测另加 `-PmarketWeek=true`，需要同时打开正数的 `residentSoakSeconds`。在单独区域布置 4 名搬运员和 4 名月球居民，开局合计 64 面包、48 小麦、48 绿宝石，不指定成交和关系。每隔 24,000 个服务器刻核对吃掉的、烤出的和买卖双方的账目，直至 7 轮全部通过。20 TPS 约需 140 分钟。本地昼夜加速时以日志的 `daylight` 字段为准。手动提前停止只能报告实际完成轮数，不算通过七轮。
+- 主测试人群的 `ALIEN_MARKET_TRIALS` 统计观察、碰面、供需和未成交原因。独立市场的 `MARKET57_DAY` 与它分开记账。两边不要合并计算成交率。
+
 ## 城市实测
 
 - 在下方专用服命令上加 `-PcityTrial=true`。单独选一个新的测试世界，不要和人群压测共用同一存档。保留相同参数，再带 `-PverifyResidents=true` 重启同一世界。夹具使用实际 GTCEu 和货运口，需要启用测试整合包。

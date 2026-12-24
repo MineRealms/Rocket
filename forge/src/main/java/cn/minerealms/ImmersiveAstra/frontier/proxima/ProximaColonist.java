@@ -112,7 +112,7 @@ class ProximaColonist extends PathfinderMob implements ResidentBehavior.Resident
     @Override public boolean standsGround() { return kind == Kind.QUEEN; }
     boolean ant() { return !kind.fungal; }
 
-    @Override public boolean mayPursueInTerritory(Player target) {
+    @Override public boolean mayPursueInTerritory(LivingEntity target) {
         int height = target.getBlockY() - getRestrictCenter().getY();
         return kind != Kind.WATCH || height >= -3 && height <= 16;
     }

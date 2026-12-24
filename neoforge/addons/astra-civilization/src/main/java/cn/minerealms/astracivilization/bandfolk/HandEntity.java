@@ -56,6 +56,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     final SimpleContainer valuables = new SimpleContainer(4);
     final HandBrain brain = new HandBrain(this);
     final HandRecovery recovery = new HandRecovery(this);
+    private final VillageFarming farming = new VillageFarming(this);
 
     public HandEntity(EntityType<? extends Villager> type, Level level) { super(type, level); }
     public HandTrades handTrades() { return trades; }
@@ -166,10 +167,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             boolean night = level().isNight();
             boolean canRunErrands = !night && brain.villageCanRunErrands();
             if (tickVillageDefense(night) || recovery.seek(level, null, !night && (canRunErrands || recovery.urgent()))) {
+                farming.pause();
                 brain.usePathDoors();
                 return;
             }
             if (!night && getTradingPlayer() == null && !isSleeping()) {
+                if (tickCount % 20 == 0) cn.minerealms.astracivilization.storage.NpcMeals.tick(this, getInventory(), -1, amount -> {});
+                if (farming.tick(level)) { brain.usePathDoors(); return; }
                 if (!canRunErrands) brain.stopScavenging();
                 if ((canRunErrands && brain.scavenge()) || jobs.storeSupplies(level, this, null, canRunErrands)) {
                     brain.usePathDoors();
@@ -192,6 +196,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             }
         }
         brain.tick();
+        if (tickCount % 20 == 0 && !isTrading()) cn.minerealms.astracivilization.storage.NpcMeals.tick(this, provisions, hunger,
+                amount -> setHunger(hunger - amount));
         recovery.tickApproach();
         brain.usePathDoors();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();

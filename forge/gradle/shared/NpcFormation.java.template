@@ -1,0 +1,210 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.item.ArrowItem;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+
+/** Local observations only. The calling goal owns the target, engagement rules and job. */
+public final class NpcFormation {
+    private final PathfinderMob actor;
+    private final Set<UUID> seen = new HashSet<>();
+    private int opponent, nextLook, nextMove;
+    private BlockPos stand;
+    private Path path;
+    private PathfinderMob patient;
+    private int treatmentDeadline;
+
+    public NpcFormation(PathfinderMob actor) { this.actor = actor; }
+
+    public void engaged(LivingEntity target) {
+        if (opponent == target.getId()) return;
+        release();
+        opponent = target.getId();
+        nextLook = nextMove = 0;
+    }
+
+    private static boolean wounded(PathfinderMob other) {
+        return other.getHealth() <= other.getMaxHealth() * .4f;
+    }
+
+    private static boolean bow(PathfinderMob other) {
+        return other.getMainHandItem().getItem() instanceof BowItem || other.getUseItem().getItem() instanceof BowItem;
+    }
+
+    // An immediate dose is possible without leaving position. Go farther only under cover.
+    public boolean survey(ServerLevel level, LivingEntity target, Predicate<PathfinderMob> ally,
+                          Predicate<PathfinderMob> equipped, Predicate<PathfinderMob> treat,
+                          Predicate<BlockPos> allowed) {
+        if (actor.getTarget() != target) return false;
+        if (patient != null) {
+            if (actor.tickCount < treatmentDeadline && patient.isAlive() && patient.level() == level
+                    && !patient.isSleeping() && !patient.isInvisible() && wounded(patient) && !wounded(actor)
+                    && actor.distanceToSqr(target) > 16 && ally.test(patient) && allowed.test(patient.blockPosition())) {
+                if (treat.test(patient)) {
+                    release();
+                    return true;
+                }
+                if (actor.getNavigation().getPath() == path && !path.isDone()) return true;
+            }
+            release();
+        }
+        if (actor.tickCount < nextLook) return false;
+        nextLook = actor.tickCount + 12 + (actor.getId() & 7);
+        stand = null;
+        if (wounded(actor) || !NpcCombat.canSee(actor, target)) return false;
+        var nearby = new ArrayList<Mob>(12);
+        level.getEntities(EntityTypeTest.forClass(Mob.class), actor.getBoundingBox().inflate(10, 4, 10),
+                m -> m != actor && m != target && m.isAlive() && !m.isInvisible()
+                        && (m.getTarget() != null || m instanceof PathfinderMob p && wounded(p)), nearby, 16);
+        PathfinderMob front = actor, casualty = null, injured = null;
+        int rank = 0, line = 1, enemies = 1;
+        for (var other : nearby) {
+            if (other instanceof PathfinderMob friend && ally.test(friend)) {
+                if (friend.isSleeping() || !actor.hasLineOfSight(friend)) continue;
+                if (seen.size() < 8) seen.add(friend.getUUID());
+                if (wounded(friend)) {
+                    if (casualty == null || actor.distanceToSqr(friend) < actor.distanceToSqr(casualty)) casualty = friend;
+                    if (actor.distanceToSqr(friend) <= 36 && equipped.test(friend)
+                            && (injured == null || actor.distanceToSqr(friend) < actor.distanceToSqr(injured))) injured = friend;
+                } else if (friend.getTarget() == target && !friend.isBaby() && !bow(friend)) {
+                    if (friend.getId() < front.getId()) front = friend;
+                    if (friend.getId() < actor.getId()) rank++;
+                    line++;
+                }
+            } else if ((other.getTarget() == actor || other.getTarget() instanceof PathfinderMob p && ally.test(p))
+                    && NpcCombat.canNotice(actor, other)) enemies++;
+        }
+        if (injured != null && !actor.isUsingItem() && !actor.swinging && actor.distanceToSqr(target) > 9) {
+            if (treat.test(injured)) {
+                release();
+                return true;
+            }
+            if (line > enemies && actor.distanceToSqr(target) > 25 && injured.distanceToSqr(target) > 25
+                    && actor.distanceToSqr(injured) > 2.75 * 2.75 && allowed.test(injured.blockPosition())
+                    && approachPatient(target, injured, allowed)) return true;
+        }
+        if (line == 1 && casualty == null || Math.abs(actor.getY() - target.getY()) > 1
+                || actor.distanceToSqr(target) > 144) return false;
+
+        // One intercepts on the approach to the casualty. The others alternate sides.
+        // With several attackers stay close enough to block the same approach.
+        var anchor = casualty != null ? casualty : front;
+        Vec3 axis = anchor.position().subtract(target.position()).multiply(1, 0, 1).normalize();
+        if (axis.lengthSqr() < .5) return false;
+        int spread = enemies > 1 ? 40 : 75;
+        int arc = Math.min(enemies > 1 ? 80 : 150, (rank + 1) / 2 * spread);
+        Vec3 offset = axis.yRot((float)Math.toRadians(rank % 2 == 0 ? arc : -arc)).scale(1.55);
+        stand = BlockPos.containing(target.position().add(offset));
+        return false;
+    }
+
+    private boolean approachPatient(LivingEntity target, PathfinderMob injured, Predicate<BlockPos> allowed) {
+        var navigation = actor.getNavigation();
+        var route = navigation.createPath(injured, 1);
+        if (route == null || !route.canReach() || route.isDone() || route.getNodeCount() > 9) return false;
+        for (int i = 0; i < route.getNodeCount(); i++) {
+            var pos = route.getNodePos(i);
+            if (!allowed.test(pos) || pos.closerToCenterThan(target.position(), 4)) return false;
+        }
+        if (!navigation.moveTo(route, 1.1)) return false;
+        path = navigation.getPath();
+        patient = injured;
+        treatmentDeadline = actor.tickCount + 32;
+        return true;
+    }
+
+    public boolean approach(ServerLevel level, LivingEntity target, Predicate<BlockPos> allowed) {
+        if (stand == null || actor.getTarget() != target || opponent != target.getId() || !allowed.test(stand)
+                || !stand.closerToCenterThan(target.position(), 3)) return false;
+        var navigation = actor.getNavigation();
+        if (path != null && navigation.getPath() == path && !path.isDone() && stand.equals(path.getTarget())) return true;
+        if (actor.tickCount < nextMove || !safe(level, actor, stand)) return false;
+        nextMove = actor.tickCount + 10;
+        var route = navigation.createPath(stand, 0);
+        if (route == null || !route.canReach() || route.isDone() || !navigation.moveTo(route, 1.15)) return false;
+        path = navigation.getPath();
+        return true;
+    }
+
+    /** Only retreating roles call this. The ordinary escape planner still checks the route. */
+    public BlockPos behindAlly(ServerLevel level, LivingEntity danger, Predicate<PathfinderMob> ally,
+                              Predicate<BlockPos> allowed) {
+        var defenders = new ArrayList<PathfinderMob>(4);
+        level.getEntities(EntityTypeTest.forClass(PathfinderMob.class), actor.getBoundingBox().inflate(8, 3, 8),
+                m -> m != actor && m.getTarget() == danger && m.isAlive() && !m.isInvisible() && !m.isBaby()
+                        && !m.isSleeping() && !wounded(m) && ally.test(m), defenders, 6);
+        for (var other : defenders) {
+            if (!actor.hasLineOfSight(other)) continue;
+            var away = other.position().subtract(danger.position()).multiply(1, 0, 1).normalize();
+            var pos = BlockPos.containing(other.position().add(away.scale(2)));
+            if (danger.distanceToSqr(Vec3.atBottomCenterOf(pos)) > actor.distanceToSqr(danger) + 9
+                    && allowed.test(pos) && safe(level, actor, pos)) return pos;
+        }
+        return null;
+    }
+
+    static boolean safe(ServerLevel level, PathfinderMob actor, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || !level.getFluidState(pos).isEmpty()) return false;
+        var floor = level.getBlockState(pos.below());
+        var feet = level.getBlockState(pos);
+        return floor.isFaceSturdy(level, pos.below(), Direction.UP) && !floor.is(Blocks.MAGMA_BLOCK)
+                && !floor.is(Blocks.CAMPFIRE) && !floor.is(Blocks.SOUL_CAMPFIRE)
+                && !feet.is(BlockTags.FIRE) && !feet.is(Blocks.POWDER_SNOW) && !feet.is(Blocks.SWEET_BERRY_BUSH)
+                && level.noCollision(actor, actor.getBoundingBox().move(Vec3.atBottomCenterOf(pos).subtract(actor.position())));
+    }
+
+    private void release() {
+        if (path != null && actor.getNavigation().getPath() == path) actor.getNavigation().stop();
+        stand = null;
+        path = null;
+        patient = null;
+    }
+
+    /** Snapshot only previously observed participants and carried supplies, never unloaded entities or stores. */
+    public void finish(Predicate<PathfinderMob> ally, boolean biological, Container... carried) {
+        if (opponent == 0 || !(actor.level() instanceof ServerLevel level)) return;
+        release();
+        opponent = 0;
+        int present = 0, injured = 0, arrows = 0, doses = 0;
+        for (var id : seen) {
+            if (!(level.getEntity(id) instanceof PathfinderMob other) || !other.isAlive() || other.isInvisible()
+                    || actor.distanceToSqr(other) > 144 || !ally.test(other) || !actor.hasLineOfSight(other)) continue;
+            present++;
+            if (wounded(other)) injured++;
+        }
+        for (var bag : carried) for (int slot = 0; slot < bag.getContainerSize(); slot++) {
+            var stack = bag.getItem(slot);
+            if (stack.isEmpty()) continue;
+            if (stack.getItem() instanceof ArrowItem) arrows += stack.getCount();
+            else if (biological ? NpcMedicine.healingPotion(stack) || NpcMedicine.safeFood(stack, actor)
+                    : stack.is(Items.COPPER_INGOT)) doses += stack.getCount();
+        }
+        var report = new CompoundTag();
+        report.putLong("Ended", level.getGameTime());
+        report.putInt("Seen", seen.size());
+        report.putInt("Present", present);
+        report.putInt("Wounded", injured);
+        report.putInt("Arrows", arrows);
+        report.putInt("Medicine", doses);
+        actor.getPersistentData().put("AstraAfterAction", report);
+        seen.clear();
+    }
+}

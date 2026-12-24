@@ -377,6 +377,56 @@ public final class ResidentGameTests {
                 .thenSucceed();
     }
 
+    @GameTest(template = "drift_empty", batch = "alien_directed_strike")
+    public static void directedStrikeChargesOnlyThePair(GameTestHelper test) {
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("bandfolk")) {
+            test.succeed(); // Vanilla villagers have neither employment nor ordered attacks.
+            return;
+        }
+        floor(test);
+        var level = test.getLevel();
+        var pos = new BlockPos(5, 3, 4);
+        var post = test.absolutePos(pos);
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        var victim = test.spawn(Civilization.PORTER.get(), pos);
+        var witness = test.spawn(Civilization.ENGINEER.get(), pos.east(3));
+        victim.restrictTo(post, 9);
+        witness.restrictTo(post, 9);
+        var law = AlienSettlementLaw.get(level);
+        var district = victim.residentBehavior().district(level);
+        test.assertTrue(district != null && victim.residentBehavior().civilian(), "Missing civilian district");
+        var issuer = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "OrderAdmin"));
+        issuer.setPos(Vec3.atBottomCenterOf(post.south(2)));
+        var hand = test.spawnWithNoFreeWill(EntityType.VILLAGER, pos.east());
+        var bystander = test.spawnWithNoFreeWill(EntityType.VILLAGER, pos.south());
+        var combat = new NpcCombat(hand, java.util.List::of, (target, block) -> false);
+        level.addNewPlayer(issuer);
+        try {
+            test.assertTrue(victim.hurt(level.damageSources().mobAttack(hand), 2), "Defensive hit failed");
+            test.assertTrue(law.wantedUntil(district, hand.getUUID()) == 0, "Indirect defense raised a warrant");
+            victim.invulnerableTime = 0;
+            hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+            combat.strike(victim, issuer);
+            long until = law.wantedUntil(district, issuer.getUUID());
+            test.assertTrue(until > level.getGameTime() && until == law.wantedUntil(district, hand.getUUID())
+                    && law.wantedUntil(district, bystander.getUUID()) == 0, "Invalid responsibility for attack");
+            var saved = AlienSettlementLaw.load(law.save(new CompoundTag()));
+            test.assertTrue(saved.wantedUntil(district, hand.getUUID()) == until, "Lost the actual offender on load");
+            issuer.setPos(Vec3.atBottomCenterOf(post.east(80)));
+            face(witness, hand.position());
+            test.assertTrue(law.target(level, district, witness) == hand && witness.residentBehavior().wantsToDefend(hand)
+                    && !witness.residentBehavior().wantsToDefend(bystander), "Wrong suspect selected in the district");
+            hand.setPos(Vec3.atBottomCenterOf(post.east(81)));
+            test.assertTrue(!witness.residentBehavior().wantsToDefend(hand), "District pursued hand beyond its boundary");
+            hand.hurt(level.damageSources().genericKill(), Float.MAX_VALUE);
+            test.assertTrue(law.wantedUntil(district, hand.getUUID()) == 0
+                    && law.wantedUntil(district, issuer.getUUID()) == until, "Wrong suspect cleared on death");
+        } finally {
+            level.removePlayerImmediately(issuer, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+        }
+        test.succeed();
+    }
+
     @GameTest(template = "drift_empty", batch = "alien_succession")
     public static void sameSpeciesSuccessionAndWarrantStayInTheOriginalDistrict(GameTestHelper test) {
         floor(test);

@@ -12,13 +12,13 @@ import net.minecraft.world.level.block.FarmBlock;
 
 final class VillageFarming {
     private static final NpcFarm.Profile CROPS = new NpcFarm.Profile(List.of(Blocks.WHEAT, Blocks.CARROTS),
-            Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7), state -> state.is(Blocks.FARMLAND));
+            Blocks.FARMLAND.defaultBlockState(), state -> state.getBlock() instanceof FarmBlock);
     private final HandEntity hand;
     private final NpcFarm farm;
 
     VillageFarming(HandEntity hand) {
         this.hand = hand;
-        farm = new NpcFarm(hand);
+        farm = new NpcFarm(hand, hand::getInventory);
     }
 
     void stop(ServerLevel level) { farm.stop(level); }
