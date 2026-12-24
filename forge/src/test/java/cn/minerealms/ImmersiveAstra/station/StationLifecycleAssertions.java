@@ -146,6 +146,7 @@ public final class StationLifecycleAssertions {
         var m = q.reserve(a,"recycled");
         assert m.slot==v.slot && !m.id.equals(v.id);
         assert q.station(x.id).owner.equals(b);
+        StationTrimAssertions.verify();
         System.out.println("FORGE LIFECYCLE TEST PASS");
     }
 }

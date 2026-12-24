@@ -1,0 +1,22 @@
+{
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "gtceu" } ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PPP",
+    "PBP",
+    "PPP"
+  ],
+  "key": {
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "B": {
+      "item": "minecraft:chest"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:hab_locker",
+    "count": 2
+  }
+}

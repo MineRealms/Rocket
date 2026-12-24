@@ -25,6 +25,7 @@ public final class StationTopology {
     static final int CENTER_Y = 2;
     private static final int NODE_X = 2;
     private static final int RADIUS = 2;
+    static final Port TERMINAL_HATCH = new Port(new BlockPos(2, 1, -3), Direction.NORTH, true);
 
     private StationTopology() {}
 
@@ -200,17 +201,17 @@ public final class StationTopology {
             }
         }
         // Short external berthing adapter. Its terminal hatch stays closed until a transfer.
-        for (int z = -3; z < 0; z++) {
+        for (int z = TERMINAL_HATCH.lower().getZ(); z < 0; z++) {
             for (int x = 1; x <= 3; x++) for (int y = 0; y <= 3; y++) {
                 var pos = new BlockPos(x, y, z);
                 if (x != 2 || y == 0 || y == 3) blocks.put(pos, rib);
-                else if (z == -3) blocks.put(pos, y == 1 ? StationBulkhead.panel(Direction.Axis.Z) : rib);
+                else if (z == TERMINAL_HATCH.lower().getZ()) blocks.put(pos, y == 1 ? StationBulkhead.panel(Direction.Axis.Z) : rib);
                 else rooms.add(pos);
             }
         }
         // The terminal hatch isolates the adapter. Internal transfer uses the service-side door.
         gates.add(new Gate(Direction.Axis.Z, new Port(new BlockPos(2, 1, 0), Direction.NORTH, true).panels(), null, true));
-        gates.add(new Gate(Direction.Axis.Z, new Port(new BlockPos(2, 1, -3), Direction.NORTH, true).panels(), null, false));
+        gates.add(new Gate(Direction.Axis.Z, TERMINAL_HATCH.panels(), null, false));
         for (StationModule module : StationModule.values()) {
             if (module == StationModule.EV_WORKSHOP || !module.supported(layout)) continue;
             gates.add(pair(port(layout, module), moduleEntrance(layout, module), module));

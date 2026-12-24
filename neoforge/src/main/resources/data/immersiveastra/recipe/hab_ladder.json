@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "S S",
+    "SPS",
+    "S S"
+  ],
+  "key": {
+    "S": {
+      "item": "gtceu:steel_rod"
+    },
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:hab_ladder",
+    "count": 8
+  }
+}

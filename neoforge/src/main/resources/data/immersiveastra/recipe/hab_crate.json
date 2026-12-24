@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SPS",
+    "PBP",
+    "SPS"
+  ],
+  "key": {
+    "S": {
+      "item": "gtceu:steel_rod"
+    },
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "B": {
+      "item": "minecraft:chest"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:hab_crate",
+    "count": 2
+  }
+}

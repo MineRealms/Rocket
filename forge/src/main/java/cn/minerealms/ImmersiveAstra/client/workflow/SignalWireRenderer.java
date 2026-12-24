@@ -81,31 +81,26 @@ public final class SignalWireRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        // Chunk layers also run with the shadow camera. Submit with the main world's outline batch.
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) return;
         var mc = Minecraft.getInstance();
         if (mc.level == null || world != mc.level || spans.isEmpty()) return;
         var camera = event.getCamera().getPosition();
-        var pose = event.getPoseStack();
-        var buffer = mc.renderBuffers().bufferSource();
-        var lines = buffer.getBuffer(RenderType.lines());
-        pose.pushPose();
-        pose.translate(-camera.x, -camera.y, -camera.z);
-        var transform = pose.last();
+        var transform = event.getPoseStack().last();
+        var lines = mc.renderBuffers().bufferSource().getBuffer(RenderType.lines());
         for (var span : spans) {
             for (int i = 1; i < span.size(); i++) {
                 var start = span.get(i - 1);
                 var end = span.get(i);
                 var tangent = end.subtract(start).normalize();
-                vertex(lines, transform, start, tangent);
-                vertex(lines, transform, end, tangent);
+                vertex(lines, transform, camera, start, tangent);
+                vertex(lines, transform, camera, end, tangent);
             }
         }
-        pose.popPose();
-        buffer.endBatch(RenderType.lines());
     }
 
-    private static void vertex(VertexConsumer lines, PoseStack.Pose pose, Vec3 point, Vec3 normal) {
-        lines.vertex(pose.pose(), (float) point.x, (float) point.y, (float) point.z)
+    private static void vertex(VertexConsumer lines, PoseStack.Pose pose, Vec3 camera, Vec3 point, Vec3 normal) {
+        lines.vertex(pose.pose(), (float) (point.x - camera.x), (float) (point.y - camera.y), (float) (point.z - camera.z))
                 .color(201, 119, 53, 255)
                 .normal(pose.normal(), (float) normal.x, (float) normal.y, (float) normal.z).endVertex();
     }

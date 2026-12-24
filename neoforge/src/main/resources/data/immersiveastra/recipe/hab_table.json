@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PPP",
+    " S ",
+    " S "
+  ],
+  "key": {
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "S": {
+      "item": "gtceu:steel_rod"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:hab_table",
+    "count": 3
+  }
+}

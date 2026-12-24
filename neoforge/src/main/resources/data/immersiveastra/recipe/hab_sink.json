@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " I ",
+    "PUP",
+    "SPS"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:copper_ingot"
+    },
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "U": {
+      "item": "minecraft:bucket"
+    },
+    "S": {
+      "item": "gtceu:steel_rod"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:hab_sink",
+    "count": 2
+  }
+}

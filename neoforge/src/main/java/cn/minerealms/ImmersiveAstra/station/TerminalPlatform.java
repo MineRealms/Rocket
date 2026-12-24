@@ -5,6 +5,15 @@ import net.minecraft.server.level.*;
 import java.util.UUID;
 
 final class TerminalPlatform {
+    static TerminalService.HabitatStatus habitatStatus(ServerPlayer player, BlockPos pos) {
+        var level = player.serverLevel();
+        var station = StationSystems.sceneStation(level, pos);
+        if (station == null || station != StationSystems.sceneStation(level, player.blockPosition())
+                || !station.visit(player.getUUID())) return null;
+        return new TerminalService.HabitatStatus(station.label(), station.operational(), station.energy(),
+                station.capacity(), station.oxygen(), station.docked() ? 1 : 0);
+    }
+
     static TerminalService.Link link(ServerLevel level,BlockPos wall) {
         var s=StationSystems.stationAt(level,wall);
         if(s==null || s.sealed || (!StationWing.fixed(s,wall) && !StationModules.fixed(s,wall) && !StationSystems.supplyLight(level,wall,0)))return null;

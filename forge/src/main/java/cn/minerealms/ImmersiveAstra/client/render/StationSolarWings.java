@@ -130,7 +130,7 @@ public final class StationSolarWings {
         atlas(mc);
         var type=RenderType.entitySolid(ATLAS);
         var buffers=mc.renderBuffers().bufferSource();
-        if(ClientStationScene.arrayDrives) {
+        if(ClientStationScene.arrayDrives && !StationTrimRenderer.replacesDock(anchor)) {
             var cap=anchor.offset(2,1,-3);
             if(mc.level.hasChunkAt(cap) && mc.level.getBlockState(cap).is(StationBlocks.BULKHEAD.get())) {
                 poses.pushPose();

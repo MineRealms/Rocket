@@ -81,6 +81,14 @@ public final class StationNetwork {
             cn.minerealms.ImmersiveAstra.space.SpaceFields.writeStation(player.level(),current.anchor(),root);
             root.putUUID("Current",current.id);
             root.putInt("CurrentSlot",current.slot);
+            if (!current.isElevator() && (current.status == StationData.Status.READY || current.status == StationData.Status.DAMAGED)
+                    && net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
+                var station = current;
+                int decks = station.phased() ? station.completedDecks : station.stacked() ? 2 : 0;
+                StationTrimSnapshot.write(root, station.anchor(), station.layout(), decks, station.openPassages,
+                        station.compositeShell, station.solarPedestals,
+                        module -> StationModules.formedAtPort(player.serverLevel(), station, module), station.annexes);
+            }
             if (current.stacked() && current.commissioned && !current.isElevator()) {
                 root.putLong("ArrayOrigin",current.anchor().asLong());
                 root.putBoolean("ArrayDrives",current.phased() && current.openPassages && current.compositeShell && current.solarPedestals);

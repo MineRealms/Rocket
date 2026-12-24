@@ -44,7 +44,7 @@ final class StationAnnex {
         this(kind, parent, true);
     }
 
-    private StationAnnex(Kind kind, Port parent, boolean openPassages) {
+    StationAnnex(Kind kind, Port parent, boolean openPassages) {
         this.kind = kind;
         this.parent = parent;
         this.openPassages = openPassages;
@@ -55,6 +55,14 @@ final class StationAnnex {
     }
 
     Port parent() { return parent; }
+    StationTrimSnapshot.Annex trim() {
+        return new StationTrimSnapshot.Annex(kind, parent, openPassages, design, roll);
+    }
+
+    Map<BlockPos, Character> trimWalls() {
+        return plan().walls();
+    }
+
     Port entrance() { return shape().entrance(); }
     List<Port> exits() { return shape().exits(); }
     StationPlan plan() { return shape().plan(); }

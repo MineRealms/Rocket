@@ -26,15 +26,15 @@ public final class PanelRenderer implements BlockEntityRenderer<Panel.Tile> {
         float x=s.index()%s.columns(),y=s.index()/s.columns();
         float u=x/s.columns(),v=y/s.rows(),r=(x+1)/s.columns(),b=(y+1)/s.rows();
         var vertices=buffers.getBuffer(RenderType.entitySolid(s.canvas().image));
-        int brightness=((Panel)tile.getBlockState().getBlock()).digital ? LightTexture.FULL_BRIGHT : light;
+        var brightness=PanelLight.sample(tile,s,face,light);
         stack.pushPose();
         stack.translate(.5,.5,.5);
         stack.mulPose(Axis.YP.rotationDegrees(-face.toYRot()));
         stack.translate(-.5,-.5,-.372);
-        vertex(vertices,stack.last(),0,0,u,b,brightness);
-        vertex(vertices,stack.last(),1,0,r,b,brightness);
-        vertex(vertices,stack.last(),1,1,r,v,brightness);
-        vertex(vertices,stack.last(),0,1,u,v,brightness);
+        vertex(vertices,stack.last(),0,0,u,b,brightness.bottomLeft());
+        vertex(vertices,stack.last(),1,0,r,b,brightness.bottomRight());
+        vertex(vertices,stack.last(),1,1,r,v,brightness.topRight());
+        vertex(vertices,stack.last(),0,1,u,v,brightness.topLeft());
         stack.popPose();
     }
 

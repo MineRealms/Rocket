@@ -39,6 +39,7 @@ public final class StationRetrofitAssertions {
             if (Math.abs(pos.getX()) > 96 || Math.abs(pos.getZ()) > 96 || Math.abs(pos.getY()) > 64)
                 throw new AssertionError("Retrofit outside protected area at " + pos);
         }
+        StationTrimAssertions.verify();
         System.out.println("Station retrofit OK: " + refit.size() + " cells clear of all legacy bays.");
     }
 }

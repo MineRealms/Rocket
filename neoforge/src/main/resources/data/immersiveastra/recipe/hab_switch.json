@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " S ",
+    "PRP"
+  ],
+  "key": {
+    "S": {
+      "item": "gtceu:steel_rod"
+    },
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:hab_switch",
+    "count": 4
+  }
+}

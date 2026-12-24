@@ -9,5 +9,6 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 public final class TerminalClient {
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(StationInteriors.TERMINAL_ENTITY.get(), TerminalRenderer::new);
+        event.registerEntityRenderer(HabitatFurnitureRegistration.SEAT.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
     }
 }

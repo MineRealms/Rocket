@@ -80,6 +80,8 @@ public final class ItemCatalog {
                 airlock_controller airlock_frame station_light_panel station_light_industrial station_light_deck
                 station_light_strip_2 station_light_strip_3 station_light_strip_4 lighting_dimmer
                 station_terminal station_terminal_1 station_terminal_2 station_terminal_3 station_terminal_4 station_terminal_5 station_terminal_6
+                hab_chair hab_table hab_locker hab_sink hab_galley hab_meal hab_divider hab_lamp hab_planter
+                hab_lab_bench hab_terminal hab_crate hab_switch hab_ladder
                 hv_pv_cell hv_pv_string hv_photovoltaic_panel hv_photovoltaic_station station_power_coupler station_radiator
                 space_heater gravity_generator space_heater_ev gravity_generator_ev space_heater_iv gravity_generator_iv
                 space_heater_luv gravity_generator_luv gravity_chip gravity_adjustment_module

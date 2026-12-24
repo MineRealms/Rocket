@@ -92,6 +92,7 @@ public final class IA {
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.register(modEventBus);
         cn.minerealms.ImmersiveAstra.station.interior.StationInteriors.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.station.interior.HabitatFurnitureRegistration.register(modEventBus);
         cn.minerealms.ImmersiveAstra.board.Boards.register(modEventBus);
         cn.minerealms.ImmersiveAstra.station.StationLunarPort.register(modEventBus);
         cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.register(modEventBus);

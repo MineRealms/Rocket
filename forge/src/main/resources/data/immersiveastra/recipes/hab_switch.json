@@ -1,0 +1,24 @@
+{
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "gtceu" } ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " S ",
+    "PRP"
+  ],
+  "key": {
+    "S": {
+      "item": "gtceu:steel_rod"
+    },
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:hab_switch",
+    "count": 4
+  }
+}

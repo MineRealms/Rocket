@@ -1,0 +1,22 @@
+{
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "gtceu" } ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PPP",
+    " S ",
+    " S "
+  ],
+  "key": {
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "S": {
+      "item": "gtceu:steel_rod"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:hab_table",
+    "count": 3
+  }
+}

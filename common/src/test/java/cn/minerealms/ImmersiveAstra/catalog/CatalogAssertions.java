@@ -19,7 +19,10 @@ public final class CatalogAssertions {
         for (String vent : List.of("sulfur_fumarole","brine_fumarole","ice_geyser","methane_geyser"))
             require(ItemCatalog.find(vent).page() == CatalogPage.GEOLOGY, "vent " + vent);
         // Union of the two visible registry exports. Do not count the split controller IDs twice.
-        require(ItemCatalog.entries().size() == 766, "review ID changes against both registries: " + ItemCatalog.entries().size());
+        require(ItemCatalog.entries().size() == 780, "review ID changes against both registries: " + ItemCatalog.entries().size());
+        for (var item : ItemCatalog.entries()) {
+            if (item.id().startsWith("hab_")) require(item.page() == CatalogPage.STATION, item.id());
+        }
         for (String id : List.of("ground_machine_gun_round", "anti_air_round", "space_bomber_kit", "space_fighter_kit"))
             require(ItemCatalog.find(id) != null, "missing vehicle equipment " + id);
         for (String id : ItemCatalog.LEGACY) require(ItemCatalog.find(id) == null, id);

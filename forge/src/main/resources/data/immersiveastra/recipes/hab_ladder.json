@@ -1,0 +1,22 @@
+{
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "gtceu" } ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "S S",
+    "SPS",
+    "S S"
+  ],
+  "key": {
+    "S": {
+      "item": "gtceu:steel_rod"
+    },
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:hab_ladder",
+    "count": 8
+  }
+}

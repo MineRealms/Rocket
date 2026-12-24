@@ -4,6 +4,9 @@ import cn.minerealms.ImmersiveAstra.Astra;
 
 
 import net.minecraft.client.Minecraft;
+import cn.minerealms.ImmersiveAstra.station.StationTrimPlan;
+import cn.minerealms.ImmersiveAstra.station.StationTrimSnapshot;
+import net.minecraft.core.BlockPos;
 import cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -15,6 +18,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Vector3f;
+import java.util.List;
 import java.util.UUID;
 
 /** Connection-local view supplied by the server; physical host coordinates never select a planet. */
@@ -23,6 +27,9 @@ public final class ClientStationScene {
     private record Frame(ResourceLocation dimension,UUID station,String body,boolean surface,Vec3 sun,
                          Vec3 earth,Vec3 moon,double sunRadius,Vec3 localBody,double localRadius,double groundLight) {}
     private static Frame previous,current;
+    private static StationTrimSnapshot trimSnapshot;
+    static BlockPos trimOrigin;
+    static List<StationTrimPlan.Piece> trimPieces = List.of();
     private static ResourceLocation host;
     private static StationRegions.Area area;
     private static long ticks,received;
@@ -82,9 +89,32 @@ public final class ClientStationScene {
         else elevatorSun.clear();
         previous=current!=null&&current.dimension.equals(next.dimension)&&(java.util.Objects.equals(current.station,next.station)
                 || packet.getBoolean("InShuttle"))?current:next;
+        updateTrim(packet, next);
         current=next;received=ticks;
     }
-    private static void clear(){current=previous=null; area=null;}
+    private static void updateTrim(CompoundTag packet, Frame next) {
+        if (next.station == null || !next.dimension.equals(host) || !packet.contains("TrimOrigin", Tag.TAG_LONG)) {
+            clearTrim();
+            return;
+        }
+        var snapshot = StationTrimSnapshot.read(packet);
+        if (snapshot == null) {
+            clearTrim();
+            return;
+        }
+        var origin = BlockPos.of(packet.getLong("TrimOrigin"));
+        if (current != null && next.station.equals(current.station) && next.dimension.equals(current.dimension)
+                && origin.equals(trimOrigin) && snapshot.equals(trimSnapshot)) return;
+        trimPieces = StationTrimPlan.build(snapshot);
+        trimOrigin = origin;
+        trimSnapshot = snapshot;
+    }
+    private static void clearTrim() {
+        trimOrigin = null;
+        trimSnapshot = null;
+        trimPieces = List.of();
+    }
+    private static void clear(){clearTrim();current=previous=null; area=null;}
     public static void resourcesReloaded(){elevatorSun.clear();clear();}
 
     private static boolean ridingElevator() {
@@ -173,6 +203,11 @@ public final class ClientStationScene {
     public static float groundLight(){
         return active()?(float)net.minecraft.util.Mth.lerp(blend(),previous.groundLight,current.groundLight):0;
     }
-    @SubscribeEvent public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event){if(!Minecraft.getInstance().isPaused())ticks++;}
+    @SubscribeEvent public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+        if (!Minecraft.getInstance().isPaused()) {
+            ticks++;
+            if (trimOrigin != null && !active()) clearTrim();
+        }
+    }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){PlanetEnvironment.clearClient();elevatorSun.clear();clear();cn.minerealms.ImmersiveAstra.platform.neo.IntegrationService.clearClient();ticks=received=0;}
 }

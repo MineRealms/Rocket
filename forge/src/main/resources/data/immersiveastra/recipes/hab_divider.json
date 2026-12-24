@@ -1,0 +1,22 @@
+{
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "gtceu" } ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "P P",
+    "PGP",
+    "P P"
+  ],
+  "key": {
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:hab_divider",
+    "count": 6
+  }
+}

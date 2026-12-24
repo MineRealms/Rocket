@@ -1,0 +1,25 @@
+{
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "gtceu" } ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "T  ",
+    "TPP",
+    "S S"
+  ],
+  "key": {
+    "T": {
+      "item": "gtceu:rubber_plate"
+    },
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "S": {
+      "item": "gtceu:steel_rod"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:hab_chair",
+    "count": 2
+  }
+}

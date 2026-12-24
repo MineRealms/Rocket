@@ -56,16 +56,13 @@ public final class SignalNetworkOverlay {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) return;
         var mc = Minecraft.getInstance();
         var current = active(mc);
         if (current == null || current.points.isEmpty()) return;
         var camera = event.getCamera().getPosition();
         var pose = event.getPoseStack();
-        var buffers = mc.renderBuffers().bufferSource();
-        var lines = buffers.getBuffer(RenderType.lines());
-        pose.pushPose();
-        pose.translate(-camera.x, -camera.y, -camera.z);
+        var lines = mc.renderBuffers().bufferSource().getBuffer(RenderType.lines());
         for (var entry : current.points.entrySet()) {
             var pos = entry.getKey();
             var mark = entry.getValue();
@@ -73,11 +70,9 @@ public final class SignalNetworkOverlay {
             var bounds = new AABB(pos).inflate(mark.wire() ? -.22 : .023);
             if (mark.wire()) bounds = new AABB(bounds.minX, pos.getY() + .03, bounds.minZ,
                     bounds.maxX, pos.getY() + .16, bounds.maxZ);
-            LevelRenderer.renderLineBox(pose, lines, bounds, (color >> 16 & 255) / 255F,
+            LevelRenderer.renderLineBox(pose, lines, bounds.move(-camera.x, -camera.y, -camera.z), (color >> 16 & 255) / 255F,
                     (color >> 8 & 255) / 255F, (color & 255) / 255F, mark.wire() ? .8F : 1F);
         }
-        pose.popPose();
-        buffers.endBatch(RenderType.lines());
     }
 
     @SubscribeEvent

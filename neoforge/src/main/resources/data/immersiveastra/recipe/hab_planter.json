@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "G G",
+    " C ",
+    "PUP"
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "C": {
+      "item": "minecraft:clay_ball"
+    },
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "U": {
+      "item": "minecraft:bucket"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:hab_planter",
+    "count": 2
+  }
+}

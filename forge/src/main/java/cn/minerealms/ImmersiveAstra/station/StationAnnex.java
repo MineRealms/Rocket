@@ -59,7 +59,7 @@ final class StationAnnex {
         this(kind, parent, true);
     }
 
-    private StationAnnex(Kind kind, Port parent, boolean openPassages) {
+    StationAnnex(Kind kind, Port parent, boolean openPassages) {
         this.kind = kind;
         this.parent = parent;
         this.openPassages = openPassages;
@@ -70,6 +70,21 @@ final class StationAnnex {
     }
 
     Port parent() { return parent; }
+    StationTrimSnapshot.Annex trim() {
+        return new StationTrimSnapshot.Annex(kind, parent, openPassages, design, roll);
+    }
+
+    Map<BlockPos, Character> trimWalls() {
+        var walls = new LinkedHashMap<BlockPos, Character>();
+        for (var cell : blocks()) {
+            var state = cell.state();
+            walls.put(cell.local(), state.is(StationBlocks.CASING.get()) ? 'C'
+                    : state.is(StationBlocks.RIB.get()) ? 'R'
+                    : state.is(StationBlocks.BULKHEAD.get()) ? 'P' : 'J');
+        }
+        return walls;
+    }
+
     Port entrance() { return shape().entrance(); }
     List<Port> exits() { return shape().exits(); }
     List<StationTemplate.Cell> blocks() { return shape().blocks(); }

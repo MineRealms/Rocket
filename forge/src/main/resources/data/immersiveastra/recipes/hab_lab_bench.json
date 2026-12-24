@@ -1,0 +1,25 @@
+{
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "gtceu" } ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "VVV",
+    "PPP",
+    "S S"
+  ],
+  "key": {
+    "V": {
+      "item": "minecraft:glass_bottle"
+    },
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "S": {
+      "item": "gtceu:steel_rod"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:hab_lab_bench",
+    "count": 2
+  }
+}

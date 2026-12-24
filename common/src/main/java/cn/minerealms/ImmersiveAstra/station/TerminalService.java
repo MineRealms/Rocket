@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.station;
 import cn.minerealms.ImmersiveAstra.station.interior.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
@@ -11,6 +12,20 @@ import java.util.UUID;
 
 /** Every command re-resolves the physical terminal and its current station. */
 public final class TerminalService {
+    record HabitatStatus(String name, boolean online, int energy, int capacity, int oxygen, int docked) {}
+
+    /** Read only; the desktop terminal cannot invoke the wall terminal's station commands. */
+    public static void reportHabitat(ServerPlayer player, BlockPos pos) {
+        if (!player.isAlive() || player.isSpectator() || player.distanceToSqr(Vec3.atCenterOf(pos)) > 36) return;
+        var status = TerminalPlatform.habitatStatus(player, pos);
+        String key = "message.immersiveastra.hab_terminal.";
+        var message = status == null ? Component.translatable(key + "unavailable")
+                : Component.translatable(key + "status", status.name(),
+                        Component.translatable(key + (status.online() ? "online" : "offline")),
+                        status.energy(), status.capacity(), status.oxygen(), status.docked());
+        player.displayClientMessage(message, false);
+    }
+
     record Power(int load, int eu20, int budget) {}
     record Link(UUID id,String name,int energy,int capacity,int oxygen,int heat,int wings,int docks,
                 String body,int sun,int solar,boolean online,Power power) {

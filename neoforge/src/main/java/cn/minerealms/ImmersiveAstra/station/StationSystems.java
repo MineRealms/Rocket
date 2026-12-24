@@ -116,6 +116,7 @@ public final class StationSystems {
         ITEMS.register(bus);
         cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.register(bus);
         cn.minerealms.ImmersiveAstra.station.interior.StationInteriors.register(bus);
+        cn.minerealms.ImmersiveAstra.station.interior.HabitatFurnitureRegistration.register(bus);
         cn.minerealms.ImmersiveAstra.board.Boards.register(bus);
         BLOCKS.register(bus);
         StationModules.init(bus);
@@ -387,7 +388,7 @@ public final class StationSystems {
         for (int x : new int[]{-3, 3}) for (int z : new int[]{-3, 3}) level.getChunkAt(center.offset(x, 0, z));
     }
 
-    private static StationService sceneStation(ServerLevel level, BlockPos pos) {
+    static StationService sceneStation(ServerLevel level, BlockPos pos) {
         if (!SpaceRuntime.inSpace(level)) return null;
         var physicalSite = StationIndex.get(level).protectedSite(pos.getX(), pos.getZ());
         return physicalSite == null ? stationAt(level,pos) : physicalSite;
@@ -400,6 +401,11 @@ public final class StationSystems {
         if (station == null) return null;
         packet.putUUID("Current", station.id);
         packet.putString("CurrentBody", station.orbit.body);
+        if (station.deck >= 0) {
+            StationTrimSnapshot.write(packet, StationWing.anchor(station), StationLayout.PHASED, station.deck,
+                    station.openPassages, true, false, module -> StationWing.has(station, module)
+                            && StationMachines.at(player.serverLevel(), station, module) != null, station.annexes);
+        }
         if (station.region) {
             packet.putInt("CurrentX", station.center.getX());
             packet.putInt("CurrentZ", station.center.getZ());

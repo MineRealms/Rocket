@@ -7,6 +7,18 @@ import net.minecraft.server.level.*;
 import java.util.UUID;
 
 final class TerminalPlatform {
+    static TerminalService.HabitatStatus habitatStatus(ServerPlayer player, BlockPos pos) {
+        var station = StationService.current(player);
+        if (station == null || !station.contains(pos.getX(), pos.getZ()) || station.isElevator()
+                || !station.accessible(player.getUUID())) return null;
+        var level = player.serverLevel();
+        boolean online = station.status == StationData.Status.READY && station.energy > 640
+                && level.hasChunkAt(station.core())
+                && MetaMachine.getMachine(level, station.core()) instanceof StationMachine core && core.isFormed();
+        return new TerminalService.HabitatStatus(station.label(), online, (int) station.energy,
+                station.capacity(), (int) station.oxygen, station.docked.size());
+    }
+
     static TerminalService.Link link(ServerLevel level,BlockPos wall) {
         if(!level.dimension().equals(StationService.host(level.getServer())))return null;
         var s=StationData.get(level.getServer()).at(wall.getX(),wall.getZ());
