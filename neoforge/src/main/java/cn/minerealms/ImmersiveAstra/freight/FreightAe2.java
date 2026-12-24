@@ -8,8 +8,15 @@ import appeng.api.networking.IInWorldGridNodeHost;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.config.Actionable;
+import appeng.api.networking.crafting.CalculationStrategy;
+import appeng.api.networking.crafting.ICraftingLink;
+import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.networking.crafting.ICraftingRequester;
+import appeng.api.networking.crafting.ICraftingSimulationRequester;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.storage.StorageHelper;
 import appeng.api.util.AECableType;
 import cn.minerealms.ImmersiveAstra.Astra;
@@ -17,7 +24,12 @@ import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
 import com.gregtechceu.gtceu.data.tag.CustomTags;
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Future;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -56,6 +68,29 @@ final class FreightAe2 implements FreightIntegration.Connector {
             () -> BlockEntityType.Builder.of(BridgeTile::new, BRIDGE.get()).build(null));
     private static final int TRANSFER_PER_SECOND = 128;
     private static final int FLUID_PER_SECOND = 2000;
+    private static final Map<UUID, PendingCraft> CRAFTS = new ConcurrentHashMap<>();
+
+    private static final class PendingCraft {
+        final UUID operation, actor;
+        final AEItemKey key;
+        final int amount;
+        final long initialAvailable;
+        final BridgeTile bridge;
+        final Future<ICraftingPlan> calculation;
+        ICraftingLink link;
+        boolean failed;
+
+        PendingCraft(UUID operation, UUID actor, AEItemKey key, int amount, long initialAvailable, BridgeTile bridge,
+                     Future<ICraftingPlan> calculation) {
+            this.operation = operation;
+            this.actor = actor;
+            this.key = key;
+            this.amount = amount;
+            this.initialAvailable = initialAvailable;
+            this.bridge = bridge;
+            this.calculation = calculation;
+        }
+    }
 
     static void register(IEventBus bus) {
         TILES.register(bus);
@@ -197,6 +232,84 @@ final class FreightAe2 implements FreightIntegration.Connector {
         return TRANSFER_PER_SECOND - left + fluidMoved;
     }
 
+    @Override
+    public boolean craftingAvailable(MinecraftServer server, FreightPort port) {
+        var bridge = bridge(server, port);
+        return bridge != null && bridge.grid() != null && bridge.grid().getCraftingService() != null;
+    }
+
+    @Override
+    public FreightIntegration.CraftRequest requestCraft(MinecraftServer server, FreightPort port, UUID actor,
+                                                        UUID operation, String item, int amount) {
+        var existing = CRAFTS.get(operation);
+        if (existing != null) return new FreightIntegration.CraftRequest(!existing.failed, existing.failed ? "failed" : "queued");
+        if (amount < 1 || amount > Integer.MAX_VALUE || actor == null) return new FreightIntegration.CraftRequest(false, "invalid_request");
+        var bridge = bridge(server, port);
+        var key = ResourceLocation.tryParse(item);
+        var stackItem = key == null ? null : BuiltInRegistries.ITEM.get(key);
+        if (bridge == null || bridge.grid() == null || bridge.owner == null || !bridge.owner.equals(actor)
+                || stackItem == null || stackItem == net.minecraft.world.item.Items.AIR) {
+            return new FreightIntegration.CraftRequest(false, "crafting_unavailable");
+        }
+        var itemKey = AEItemKey.of(stackItem);
+        var service = bridge.grid().getCraftingService();
+        if (service == null || !service.isCraftable(itemKey)) return new FreightIntegration.CraftRequest(false, "not_craftable");
+        IActionSource action = IActionSource.ofMachine(bridge);
+        ICraftingSimulationRequester requester = () -> action;
+        Future<ICraftingPlan> calculation;
+        try {
+            calculation = service.beginCraftingCalculation(bridge.getLevel(), requester, itemKey, amount,
+                    CalculationStrategy.REPORT_MISSING_ITEMS);
+        } catch (RuntimeException ex) {
+            return new FreightIntegration.CraftRequest(false, "calculation_failed");
+        }
+        CRAFTS.put(operation, new PendingCraft(operation, actor, itemKey, amount,
+                storedAmount(bridge.grid(), itemKey), bridge, calculation));
+        return new FreightIntegration.CraftRequest(true, "queued");
+    }
+
+    @Override
+    public FreightIntegration.CraftView craftStatus(MinecraftServer server, UUID operation, UUID actor) {
+        var pending = CRAFTS.get(operation);
+        if (pending == null || !pending.actor.equals(actor)) return null;
+        if (pending.failed) return new FreightIntegration.CraftView("failed", pending.amount);
+        var grid = pending.bridge.grid();
+        if (grid == null || grid.getCraftingService() == null) {
+            pending.failed = true;
+            return new FreightIntegration.CraftView("failed", pending.amount);
+        }
+        if (pending.link == null) {
+            if (!pending.calculation.isDone()) return new FreightIntegration.CraftView("queued", pending.amount);
+            try {
+                var plan = pending.calculation.get();
+                var result = grid.getCraftingService().submitJob(plan, pending.bridge, null, true,
+                        IActionSource.ofMachine(pending.bridge));
+                if (!result.successful() || result.link() == null) {
+                    pending.failed = true;
+                    return new FreightIntegration.CraftView("failed", pending.amount);
+                }
+                pending.link = result.link();
+                pending.bridge.jobs.add(pending.link);
+            } catch (Exception ex) {
+                pending.failed = true;
+                return new FreightIntegration.CraftView("failed", pending.amount);
+            }
+        }
+        long available = storedAmount(grid, pending.key);
+        long produced = Math.max(0, available - pending.initialAvailable);
+        long remaining = Math.max(0, pending.amount - produced);
+        if (pending.link.isCanceled()) return new FreightIntegration.CraftView("failed", remaining);
+        if (pending.link.isDone() || remaining == 0) return new FreightIntegration.CraftView("complete", remaining);
+        return new FreightIntegration.CraftView("running", remaining);
+    }
+
+    private static long storedAmount(IGrid grid, AEItemKey key) {
+        if (grid == null || grid.getStorageService() == null) return 0;
+        for (var entry : grid.getStorageService().getCachedInventory())
+            if (entry.getKey().equals(key)) return Math.min(Integer.MAX_VALUE, entry.getLongValue());
+        return 0;
+    }
+
     private static final class BridgeBlock extends BaseEntityBlock {
         @Override protected com.mojang.serialization.MapCodec<BridgeBlock> codec() {
             return com.mojang.serialization.MapCodec.unit(this);
@@ -229,9 +342,10 @@ final class FreightAe2 implements FreightIntegration.Connector {
         }
     }
 
-    private static final class BridgeTile extends BlockEntity implements IInWorldGridNodeHost, IActionHost {
+    private static final class BridgeTile extends BlockEntity implements IInWorldGridNodeHost, ICraftingRequester {
         private final IManagedGridNode node;
         private UUID owner;
+        private final Set<ICraftingLink> jobs = new HashSet<>();
 
         BridgeTile(BlockPos pos, BlockState state) {
             super(TILE.get(), pos, state);
@@ -246,6 +360,16 @@ final class FreightAe2 implements FreightIntegration.Connector {
         IGrid grid() { return node.isActive() ? node.getGrid() : null; }
         @Override public IGridNode getGridNode(Direction side) { return side == front() ? null : node.getNode(); }
         @Override public IGridNode getActionableNode() { return node.getNode(); }
+        @Override public com.google.common.collect.ImmutableSet<ICraftingLink> getRequestedJobs() {
+            return com.google.common.collect.ImmutableSet.copyOf(jobs);
+        }
+        @Override public long insertCraftedItems(ICraftingLink link, appeng.api.stacks.AEKey what, long amount,
+                                                 Actionable mode) {
+            var grid = grid();
+            return grid == null ? 0 : StorageHelper.poweredInsert(grid.getEnergyService(), grid.getStorageService().getInventory(),
+                    what, amount, IActionSource.ofMachine(this), mode);
+        }
+        @Override public void jobStateChange(ICraftingLink link) { setChanged(); }
         @Override public AECableType getCableConnectionType(Direction side) {
             return side == front() ? AECableType.NONE : AECableType.GLASS;
         }

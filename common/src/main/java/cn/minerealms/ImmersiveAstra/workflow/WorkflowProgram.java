@@ -179,7 +179,23 @@ final class WorkflowProgram {
                     return;
                 }
             }
-            case "wait_until", "wait_phase", "wait_delivery" -> {
+            case "wait_until", "wait_phase", "wait_delivery", "ae2_craft_wait" -> {
+                if (node.type().equals("ae2_craft_wait")) {
+                    var request = WorkflowEnvironment.uuid(in.text(node, "request"));
+                    String craft = request == null ? null : in.world.ae2CraftStatus(request);
+                    if ("complete".equals(craft) || "done".equals(craft)) {
+                        in.run.values.putLong(node.id() + ".value", 0);
+                        in.run.values.putString(node.id() + ".status", craft);
+                    } else if (craft != null && !craft.equals("failed") && time < step.deadline) {
+                        suspend(in.run, step, time, 10);
+                        return;
+                    } else if (craft == null || craft.equals("failed")) {
+                        output = "failed";
+                    } else if (time >= step.deadline) {
+                        output = "failed";
+                    }
+                    break;
+                }
                 if (node.type().equals("wait_until")) in.world.keepStation(node.text("station", ""));
                 String asset = in.text(node, "asset");
                 var flight = WorkflowEnvironment.uuid(in.text(node, "flight"));
@@ -250,7 +266,7 @@ final class WorkflowProgram {
                 if (!in.slot.variables.contains(name) && in.slot.variables.size() >= 128) return;
                 in.slot.variables.putLong(name, in.number(node, "value", 0));
             }
-            case "assemble", "fuel", "launch", "hold", "recover", "route", "route_target", "route_carrier", "freight_request", "elevator_dispatch", "emit_signal" -> {
+            case "assemble", "fuel", "launch", "hold", "recover", "route", "route_target", "route_carrier", "freight_request", "elevator_dispatch", "emit_signal", "machine_control", "ae2_craft", "cargo_handoff" -> {
                 if (!step.intent) {
                     step.intent = true;
                     suspend(in.run, step, time, 1);
@@ -280,6 +296,31 @@ final class WorkflowProgram {
                                 && in.world.requestFreight(asset, step.request, (int) amount, node.number("timeout", 24_000));
                         if (accepted) in.run.values.putString(node.id() + ".request", step.request.toString());
                         else reason = "shipment_rejected";
+                    }
+                    case "machine_control" -> accepted = in.world.machineControl(asset, enabled(node));
+                    case "ae2_craft" -> {
+                        long amount = in.number(node, "value", 1);
+                        accepted = amount > 0 && amount <= Integer.MAX_VALUE
+                                && in.world.requestAe2Craft(asset, step.request, in.text(node, "item"), (int) amount);
+                        if (accepted) in.run.values.putString(node.id() + ".request", step.request.toString());
+                        else reason = "ae2_craft_rejected";
+                    }
+                    case "cargo_handoff" -> {
+                        var result = in.world.handoff(asset, in.text(node, "destination"),
+                                in.text(node, "item"), (int) bounded(in.number(node, "value", 1), 1, Integer.MAX_VALUE), step.request);
+                        if (result.status().equals("waiting")) {
+                            if (time < step.deadline) {
+                                step.intent = false;
+                                suspend(in.run, step, time, 10);
+                                return;
+                            }
+                            accepted = false;
+                            reason = "handoff_timeout";
+                        } else {
+                            accepted = result.status().equals("accepted");
+                            in.run.values.putLong(node.id() + ".moved", result.moved());
+                            if (!accepted) reason = "handoff_rejected";
+                        }
                     }
                     case "route_carrier" -> accepted = in.world.assignCarrier(asset, in.text(node, "pad"), enabled(node));
                     case "elevator_dispatch" -> accepted = in.world.elevator(asset, in.text(node, "route"));
@@ -401,7 +442,7 @@ final class WorkflowProgram {
                 case "item" -> node.text("item", "minecraft:iron_ingot");
                 case "asset" -> node.text("asset", "");
                 case "text" -> node.text("value", "");
-                case "metric", "stock", "bus_stock", "status", "flight", "ready", "read_signal", "pipe_metric", "elevator_progress" -> {
+                case "metric", "stock", "bus_stock", "machine_stock", "machine_status", "machine_progress", "ae2_craft_status", "status", "flight", "ready", "read_signal", "pipe_metric", "elevator_progress" -> {
                     Object connected = read(node, "asset", depth);
                     String asset = string(connected, node.text("asset", ""));
                     yield switch (node.type()) {
@@ -409,6 +450,12 @@ final class WorkflowProgram {
                         case "shuttle_clear" -> world.shuttleClear(asset);
                         case "stock" -> world.stock(asset, string(read(node, "item", depth), node.text("item", "")));
                         case "bus_stock" -> world.busStock(asset, string(read(node, "item", depth), node.text("item", "")));
+                        case "machine_stock" -> world.machineStock(asset, string(read(node, "item", depth), node.text("item", "")));
+                        case "machine_status" -> world.machineStatus(asset);
+                        case "machine_progress" -> pin.equals("max") ? world.machineMaxProgress(asset) : world.machineProgress(asset);
+                        case "ae2_craft_status" -> {
+                            yield world.ae2CraftStatus(WorkflowEnvironment.uuid(node.text("request", "")));
+                        }
                         case "status" -> world.status(asset);
                         case "flight" -> {
                             var ship = world.ship(asset);

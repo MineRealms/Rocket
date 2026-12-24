@@ -29,6 +29,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.items.IItemHandlerModifiable;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -385,7 +387,9 @@ public final class FreightData extends SavedData {
                 if (order!=null && order.freighter!=null) {
                     reply.putUUID("Flight",order.id);
                     var stage=order.freighter.stage;
-                    reply.putBoolean("Boarding",stage==InterplanetaryFreight.Stage.LOADING && route.freighter.startsAtHome()
+                    var vessel = cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.find(server.overworld(), route.freighter.ship());
+                    boolean sourceAtHome = vessel != null && route.freighter.startsAtHome(vessel.body());
+                    reply.putBoolean("Boarding",stage==InterplanetaryFreight.Stage.LOADING && sourceAtHome
                             || stage==InterplanetaryFreight.Stage.LOADING_REMOTE);
                 }
             }
@@ -409,7 +413,8 @@ public final class FreightData extends SavedData {
         var to=InterplanetaryFreight.endpoint(server,port.address,actor);
         if (from==null || to==null || from.body().equals(to.body())) return reply;
         var ships=cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.inService(server.overworld()).stream()
-                .filter(v->InterplanetaryFreight.eligible(v,actor) && (v.station().equals(from.station()) || v.station().equals(to.station())))
+                .filter(v->InterplanetaryFreight.eligible(v,actor)
+                        && InterplanetaryFreight.homeBodyMatches(v.body(), from, to))
                 .sorted(java.util.Comparator.comparingInt(v->-cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.bank(server.overworld(),v.id())))
                 .toList();
         for (var v:ships) {
@@ -709,16 +714,51 @@ public final class FreightData extends SavedData {
         return filter != null && port != null && port.present && center.equals(port.center) ? (long) port.count(filter) : null;
     }
 
-    /** Reads a receipt recorded by an old save without performing another stock transfer. */
-    @Deprecated(forRemoval = true)
+    public IItemHandlerModifiable workflowPortInventory(UUID center, UUID actor, UUID id) {
+        var port = ports.get(id);
+        return port != null && port.present && center.equals(port.center) && port.authorizes(actor) ? port.menuInventory() : null;
+    }
+
+    public IFluidHandler workflowPortFluid(UUID center, UUID actor, UUID id) {
+        var port = ports.get(id);
+        return port != null && port.present && center.equals(port.center) && port.authorizes(actor) ? port.tank : null;
+    }
+
+    /** Atomically moves real port stock. The operation UUID makes retries idempotent. */
     public String handoff(MinecraftServer server, UUID center, UUID actor, UUID operation, UUID sourceId,
                           UUID targetId, String material, int amount) {
         var filter = FreightFilter.parse(material);
         if (filter == null || amount < 1 || amount > FreightPort.TANK) return "handoff_invalid";
         var previous = handoffs.get(operation);
-        if (previous == null) return "physical_transport_required";
-        return previous.equals(new HandoffReceipt(center, actor, sourceId, targetId, filter.toString(), amount,
-                previous.completedAt)) ? "accepted" : "handoff_invalid";
+        if (previous != null) {
+            return previous.equals(new HandoffReceipt(center, actor, sourceId, targetId, filter.toString(), amount,
+                    previous.completedAt)) ? "accepted" : "handoff_invalid";
+        }
+        var source = ports.get(sourceId);
+        var target = ports.get(targetId);
+        if (source == null || target == null || source == target || !source.present || !target.present
+                || !center.equals(source.center) || !center.equals(target.center)
+                || !source.authorizes(actor) || !target.authorizes(actor)) return "handoff_invalid";
+        if (filter.fluid()) {
+            if (!filter.matches(source.tank.getFluid()) || source.tank.getFluidAmount() < amount) return "handoff_short";
+            var request = source.tank.getFluid().copy();
+            request.setAmount(amount);
+            if (target.tank.fill(request, FluidAction.SIMULATE) != amount) return "handoff_full";
+            var moved = source.tank.drain(request, FluidAction.EXECUTE);
+            if (moved.getAmount() != amount || target.tank.fill(moved, FluidAction.EXECUTE) != amount)
+                throw new IllegalStateException("Freight handoff changed during server transaction");
+        } else {
+            var selected = source.select(filter, amount);
+            if (selected.stream().mapToInt(ItemStack::getCount).sum() != amount) return "handoff_short";
+            if (!target.fits(selected)) return "handoff_full";
+            source.take(selected);
+            target.receive(selected);
+        }
+        handoffs.put(operation, new HandoffReceipt(center, actor, sourceId, targetId, filter.toString(), amount,
+                server.overworld().getGameTime()));
+        if (handoffs.size() > 4096) handoffs.keySet().stream().findFirst().ifPresent(handoffs::remove);
+        setDirty();
+        return "accepted";
     }
 
     private static boolean routePortsMatch(FreightPort source, FreightPort target) {
@@ -798,11 +838,14 @@ public final class FreightData extends SavedData {
         if (!InterplanetaryFreight.eligible(vessel, owner)) return false;
         var from = InterplanetaryFreight.endpoint(server, source.address, owner);
         var to = InterplanetaryFreight.endpoint(server, destination.address, owner);
-        if (from == null || to == null || from.body().equals(to.body())
-                || !vessel.station().equals(from.station()) && !vessel.station().equals(to.station())) return false;
+        if (from == null || to == null || from.body().equals(to.body())) return false;
+        // A freighter is registered to an orbital station, but either endpoint may be
+        // a surface port. The old check required an endpoint UUID to equal the home
+        // station, which made surface-to-surface Moon/Mars routes impossible even
+        // though the interplanetary flight state machine supports remote loading.
+        if (!InterplanetaryFreight.homeBodyMatches(vessel.body(), from, to)) return false;
         var plan = new InterplanetaryFreight.RoutePlan(ship, vessel.station(), from, to);
-        var home = plan.startsAtHome() ? from : to;
-        if (!home.body().equals("immersiveastra:" + vessel.body()) || plan.travelTicks(server) == 0) return false;
+        if (plan.travelTicks(server) == 0) return false;
         var route = routes.computeIfAbsent(destination.id, id -> new Route(id, owner));
         if (!route.owner.equals(owner)) return false;
         var shipDimension = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
@@ -848,6 +891,7 @@ public final class FreightData extends SavedData {
                 || !target.owner.equals(route.owner) || !routePortsMatch(source, target)) return false;
         var vessel = cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.find(server.overworld(), plan.ship());
         return InterplanetaryFreight.eligible(vessel, route.owner) && plan.home().equals(vessel.station())
+                && InterplanetaryFreight.homeBodyMatches(vessel.body(), plan.source(), plan.target())
                 && plan.source().equals(InterplanetaryFreight.endpoint(server, source.address, route.owner))
                 && plan.target().equals(InterplanetaryFreight.endpoint(server, target.address, route.owner));
     }
@@ -1589,9 +1633,8 @@ public final class FreightData extends SavedData {
     }
 
     private boolean dockFreighter(MinecraftServer server, Route route, Order order, FreightPort source,
-                                    FreightPort target, long now) {
+                                    FreightPort target, boolean sourceIsHome, long now) {
         var flight = order.freighter;
-        boolean sourceIsHome = route.freighter.startsAtHome();
         boolean terminalIsSource;
         int movement = 0;
         long legStart = now;
@@ -1650,6 +1693,8 @@ public final class FreightData extends SavedData {
             refund(route, order);
             return;
         }
+        var vessel = cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.find(server.overworld(), plan.ship());
+        boolean sourceIsHome = vessel != null && plan.startsAtHome(vessel.body());
         if (order.phase == Phase.REFUND) {
             moveFreighter(route, order, InterplanetaryFreight.Stage.REFUND, now, "waiting_refund");
             order.phase = Phase.FLYING;
@@ -1657,7 +1702,7 @@ public final class FreightData extends SavedData {
         boolean authorized = freighterAuthorized(server, route, source, target);
         boolean atBerth = (authorized || flight.stage == InterplanetaryFreight.Stage.REFUND
                 || flight.stage == InterplanetaryFreight.Stage.RETURNING || flight.stage == InterplanetaryFreight.Stage.RECOVERING)
-                && dockFreighter(server, route, order, source, target, now);
+                && dockFreighter(server, route, order, source, target, sourceIsHome, now);
         if (authorized && target.present) {
             lease(server, route.destination, target.address, 2);
             if (online(server, target)) FreightIntegration.unload(server, target);
@@ -1673,7 +1718,7 @@ public final class FreightData extends SavedData {
                     state(route, "freighter_berth_blocked");
                     return;
                 }
-                if (plan.startsAtHome()) {
+                if (sourceIsHome) {
                     lease(server, route.destination, source.address, 2);
                     if (!online(server, source)) return;
                     if (!freighterStock(source, route.filter, order)) {
@@ -1685,9 +1730,9 @@ public final class FreightData extends SavedData {
                     state(route, "freighter_power");
                     return;
                 }
-                if (plan.startsAtHome()) withdrawFreighter(source, order);
+                if (sourceIsHome) withdrawFreighter(source, order);
                 order.phase = Phase.FLYING;
-                moveFreighter(route, order, plan.startsAtHome() ? InterplanetaryFreight.Stage.OUTBOUND
+                moveFreighter(route, order, sourceIsHome ? InterplanetaryFreight.Stage.OUTBOUND
                         : InterplanetaryFreight.Stage.POSITIONING, now + flight.travel, "freighter_cruise");
             }
             case POSITIONING -> {
@@ -1735,7 +1780,7 @@ public final class FreightData extends SavedData {
                 if (order.amount() != 0) return;
                 route.trips++;
                 if (flight.signed>0 && flight.signed==flight.loaded) route.lastLanded=order.id;
-                if (plan.startsAtHome()) {
+                if (sourceIsHome) {
                     order.phase = Phase.DELIVERED;
                     moveFreighter(route, order, InterplanetaryFreight.Stage.RETURNING, now + flight.travel, "freighter_returning");
                 } else close(route, order, "delivered");
@@ -1757,7 +1802,7 @@ public final class FreightData extends SavedData {
                 if (!atBerth) { state(route, "freighter_berth_blocked"); return; }
                 if (unloadPartial(order, source) > 0) setDirty();
                 if (order.amount() > 0) { state(route, "waiting_refund"); return; }
-                if (!plan.startsAtHome() && flight.carried) {
+                if (!sourceIsHome && flight.carried) {
                     moveFreighter(route, order, InterplanetaryFreight.Stage.RECOVERING,
                             now + flight.travel, "freighter_returning");
                 } else close(route, order, flight.signed == 0 ? "returned_to_source" : "freighter_partial_return");

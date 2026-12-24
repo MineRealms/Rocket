@@ -8,7 +8,10 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -51,6 +54,9 @@ final class WorkflowStore extends SavedData {
     final Map<UUID, Slot> slots = new LinkedHashMap<>();
     private final Map<UUID, Map<UUID, CompoundTag>> endpoints = new LinkedHashMap<>();
 
+    record MachineAddress(UUID id, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+                          net.minecraft.core.BlockPos pos) {}
+
     boolean bind(UUID center, UUID id, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
         var locations = endpoints.computeIfAbsent(center, ignored -> new LinkedHashMap<>());
         var existing = locations.get(id);
@@ -69,6 +75,31 @@ final class WorkflowStore extends SavedData {
                 .getKey(level.getBlockState(pos).getBlock()).toString());
         endpoint.putBoolean("Signal", SignalEndpoint.at(level, pos, id) != null);
         if (!endpoint.equals(locations.put(id, endpoint))) setDirty();
+        return true;
+    }
+
+    UUID endpointAt(UUID center, ServerLevel level, net.minecraft.core.BlockPos pos) {
+        for (var entry : endpoints(center).entrySet()) {
+            var endpoint = entry.getValue();
+            if (endpoint.getBoolean("Missing") || !matchesAddress(endpoint, level, pos)) continue;
+            return entry.getKey();
+        }
+        return null;
+    }
+
+    boolean bindMachine(ServerLevel level, net.minecraft.core.BlockPos pos, UUID actor, UUID center) {
+        var ledger = cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(level.getServer());
+        if (!ledger.canView(center, actor)) return false;
+        var machine = MetaMachine.getMachine(level, pos);
+        var player = level.getServer().getPlayerList().getPlayer(actor);
+        if (machine == null || player == null || !MachineOwner.canOpenOwnerMachine(player, machine)) return false;
+        UUID id = endpointAt(center, level, pos);
+        if (id == null) id = UUID.randomUUID();
+        if (!bind(center, id, level, pos)) return false;
+        var endpoint = endpoints.get(center).get(id);
+        endpoint.putBoolean("Machine", true);
+        endpoint.putBoolean("Signal", false);
+        setDirty();
         return true;
     }
 
@@ -122,8 +153,9 @@ final class WorkflowStore extends SavedData {
                 .getKey(level.getBlockState(pos).getBlock())))) return false;
         var endpoint = SignalEndpoint.at(level, pos, id);
         if (endpoint != null) return center.equals(endpoint.center());
-        return com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level, pos) instanceof WorkflowExtension extension
-                && extension.boundTo(center);
+        var machine = com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level, pos);
+        if (machine instanceof WorkflowExtension extension) return extension.boundTo(center);
+        return machine != null;
     }
 
     static WorkflowStore get(MinecraftServer server) {

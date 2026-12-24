@@ -113,6 +113,18 @@ def verifyVesselPhysics = tasks.register('verifyVesselPhysics', JavaExec) {
     classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath.filter { it.name.startsWith('joml-') })
     mainClass = 'cn.minerealms.ImmersiveAstra.belt.vessel.VesselMathAssertions'
 }
+def verifyInterplanetaryFreight = tasks.register('verifyInterplanetaryFreight', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    enableAssertions = true
+    mainClass = 'cn.minerealms.ImmersiveAstra.freight.InterplanetaryFreightAssertions'
+}
+def verifyWorkflowNodes = tasks.register('verifyWorkflowNodes', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    enableAssertions = true
+    mainClass = 'cn.minerealms.ImmersiveAstra.workflow.WorkflowNodeAssertions'
+}
 apply from: rootProject.file('../common/verify-catalog.gradle')
 def verifyBelt = tasks.register('verifyBelt', JavaExec) {
     dependsOn tasks.named('testClasses')

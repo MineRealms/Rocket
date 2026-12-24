@@ -32,9 +32,21 @@ final class WorkflowLinker extends Item {
         }
         var endpoint = SignalEndpoint.clicked(level, context.getClickedPos(), actor);
         var machine = MetaMachine.getMachine(level, context.getClickedPos());
-        if (actor.isShiftKeyDown() && (endpoint != null || machine instanceof WorkflowExtension)) {
-            boolean detached = endpoint != null ? endpoint.detach(actor.getUUID())
-                    : ((WorkflowExtension) machine).detach(level, actor.getUUID());
+        var selectedTag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        var selectedCenter = selectedTag != null && selectedTag.hasUUID("WorkflowCenter")
+                ? ledger.registered(selectedTag.getUUID("WorkflowCenter")) : null;
+        if (actor.isShiftKeyDown() && (endpoint != null || machine instanceof WorkflowExtension || selectedCenter != null)) {
+            boolean detached;
+            if (endpoint != null) detached = endpoint.detach(actor.getUUID());
+            else if (machine instanceof WorkflowExtension extension) detached = extension.detach(level, actor.getUUID());
+            else {
+                var id = WorkflowStore.get(level.getServer()).endpointAt(selectedCenter.id(), level, context.getClickedPos());
+                if (id == null) detached = false;
+                else {
+                    WorkflowStore.get(level.getServer()).unbind(selectedCenter.id(), id);
+                    detached = true;
+                }
+            }
             actor.displayClientMessage(Component.translatable("immersiveastra.workflow.wire."
                     + (detached ? "detached" : "unavailable")), true);
             return detached ? InteractionResult.CONSUME : InteractionResult.FAIL;
@@ -49,6 +61,8 @@ final class WorkflowLinker extends Item {
             result = cn.minerealms.ImmersiveAstra.freight.FreightData.get(level.getServer())
                     .bindIndustrial(hatch, level, center.id(), actor.getUUID());
         }
+        else if (machine != null) result = WorkflowStore.get(level.getServer())
+                .bindMachine(level, context.getClickedPos(), actor.getUUID(), center.id());
         else if (endpoint != null) result = endpoint.bind(center, actor.getUUID());
         else if (tile instanceof cn.minerealms.ImmersiveAstra.freight.FreightPortBlockEntity) {
             var change = cn.minerealms.ImmersiveAstra.freight.FreightData.get(level.getServer())

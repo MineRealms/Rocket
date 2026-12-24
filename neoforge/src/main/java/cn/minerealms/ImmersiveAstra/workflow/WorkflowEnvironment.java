@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.workflow;
 import net.minecraft.core.registries.BuiltInRegistries;
 import cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes;
 import cn.minerealms.ImmersiveAstra.freight.FreightData;
+import cn.minerealms.ImmersiveAstra.freight.FreightIntegration;
 import cn.minerealms.ImmersiveAstra.hv.FlightRocket;
 import cn.minerealms.ImmersiveAstra.launch.LaunchComplexMachine;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
@@ -11,9 +12,24 @@ import cn.minerealms.ImmersiveAstra.station.StationService;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenterMachine;
 import com.gregtechceu.gtceu.api.GTValues;
+import com.gregtechceu.gtceu.api.capability.IControllable;
+import com.gregtechceu.gtceu.api.capability.IWorkable;
+import com.gregtechceu.gtceu.api.machine.feature.IRecipeLogicMachine;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.items.IItemHandler;
+import com.gregtechceu.gtceu.api.pipenet.IPipeNode;
+import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
+import com.gregtechceu.gtceu.common.blockentity.ItemPipeBlockEntity;
 
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -96,6 +112,22 @@ final class WorkflowEnvironment {
                             : (bus.sealed() ? "sealed_" : "public_") + (bus.sending() ? "send" : "receive"))).getString();
             add("bus", name + " · " + bus.address().dimension().location() + " " + pos.toShortString(), bus.workflowId(), bus);
         }
+        for (var entry : WorkflowStore.get(server).endpoints(center).entrySet()) {
+            var endpoint = entry.getValue();
+            if (!endpoint.getBoolean("Machine") || endpoint.getBoolean("Missing")) continue;
+            var dimension = ResourceLocation.tryParse(endpoint.getString("Dimension"));
+            if (dimension == null) continue;
+            var key = ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, dimension);
+            var world = server.getLevel(key);
+            var pos = BlockPos.of(endpoint.getLong("Pos"));
+            var boundMachine = world == null || !world.hasChunkAt(pos) ? null : MetaMachine.getMachine(world, pos);
+            var player = server.getPlayerList().getPlayer(actor);
+            if (boundMachine == null || player == null
+                    || !com.gregtechceu.gtceu.common.machine.owner.MachineOwner.canOpenOwnerMachine(player, boundMachine)) continue;
+            var block = world == null ? null : BuiltInRegistries.BLOCK.getKey(world.getBlockState(pos).getBlock());
+            add("machine", (block == null ? "GT machine" : block.getPath()) + " 路 " + pos.toShortString(), entry.getKey(),
+                    new WorkflowStore.MachineAddress(entry.getKey(), key, pos));
+        }
         if (level != null) {
             var network = SignalLinks.get(server).reachable(level, core);
             for (var entry : WorkflowStore.get(server).endpoints(center).entrySet()) {
@@ -133,7 +165,13 @@ final class WorkflowEnvironment {
 
     private MetaMachine machine(String target) {
         var asset = asset(target);
-        return asset != null && asset.value instanceof TelemetryAssets.Registered address ? machine(address) : null;
+        if (asset == null) return null;
+        if (asset.value instanceof TelemetryAssets.Registered address) return machine(address);
+        if (asset.value instanceof WorkflowStore.MachineAddress address) {
+            var world = server.getLevel(address.dimension());
+            return world != null && world.hasChunkAt(address.pos()) ? MetaMachine.getMachine(world, address.pos()) : null;
+        }
+        return null;
     }
 
     Asset asset(String id) {
@@ -148,9 +186,13 @@ final class WorkflowEnvironment {
     }
 
     boolean available(WorkflowNodes.Spec spec) {
-        if (spec.id().equals("cargo_handoff")) return false;
         boolean enabled = spec.capability().isEmpty()
+                || spec.capability().equals("factory") && modules.contains(WorkflowFacilities.Kind.LOGISTICS)
                 || modules.stream().anyMatch(kind -> kind.id.equals(spec.capability()));
+        if (spec.id().startsWith("ae2_craft")) {
+            enabled = enabled && assets.values().stream().anyMatch(asset -> asset.value instanceof FreightData.BusView bus
+                    && FreightIntegration.craftingAvailable(server, bus.id()));
+        }
         return enabled && (spec.assetKind().isEmpty()
                 || assets.values().stream().anyMatch(asset -> matchesKind(spec.assetKind(), asset.kind)));
     }
@@ -160,15 +202,15 @@ final class WorkflowEnvironment {
     String lock(WorkflowGraph.Node node, WorkflowGraph graph) {
         var spec = WorkflowNodes.find(node.type());
         if (spec == null) return "unknown_node";
-        if (node.type().equals("cargo_handoff")) return "physical_transport_required";
         if (!spec.capability().isEmpty() && modules.stream().noneMatch(kind -> kind.id.equals(spec.capability()))) {
-            return "missing_" + spec.capability();
+            if (!spec.capability().equals("factory") || !modules.contains(WorkflowFacilities.Kind.LOGISTICS))
+                return "missing_" + spec.capability();
         }
         if (!available(spec)) return "asset_unavailable";
         for (var field : spec.parameters().entrySet()) {
             String name = field.getKey(), kind = field.getValue();
             if (graph != null && graph.input(node.id(), name) != null) continue;
-            if (!java.util.Set.of("asset", "station", "location", "pad", "route", "signal", "elevator", "bus", "pipe", "gate").contains(kind)) continue;
+            if (!java.util.Set.of("asset", "station", "location", "pad", "route", "signal", "elevator", "bus", "machine", "pipe", "gate").contains(kind)) continue;
             String value = node.text(name, "");
             var asset = asset(value);
             if (!value.isEmpty() && (asset == null || !matchesKind(kind, asset.kind))) {
@@ -244,6 +286,180 @@ final class WorkflowEnvironment {
         var asset = asset(id);
         return asset != null && asset.value instanceof FreightData.BusView bus
                 ? freight.workflowBusStock(center, bus.id(), item) : null;
+    }
+
+    Long machineStock(String id, String item) {
+        var machine = machine(id);
+        var asset = asset(id);
+        var key = ResourceLocation.tryParse(item);
+        var requested = key == null ? null : BuiltInRegistries.ITEM.get(key);
+        if (machine == null || requested == null || requested == net.minecraft.world.item.Items.AIR
+                || asset == null || !asset.kind.equals("machine") || !canUseMachine(machine)) return null;
+        IItemHandler inventory = machine.getItemHandlerCap(null, true);
+        long total = 0;
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            var stack = inventory.getStackInSlot(slot);
+            if (!stack.isEmpty() && stack.is(requested)) total += stack.getCount();
+        }
+        return total;
+    }
+
+    String machineStatus(String id) {
+        var machine = machine(id);
+        var asset = asset(id);
+        if (machine == null || asset == null || !asset.kind.equals("machine") || !canUseMachine(machine)) return null;
+        if (machine instanceof IRecipeLogicMachine logic) {
+            if (!logic.isWorkingEnabled()) return "suspended";
+            if (logic.getRecipeLogic().isWaiting()) return "waiting";
+            if (logic.isActive()) return logic.getRecipeLogic().isWorking() ? "working" : "active";
+            return "idle";
+        }
+        if (machine instanceof IWorkable workable) return workable.isActive() ? "working" : "idle";
+        return "online";
+    }
+
+    Long machineProgress(String id) {
+        var machine = machine(id);
+        var asset = asset(id);
+        return machine instanceof IWorkable workable && asset != null && asset.kind.equals("machine") && canUseMachine(machine)
+                ? (long) Math.max(0, workable.getProgress()) : null;
+    }
+
+    Long machineMaxProgress(String id) {
+        var machine = machine(id);
+        var asset = asset(id);
+        return machine instanceof IWorkable workable && asset != null && asset.kind.equals("machine") && canUseMachine(machine)
+                ? (long) Math.max(0, workable.getMaxProgress()) : null;
+    }
+
+    boolean machineControl(String id, boolean enabled) {
+        var machine = machine(id);
+        var asset = asset(id);
+        if (machine == null || asset == null || !asset.kind.equals("machine") || !canUseMachine(machine)
+                || !(machine instanceof IControllable controllable)) return false;
+        controllable.setWorkingEnabled(enabled);
+        machine.onChanged();
+        return true;
+    }
+
+    private boolean canUseMachine(MetaMachine machine) {
+        var owner = machine.getOwner();
+        return owner == null || owner.isPlayerFriendly(actor) || owner.isPlayerInTeam(actor);
+    }
+
+    record HandoffResult(String status, int moved) {}
+
+    HandoffResult handoff(String sourceId, String targetId, String material, int amount, UUID operation) {
+        var source = asset(sourceId);
+        var target = asset(targetId);
+        if (source == null || target == null || amount < 1) return new HandoffResult("failed", 0);
+        if (!physicallyConnected(source, target, material)) return new HandoffResult("waiting", 0);
+        if (!(source.value instanceof FreightData.BusView from) || !(target.value instanceof FreightData.BusView to)) {
+            var itemId = ResourceLocation.tryParse(material);
+            var item = itemId == null ? null : BuiltInRegistries.ITEM.get(itemId);
+            if (item == null || item == net.minecraft.world.item.Items.AIR) return new HandoffResult("failed", 0);
+            var moved = moveItems(source, target, item, amount);
+            return moved < 0 ? new HandoffResult("waiting", 0) : new HandoffResult("accepted", moved);
+        }
+        String status = freight.handoff(server, center, actor, operation, from.id(), to.id(), material, amount);
+        return new HandoffResult(status.equals("accepted") ? "accepted" : status, status.equals("accepted") ? amount : 0);
+    }
+
+    private record PhysicalEndpoint(ServerLevel level, BlockPos pos) {}
+
+    private PhysicalEndpoint physicalEndpoint(Asset asset) {
+        if (asset.value instanceof FreightData.BusView bus)
+            return new PhysicalEndpoint(bus.address().level(server), bus.address().pos());
+        if (asset.value instanceof WorkflowStore.MachineAddress machine)
+            return new PhysicalEndpoint(server.getLevel(machine.dimension()), machine.pos());
+        return null;
+    }
+
+    private boolean physicallyConnected(Asset source, Asset target, String material) {
+        var first = physicalEndpoint(source);
+        var second = physicalEndpoint(target);
+        if (first == null || second == null || first.level() == null || first.level() != second.level()
+                || first.pos().equals(second.pos())) return false;
+        Class<?> pipeType = material.startsWith("fluid:") ? FluidPipeBlockEntity.class : ItemPipeBlockEntity.class;
+        var queue = new java.util.ArrayDeque<BlockPos>();
+        var seen = new java.util.HashSet<BlockPos>();
+        for (var side : Direction.values()) {
+            var pos = first.pos().relative(side);
+            if (first.level().getBlockEntity(pos) instanceof IPipeNode<?, ?> node
+                    && pipeType.isInstance(node) && node.isConnected(side.getOpposite())) {
+                queue.add(pos);
+                seen.add(pos);
+            }
+        }
+        int visited = 0;
+        while (!queue.isEmpty() && visited++ < 2048) {
+            var pos = queue.removeFirst();
+            var node = first.level().getBlockEntity(pos);
+            if (!(node instanceof IPipeNode<?, ?> pipe) || !pipeType.isInstance(pipe)) continue;
+            for (var side : Direction.values()) {
+                if (!pipe.isConnected(side)) continue;
+                var next = pos.relative(side);
+                if (next.equals(second.pos())) return true;
+                if (!first.level().hasChunkAt(next)) continue;
+                var neighbor = first.level().getBlockEntity(next);
+                if (neighbor instanceof IPipeNode<?, ?> nextPipe && pipeType.isInstance(nextPipe)
+                        && nextPipe.isConnected(side.getOpposite()) && seen.add(next)) queue.addLast(next);
+            }
+        }
+        return false;
+    }
+
+    private IItemHandler itemHandler(Asset asset) {
+        if (asset.value instanceof FreightData.BusView bus) return freight.workflowPortInventory(center, actor, bus.id());
+        if (asset.kind.equals("machine")) {
+            var machine = machine(asset.id.toString());
+            return machine == null || !canUseMachine(machine) ? null : machine.getItemHandlerCap(null, true);
+        }
+        return null;
+    }
+
+    private int moveItems(Asset source, Asset target, net.minecraft.world.item.Item item, int amount) {
+        var from = itemHandler(source);
+        var to = itemHandler(target);
+        if (from == null || to == null) return 0;
+        int left = amount;
+        for (int slot = 0; slot < from.getSlots() && left > 0; slot++) {
+            var stack = from.getStackInSlot(slot);
+            if (stack.isEmpty() || !stack.is(item)) continue;
+            var extracted = from.extractItem(slot, Math.min(left, stack.getCount()), true);
+            if (!extracted.isEmpty()) left -= extracted.getCount();
+        }
+        if (left > 0) return -1;
+        int moved = 0;
+        for (int slot = 0; slot < from.getSlots() && moved < amount; slot++) {
+            var stack = from.getStackInSlot(slot);
+            if (stack.isEmpty() || !stack.is(item)) continue;
+            var extracted = from.extractItem(slot, Math.min(amount - moved, stack.getCount()), false);
+            if (extracted.isEmpty()) continue;
+            var remainder = insert(to, extracted);
+            moved += extracted.getCount() - remainder.getCount();
+            if (!remainder.isEmpty() && from instanceof net.neoforged.neoforge.items.IItemHandlerModifiable modifiable)
+                modifiable.insertItem(slot, remainder, false);
+        }
+        return moved;
+    }
+
+    private static ItemStack insert(IItemHandler handler, ItemStack stack) {
+        var remainder = stack;
+        for (int slot = 0; slot < handler.getSlots() && !remainder.isEmpty(); slot++)
+            remainder = handler.insertItem(slot, remainder, false);
+        return remainder;
+    }
+
+    boolean requestAe2Craft(String busId, UUID operation, String item, int amount) {
+        var asset = asset(busId);
+        return asset != null && asset.value instanceof FreightData.BusView bus
+                && FreightIntegration.requestCraft(server, bus.id(), actor, operation, item, amount).accepted();
+    }
+
+    String ae2CraftStatus(UUID operation) {
+        var view = FreightIntegration.craftStatus(server, operation, actor);
+        return view == null ? null : view.status();
     }
 
     Long metric(String id, String metric) {
