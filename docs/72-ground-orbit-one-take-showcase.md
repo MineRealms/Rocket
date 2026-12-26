@@ -14,6 +14,7 @@
 | 主片序列元数据 | 同目录 `sequence.txt`、`timestamps-us.txt`、`complete` |
 | 轨道站外景关键帧 | `.local-cache/director-orbit-20261226/client/screenshots/final-170-recheck.png`、`showcase-orbit-docked.png` |
 | 空间站内部关键帧 | `.local-cache/director-orbit-20261226/client/screenshots/showcase-station-interior.png` |
+| 空间站内部实况片段 | `.local-cache/director-orbit-20261226/final/station-interior-live-1080p.mp4` |
 | 地面发射区关键帧 | `.local-cache/director-orbit-20261226/client/screenshots/showcase-c20-pad.png` |
 
 `.local-cache` 被仓库忽略，交付物保留在本机展示副本中，不会进入模组源代码提交。
@@ -56,4 +57,4 @@ Director Forge 检查通过，包含 LiveClock、Tracking 和其它回归程序�
 
 ## 已知边界
 
-主片已完成地面到轨道站外景的连续实况录制。空间站内部取景已经在实际存档中验证并保存为独立关键帧；若要发布“进入内部”的最终成片，需要在保持同一客户端会话的情况下再录一段从外景到舱门再到内部的实机素材，并将其作为新的连续录制验收，而不是用静帧替代。
+主片已完成地面到轨道站外景的连续实况录制。空间站内部取景已经在实际存档中验证，并额外录制了 19.616667 秒的 Director 实况片段。它是独立的内部片段，不冒充主片内的一镜到底；若要发布严格意义上的“外景连续进入内部”成片，需要把外景和舱门穿越放在同一次客户端实况录制中重新验收。
