@@ -52,7 +52,7 @@ final class NpcPromise {
     }
 
     boolean sign(NpcPromise client,boolean machine) {
-        if (client==this || plan(OFFER)!=null || client.plan(REQUEST)!=null
+        if (client==this || client.unreliable(id()) || plan(OFFER)!=null || client.plan(REQUEST)!=null
                 || with(REQUEST,client.id()) || client.with(OFFER,id())) return false;
         start(OFFER,client.id(),machine);
         client.start(REQUEST,id(),machine);
@@ -64,6 +64,7 @@ final class NpcPromise {
     }
 
     boolean preparing() {return plan(OFFER)!=null;}
+    boolean engaged() {return preparing() || plan(REQUEST)!=null;}
 
     boolean promisedTo(NpcPromise client) {
         return with(OFFER,client.id()) && client.with(REQUEST,id());
@@ -122,7 +123,39 @@ final class NpcPromise {
     void owe(UUID helper,String reason) {
         var link=bond(helper);
         if (!link.hasUUID("Who")) return;
+        if (reason.equals("Missed")) {
+            if (!link.contains("LastMiss") || now()-link.getLong("LastMiss")>=600) {
+                link.putInt("Misses",Math.min(4,misses(link)+1));
+                link.putLong("LastMiss",now());
+                link.remove("Reliable");
+            }
+        } else if (reason.equals("Reliable")) repair(helper);
+        else if (reason.equals("Apology")) {
+            var root=self.getPersistentData();
+            var emotion=root.getCompound("AstraDeliberation");
+            if (!emotion.contains("EmbarrassedAt") || now()-emotion.getLong("EmbarrassedAt")>=120) {
+                emotion.putLong("EmbarrassedAt",now());
+                emotion.putLong("EmbarrassedUntil",now()+100);
+                emotion.putUUID("OwedTo",helper);
+                root.put("AstraDeliberation",emotion);
+            }
+        }
         link.putLong(reason,now());
+    }
+
+    private int misses(CompoundTag link) {
+        return link.contains("LastMiss") && now()>=link.getLong("LastMiss")
+                && now()-link.getLong("LastMiss")<14*DAY?link.getInt("Misses"):0;
+    }
+
+    boolean unreliable(UUID who) {return misses(bond(who))>=2;}
+
+    private void repair(UUID provider) {
+        var link=bond(provider);
+        int n=misses(link);
+        if (n<=0 || link.contains("Rebuilt") && now()-link.getLong("Rebuilt")<600) return;
+        link.putInt("Misses",n-1);
+        link.putLong("Rebuilt",now());
     }
 
     private boolean open(CompoundTag link,String key) {
@@ -161,6 +194,7 @@ final class NpcPromise {
         if (open(link,"Apology")) score+=useful?7:1;
         if (open(link,"Reliable")) score+=1.5;
         if (open(link,"Missed")) score-=2;
+        if (!agreement(link)) score-=misses(link);
         return score;
     }
 
@@ -177,6 +211,12 @@ final class NpcPromise {
             social.calling.decision("曾受对方救助，这次回报了他");
         }
         if (gift && open(link,"Apology")) {
+            client.repair(id());
+            var emotion=self.getPersistentData().getCompound("AstraDeliberation");
+            if (emotion.hasUUID("OwedTo") && emotion.getUUID("OwedTo").equals(client.id())) {
+                emotion.remove("EmbarrassedUntil");
+                emotion.remove("OwedTo");
+            }
             link.remove("Apology");
             link.remove("Mediated");
             client.bond(id()).remove("Mediated");

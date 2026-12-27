@@ -913,6 +913,8 @@ final class HandBrain {
         // A missing path on this tick says nothing about the route from the landing.
         if (storage && navigation instanceof NpcGroundNavigation ground && !ground.readyForWorkPath()) return false;
         Path path=storage ? errands.alternate((ServerLevel) hand.level(),hand,pos,other) : null;
+        if (!storage && hand.getTarget() == null && navigation instanceof NpcGroundNavigation ground)
+            path = ground.returnPath(java.util.Set.of(pos));
         if (path==null) path = other != null ? NpcStoragePath.approach((ServerLevel) hand.level(), hand, pos, other)
                 : storage ? HandStorage.approach((ServerLevel) hand.level(), hand, pos) : navigation.createPath(pos, 1);
         if (path == null || !path.canReach() || !navigation.moveTo(path, speed)) {

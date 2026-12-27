@@ -38,6 +38,7 @@ public final class NpcSocial {
     final NpcPromise promises;
     final NpcCharacter character=new NpcCharacter(this);
     final NpcCircle circle=new NpcCircle(this);
+    final NpcVisits visits=new NpcVisits(this);
 
     public void culture(Supplier<String> origin,String role) {calling.culture(origin,role);}
     public void profession(Supplier<String> value) {calling.profession(value);}
@@ -52,7 +53,8 @@ public final class NpcSocial {
         return owner!=null && owner!=this && owner.expressionBook()==data()?owner:this;
     }
     public String biography() {
-        return calling.tradition()+"　"+character.summary()+"\n"+circle.summary()+"　经历 "+family.brief();
+        return calling.tradition()+"　"+character.summary()+"\n"+circle.summary()+NpcDemonstration.status(this)
+                +"　经历 "+family.brief();
     }
 
     String reflect(String topic) {
@@ -101,7 +103,7 @@ public final class NpcSocial {
                 && self.level().dimension().location().toString().equals(d.getString("IntentionWorld")))
             return d.getString("Intention");
         if (memory.freshLoss()) return reserved()?"让我缓一缓。":"想找熟悉的人陪我一会儿。";
-        return "";
+        return visits.intention();
     }
 
     private void plan(String what,int ticks) {
@@ -241,8 +243,7 @@ public final class NpcSocial {
     }
 
     private int outgoing() {
-        var d = data();
-        return Mth.clamp(d.getInt("Sociability") + d.getInt("Openness"), 0, 100);
+        return character.sociable();
     }
 
     private int resentment(CompoundTag tie) {
@@ -377,6 +378,7 @@ public final class NpcSocial {
         memory.loss(tie,lost.getUUID(),lost.blockPosition());
         family.loss(lost.getUUID());
         circle.remove(lost.getUUID());
+        visits.forget(lost.getUUID());
         promises.lost(lost.getUUID());
         remember("LOSS", lost, kin(lost.getUUID())?-75:friend(lost.getUUID()) ? -55 : -30, true);
         adapt(true, -4, 3);
@@ -397,6 +399,7 @@ public final class NpcSocial {
         practiced("AID",true);
         promises.settle(patient.promises,false,true);
         patient.promises.owe(self.getUUID(),"Rescued");
+        visits.arrange(patient,true);
     }
 
     public void receipt(NpcSocial worker, boolean delivered) {
@@ -593,13 +596,44 @@ public final class NpcSocial {
         acknowledge(other.self,role);
     }
 
+    boolean canChat(NpcSocial peer) {
+        return willing(peer.self) && !waryOf(peer.self.getUUID()) && !visits.due(peer)
+                && !promises.unreliable(peer.self.getUUID()) && !promises.dispute(peer.promises)
+                && !peer.promises.dispute(promises);
+    }
+
+    void join(NpcSocial first,NpcSocial second) {
+        visit(first,Visit.CHAT);
+        var tie=link(second.self);
+        tie.putLong("Talked",now());
+        memory.together(tie,"GATHERING");
+        var d=data();
+        d.putLong("NextGathering",now()+6000);
+        d.putUUID("GatheredWith",first.self.getUUID());
+        d.putUUID("GatheredAlso",second.self.getUUID());
+        family.record("GATHERING",first.self.getUUID());
+        life.gathered();
+    }
+
+    NpcLessons<?> lessons() {return lessons;}
+
+    boolean observes(NpcSocial teacher) {
+        var peer=teacher.self;
+        return free() && !pending() && !self.isBaby() && !peer.isBaby() && !peer.isNoAi()
+                && peer.isAlive() && !peer.isSleeping() && peer.getTarget()==null && peer.hurtTime<=0
+                && !peer.isInvisible() && !self.isInvisible() && !self.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                && friend(peer.getUUID()) && teacher.friend(self.getUUID()) && !waryOf(peer.getUUID())
+                && !teacher.waryOf(self.getUUID()) && calling.nativeTeaching(teacher.calling)
+                && NpcSight.isFacing(self,peer.getEyePosition()) && self.hasLineOfSight(peer) && peer.hasLineOfSight(self);
+    }
+
     // Both actors passed idle's community, availability, sight and conversation cooldown checks.
     String teach(NpcSocial pupil) {
         if (lessons == null || pupil.lessons == null || self.isBaby() || pupil.self.isBaby()
                 || !calling.nativeTeaching(pupil.calling)
                 || self.distanceToSqr(pupil.self) > 9 || !friend(pupil.self.getUUID())
                 || !pupil.friend(self.getUUID())) return null;
-        String topic = lessons.teach(pupil.lessons);
+        String topic = lessons.teach(pupil.lessons,this,pupil);
         if (topic != null) {
             pupil.calling.studied(self.getUUID(),topic);
             practiced("TEACH",true);
@@ -645,6 +679,7 @@ public final class NpcSocial {
         }
         NpcSocial choice = null;
         NpcSocial distressed = null;
+        boolean convene=circle.canConvene(), gather=circle.wantsGathering();
         java.util.ArrayList<NpcSocial> discussion=null;
         double priority = Double.NEGATIVE_INFINITY;
         double best = life.soloPriority();
@@ -669,7 +704,7 @@ public final class NpcSocial {
             family.recognize(other.family);
             other.family.recognize(family);
             int trust = bond(peer.getUUID());
-            if (trust>=FRIEND && self.distanceToSqr(peer)<=9 && !other.pending() && circle.canConvene()
+            if (trust>=FRIEND && self.distanceToSqr(peer)<=9 && !other.pending() && (convene || gather)
                     && (discussion==null || discussion.size()<4)) {
                 if (discussion==null) discussion=new java.util.ArrayList<>(4);
                 discussion.add(other);
@@ -691,13 +726,14 @@ public final class NpcSocial {
             double score = -self.distanceTo(peer) + trust * .5 + life.priority(other.life)
                     + (trust == 0 ? d.getInt("Openness") * .15 : 0);
             if (kin(peer.getUUID())) score+=1.5;
+            if (visits.due(other)) score+=12;
 
             if (score > best) {
                 choice = other;
                 best = score;
             }
         }
-        if (discussion!=null && discussion.size()>=2 && circle.mediate(discussion,distressed)) return;
+        if (convene && discussion!=null && discussion.size()>=2 && circle.mediate(discussion,distressed)) return;
         if (distressed!=null) {
             UUID requested=distressed.self.getUUID();
             offerCompany(distressed,()->{
@@ -708,6 +744,23 @@ public final class NpcSocial {
             return;
         }
         if (choice != null) {
+            if (visits.due(choice)) {
+                var who=choice.self.getUUID();
+                if (self.distanceToSqr(choice.self)>9) {
+                    life.approachFriend(choice.life,()->{
+                        if (self.level()==level)
+                            idle(level,kind,peer->who.equals(peer.getUUID()) && self.distanceToSqr(peer)<=9
+                                    ?neighbor.apply(peer):null);
+                    });
+                    return;
+                }
+                visits.check(choice);
+                NpcConversation.exchange(self,choice.self,true);
+                visit(choice,Visit.CHAT);
+                choice.visit(this,Visit.CHAT);
+                return;
+            }
+            if (gather && discussion!=null && discussion.size()>=2 && circle.gather(discussion,choice)) return;
             if (life.approach(choice.life)) return;
             calling.met(choice.self,false);
             choice.calling.met(self,false);

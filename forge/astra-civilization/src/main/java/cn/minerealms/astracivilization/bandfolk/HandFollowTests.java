@@ -387,6 +387,19 @@ public final class HandFollowTests {
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_follow_pvp")
     public static void followsCurrentManagersCombatWithinTeamRules(GameTestHelper test) {
+        // The follower event queries the server's entity section. Allow the new
+        // test structure to enter the ticking set before posting damage events.
+        test.startSequence().thenWaitUntil(()->{
+            for (var p:java.util.List.of(new BlockPos(6,2,5),new BlockPos(4,2,5),new BlockPos(9,2,5))) {
+                var at=test.absolutePos(p);
+                test.assertTrue(test.getLevel().isPositionEntityTicking(at)
+                        && test.getLevel().areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(at).toLong()),
+                        "Waiting for the follower test section "+at);
+            }
+        }).thenExecute(()->managerCombat(test));
+    }
+
+    private static void managerCombat(GameTestHelper test) {
         var level = test.getLevel();
         var start = new BlockPos(6, 2, 5);
         var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
@@ -423,7 +436,11 @@ public final class HandFollowTests {
 
         strike(test, manager, outsider);
         hand.brain.tick();
-        test.assertTrue(hand.getTarget() == outsider, "Ceasefire blocked a manager's deliberate attack order");
+        test.assertTrue(hand.getTarget() == outsider, "Ceasefire blocked a manager's deliberate attack order; indexed="
+                +level.getEntitiesOfClass(HandEntity.class,manager.getBoundingBox().inflate(16)).contains(hand)
+                +" sight="+hand.hasLineOfSight(outsider)+" acquired="+hand.brain.canAcquire(outsider)
+                +" target="+hand.getTarget()+" manager="+band.canManage(manager.getUUID())
+                +" follow="+band.followCombat+" order="+band.effectiveOrder(hand.getUUID()));
 
         band.administrators.remove(manager.getUUID());
         strike(test, manager, outsider);

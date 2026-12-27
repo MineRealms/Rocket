@@ -4,6 +4,7 @@ import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.civilization.Civilization;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
+import cn.minerealms.ImmersiveAstra.storage.NpcReasoning;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
@@ -292,12 +293,22 @@ public final class AlienLoad {
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
-            int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0;
+            int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0, corrected = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
                 var entity = level.getEntity(new UUID(54321, i + 300));
                 if (entity instanceof PathfinderMob mob && mob.isAlive() && mob.tickCount > 0) {
                     restored++;
+                    if (mob.getPersistentData().contains("TrialEvidence")) {
+                        var site=BlockPos.of(mob.getPersistentData().getLong("TrialEvidence"));
+                        if (NpcReasoning.risk(mob,"verification",site)<=0 || NpcReasoning.risk(mob,"verification",site.above())!=0)
+                            throw new AssertionError("Misattributed path evidence "+mob.getUUID());
+                        NpcReasoning.verified(mob,"verification",site);
+                        if (NpcReasoning.risk(mob,"verification",site)!=0)
+                            throw new AssertionError("Did not retire old evidence "+mob.getUUID());
+                        mob.getPersistentData().remove("TrialEvidence");
+                        corrected++;
+                    }
                     var book = mob.getPersistentData().getCompound("AstraResidentLessons");
                     if (!book.isEmpty()) records++;
                     if (mob.getPersistentData().contains("TrialMoney")) {
@@ -336,6 +347,7 @@ public final class AlienLoad {
             LogUtils.getLogger().info("ALIEN_RELOADED active={} memories={} oldContacts={} grudge={} hobbies={}",
                     restored, records, oldTies, remembered, hobbies);
             LogUtils.getLogger().info("ALIEN_LEDGER_RELOAD count={}",ledgers);
+            LogUtils.getLogger().info("DECISION90_RELOAD corrected={}",corrected);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -464,6 +476,14 @@ public final class AlienLoad {
             if (PLANT && !plantDone) throw new AssertionError("Parallel production did not finish");
             if (Boolean.getBoolean("astra.responseDrill") && !verified)
                 throw new AssertionError("Factory and habitat drills not completed within sampling time");
+            // Inject at the end so this persistence test never counts as an autonomous decision.
+            for (var mob:crowd) {
+                var site=mob.blockPosition().north();
+                mob.getPersistentData().putLong("TrialEvidence",site.asLong());
+                NpcReasoning.failed(mob,"verification",site,NpcReasoning.Cause.PATH);
+                if (mob.getPersistentData().getCompound("AstraDeliberation").getList("Evidence",10).size()>10)
+                    throw new AssertionError("Evidence cap exceeded");
+            }
             // Synthetic event after measurement. No guaranteed natural attack in a peaceful arena.
             var subject = new ResidentMind(crowd.get(0)).social;
             if (!subject.offended(crowd.get(1), false) || subject.offended(crowd.get(1), false))

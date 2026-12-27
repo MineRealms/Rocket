@@ -12,6 +12,7 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.fml.ModList;
 import cn.minerealms.astracivilization.storage.NpcStorageLids;
+import cn.minerealms.astracivilization.storage.NpcReasoning;
 import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 /** One durable ticket per band. The manifest is a receipt, never an additional copy of the physical payload. */
@@ -152,6 +153,7 @@ final class CrewOrder {
             hand.getNavigation().stop();
             hand.jobs.routeTicks = 0;
             hand.brain.arrived(pos);
+            NpcReasoning.verified(hand,"前往"+key,pos);
             // Assembly points and merely inspecting a location never reserve it.
             return switch(key) {
                 case "机器","流体输入仓","物品输入","输出总线","流体输出仓","供氧机","接电点","发货总线","收货口","维护仓" ->
@@ -171,6 +173,7 @@ final class CrewOrder {
                 return false;
             }
             blockedRoute=true;
+            NpcReasoning.failed(hand,"前往"+key,pos,NpcReasoning.Cause.PATH);
             pause(key + " 无安全通道，请玩家清障或打开通道 " + pos.toShortString());
             return false;
         }
@@ -192,6 +195,7 @@ final class CrewOrder {
         var inventory = HandStorage.forOrder(level, band, pos);
         if (inventory == null || !HandStorage.unlocks(level, pos, hand)
                 || !CrewSpace.mayUse(level, pos, band.commander)) {
+            NpcReasoning.failed(hand,"打开"+key,pos,NpcReasoning.Cause.ACCESS);
             pause(key + " 被锁定或未授权 " + pos.toShortString());
             return null;
         }
@@ -199,6 +203,7 @@ final class CrewOrder {
         NpcStorageLids.open(level, pos, hand);
         ZombieChestOwnership.recordUse(level, pos);
         WorkEvidence.see(this,key,pos,inventory);
+        NpcReasoning.verified(hand,"打开"+key,pos);
         return inventory;
     }
 

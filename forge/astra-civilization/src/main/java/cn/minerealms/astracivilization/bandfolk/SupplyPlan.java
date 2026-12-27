@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcReasoning;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -18,6 +19,7 @@ final class SupplyPlan {
     private final CompoundTag state;
     private final long now;
     private final BlockPos destination;
+    private final String task;
     private String estimate="";
     String estimate() { return estimate; }
 
@@ -25,6 +27,7 @@ final class SupplyPlan {
         this.level = level;
         this.hand = hand;
         this.destination = destination;
+        task="取货/"+need.name();
         now = level.getGameTime();
         var root = hand.getPersistentData();
         String key = "BandfolkSupply" + need.name();
@@ -58,7 +61,7 @@ final class SupplyPlan {
         var team=BandData.get(level).forHand(hand.getUUID());
         Site committed=null;
         double low = Double.POSITIVE_INFINITY, prior=Double.POSITIVE_INFINITY;
-        int bestWait=0,priorWait=0;
+        int bestWait=0,priorWait=0,options=0;
         boolean reconsider=now>=state.getLong("Review");
         for (var s : sites) {
             var n = note(s);
@@ -88,7 +91,8 @@ final class SupplyPlan {
                 fail(s,Failure.AIR);
                 continue;
             }
-            double cost=DockRoute.cost(level,hand,s.pos,destination,waiting)
+            options++;
+            double cost=DockRoute.cost(level,hand,s.pos,destination,waiting)+NpcReasoning.risk(hand,task,s.pos)
                     + n.getInt("Misses") * Math.max(0, 1 - (now - n.getLong("Last")) / 600.0) * 3;
             if (n.contains("Success") && now - n.getLong("Success") < 1200) cost -= 3;
             if (current) { committed=s; prior=cost; priorWait=waiting; }
@@ -107,6 +111,7 @@ final class SupplyPlan {
                 cn.minerealms.astracivilization.storage.NpcStoragePath.withdraw(level,committed.pos,hand.getUUID());
                 state.putInt("Reroutes",state.getInt("Reroutes")+1);
             }
+            NpcReasoning.plan(hand,task,best.pos,"到"+best.key+"核对库存，按保留量取货"+(destination==null?"":"，送到"+destination.toShortString()),options);
             state.putString("Choice",best.key);
             state.putLong("Start", now);
             state.putLong("Origin",hand.blockPosition().asLong());
@@ -141,6 +146,14 @@ final class SupplyPlan {
         int times = now - n.getLong("Last") > 600 ? 1 : Math.min(4, n.getInt("Misses")+1);
         n.putInt("Misses",times);
         n.putString("Reason",why.name());
+        NpcReasoning.failed(hand,task,s.pos,switch(why) {
+            case EMPTY -> NpcReasoning.Cause.STOCK;
+            case BLOCKED -> NpcReasoning.Cause.PATH;
+            case DENIED -> NpcReasoning.Cause.ACCESS;
+            case AIR -> NpcReasoning.Cause.AIR;
+            case BUSY,LOAN -> NpcReasoning.Cause.BUSY;
+            case UNLOADED -> NpcReasoning.Cause.OFFLINE;
+        });
         n.putBoolean("Deferred",why==Failure.BLOCKED && hand.brain.routeDeferred(s.pos));
         n.putBoolean("Visited",true);
         n.putLong("Last",now);
@@ -162,6 +175,7 @@ final class SupplyPlan {
     void success(Site s) {
         trip(s,true);
         hand.brain.arrived(s.pos);
+        NpcReasoning.verified(hand,task,s.pos);
         var n = note(s);
         endSweep();
         n.remove("Retry");

@@ -76,6 +76,27 @@ public final class ResidentFormationTests {
 
     @GameTest(template = "drift_empty", batch = "alien_field_cover")
     public static void woundedAntWithdrawsBehindItsOwnDefenderOnly(GameTestHelper test) {
+        // A synchronous formation query on the same tick as spawn requires a
+        // ticking entity section on both sides of any chunk boundary.
+        var level = test.getLevel();
+        var first = test.absolutePos(POST.north());
+        var last = test.absolutePos(POST.east(8));
+        var chunks = new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
+        var forced = new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
+        for (var p : BlockPos.betweenClosed(first, last)) {
+            var chunk = new net.minecraft.world.level.ChunkPos(p);
+            if (chunks.add(chunk) && level.setChunkForced(chunk.x, chunk.z, true)) forced.add(chunk);
+        }
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(chunks.stream().allMatch(chunk ->
+                level.isPositionEntityTicking(chunk.getMiddleBlockPosition(first.getY()))
+                    && level.areEntitiesLoaded(chunk.toLong())), "Defenders not loaded " + chunks))
+            .thenExecute(() -> {
+                try { checkAntCover(test); }
+                finally { for (var chunk : forced) level.setChunkForced(chunk.x, chunk.z, false); }
+            }).thenSucceed();
+    }
+
+    private static void checkAntCover(GameTestHelper test) {
         var enemy = threat(test);
         var patient = resident(test, "proxima_ant_grower", POST.east(4));
         var ally = resident(test, "proxima_ant_scout", POST.east(2));
@@ -94,7 +115,9 @@ public final class ResidentFormationTests {
         test.assertTrue(cover != null && cover.getX() < ally.blockPosition().getX()
                         && combat.retreatToSafety(test.getLevel(), enemy, patient::isWithinRestriction, cover)
                         && cover.equals(patient.getNavigation().getTargetPos()),
-                "The wounded ant did not take a safe route behind its defender " + cover);
-        test.succeed();
+                "The wounded ant did not take a safe route behind its defender " + cover
+                        + ", visible=" + patient.hasLineOfSight(ally) + ", target=" + (ally.getTarget() == enemy)
+                        + ", allied=" + behavior.sameGroup(ResidentBehavior.of(ally))
+                        + ", indexed=" + test.getLevel().getEntities(patient, patient.getBoundingBox().inflate(8)).contains(ally));
     }
 }

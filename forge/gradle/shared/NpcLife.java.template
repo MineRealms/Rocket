@@ -483,6 +483,7 @@ public final class NpcLife {
             if (maker.quantity()>=3 && maker.spareSlot(store,buyer)<0) return declined("Full");
             if (free && !machine && NpcEconomy.stock(store,Items.WHEAT)>0) maker.social.promises.sign(social.promises,false);
             social.promises.seek(maker.self.getUUID(),machine);
+            maker.social.visits.arrange(social,false);
             return declined(maker.quantity()>0?"Reserve":"NoSurplus");
         }
         if (!free && !buy) {
@@ -548,6 +549,8 @@ public final class NpcLife {
             else if (!machine && peer.generous(this) && NpcEconomy.stock(b,Items.WHEAT)>0) peer.social.promises.sign(social.promises,false);
             social.promises.seek(peer.self.getUUID(),machine);
             peer.social.promises.seek(self.getUUID(),machine);
+            social.visits.arrange(peer.social,false);
+            peer.social.visits.arrange(social,false);
             return declined("NoSurplus");
         }
         if (x < 0 && y < 0 || y < 0 && !generous(peer) || x < 0 && !peer.generous(this)) {
@@ -693,9 +696,13 @@ public final class NpcLife {
         return true;
     }
 
+    boolean canApproachFriend(NpcLife peer) {
+        return !duty && canStroll!=null && canStroll.getAsBoolean() && now()>=retryVisit
+                && social.routeRisk(peer.self.blockPosition(),"VISIT")<6;
+    }
+
     boolean approachFriend(NpcLife peer,Runnable recheck) {
-        if (duty || canStroll==null || !canStroll.getAsBoolean() || now()<retryVisit
-                || social.routeRisk(peer.self.blockPosition(),"VISIT")>=6) return false;
+        if (!canApproachFriend(peer)) return false;
         visitor=peer.self.getUUID();
         recheckVisit=recheck;
         marketVisit=false;
@@ -709,6 +716,37 @@ public final class NpcLife {
     void comfort(NpcLife peer) {
         did("安慰同伴");
         peer.did("得到安慰");
+    }
+
+    boolean revisit(NpcLife peer,boolean care) {
+        if (care) {
+            did("回访伤员");
+            peer.did("和同伴谈起伤势");
+            peer.social.relax(3);
+            return false;
+        }
+        did("回访缺货的同伴");
+        peer.did("和同伴核对余量");
+        if (peer.supplies==null || peer.quantity()>0) return false;
+        // Reuse the gift branch only. A visit cannot sell to the patient, use a
+        // workshop, reach into a shared store or promise another person's stock.
+        if (canExchange(peer) && generous(peer) && offer(supplies.get(),peer.supplies.get())>=0)
+            exchange(peer);
+        return peer.quantity()==0;
+    }
+
+    boolean canGather() {
+        if (duty || self.isBaby() || self.isSilent() || self.getHealth()<self.getMaxHealth()*.7
+                || supplies!=null && quantity()==0 || social.promises.engaged() || social.promises.seeking()) return false;
+        String phase=period();
+        return phase.equals("会友") || phase.equals("闲趣") || phase.equals("研习");
+    }
+
+    void gathered() {
+        did("和朋友小聚");
+        social.relax(4);
+        social.practiced("GATHERING",true);
+        social.calling.decision("几位朋友都有空，一起聊聊近况");
     }
 
     void meet(NpcLife peer) {

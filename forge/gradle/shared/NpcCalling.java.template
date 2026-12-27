@@ -291,6 +291,7 @@ final class NpcCalling {
         if (trade && (culture()==Custom.MARTIAN || culture()==Custom.PROXIMA_ANT)) score+=2;
         if (phase.equals("研习") && social.friend(id)) score+=1.5;
         if (social.circle.partner(id)) score+=culture()==Custom.PROXIMA_ANT?5:3;
+        if (!trade && NpcDemonstration.partner(social,id)) score+=phase.equals("研习")?3:1.5;
         if (culture()==Custom.EXCHANGE && guard() && social.veteran() && peer.getHealth()<peer.getMaxHealth()) score+=2;
         var d=data();
         if (mentor(id,d)) {

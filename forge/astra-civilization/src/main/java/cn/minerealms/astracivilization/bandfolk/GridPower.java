@@ -16,6 +16,24 @@ final class GridPower {
         return cell!=null && cell.canProvideChargeExternally() ? cell.getCharge() : 0;
     }
 
+    static boolean compatible(ServerLevel level,BlockPos pos,Direction side,ItemStack cell) {
+        if (available(cell)<=0) {
+            var tile=level.getBlockEntity(pos);
+            return tile!=null && tile.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ENERGY,side)
+                .map(port->port.canReceive()).orElse(false);
+        }
+        var port=GTCapabilityHelper.getEnergyContainer(level,pos,side);
+        return port!=null && port.inputsEnergy(side) && port.getInputAmperage()>0 && port.getInputVoltage()>0;
+    }
+
+    static boolean bridges(ServerLevel level,BlockPos pos,Direction side,ItemStack copy,long deficit) {
+        var cell=copy.getCapability(GTCapability.CAPABILITY_ELECTRIC_ITEM).orElse(null);
+        if (cell==null || !cell.canProvideChargeExternally() || cell.getCharge()<deficit) return false;
+        var port=GTCapabilityHelper.getEnergyContainer(level,pos,side);
+        if (port==null || !port.inputsEnergy(side) || port.getInputAmperage()<=0) return false;
+        return Math.min(cell.getTransferLimit(),port.getInputVoltage())>=1+(deficit-1)/40;
+    }
+
     static long deliver(ServerLevel level,BlockPos pos,Direction side,ItemStack copy) {
         var port=GTCapabilityHelper.getEnergyContainer(level,pos,side);
         var cell=copy.getCapability(GTCapability.CAPABILITY_ELECTRIC_ITEM).orElse(null);

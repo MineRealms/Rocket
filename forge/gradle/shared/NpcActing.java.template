@@ -43,15 +43,28 @@ public final class NpcActing {
 
     public record Frame(ResidentPose pose, int detail, float blink, float gazeX, float gazeY, float speech,
                         float expression, float posture, float gesture, float gestureAge,
-                        float blend, float shy, float focus, float scan, float breath) {
+                        float blend, float shy, float focus, float scan, float breath,
+                        float yawn, float bearing, float sigh, float startle, float laugh, float ponder) {
+        public Frame(ResidentPose pose,int detail,float blink,float gazeX,float gazeY,float speech,
+                     float expression,float posture,float gesture,float gestureAge,
+                     float blend,float shy,float focus,float scan,float breath) {
+            this(pose,detail,blink,gazeX,gazeY,speech,expression,posture,gesture,gestureAge,
+                    blend,shy,focus,scan,breath,0,0,0,0,0,0);
+        }
         public Frame(ResidentPose pose,int detail,float blink,float gazeX,float gazeY,float speech,
                      float expression,float posture,float gesture,float gestureAge) {
             this(pose,detail,blink,gazeX,gazeY,speech,expression,posture,gesture,gestureAge,1,0,0,0,0);
         }
-        public String mood() {
-            if (blend<1 && pose.priorIntensity()>0 && (blend<.5f || pose.mood().equals("CALM")))
-                return pose.priorMood();
-            return pose.mood();
+        /** Relative contribution of the outgoing pose, also used by non-human rigs. */
+        public float carry() {
+            if (blend>=1 || expression==0 || pose.priorIntensity()==0 || pose.priorMood().equals(pose.mood())) return 0;
+            return Math.min(1,(1-blend)*pose.priorIntensity()/expression);
+        }
+        public String previous() { return pose.priorMood(); }
+        public String mood() { return carry()>.5f?previous():pose.mood(); }
+        public float amount(String key) {
+            if (pose.mood().equals(key)) return expression*(1-carry());
+            return blend<1 && previous().equals(key)?expression*carry():0;
         }
         public float grief() { return pose.layer(ResidentPose.GRIEF,blend); }
         public float warmth() { return pose.layer(ResidentPose.WARMTH,blend); }
@@ -83,7 +96,8 @@ public final class NpcActing {
         var pose = ResidentPose.read(actor);
         float partial = Mth.clamp(time - actor.tickCount, 0, 1);
         float age = pose.age() + partial;
-        float beat = pose.gestureAge() + partial;
+        float turnBeat = pose.gestureAge() + partial;
+        float beat = pose.listening() ? Math.max(0, turnBeat - 7) : turnBeat;
         int seed = actor.getUUID().hashCode() & 0x7fffffff;
         int side = (seed & 1) == 0 ? -1 : 1;
         boolean quiet = pose.style() == 0;
@@ -92,13 +106,17 @@ public final class NpcActing {
         // the prior expression. The same timeline is shared by both eyes, the face and the rig.
         float blend = ease(pose.transitionAge() + partial, 0, pose.scanning() ? 4 : 8);
         float prev = pose.priorIntensity();
-        float expression = Mth.lerp(blend, prev, strength * ease(age, 1, 5));
-        float posture = Mth.lerp(blend, prev, strength * ease(age, 5, 13));
+        // A later cue change (for example, deciding how to answer) must not retrigger the onset.
+        float faceOnset = ease(age, 1, 5), bodyOnset = ease(age, 5, 13);
+        boolean continuing = blend < 1 && pose.mood().equals(pose.priorMood());
+        float expression = Mth.lerp(blend, continuing ? prev * faceOnset : prev, strength * faceOnset);
+        float posture = Mth.lerp(blend, continuing ? prev * bodyOnset : prev, strength * bodyOnset);
         float tension = pose.layer(ResidentPose.TENSE, blend);
         float grief = pose.layer(ResidentPose.GRIEF, blend);
         float tired = pose.layer(ResidentPose.TIRED, blend);
         float watch = pose.layer(ResidentPose.SCAN, blend);
         float focus = pose.layer(ResidentPose.THINK, blend) * (1 - watch);
+        float yawn = 0, bearing = 0, sigh = 0, startle = 0, laugh = 0, ponder = 0;
         float shy = 0, scan = 0, breath = 0;
         float gesture = switch (pose.gesture()) {
             case "NONE" -> 0;
@@ -118,6 +136,7 @@ public final class NpcActing {
         if (detail == 2) {
             int interval = 63 + (seed >> 8) % 53;
             float clock = (time + seed % 241) % (interval * 3);
+            // Blink timing is independent of expression and speech.
             blink = pulse(clock % interval, 0, 1.35f, 2.15f, 4.25f);
             if ((seed & 2) != 0 && clock < 12) blink += pulse(clock, 6, 7.3f, 8, 10.5f);
             if (pose.speaking() && !actor.isSilent()) {
@@ -130,7 +149,24 @@ public final class NpcActing {
             if (pose.inConversation()) {
                 // Leave a breath before the partner responds. The listener nods after hearing the opening.
                 speech *= pulse(beat, 0, 2, quiet ? 16 : 23, quiet ? 21 : 28);
-                if (pose.listening()) gesture *= .57f;
+                if (pose.listening()) {
+                    gesture *= .57f;
+                    blink = Math.max(blink, pulse(turnBeat, 9, 10.5f, 11, 13.5f));
+                }
+                if (pose.hasBearing() && !actor.isUsingItem() && !actor.swinging) {
+                    // Eyes find the partner before the head turns. Return to their face
+                    // at the end of a sentence, just before ceding the floor.
+                    float elapsed = pose.conversationAge() + partial;
+                    float yaw = Mth.wrapDegrees(pose.partnerYaw() - (actor.yHeadRotO + partial * turn));
+                    float engage = (1 - ease(Math.abs(yaw), 132, 176)) * (1 - watch);
+                    bearing = Mth.clamp(yaw, -34, 34) * engage * pulse(elapsed, 2, 9, 53, 62);
+                    float contact = engage * pulse(elapsed, 0, 2, 57, 62);
+                    float glance = -Mth.clamp((yaw - bearing)/16, -1, 1);
+                    if (pose.speaking()) glance += side * (quiet ? .32f : .44f) * pulse(beat, 7, 9, 14, 18);
+                    gazeX = Mth.lerp(contact, gazeX, glance);
+                    gazeY *= 1 - contact;
+                    bearing *= Mth.DEG_TO_RAD;
+                }
             }
             if (pose.gesture().equals("LOOK")) gazeX += side * pulse(beat, 0, 1, 6, 12);
             else if (quiet && pose.speaking()) {
@@ -158,6 +194,11 @@ public final class NpcActing {
                 gazeX += side * focus * (.75f - 1.5f * study);
                 gazeY -= focus * (.55f + .35f * study);
             }
+            if (focus > 0 && !pose.inConversation()) {
+                float thinking = pose.mood().equals("THINKING") ? pulse(age, 2, 8, 19, 27)
+                        : pulse(cycle % 72, 0, 8, 28, 42);
+                ponder = focus * thinking * (quiet ? .82f : 1);
+            }
             if (quiet && (pose.speaking() || pose.listening() || pose.grateful())) {
                 shy = pose.layer(ResidentPose.SHY, blend) * pulse(beat, 0, 5, 19, 30);
                 gazeY += shy * .6f;
@@ -166,6 +207,52 @@ public final class NpcActing {
             if (tired > 0 && watch < .4f)
                 blink = Math.max(blink, tired * pulse(cycle % 109, 38, 43, 48, 55));
             if (pose.listening()) gazeY += gesture * .5f;
+
+            // Anticipation, hold and recovery share one local clock. No packets for
+            // breathing, eyelids, head recoil, or the hand covering an open mouth.
+            switch (pose.mood()) {
+                case "TIRED" -> {
+                    int phase = pose.yawnAge(seed);
+                    if (phase >= 0 && !actor.isUsingItem() && !actor.swinging
+                            && !actor.isVisuallySwimming() && !actor.isFallFlying()) {
+                        float t = phase + partial;
+                        yawn = pulse(t, 0, 14, 24, 41);
+                        blink = Math.max(blink, pulse(t, 6, 13, 27, 37));
+                        gazeY -= yawn;
+                        ponder = 0;
+                    }
+                }
+                case "DOUBT" -> {
+                    float back = pulse(age, 15, 18, 28, 32);
+                    gazeX = Mth.lerp(blend, gazeX, side * (.72f - 1.62f * back));
+                    gazeY = Mth.lerp(blend, gazeY, -.38f + .82f * back);
+                    blink = Math.max(blink, pulse(age, 25, 26.5f, 27, 30));
+                    ponder *= .43f;
+                }
+                case "EMBARRASSED" -> {
+                    float avoid = pulse(age, 1, 7, 29, 38) + .77f * pulse(age, 46, 52, 70, 91);
+                    shy = Math.max(shy, blend * (.31f + .69f * avoid));
+                    gazeX += side * (.94f * avoid - .7f * pulse(age, 35, 38, 42, 45));
+                    gazeY += .9f * avoid;
+                    blink = Math.max(blink, pulse(age, 4, 6, 9, 13));
+                }
+                case "RELIEVED", "RESCUE", "COMFORT", "AMENDS" -> {
+                    sigh = pulse(age, 3, 11, 18, 34) * (1 - watch);
+                    gazeY += .6f * sigh;
+                }
+                case "FEAR", "WITNESS", "HURT" -> {
+                    startle = pulse(age, 0, 3, 6, 15);
+                    if (pose.mood().equals("FEAR")) {
+                        float tremor = Mth.sin(cycle * 1.6f) * pulse(cycle % 41, 1, 5, 16, 24);
+                        breath = Mth.lerp(quiet ? .61f : .45f, breath, tremor);
+                    }
+                }
+                case "FRIEND", "JOY", "DELIVERY" -> {
+                    laugh = (pulse(age, 2, 7, 11, 15) + .64f * pulse(age, 15, 18, 20, 25))
+                            * strength * (1 - grief) * (1 - watch);
+                    blink = Math.max(blink, Math.min(1, laugh * 1.25f));
+                }
+            }
         }
         if (grief > 0 && !pose.mood().equals("LOSS")) gazeY += grief * .68f * (1 - watch);
 
@@ -182,11 +269,45 @@ public final class NpcActing {
                 posture *= ease(age, 13, 29);
             }
             case "TIRED", "DELAY" -> gazeY += .9f * expression;
-            case "RESCUE", "COMFORT", "AMENDS", "KEPT" ->
+            case "RESCUE", "COMFORT", "AMENDS", "KEPT", "RELIEVED" ->
                     blink = Math.max(blink, pulse(age, 5, 10, 18, 27));
         }
         return new Frame(pose, detail, blink, Mth.clamp(gazeX, -1, 1), Mth.clamp(gazeY, -1, 1),
-                speech, expression, posture, gesture, beat, blend, shy, focus, scan, breath);
+                speech, expression, posture, gesture, beat, blend, shy, focus, scan, breath,
+                yawn, bearing, sigh, startle, laugh, ponder);
+    }
+
+    private enum Stance {
+        REST(0,0,0,0), SAD(.35f,.12f,-.065f,-.4f), WORRIED(-.12f,.105f,.16f,.54f),
+        ALARM(-.2f,-.08f,.28f,.6f), BRACED(.18f,.105f,.2f,.3f), OPEN(-.125f,0,.19f,0),
+        EASE(.14f,0,.03f,-.08f), PUZZLED(-.08f,-.03f,.12f,.17f), FOCUSED(.07f,.04f,-.04f,0),
+        BASHFUL(.17f,.06f,-.09f,.27f), WATCH(.04f,.09f,.14f,.22f);
+        final float head, chest, arms, shoulders;
+        Stance(float head,float chest,float arms,float shoulders) {
+            this.head=head; this.chest=chest; this.arms=arms; this.shoulders=shoulders;
+        }
+        static Stance of(String mood) {
+            return switch(mood) {
+                case "LOSS", "TIRED", "DELAY" -> SAD;
+                case "WITNESS", "HELP" -> WORRIED;
+                case "FEAR", "HURT" -> ALARM;
+                case "ANGER" -> BRACED;
+                case "DELIVERY", "FRIEND", "JOY", "LEARNED" -> OPEN;
+                case "COMFORT", "KEPT", "AMENDS", "RESCUE", "RELIEVED" -> EASE;
+                case "DOUBT" -> PUZZLED;
+                case "THINKING" -> FOCUSED;
+                case "EMBARRASSED" -> BASHFUL;
+                case "WATCHFUL" -> WATCH;
+                default -> REST;
+            };
+        }
+    }
+
+    public static float shoulderLift(Frame f) {
+        float lift=Stance.of(f.pose.mood()).shoulders;
+        if (f.blend<1) lift=Mth.lerp(f.carry(),lift,Stance.of(f.previous()).shoulders);
+        return lift*f.posture + f.breath*.16f + f.tension()*.14f - f.fatigue()*.11f
+                + f.startle*.48f - f.sigh*.33f + f.yawn*.38f + f.laugh*.26f;
     }
 
     /** Apply after resetting parts and posing the base rig. All parts may be null. */
@@ -194,39 +315,14 @@ public final class NpcActing {
                                ModelPart rightArm, ModelPart leftArm, boolean busy) {
         if (f.detail == 0 || actor.isSleeping() || !actor.isAlive() || actor.isVisuallySwimming()
                 || actor.isFallFlying() || actor.isUsingItem() || actor.swinging) return;
-        float weight = f.posture;
-        float reaction = f.expression;
-        float glance = 0, pitch = 0, lean = 0, spread = 0;
-        switch (f.mood()) {
-            case "LOSS", "TIRED", "DELAY" -> {
-                pitch = .36f * weight;
-                lean = .12f * weight;
-                spread = -.065f * weight;
-            }
-            case "WITNESS", "HELP" -> {
-                pitch = -.12f * reaction;
-                lean = .105f * weight;
-                spread = .16f * weight;
-            }
-            case "FEAR", "HURT" -> {
-                pitch = -.2f * reaction;
-                lean = -.08f * weight;
-                spread = .28f * weight;
-            }
-            case "ANGER" -> {
-                pitch = .18f * reaction;
-                lean = .105f * weight;
-                spread = .2f * weight;
-            }
-            case "DELIVERY", "FRIEND", "JOY", "LEARNED" -> {
-                pitch = -.125f * reaction;
-                spread = .19f * weight;
-            }
-            case "COMFORT", "KEPT", "AMENDS", "RESCUE" -> {
-                pitch = .14f * reaction;
-                spread = .22f * (reaction - weight);
-            }
-        }
+        var to=Stance.of(f.pose.mood());
+        float carry=f.carry();
+        var from=carry>0?Stance.of(f.previous()):to;
+        float glance=f.bearing;
+        float pitch=Mth.lerp(carry,to.head*(to==Stance.SAD?f.posture:f.expression),
+                from.head*(from==Stance.SAD?f.posture:f.expression));
+        float lean=Mth.lerp(carry,to.chest,from.chest)*f.posture;
+        float spread=Mth.lerp(carry,to.arms,from.arms)*f.posture;
         float g = f.gesture;
         float strain = f.tension();
         float fatigue = f.fatigue() * (1 - strain * .8f);
@@ -239,6 +335,10 @@ public final class NpcActing {
         spread += .07f * strain + f.breath * .045f;
         glance -= f.scan * .24f;
         float side = (actor.getUUID().hashCode() & 1) == 0 ? -1 : 1;
+        pitch += f.sigh*.14f - f.yawn*.62f - f.startle*.16f - f.laugh*.085f;
+        lean -= f.yawn*.16f + f.startle*.06f;
+        spread += f.startle*.1f + f.yawn*.12f - f.sigh*.08f;
+        glance -= side * (f.amount("EMBARRASSED") * f.shy * .28f + f.amount("DOUBT") * .13f);
         switch (f.pose.gesture()) {
             case "NOD" -> pitch += g * (.17f - .16f * Mth.cos((f.gestureAge - 3) * .6f));
             case "SHAKE" -> glance += g * Mth.sin((f.gestureAge - 2) * .62f) * .36f;
@@ -259,15 +359,22 @@ public final class NpcActing {
         if (body != null) body.xRot += lean;
         if (rightArm != null) rightArm.zRot += spread;
         if (leftArm != null) leftArm.zRot -= spread;
-        if (f.detail < 2 || g <= 0 && f.focus <= 0) return;
+        if (f.detail < 2 || g <= 0 && f.ponder <= 0 && f.yawn <= 0 && !f.pose.embarrassed()) return;
         boolean right = actor.getMainArm() == HumanoidArm.RIGHT;
         ModelPart arm = right ? rightArm : leftArm;
         if (arm == null) return;
         float sign = right ? 1 : -1;
-        if (f.focus > 0 && g <= 0 && !f.pose.inConversation()) {
-            float ponder = f.focus * pulse(actor.tickCount % 72 + f.gestureAge % 1, 0, 8, 28, 42);
-            arm.xRot = Mth.lerp(ponder, arm.xRot, -1.33f);
-            arm.yRot -= sign * .62f * ponder;
+        if (f.yawn > 0) {
+            arm.xRot = Mth.lerp(f.yawn, arm.xRot, -1.96f);
+            arm.yRot -= sign * .46f * f.yawn;
+            arm.zRot += sign * .13f * f.yawn;
+        } else if (f.ponder > 0 && g <= 0) {
+            arm.xRot = Mth.lerp(f.ponder, arm.xRot, -1.63f);
+            arm.yRot -= sign * .52f * f.ponder;
+        } else if (f.pose.embarrassed() && g <= 0 && !f.pose.inConversation()) {
+            float rub = pulse(f.pose.age()+f.gestureAge%1, 10, 21, 30, 41);
+            arm.xRot = Mth.lerp(rub, arm.xRot, -2.39f);
+            arm.zRot -= sign * .18f * rub;
         }
         switch (f.pose.gesture()) {
             case "POINT" -> arm.xRot = Mth.lerp(g, arm.xRot, -1.55f + actor.getXRot() * Mth.DEG_TO_RAD);
@@ -286,24 +393,43 @@ public final class NpcActing {
         }
     }
 
-    private enum Look { REST, ALERT, WORRIED, SAD, SMILE, RELIEF, ANGRY, WEARY, CURIOUS, STRAIN, SHY }
+    // The six values are the two inner and outer brow positions and lid openings.
+    // Blend landmarks even when the two moods are equally intense.
+    private enum Look {
+        REST(7,7,2), ALERT(5.5f,5.5f,3), WORRIED(5.5f,7,2.9f), SAD(6,7.5f,1.5f),
+        SMILE(6,6,1.65f), RELIEF(6,6.5f,1.65f), ANGRY(8,6,1.55f), WEARY(7.4f,7.8f,1.1f),
+        CURIOUS(5.5f,5.5f,2.5f,7,7,2), STRAIN(6.4f,7.4f,1.68f), SHY(6.5f,7,1.7f),
+        PUZZLED(5.8f,5.3f,2.65f,7.7f,7,1.35f), THINK(7.35f,6.8f,1.65f,7.5f,7.15f,1.6f),
+        BASHFUL(6.3f,7.1f,1.65f,6.5f,7.6f,1.55f), WATCH(7.1f,6.3f,2.1f,7.2f,6.8f,1.75f);
 
-    private static Look look(Frame f) {
+        final float inner,outer,height,inner2,outer2,height2;
+        Look(float inner,float outer,float height) { this(inner,outer,height,inner,outer,height); }
+        Look(float inner,float outer,float height,float inner2,float outer2,float height2) {
+            this.inner=inner; this.outer=outer; this.height=height;
+            this.inner2=inner2; this.outer2=outer2; this.height2=height2;
+        }
+    }
+
+    private static Look look(Frame f, String mood) {
         if (!f.pose.scanning() && (f.care() > .4f || f.grief() > .5f && f.warmth() > .5f))
             return Look.RELIEF;
-        if (f.expression < .18f || f.mood().equals("CALM")) {
+        if (f.expression < .18f || mood.equals("CALM")) {
             if (f.tension() > .42f) return Look.STRAIN;
-            if (f.focus > .3f) return Look.CURIOUS;
+            if (f.focus > .3f) return Look.THINK;
             if (f.care() > .25f) return Look.RELIEF;
             return f.shy > .25f ? Look.SHY : Look.REST;
         }
-        return switch (f.mood()) {
+        return switch (mood) {
             case "FEAR", "HURT" -> Look.ALERT;
             case "WITNESS", "HELP" -> Look.WORRIED;
-            case "LOSS" -> f.pose.age() < 14 ? Look.ALERT : Look.SAD;
+            case "LOSS" -> f.pose.mood().equals("LOSS") && f.pose.age() < 14 ? Look.ALERT : Look.SAD;
             case "DELAY" -> Look.SAD;
             case "FRIEND", "DELIVERY", "JOY" -> Look.SMILE;
-            case "RESCUE", "COMFORT", "KEPT", "AMENDS" -> Look.RELIEF;
+            case "RESCUE", "COMFORT", "KEPT", "AMENDS", "RELIEVED" -> Look.RELIEF;
+            case "DOUBT" -> Look.PUZZLED;
+            case "THINKING" -> Look.THINK;
+            case "WATCHFUL" -> Look.WATCH;
+            case "EMBARRASSED" -> Look.BASHFUL;
             case "ANGER" -> Look.ANGRY;
             case "TIRED" -> Look.WEARY;
             case "LEARNED" -> Look.CURIOUS;
@@ -318,10 +444,12 @@ public final class NpcActing {
     public static void face(Frame f, PoseStack.Pose head, VertexConsumer buffer, int light, int overlay,
                             float red, float green, float blue, float alpha, boolean spectacles) {
         var canvas = new Face(head, buffer, light, overlay, red, green, blue, alpha);
-        var look = look(f);
-        canvas.eye(f, look, 2, spectacles);
-        canvas.eye(f, look, 10, spectacles);
-        canvas.mouth(f, look);
+        float carry = f.carry();
+        var look = look(f, f.pose.mood());
+        var old = carry>0 ? look(f, f.previous()) : look;
+        canvas.eye(f, look, old, carry, 2, spectacles);
+        canvas.eye(f, look, old, carry, 10, spectacles);
+        canvas.mouth(f, carry>.5f ? old : look);
     }
 
     // Palette in art/fauna32/bandfolk.py. Coordinates below are in the 16x16 face grid.
@@ -330,64 +458,21 @@ public final class NpcActing {
         private static final int BROW = 0, INK = 1, WHITE = 2, IRIS = 3, SPARK = 4,
                 LIP = 5, OPEN = 6, TONGUE = 7, BLUSH = 8, LID = 9, TEAR = 10;
 
-        private void eye(Frame f, Look look, int x, boolean glasses) {
+        private void eye(Frame f, Look look, Look old, float carry, int x, boolean glasses) {
             boolean left = x < 8;
             boolean close = f.blink > .82f;
             boolean near = f.detail == 2;
             boolean strong = f.expression >= .55f;
             int outside = left ? x : x + 2;
             int inside = left ? x + 2 : x;
-            float inner = 7, outer = 7, height = 2;
-            switch (look) {
-                case ALERT -> {
-                    outer = inner = strong ? 5.5f : 6;
-                    height = 3;
-                }
-                case WORRIED -> {
-                    inner = strong ? 5.5f : 6;
-                    height = strong ? 3 : 2.5f;
-                }
-                case SAD -> {
-                    inner = 6;
-                    outer = 7.5f;
-                    height = 1.5f;
-                }
-                case ANGRY -> {
-                    outer = 6;
-                    inner = 8;
-                    height = 1.5f;
-                }
-                case STRAIN -> {
-                    inner = 6.4f;
-                    outer = 7.4f;
-                    height = 1.68f;
-                }
-                case SHY -> {
-                    inner = 6.5f;
-                    height = 1.7f;
-                }
-                case SMILE -> {
-                    inner = outer = 6;
-                    height = 1.5f;
-                    if (strong && f.pose.age() < 33 && f.mood().equals(f.pose.mood())) close = true;
-                }
-                case RELIEF -> {
-                    outer = 6.5f;
-                    inner = 6;
-                    height = 1.5f;
-                }
-                case CURIOUS -> {
-                    if (left) {
-                        outer = inner = 5.5f;
-                        height = 2.5f;
-                    }
-                }
-                case WEARY -> height = 1;
-                default -> {}
-            }
+            float inner = Mth.lerp(carry,left?look.inner:look.inner2,left?old.inner:old.inner2);
+            float outer = Mth.lerp(carry,left?look.outer:look.outer2,left?old.outer:old.outer2);
+            float height = Mth.lerp(carry,left?look.height:look.height2,left?old.height:old.height2);
+            if (carry>.5f) look=old;
             float grief = f.grief(), tired = f.fatigue(), strain = f.tension();
             float mix = look == Look.STRAIN ? strain : look == Look.SHY ? f.shy : f.expression;
-            if (look != Look.REST && look != Look.CURIOUS) {
+            if (look == Look.THINK) mix = Math.max(mix, f.focus);
+            if (look != Look.REST || old != Look.REST) {
                 // Interpolate lid and brow positions while the mouth retains discrete pixel shapes.
                 float amount = Math.min(1, mix * 1.55f + f.care());
                 outer = Mth.lerp(amount, 7, outer);
@@ -400,11 +485,23 @@ public final class NpcActing {
                 height -= .25f * grief;
             }
             if (look != Look.WEARY && look != Look.ALERT) height -= .51f * tired * (1 - strain);
-            outer -= f.focus * (left ? .64f : -.31f);
-            inner -= f.focus * (left ? .4f : 0);
+            float studying = look == Look.PUZZLED ? 0 : f.focus;
+            outer -= studying * (left ? .64f : -.31f);
+            inner -= studying * (left ? .4f : 0);
+            if (look == Look.WATCH) {
+                float leading = left ? -f.scan : f.scan;
+                outer -= .58f * leading;
+                height += .36f * leading;
+            }
+            if (look == Look.ANGRY) {
+                inner += .27f * f.breath;
+                height -= .18f * f.breath;
+            }
+            outer += .39f * f.sigh;
+            inner += .49f * f.sigh;
             if (look == Look.ALERT) {
                 outer += .73f * strain;
-                height += .24f * f.breath;
+                height += .24f * f.breath + .32f * f.startle;
             }
             inner = Mth.clamp(inner, 5.3f, 8);
             outer = Mth.clamp(outer, 5.3f, Math.min(8, inner + 1.88f));
@@ -420,7 +517,7 @@ public final class NpcActing {
                 if (Math.abs(inner - outer) > 1) rect(BROW, x + 1.5f, (inner + outer) / 2, 1, 1);
             }
 
-            if (near && (look == Look.SMILE || look == Look.RELIEF || f.shy > .2f)) {
+            if (near && (look == Look.SMILE || look == Look.RELIEF || look == Look.BASHFUL || f.shy > .2f)) {
                 rect(BLUSH, left ? x - .5f : x + 1.5f, glasses ? 12 : 11.5f, 3, .65f + .55f * f.shy);
             }
             if (close) {
@@ -432,14 +529,15 @@ public final class NpcActing {
             }
             height = Math.max(.75f, height * (1 - f.blink));
             float top = 11 - height;
-            float iris = x + 1 + Math.round(f.gazeX * 2) * .5f;
-            float irisHeight = Math.min(height, 2);
+            float pupil = look == Look.ALERT ? 1.55f - .22f * f.startle : 2;
+            float iris = x + (4-pupil)*.5f + Math.round(f.gazeX * 2) * .5f;
+            float irisHeight = Math.min(height, pupil);
             if (Math.abs(f.gazeY) > .42f && height >= 1.5f) irisHeight = Math.min(irisHeight, height - .5f);
             float irisTop = top + (height - irisHeight) * (.5f + .5f * f.gazeY);
             rect(WHITE, x, top, 4, height);
-            rect(INK, iris, irisTop, 2, irisHeight);
+            rect(INK, iris, irisTop, pupil, irisHeight);
             if (near) {
-                rect(IRIS, iris, irisTop + irisHeight * .55f, 2, irisHeight * .45f);
+                rect(IRIS, iris, irisTop + irisHeight * .55f, pupil, irisHeight * .45f);
                 if (irisHeight > 1.25f && look != Look.WEARY)
                     rect(SPARK, iris + .18f, irisTop + .15f, .56f, .56f);
                 if (!glasses && (height < 2 || look == Look.SAD))
@@ -459,6 +557,22 @@ public final class NpcActing {
                 rect(OPEN, 8 - width / 2, 12.5f, width, h);
                 if (h > 1.5f) rect(TONGUE, 7, 12.5f + h - .75f, 2, .75f);
                 if (width == 5) rect(SPARK, 6, 12.5f, 4, .75f);
+                return;
+            }
+            if (f.yawn > .18f) {
+                float h = .85f + 2.45f * f.yawn;
+                float w = 2 + 2 * f.yawn;
+                float top = 13.45f - 1.18f * f.yawn;
+                rect(OPEN, 8 - w/2, top + .5f, w, h - 1);
+                rect(OPEN, 8 - w/2 + .5f, top, w - 1, h);
+                if (f.yawn > .55f) {
+                    rect(SPARK, 7, top, 2, .55f);
+                    rect(TONGUE, 7, top + h - .75f, 2, .75f);
+                }
+                return;
+            }
+            if (f.sigh > .32f) {
+                rect(OPEN, 7, 13, 2, .7f + f.sigh);
                 return;
             }
             if (f.grief() > .4f && f.warmth() > .4f) {
@@ -495,7 +609,24 @@ public final class NpcActing {
                     rect(LIP, 5, 13, 1, .75f);
                     rect(LIP, 10, 13, 1, .75f);
                 }
-                case ANGRY -> rect(OPEN, 5, 13, 6, 1);
+                case ANGRY -> {
+                    rect(OPEN, 5, 13, 6, 1.45f);
+                    rect(SPARK, 5.55f, 13.25f, 4.9f, .58f);
+                }
+                case PUZZLED -> {
+                    rect(LIP, 6, 13.5f, 3, .8f);
+                    rect(LIP, 9, 12.85f, 1.5f, .85f);
+                }
+                case THINK -> {
+                    rect(LIP, 6, 13, 3.5f, 1);
+                    rect(LIP, 9.5f, 13.5f, .8f, .8f);
+                }
+                case WATCH -> rect(INK, 6, 13, 4, .87f);
+                case BASHFUL -> {
+                    rect(LIP, 6, 13.5f, 4, .85f);
+                    rect(LIP, 5, 12.8f, 1, .9f);
+                    rect(LIP, 10, 13.6f, 1, .72f);
+                }
                 case STRAIN -> {
                     rect(LIP, 5.5f, 13, 5, 1.25f);
                     rect(SPARK, 6, 13.25f, 4, .55f);

@@ -43,6 +43,8 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         double old=freshness(row);
         if (old==0) row=new CompoundTag();
         int n=row.getInt("Count");
+        boolean novelPlan=group.equals("Plan") && n==0 && book.contains("VerifiedExample")
+                && !book.getCompound("Advice").contains("Plan/"+key);
         double inertia=n==0 ? 0 : .52*old;
         row.putDouble("Cost",inertia*row.getDouble("Cost")+(1-inertia)*delta);
         row.putInt("Count",Math.min(1000000,n+1));
@@ -55,7 +57,13 @@ public abstract class NpcLessons<T extends PathfinderMob> {
                 var advice=book.getCompound("Advice");
                 String id=group+"/"+key;
                 if (advice.contains(id)) {
-                    NpcMentors.compare(book,advice.getCompound(id),group,key,ok,ticks,now(),world());
+                    var tip=advice.getCompound(id);
+                    if (tip.contains("ObservedAt") && !NpcDemonstration.observed(this,book,tip,id)) {
+                        tip.remove("ObservedAt");
+                        tip.remove("ObservedTicks");
+                    }
+                    int vote=NpcMentors.compare(book,tip,group,key,ok,ticks,now(),world());
+                    NpcDemonstration.tried(this,book,tip,id,vote,delta);
                     advice.remove(id);
                 }
             }
@@ -68,6 +76,11 @@ public abstract class NpcLessons<T extends PathfinderMob> {
             });
         }
         rows.put(key,row);
+        if (group.equals("Plan")) {
+            if (novelPlan) NpcDemonstration.checked(this,book,key,null,null,ok,delta);
+            if (ok && book.contains("ShowPupil"))
+                NpcDemonstration.finished(this,book,"Plan/"+key,ticks,null,null);
+        }
         book.putString(group+"Last",label+"  成功 "+row.getInt("Success")+"/"+row.getInt("Count")
                 +"  平均 "+row.getInt("Ticks")+" 刻"+(ok ? "" : "  上次受阻")
                 +(row.contains("Outcome") ? "  "+row.getString("Outcome") : ""));
@@ -76,7 +89,11 @@ public abstract class NpcLessons<T extends PathfinderMob> {
 
     protected double estimate(String group,String key) {
         var own=read(group,key);
-        if (own==null && (group.equals("Plan") || group.equals("Sales"))) return advice(group,key);
+        if (own==null && (group.equals("Plan") || group.equals("Sales"))) {
+            double heard=advice(group,key);
+            if (heard!=0 || group.equals("Sales")) return heard;
+            return NpcDemonstration.estimate(this,journal(false),key,null,null);
+        }
         return estimate(own);
     }
 
@@ -91,12 +108,13 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         long age=now()-tip.getLong("When");
         int ttl=group.equals("Road") ? ROAD_LIFE : HORIZON;
         if (age<0 || age>=ttl) return 0;
-        return Mth.clamp(tip.getDouble("Cost")*NpcMentors.weight(book,tip.getUUID("Teacher"),group,key,now()),-2,4)
+        double observed=NpcDemonstration.observed(this,book,tip,id)?1.25:1;
+        return Mth.clamp(observed*tip.getDouble("Cost")*NpcMentors.weight(book,tip.getUUID("Teacher"),group,key,now()),-2,4)
                 *(1-age/(double)ttl);
     }
 
     // Invoked only after a meeting. Never enumerate tips as candidate work, or pass a tip on as evidence.
-    String teach(NpcLessons<?> student) {
+    String teach(NpcLessons<?> student,NpcSocial teacher,NpcSocial pupil) {
         var source=journal(false);
         if (source==null || student.getClass()!=getClass() || self==student.self || self.level()!=student.self.level()
                 || !source.contains("Road") && !source.contains("Plan") && !source.contains("Sales")) return null;
@@ -151,6 +169,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         tip.putInt("Ticks",evidence.getInt("Ticks"));
         tips.put(chosen,tip);
         book.put("Advice",tips);
+        if (tip.getBoolean("ExpectedOK")) NpcDemonstration.arrange(teacher,pupil,chosen);
         if (chosen.startsWith("Sales/")) return "畅销货物";
         return chosen.startsWith("Road/") ? cost>0 ? "绕行" : "近路" : cost>0 ? "费时工序" : "省时工序";
     }
@@ -240,10 +259,13 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         if (row==null) {
             double heard=advice("Road",key);
             var book=journal(false);
-            if (heard!=0 || book==null || !book.contains("Approach")) return heard;
-            var clue=book.getCompound("Approach");
-            return clue.getBoolean("Repeated") && comparable(clue,from,to)
-                    ? 3*(1-(now()-clue.getLong("When"))/600.0) : 0;
+            if (heard!=0 || book==null) return heard;
+            if (book.contains("Approach")) {
+                var clue=book.getCompound("Approach");
+                if (clue.getBoolean("Repeated") && comparable(clue,from,to))
+                    return 3*(1-(now()-clue.getLong("When"))/600.0);
+            }
+            return NpcDemonstration.estimate(this,book,key,from,to);
         }
         return estimate(row)*Mth.clamp(1-(now()-row.getLong("When"))/(double)ROAD_LIFE,0,1);
     }
@@ -252,14 +274,22 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         if (ticks<=0 || journal(true)==null) return;
         String key=path(from,to);
         var last=read("Road",key);
+        var book=journal(false);
+        boolean novelRoad=last==null && book!=null && book.contains("VerifiedExample")
+                && !book.getCompound("Advice").contains("Road/"+key)
+                && !(book.getCompound("Approach").getBoolean("Repeated") && comparable(book.getCompound("Approach"),from,to));
         if (!reached && last!=null && !last.getBoolean("Open") && now()-last.getLong("When")<100) return;
         approach(from,to,reached);
         double travel=Math.max(5,(Math.sqrt(from.distSqr(to))-2)*5);
         // Evidence that a closed route has reopened supersedes the old obstruction.
         if (reached && last!=null && !last.getBoolean("Open")) last.putDouble("Cost",0);
-        record("Road",32,key,to.toShortString(),reached,ticks,
-                reached ? Mth.clamp((ticks-travel)/5,-3,10) : 21);
+        double delta=reached ? Mth.clamp((ticks-travel)/5,-3,10) : 21;
+        record("Road",32,key,to.toShortString(),reached,ticks,delta);
         read("Road",key).putBoolean("Open",reached);
-        journal(true).putString("RoadWorld",world());
+        book=journal(true);
+        book.putString("RoadWorld",world());
+        if (novelRoad) NpcDemonstration.checked(this,book,key,from,to,reached,delta);
+        if (reached && book.contains("ShowPupil"))
+            NpcDemonstration.finished(this,book,"Road/"+key,ticks,from,to);
     }
 }

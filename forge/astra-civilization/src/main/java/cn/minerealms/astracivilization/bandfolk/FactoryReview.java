@@ -18,10 +18,17 @@ final class FactoryReview {
         w.actor.putString("Message",w.job.getString("Reason"));
     }
 
+    static double usefulYield(double expected,int requested) {
+        int units=Math.max(1,requested);
+        return units/Math.max(1,Math.ceil(units/expected));
+    }
+
     static void compare(CrewOrder w,int choices,double cost,String steps,String next) {
         String forecast="比较 "+choices+" 个可行方案，预计单位成本 "+Math.round(cost)+"，采用 "+steps;
         if (!next.isEmpty()) forecast+="，备选 "+next;
         w.job.putString("Alternatives",forecast.substring(0,Math.min(360,forecast.length())));
+        cn.minerealms.astracivilization.storage.NpcReasoning.plan(w.hand,"联产",w.hand.blockPosition(),
+                steps.substring(0,Math.min(128,steps.length()))+"，再清点实际产出",choices);
     }
 
     // Same equipment, location, world and recipe only. A failed batch never modifies a recipe.
@@ -94,6 +101,13 @@ final class FactoryReview {
             text.add((task.getBoolean("Active")?"正在":"上次")+stage+" · "+CrewOrders.describe(task));
             if (task.contains("Reason")) text.add("最近调查  "+task.getString("Reason"));
             if (task.contains("Alternatives")) text.add(task.getString("Alternatives"));
+            if (task.contains("PowerPlan")) text.add("供电决策 "+task.getString("PowerPlan"));
+            if (task.contains("FuelReport")) text.add(task.getString("FuelReport"));
+            for (String role:CrewOrder.ROLES) {
+                var actor=task.getCompound(role);
+                if (actor.contains("LastResume")) text.add(role+" 已接回 "+actor.getInt("Resumes")+" 次，最近离岗 "
+                        +actor.getLong("AwayTicks")+" 刻。"+actor.getString("LastResume"));
+            }
             if (task.contains("Trail")) text.add(TaskTrace.summary(task));
         }
         var rows=book.getList("FactoryLessons",10);

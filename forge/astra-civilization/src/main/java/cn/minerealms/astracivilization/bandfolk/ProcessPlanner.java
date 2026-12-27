@@ -106,7 +106,7 @@ final class ProcessPlanner {
             double yield=liquid.isEmpty()?yieldOf(recipe,w.product):fluidYield(recipe,liquid);
             if (yield>0) {
                 var option=quote(p,recipe,w.product,yield,new ArrayList<>(List.of(
-                        liquid.isEmpty()?w.product.getItem():liquid.getFluid())),liquid);
+                        liquid.isEmpty()?w.product.getItem():liquid.getFluid())),liquid,w.job.getInt("Need"));
                 if (option!=null && option.lot().getInt("Depth")==1 && key.equals(option.lot().getString("Key"))
                         && recipe.id.toString().equals(option.lot().getString("Recipe"))) return option;
             }
@@ -136,7 +136,7 @@ final class ProcessPlanner {
                 return new Option(lot,0,src.key()+" 现货转运 "+amount+" mB");
             }
         }
-        var result=find(w.product,liquid,new ArrayList<>());
+        var result=find(w.product,liquid,new ArrayList<>(),w.job.getInt("Need"));
         if (result==null) {
             if (exhausted) faults.add("本轮规划预算已用完，请缩小范围或直接提供中间件");
             if (starved==null && unknown.isEmpty()) ColonyCycle.request(w,shortages);
@@ -158,7 +158,7 @@ final class ProcessPlanner {
         w.job.putLong("MinEU",minimum);
     }
 
-    private Option find(ItemStack target,FluidStack wanted,List<Object> path) {
+    private Option find(ItemStack target,FluidStack wanted,List<Object> path,int quantity) {
         boolean fluid=!wanted.isEmpty();
         Object key=fluid?wanted.getFluid():target.getItem();
         if (path.contains(key)) return null;
@@ -172,7 +172,7 @@ final class ProcessPlanner {
             for (var recipe:index.getOrDefault(key,List.of())) {
                 double yield=fluid?fluidYield(recipe,wanted):yieldOf(recipe,target);
                 if (yield<=0) continue;
-                var option=quote(p,recipe,target,yield,path,wanted);
+                var option=quote(p,recipe,target,yield,path,wanted,quantity);
                 if (option!=null) {
                     count++;
                     if (best==null || option.cost()<best.cost()) { second=best; best=option; }
@@ -232,7 +232,7 @@ final class ProcessPlanner {
         return expected;
     }
 
-    private Option quote(IndustryPort p,GTRecipe r,ItemStack target,double expected,List<Object> path,FluidStack liquid) {
+    private Option quote(IndustryPort p,GTRecipe r,ItemStack target,double expected,List<Object> path,FluidStack liquid,int quantity) {
         boolean fluid=!liquid.isEmpty();
         long eu=r.getInputEUt().getTotalEU();
         if (eu<=0 || r.getInputEUt().voltage()>p.voltage || !r.conditions.isEmpty() || r.tickInputs.size()!=1 || !r.tickOutputs.isEmpty()
@@ -283,8 +283,11 @@ final class ProcessPlanner {
         double base=eu*(double)r.duration;
         double risk=FactoryReview.risk(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),r.id.toString(),w.now,r.duration);
         double learned=MethodTrial.preference(w,p,r.id.toString());
+        // Compare useful yield, including the partly used final batch. The executor
+        // still orders just one real cycle and replans on the measured output.
+        double useful=FactoryReview.usefulYield(expected,quantity);
         double cost=(r.duration+risk+learned+FactoryOffice.delay(w,p,r.duration)+base/64+Math.max(0,base-p.energy)/8+scarcity+rows.size()*12
-                +CrewBrain.route(w.hand,p.at))/expected;
+                +CrewBrain.route(w.hand,p.at))/useful;
         StringJoiner partners=new StringJoiner("、");
         for (var raw:rows) {
             var row=(CompoundTag)raw;
@@ -302,7 +305,7 @@ final class ProcessPlanner {
                 Option leaf=null;
                 for (int i=0;i<Math.min(8,variants.length) && budget>0;i++) {
                     var alternative=workshop==null?null:workshop.bid(variants[i],part.amount(),false,path);
-                    var plan=find(variants[i],FluidStack.EMPTY,path);
+                    var plan=find(variants[i],FluidStack.EMPTY,path,part.amount());
                     if (alternative!=null && (plan==null || alternative.cost()<plan.cost())) plan=alternative;
                     var buy=unknown.isEmpty()?FactoryOffice.purchase(w,variants[i],part.amount()):null;
                     if (buy!=null && (plan==null || buy.cost()<plan.cost())) plan=buy;
@@ -314,13 +317,13 @@ final class ProcessPlanner {
                     return null;
                 }
                 if (next==null) next=leaf;
-                cost+=leaf.cost()+100;
+                cost+=(leaf.cost()*part.amount()+100)/useful;
             }
             for (var reagent:reagents) {
-                var upstream=find(ItemStack.EMPTY,reagent.kind(),path);
+                var upstream=find(ItemStack.EMPTY,reagent.kind(),path,reagent.amount());
                 if (upstream==null) return null;
                 if (next==null) next=upstream;
-                cost+=upstream.cost()+100;
+                cost+=(upstream.cost()*reagent.amount()+100)/useful;
             }
             next.lot().putInt("Depth",Math.max(path.size()+1,next.lot().getInt("Depth")));
             return new Option(next.lot(),cost,next.steps()+" → "+name);

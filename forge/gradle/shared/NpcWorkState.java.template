@@ -71,7 +71,7 @@ record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, Block
                     });
                 }
             }
-            boxes.sort(Comparator.comparingDouble((BlockPos p) -> p.distToCenterSqr(mob.position()))
+            boxes.sort(Comparator.comparingDouble((BlockPos p) -> NpcSpatial.cost(mob.position(), p))
                     .thenComparingLong(BlockPos::asLong));
             BlockPos unseenStore = null;
             for (var pos : boxes.stream().limit(LIMIT).toList()) {

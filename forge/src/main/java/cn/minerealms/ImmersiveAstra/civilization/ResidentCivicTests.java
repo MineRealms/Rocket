@@ -19,9 +19,30 @@ public final class ResidentCivicTests {
     // Some classes also implement hostile fauna with a null resident profile.
     @GameTest(template="drift_empty",batch="allCivilizations")
     public static void residentRoster(GameTestHelper t) {
+        // The empty template contains no floor. Keep both speakers inside the
+        // same loaded section, away from the edge of neighboring test fixtures.
+        var center=t.absolutePos(new BlockPos(18,3,15));
+        var place=center.offset(6-Math.floorMod(center.getX(),16),0,7-Math.floorMod(center.getZ(),16));
+        for (var p:BlockPos.betweenClosed(place.offset(-2,-1,-2),place.offset(4,-1,2))) {
+            t.getLevel().setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());
+            for (int h=1;h<=4;h++) t.getLevel().setBlockAndUpdate(p.above(h),Blocks.AIR.defaultBlockState());
+        }
+        var level=t.getLevel();
+        var chunk=new net.minecraft.world.level.ChunkPos(place);
+        boolean forced=level.setChunkForced(chunk.x,chunk.z,true);
+        // A block-accessible chunk can still have an inactive entity section.
+        // Wait for the actual index before the one-time, all-species perception pass.
+        t.startSequence().thenWaitUntil(()->t.assertTrue(level.isPositionEntityTicking(place)
+                && level.areEntitiesLoaded(chunk.toLong()),"Resident section is not active "+chunk))
+                .thenExecute(()->{
+                    try {checkRoster(t,place);}
+                    finally {if (forced) level.setChunkForced(chunk.x,chunk.z,false);}
+                }).thenSucceed();
+    }
+
+    private static void checkRoster(GameTestHelper t,BlockPos place) {
         var level=t.getLevel();
         level.setDayTime(3000);
-        var place=t.absolutePos(new BlockPos(5,3,5));
         var seen=new java.util.TreeSet<String>();
         for (var entry:net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getEntries()) {
             var id=entry.getKey().location();
@@ -39,18 +60,28 @@ public final class ResidentCivicTests {
             var partner=new ResidentMind(client);
             var pupil=new ResidentMind(resident);
             resident.moveTo(place.east(2),90,0);
+            resident.setYHeadRot(90);
+            resident.setOnGround(true);
             teacher.moveTo(place,-90,0);
+            teacher.setOnGround(true);
             teacher.setYHeadRot(-90);
             teacher.setXRot(0);
             boolean volunteer=ResidentBehavior.volunteer(resident);
             t.assertTrue(level.addFreshEntity(resident),"Could not index "+id);
             for (int i=0;i<3;i++) guide.social.receipt(mind,true);
             guide.route(place,place.north(6),true,4);
-            guide.social.idle(level,PathfinderMob.class,h->h==resident?mind:null);
+            var candidates=new java.util.HashSet<PathfinderMob>();
+            guide.social.idle(level,PathfinderMob.class,h->{
+                candidates.add(h);
+                return h==resident?mind:null;
+            });
             pupil.route(place,place.north(6),true,5);
             double credit=pupil.mentorWeight(teacher.getUUID(),"Road","");
             t.assertTrue(credit>1 && pupil.mentorWeight(teacher.getUUID(),"Plan","REPAIR")==1,
-                    "Missing subject-specific validation "+id+" "+mind.report());
+                    "Missing subject-specific validation "+id+" candidates="+candidates.size()
+                            +" indexed="+candidates.contains(resident)+" visible="+teacher.hasLineOfSight(resident)
+                            +"/"+resident.hasLineOfSight(teacher)+" place="+place+" "+mind.report()
+                            +" teacher="+guide.social.report());
             guide.social.helped(mind);
             t.assertTrue(mind.feeling().equals("感激"),"No visible gratitude "+id);
             var display=cn.minerealms.ImmersiveAstra.storage.ResidentPose.read(resident);
@@ -70,6 +101,8 @@ public final class ResidentCivicTests {
             NpcDeliberation.consider(resident,"核对物资","先检查库存。",true);
             var biography=mind.biography();
             t.assertTrue(biography.contains("朋友") && biography.contains("经历"),"Incomplete biography "+id);
+            cn.minerealms.ImmersiveAstra.storage.NpcReasoning.failed(resident,"HAUL",place,
+                    cn.minerealms.ImmersiveAstra.storage.NpcReasoning.Cause.PATH);
             var backup=resident.saveWithoutId(new net.minecraft.nbt.CompoundTag());
             resident.discard();
             var restored=(PathfinderMob)type.create(level);
@@ -79,6 +112,10 @@ public final class ResidentCivicTests {
                     && NpcDeliberation.familiarity(restored,"REPAIR")==0
                     && NpcDeliberation.report(restored).contains("核对物资")
                     && next.biography().equals(biography),"Lost individual decision history "+id);
+            t.assertTrue(cn.minerealms.ImmersiveAstra.storage.NpcReasoning.risk(restored,"HAUL",place)>0
+                    && cn.minerealms.ImmersiveAstra.storage.NpcReasoning.risk(restored,"AID",place)==0,"Lost context "+id);
+            cn.minerealms.ImmersiveAstra.storage.NpcReasoning.verified(restored,"HAUL",place);
+            t.assertTrue(cn.minerealms.ImmersiveAstra.storage.NpcReasoning.risk(restored,"HAUL",place)==0,"Stale risk "+id);
             var reloaded=cn.minerealms.ImmersiveAstra.storage.ResidentPose.read(restored);
             t.assertTrue(reloaded.mood().equals("RESCUE") && reloaded.gesture().equals("NONE") && !reloaded.speaking(),
                     "Missing expression or replayed transient motion "+id);
@@ -106,7 +143,6 @@ public final class ResidentCivicTests {
         com.mojang.logging.LogUtils.getLogger().info("RESIDENT80_RELOAD count={} goals=true biography=true skillTransfer=true",seen.size());
         com.mojang.logging.LogUtils.getLogger().info("RESIDENT58_MEMORIES count={} road=true repayment=true reconciliation=true emotionReload=true",seen.size());
         com.mojang.logging.LogUtils.getLogger().info("RESIDENT40_PROFILES count={} types={}",seen.size(),seen);
-        t.succeed();
     }
 
     @GameTest(template="drift_empty",batch="foreign38")

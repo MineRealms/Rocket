@@ -71,6 +71,13 @@ final class NpcExpression {
                 || d.getInt("Mood")<=-18 && now-d.getLong("MoodAt")<600;
     }
 
+    // The deadlines belong to the decisions, not the renderer. Reject future onsets
+    // after a world-clock rollback and never renew an expression by reading it.
+    private static boolean active(CompoundTag d,String key,long now,int duration) {
+        long end=d.getLong(key);
+        return end>now && end-now<=duration;
+    }
+
     static String visibleMood(PathfinderMob self,NpcSocial social,CompoundTag book,long now) {
         if (self.isSleeping()) return "CALM";
         if (self.isOnFire() || self.getAirSupply()<=0 || self.getHealth()<self.getMaxHealth()*.24f
@@ -79,6 +86,17 @@ final class NpcExpression {
         if (r==Reaction.HURT && now-book.getCompound(RECORD).getLong("Time")<30) return "HURT";
         if (self.getTarget()!=null && self.getTarget().isAlive())
             return self.getHealth()<self.getMaxHealth()*.46f && !social.veteran() ? "FEAR":"ANGER";
+        if (r==Reaction.HURT || r==Reaction.WITNESS || r==Reaction.LOSS || r==Reaction.COMFORT
+                || r==Reaction.RESCUE || r==Reaction.HELP) return r.name();
+        if (NpcConversation.justSawAssault(self,book,now)) return "WATCHFUL";
+        var root=self.getPersistentData();
+        if (root.contains("AstraDeliberation")) {
+            var d=root.getCompound("AstraDeliberation");
+            if (active(d,"EmbarrassedUntil",now,100)) return "EMBARRASSED";
+            if (active(d,"DoubtUntil",now,55)) return "DOUBT";
+            if (active(d,"RelievedUntil",now,60)) return "RELIEVED";
+            if (active(d,"ThinkUntil",now,28)) return "THINKING";
+        }
         if (r!=null) return r.name();
         if (grieving(book,now)) return "LOSS";
         if (self.getHealth()<self.getMaxHealth()*.5f || book.getInt("Stress")>=65
@@ -92,7 +110,7 @@ final class NpcExpression {
         if (self.isSleeping() || !self.isAlive()) return 0;
         int cues=grieving(book,now)?ResidentPose.GRIEF:0;
         boolean alarm=switch(mood) {
-            case "FEAR","HURT","ANGER","WITNESS" -> true;
+            case "FEAR","HURT","ANGER","WITNESS","WATCHFUL" -> true;
             default -> false;
         };
         long since=book.contains("HurtAt")?now-book.getLong("HurtAt"):Long.MAX_VALUE;
@@ -104,10 +122,10 @@ final class NpcExpression {
         if (mood.equals("RESCUE") || mood.equals("COMFORT") || mood.equals("AMENDS")
                 || (cues&ResidentPose.GRIEF)!=0 && (mood.equals("DELIVERY") || mood.equals("KEPT")))
             cues|=ResidentPose.WARMTH;
-        if (style==0) cues|=ResidentPose.SHY;
+        if (style==0 || mood.equals("EMBARRASSED")) cues|=ResidentPose.SHY;
         var data=self.getPersistentData();
-        boolean thinking=mood.equals("LEARNED") || data.contains("AstraDeliberation")
-                && data.getCompound("AstraDeliberation").getLong("ThinkUntil")>now;
+        boolean thinking=mood.equals("LEARNED") || mood.equals("THINKING") || data.contains("AstraDeliberation")
+                && active(data.getCompound("AstraDeliberation"),"ThinkUntil",now,28);
         if (data.contains(NpcTask.KEY)) {
             var work=data.getCompound(NpcTask.KEY);
             if (work.getBoolean("Active")) {
@@ -127,10 +145,17 @@ final class NpcExpression {
                 }
             }
         }
-        return thinking?cues|ResidentPose.THINK:cues;
+        return thinking && !mood.equals("RELIEVED") && !mood.equals("EMBARRASSED")?cues|ResidentPose.THINK:cues;
     }
 
-    static long onset(CompoundTag d,String key,long now) {
+    static long onset(PathfinderMob self,CompoundTag d,String key,long now) {
+        switch (key) {
+            case "WATCHFUL": return d.getCompound("SawAssault").getLong("At");
+            case "DOUBT": return self.getPersistentData().getCompound("AstraDeliberation").getLong("DoubtUntil")-55;
+            case "THINKING": return self.getPersistentData().getCompound("AstraDeliberation").getLong("ThinkUntil")-28;
+            case "RELIEVED": return self.getPersistentData().getCompound("AstraDeliberation").getLong("RelievedUntil")-60;
+            case "EMBARRASSED": return self.getPersistentData().getCompound("AstraDeliberation").getLong("EmbarrassedUntil")-100;
+        }
         var r=current(d,now);
         if (r!=null && r.name().equals(key)) return d.getCompound(RECORD).getLong("Time");
         return "LOSS".equals(key) && grieving(d,now) ? d.getLong("Mourning") : -1;
@@ -145,7 +170,12 @@ final class NpcExpression {
             long elapsed=now-d.getCompound(RECORD).getLong("Time");
             if (elapsed>r.duration*3/4) strength-=4;
             else if (elapsed>r.duration/2) strength-=2;
-        } else if (!urgent) strength="LOSS".equals(key)?(now-d.getLong("Mourning")<2400?8:5):7;
+        } else if (!urgent) strength=switch(key) {
+            case "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED" -> strength;
+            case "LOSS" -> now-d.getLong("Mourning")<2400?8:5;
+            case "JOY" -> style==0?8:11;
+            default -> 7;
+        };
         return strength;
     }
 

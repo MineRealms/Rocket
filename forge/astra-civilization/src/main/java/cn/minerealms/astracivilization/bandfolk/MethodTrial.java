@@ -2,6 +2,7 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 
@@ -20,6 +21,25 @@ final class MethodTrial {
                 +(mill.isAllowInputFromOutputSideFluids()?" 流体输出面可输入":"");
     }
 
+    // A player can build the same line around a corner. Rotate all horizontal ports
+    // together; neither a mirror nor changing just the inlet is a rotation.
+    private static String relative(Direction front,Direction side) {
+        if (side==null) return "-";
+        if (side.getAxis().isVertical()) return side.name();
+        return Integer.toString(Math.floorMod(side.get2DDataValue()-front.get2DDataValue(),4));
+    }
+
+    static String geometry(SimpleTieredMachine mill,int face) {
+        var front=mill.getFrontFacing();
+        if (front==null || front.getAxis().isVertical() || face<0 || face>5) return "";
+        var slots=mill.getCircuitInventory();
+        var circuit=slots==null || slots.getSlots()==0 ? ItemStack.EMPTY:slots.getStackInSlot(0);
+        return mill.getRecipeType()+"/"+mill.getOverclockVoltage()+"/"+circuit.save(new CompoundTag())
+             +"/"+relative(front,Direction.from3DDataValue(face))+"/"+relative(front,mill.getOutputFacingItems())
+             +"/"+relative(front,mill.getOutputFacingFluids())+"/"+mill.isAutoOutputItems()+"/"+mill.isAutoOutputFluids()
+             +"/"+mill.isAllowInputFromOutputSideItems()+"/"+mill.isAllowInputFromOutputSideFluids();
+    }
+
     static void teach(ServerLevel level,BandData.Band band,CompoundTag skills,String id,BlockPos at,ItemStack output) {
         teach(level,band,skills,id,at,output,null);
     }
@@ -34,6 +54,7 @@ final class MethodTrial {
                     || receipt!=null && !key.equals(receipt.getString("Key"))) continue;
             var row=new CompoundTag();
             row.putString("Setup",setup(mill,mark.getInt("Face")));
+            row.putString("Geometry",geometry(mill,mark.getInt("Face")));
             row.putString("Family",ProcedureMemory.signature(level,id));
             row.putString("Expected",WorkshopRecipes.id(output.getItem()));
             row.putLong("Taught",level.getGameTime());
@@ -162,11 +183,15 @@ final class MethodTrial {
         if (lessons.isEmpty()) return null;
         String setup=setup(mill,w.book.getCompound(port.key).getInt("Face"));
         String shape=ProcedureMemory.signature(w.level,id);
+        String layout=geometry(mill,w.book.getCompound(port.key).getInt("Face"));
         Lesson best=null;
         for (String k:lessons.getAllKeys()) {
             var row=lessons.getCompound(k);
             String example=legacy?k:row.getString("Example");
-            if (!methods.hasUUID(example) || !setup.equals(row.getString("Setup")) || !shape.equals(row.getString("Family"))) continue;
+            if (!methods.hasUUID(example) || !shape.equals(row.getString("Family"))) continue;
+            boolean turned=!setup.equals(row.getString("Setup"));
+            if (row.contains("Geometry") && !row.getString("Geometry").equals(layout)) continue;
+            if (turned && (layout.isEmpty() || !row.contains("Geometry") || row.hasUUID("Ticket") || shape.isEmpty())) continue;
             UUID teacher=legacy?methods.getUUID(example):row.hasUUID("Teacher")?row.getUUID("Teacher"):null;
             boolean exact=example.equals(id);
             if (row.hasUUID("Ticket")?(!exact || !unchanged(w.level,id,row)):shape.isEmpty()) continue;
@@ -174,9 +199,9 @@ final class MethodTrial {
                     || !exact && !shape.equals(ProcedureMemory.signature(w.level,example))
                     || row.contains("Guard") && !row.getString("Guard").equals(guard(w.level,example))) continue;
             var past=skills.getCompound("Practice").getCompound(teacher+"/"+id);
-            double cost=(exact?-3:-1)+TeachingEvidence.cost(w,teacher,TeachingEvidence.MACHINE)*.5;
+            double cost=(exact?-3:-1)+(turned?.75:0)+TeachingEvidence.cost(w,teacher,TeachingEvidence.MACHINE)*.5;
             if (setup.equals(past.getString("Setup")) && example.equals(past.getString("Example"))) {
-                if (!exact && past.getInt("Faults")>0 && w.now-past.getLong("Updated")<1200) continue;
+                if ((!exact || turned) && past.getInt("Faults")>0 && w.now-past.getLong("Updated")<1200) continue;
                 cost=adjust(cost,past);
             }
             if (best==null || cost<best.cost || cost==best.cost && teacher.compareTo(best.teacher)<0)
@@ -208,6 +233,8 @@ final class MethodTrial {
         var lesson=select(w,port,id);
         if (lesson==null) return;
         lot.putString("Practiced",lesson.setup);
+        if (port.machine instanceof SimpleTieredMachine mill)
+            lot.putString("PracticeLayout",geometry(mill,w.book.getCompound(port.key).getInt("Face")));
         lot.putString("Example",lesson.example);
         lot.putUUID("Instructor",lesson.teacher);
         lot.putLong("PracticeAt",w.now);
@@ -228,7 +255,8 @@ final class MethodTrial {
         if (cause==TeachingEvidence.Cause.METHOD || cause==TeachingEvidence.Cause.PASS) {
             var port=IndustryPort.open(w,lot.getString("Key"));
             if (port==null || !(port.machine instanceof SimpleTieredMachine mill) || port.at.asLong()!=lot.getLong("At")
-                    || !lot.getString("Practiced").equals(setup(mill,w.book.getCompound(port.key).getInt("Face"))))
+                    || !lot.getString("Practiced").equals(setup(mill,w.book.getCompound(port.key).getInt("Face")))
+                    || lot.contains("PracticeLayout") && !lot.getString("PracticeLayout").equals(geometry(mill,w.book.getCompound(port.key).getInt("Face"))))
                 cause=TeachingEvidence.Cause.EQUIPMENT;
         }
         long time=Math.max(1,w.now-lot.getLong("PracticeAt"));

@@ -43,6 +43,25 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public boolean reassuring() { return (cues & SOOTHE)!=0; }
     public boolean inConversation() { return (cues & TALK)!=0; }
     public boolean listening() { return inConversation() && !speaking; }
+    public boolean doubtful() { return mood.equals("DOUBT"); }
+    public boolean embarrassed() { return mood.equals("EMBARRASSED"); }
+    public boolean relieved() { return mood.equals("RELIEVED"); }
+    public boolean watchful() { return mood.equals("WATCHFUL"); }
+    public int conversationAge() {
+        return !inConversation() ? -1 : gestureAge + (speaking==((cues&ANSWER)!=0) ? TURN_TICKS : 0);
+    }
+    public boolean hasBearing() { return inConversation() && (cues>>>10)>0 && (cues>>>10)<=32; }
+    public float partnerYaw() {
+        if (!hasBearing()) return 0;
+        int sector=(cues>>>10)-1;
+        return (sector<16?sector:sector-32)*11.25f;
+    }
+    /** A yawn is a local performance, never a repeating gesture packet. */
+    public int yawnAge(int seed) {
+        if (!mood.equals("TIRED") || speaking || inConversation() || scanning() || !gesture.equals("NONE")) return -1;
+        int beat=age%(218+((seed>>>3)&127))-(4+(seed&7));
+        return beat>=0 && beat<41?beat:-1;
+    }
 
     float layer(int cue,float blend) {
         float before=(prior & (cue<<15))==0?0:1;
@@ -53,7 +72,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
 
     public static final ResidentPose CALM = new ResidentPose("CALM",0,200,1,"NONE",200,false);
     private static final String[] MOODS = { "CALM","HURT","WITNESS","LOSS","RESCUE","COMFORT","FRIEND",
-            "DELAY","KEPT","AMENDS","DELIVERY","LEARNED","HELP","FEAR","TIRED","ANGER","JOY" };
+            "DELAY","KEPT","AMENDS","DELIVERY","LEARNED","HELP","FEAR","TIRED","ANGER","JOY",
+            "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED" };
     private static final String[] GESTURES = {"NONE","NOD","SHAKE","POINT","COMFORT","WAVE","FLINCH","LOOK"};
     private static SimpleChannel channel;
     private static Function<PathfinderMob,NpcSocial> residents;
@@ -135,7 +155,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             if (mind==null) return CALM;
             int bits=state(actor,mind);
             long now=actor.level().getGameTime();
-            long start=NpcExpression.onset(mind.expressionBook(),key(bits),now);
+            long start=NpcExpression.onset(actor,mind.expressionBook(),key(bits),now);
             return unpack(bits,start<0 ? elapsed(actor,mind) : (int)Math.min(32000,now-start),motionAge(actor,mind));
         }
         var entry=Client.states.get(who);
@@ -161,15 +181,17 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             spoken=false;
             gesture="NONE";
         } else if (paired) {
+            // Paired turns share a clock, so the solo gesture's six epoch bits can carry
+            // a public facing instead. Keep the real beat for both sides of the exchange.
+            cues|=(bits>>>25&63)<<10;
             boolean responding=motion>=TURN_TICKS;
             motion%=TURN_TICKS;
             if (responding!=((cues&ANSWER)!=0)) {
                 spoken=false;
                 gesture="NOD";
-                motion=Math.max(0,motion-7);
             }
         }
-        return new ResidentPose(key(bits),((bits>>>5)&15)/15f,Math.min(age,32000),Math.min(2,(bits>>>9)&3),
+        return new ResidentPose(key(bits),((bits>>>5)&15)/15f,Math.max(age,0),Math.min(2,(bits>>>9)&3),
                 gesture,Math.min(motion,255),spoken,cues,prior,transition);
     }
 
@@ -234,7 +256,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         if (motion<(turn==0?36:TURN_TICKS*2) && !self.isSleeping()) {
             String action=thanks?"NOD":thinking?"LOOK":turn==0?s.visibleGesture:(turn&SOOTHE)!=0?"COMFORT":
                     (turn&ANSWER)!=0 || style<2?"NOD":"WAVE";
-            bits |= index(GESTURES,action)<<11 | (s.voiced?1<<14:0) | ((int)s.gestureAt&63)<<25;
+            bits |= index(GESTURES,action)<<11 | (s.voiced?1<<14:0);
+            if (turn==0) bits |= ((int)s.gestureAt&63)<<25;
         }
         return bits;
     }
@@ -256,7 +279,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     private static void update(PathfinderMob m,NpcSocial s,ServerPlayer initial) {
         int bits=state(m,s);
         long now=m.level().getGameTime();
-        long onset=NpcExpression.onset(s.expressionBook(),key(bits),now);
+        long onset=NpcExpression.onset(m,s.expressionBook(),key(bits),now);
         boolean restart=onset>=0 && onset!=s.visibleSince;
         if (bits==s.visibleState && !restart && initial==null) return;
         long since=s.visibleSince;
@@ -265,7 +288,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         int motion=motionAge(m,s);
         // Clients already expire a solo gesture locally. Only an early interruption or a change
         // to a persistent cue requires another transmission.
-        if (initial==null && !restart && motion>=36 && s.gestureAt>=0
+        if (initial==null && !restart && motion>=36 && s.gestureAt>=0 && (bits&(TALK<<15))==0
                 && ((bits^s.visibleState)&(FEATURES|((TALK|ANSWER)<<15)))==0) {
             s.visibleState=bits;
             return;

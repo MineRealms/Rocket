@@ -20,6 +20,7 @@ import cn.minerealms.ImmersiveAstra.storage.NpcLoot;
 import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
 import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
 import cn.minerealms.ImmersiveAstra.storage.NpcStoragePath;
+import cn.minerealms.ImmersiveAstra.storage.NpcSpatial;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -917,7 +918,8 @@ public final class ResidentBehavior {
             for (var point:stores.stream().limit(12).toList()) {
                 if (!level.hasChunkAt(point) || !local(point)) continue;
                 int delay=NpcStoragePath.delay(level,mob,point);
-                ranked.add(new Stop(point,learning.storeCost(point)+.23*delay));
+                double stairs = NpcSpatial.floorCost(mob.position(), point);
+                ranked.add(new Stop(point,learning.storeCost(point)+.23*delay+stairs));
             }
             ranked.sort(Comparator.comparingDouble(Stop::cost));
             for (var candidate:ranked) {
@@ -944,7 +946,7 @@ public final class ResidentBehavior {
 
         private boolean plan(BlockPos pos, int distance) {
             var candidate = distance == 0 && mob.getNavigation() instanceof NpcGroundNavigation ground
-                    && !pos.closerToCenterThan(mob.position(), 8) ? ground.workPath(java.util.Set.of(pos))
+                    ? ground.workPath(java.util.Set.of(pos))
                     : mob.getNavigation().createPath(pos, distance);
             if (candidate == null || !candidate.canReach() || candidate.isDone()) return false;
             route = candidate;

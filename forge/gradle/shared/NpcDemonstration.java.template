@@ -1,0 +1,188 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** A single, reciprocal invitation to watch the next real repetition of one technique.
+ * The observer gains no stock, work credit, order, exact route or new recipe. */
+final class NpcDemonstration {
+    private NpcDemonstration() {}
+    private static final String LEARN="WatchTeacher", TEACH="ShowPupil", EXAMPLE="VerifiedExample";
+
+    private static boolean current(CompoundTag d,NpcSocial mind) {
+        var self=mind.speaker();
+        long elapsed=self.level().getGameTime()-d.getLong("At");
+        return d.hasUUID("Who") && elapsed>=0 && elapsed<6000
+                && d.getString("World").equals(self.level().dimension().location().toString())
+                && d.getString("Group").equals(mind.identity().civic.scope());
+    }
+
+    private static CompoundTag plan(NpcSocial owner,UUID peer,String task) {
+        var p=new CompoundTag();
+        p.putLong("At",owner.speaker().level().getGameTime());
+        p.putUUID("Who",peer);
+        p.putString("World",owner.speaker().level().dimension().location().toString());
+        p.putString("Group",owner.identity().civic.scope());
+        p.putString("Task",task);
+        return p;
+    }
+
+    static void arrange(NpcSocial teacher,NpcSocial pupil,String task) {
+        if (task.startsWith("Sales/") || teacher.speaker().isSilent() || pupil.speaker().isSilent()
+                || pupil.promises.unreliable(teacher.speaker().getUUID())) return;
+        var first=teacher.lessons().journal(false);
+        var second=pupil.lessons().journal(false);
+        if (first==null || second==null) return;
+        var a=first.getCompound(TEACH);
+        var b=second.getCompound(LEARN);
+        var guide=teacher.speaker().getUUID();
+        var novice=pupil.speaker().getUUID();
+        if (current(a,teacher) && !a.getUUID("Who").equals(novice)
+                || current(b,pupil) && !b.getUUID("Who").equals(guide)) return;
+        first.put(TEACH,plan(teacher,novice,task));
+        second.put(LEARN,plan(pupil,guide,task));
+    }
+
+    static boolean partner(NpcSocial self,UUID who) {
+        if (self.lessons()==null) return false;
+        var book=self.lessons().journal(false);
+        if (book==null) return false;
+        return matches(book,TEACH,self,who) || matches(book,LEARN,self,who);
+    }
+
+    private static boolean matches(CompoundTag book,String key,NpcSocial owner,UUID id) {
+        if (!book.contains(key)) return false;
+        var d=book.getCompound(key);
+        return current(d,owner) && id.equals(d.getUUID("Who")) && owner.friend(id) && !owner.promises.unreliable(id);
+    }
+
+    static String status(NpcSocial mind) {
+        if (mind.lessons()==null) return "";
+        var book=mind.lessons().journal(false);
+        if (book==null) return "";
+        var d=book.getCompound(LEARN);
+        if (current(d,mind) && mind.friend(d.getUUID("Who"))) {
+            var tip=book.getCompound("Advice").getCompound(d.getString("Task"));
+            if (tip.contains("ObservedAt")) return "，已观摩，等亲试";
+            if (tip.hasUUID("Teacher")) return "，跟师学艺";
+        }
+        var apprentice=book.getCompound(TEACH);
+        return current(apprentice,mind) && mind.friend(apprentice.getUUID("Who"))?"，约好示范":"";
+    }
+
+    private static boolean seesArrival(PathfinderMob pupil,ServerLevel level,BlockPos end) {
+        if (!level.hasChunkAt(end)) return false;
+        var ray=level.clip(new net.minecraft.world.level.ClipContext(pupil.getEyePosition(),
+                net.minecraft.world.phys.Vec3.atCenterOf(end),net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE,pupil));
+        return ray.getType()==net.minecraft.world.phys.HitResult.Type.MISS || ray.getBlockPos().equals(end);
+    }
+
+    // One previously agreed UUID, only on a matching completion. No spectator search.
+    static void finished(NpcLessons<?> source,CompoundTag journal,String task,int ticks,BlockPos from,BlockPos to) {
+        if (!journal.contains(TEACH) || !(source.self.level() instanceof ServerLevel level)) return;
+        var plan=journal.getCompound(TEACH);
+        if (!plan.hasUUID("Who") || !task.equals(plan.getString("Task")) || source.now()<=plan.getLong("At")) return;
+        var teacher=ResidentPose.resident(source.self);
+        if (teacher==null || teacher.lessons()==null || teacher.lessons().journal(false)!=journal || !current(plan,teacher)) {
+            journal.remove(TEACH);
+            return;
+        }
+        if (!(level.getEntity(plan.getUUID("Who")) instanceof PathfinderMob peer)
+                || source.self.distanceToSqr(peer)>9 || to!=null && source.self.blockPosition().distSqr(to)>9) return;
+        var pupil=ResidentPose.resident(peer);
+        if (pupil==null || pupil.lessons()==null || pupil.lessons().getClass()!=source.getClass()
+                || !pupil.observes(teacher) || to!=null && !seesArrival(peer,level,to)) return;
+        var book=pupil.lessons().journal(false);
+        if (book==null || !matches(book,LEARN,pupil,source.self.getUUID())) return;
+        var expected=book.getCompound(LEARN);
+        if (!task.equals(expected.getString("Task")) || plan.getLong("At")!=expected.getLong("At")) return;
+        var tip=book.getCompound("Advice").getCompound(task);
+        if (!tip.hasUUID("Teacher") || !source.self.getUUID().equals(tip.getUUID("Teacher"))
+                || !tip.getBoolean("ExpectedOK") || !source.world().equals(tip.getString("World"))
+                || tip.getLong("When")>source.now() || source.now()-tip.getLong("When")>=(from==null?NpcLessons.HORIZON:6000))
+            return;
+        if (from!=null) {
+            tip.putLong("Start",from.asLong());
+            tip.putLong("Dest",to.asLong());
+        }
+        tip.putLong("ObservedAt",source.now());
+        tip.putInt("ObservedTicks",ticks);
+        journal.remove(TEACH);
+        pupil.family.record("OBSERVED",source.self.getUUID());
+        pupil.calling.decision("亲眼看到师傅完成这一步，等自己做过再判断");
+        teacher.calling.decision("当着徒弟做了一次，等他自己试试");
+        NpcExpression.gesture(peer,"NOD");
+    }
+
+    static boolean observed(NpcLessons<?> student,CompoundTag book,CompoundTag tip,String task) {
+        if (!tip.contains("ObservedAt") || !tip.hasUUID("Teacher") || student.now()<tip.getLong("ObservedAt")
+                || student.now()-tip.getLong("ObservedAt")>=6000 || !book.contains(LEARN)) return false;
+        var d=book.getCompound(LEARN);
+        var learner=ResidentPose.resident(student.self);
+        return learner!=null && current(d,learner) && task.equals(d.getString("Task"))
+                && tip.getUUID("Teacher").equals(d.getUUID("Who")) && learner.friend(d.getUUID("Who"));
+    }
+
+    // Only the learner's matching trial can turn an observed result into a transferable clue.
+    static void tried(NpcLessons<?> student,CompoundTag book,CompoundTag tip,String task,int vote,double delta) {
+        if (!book.contains(LEARN)) return;
+        var d=book.getCompound(LEARN);
+        if (!task.equals(d.getString("Task"))) return;
+        boolean witnessed=observed(student,book,tip,task);
+        book.remove(LEARN);
+        if (!witnessed || vote<=0
+                || !Double.isFinite(delta) || Math.abs(delta)<.2 || Math.signum(delta)!=Math.signum(tip.getDouble("Cost"))) return;
+        var learner=ResidentPose.resident(student.self);
+        if (learner==null) return;
+        var example=d.copy();
+        example.putLong("At",student.now());
+        example.putDouble("Cost",Math.signum(delta)*Math.min(.65,Math.abs(delta)*.15));
+        if (tip.contains("Start") && tip.contains("Dest")) {
+            example.putLong("Start",tip.getLong("Start"));
+            example.putLong("Dest",tip.getLong("Dest"));
+        }
+        book.put(EXAMPLE,example);
+        learner.family.record("VERIFIED",d.getUUID("Who"));
+        learner.calling.decision("示范和实做结果一致，下次会比较相近的条件");
+    }
+
+    private static boolean comparable(CompoundTag example,BlockPos from,BlockPos to) {
+        if (!example.contains("Dest") || example.getLong("Start")!=from.asLong()) return false;
+        var prior=BlockPos.of(example.getLong("Dest"));
+        return !to.equals(prior) && to.getY()==prior.getY() && to.distSqr(prior)<=4
+                && from.distSqr(to)>=16 && from.distSqr(prior)>=16;
+    }
+
+    private static boolean similar(String task,String key) {
+        // Both CrewBrain jobs bring already committed material to the lead worker.
+        // Different recipes, machines and safety-critical deliveries never generalize.
+        return task.equals("Plan/crew/协作补缺") && key.equals("crew/联产备料")
+                || task.equals("Plan/crew/联产备料") && key.equals("crew/协作补缺");
+    }
+
+    static double estimate(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to) {
+        if (book==null || !book.contains(EXAMPLE)) return 0;
+        var d=book.getCompound(EXAMPLE);
+        if (from==null?!similar(d.getString("Task"),key):!comparable(d,from,to)) return 0;
+        var owner=ResidentPose.resident(learner.self);
+        if (owner==null || !current(d,owner)) return 0;
+        return d.getDouble("Cost")*(1-(learner.now()-d.getLong("At"))/6000.0);
+    }
+
+    static void checked(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to,boolean ok,double delta) {
+        if (!book.contains(EXAMPLE)) return;
+        var d=book.getCompound(EXAMPLE);
+        if (from==null?!similar(d.getString("Task"),key):!comparable(d,from,to)) return;
+        book.remove(EXAMPLE);
+        var owner=ResidentPose.resident(learner.self);
+        if (owner==null || !current(d,owner)) return;
+        if (ok && Math.signum(delta)==Math.signum(d.getDouble("Cost"))) {
+            owner.family.record("TRANSFER",d.getUUID("Who"));
+            owner.calling.decision("相似条件也试过了，今后按这一次的结果判断");
+        } else owner.calling.decision("这次的条件不同，停止套用以前的经验");
+    }
+}

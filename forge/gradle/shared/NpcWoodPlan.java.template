@@ -163,6 +163,52 @@ final class NpcWoodPlan {
     private final Map<Item, NpcExperience.Estimate> processing = new HashMap<>();
     private final List<Stock> stock = new ArrayList<>();
     private final Need goal;
+    private int options;
+    int options() { return Math.max(1,options); }
+
+    // Ladders accept generic sticks. Compare real plank recipes and observed lots,
+    // so one spare oak plank cannot mask a complete spruce supply.
+    private Item stickTimber(ServerLevel level) {
+        int sticks=state.inventory().getOrDefault(Items.STICK,0);
+        var ladder=recipes.get(goal.item);
+        int batches=(goal.count+ladder.output.count-1)/ladder.output.count;
+        for (var source:state.sources()) if (source.item==Items.STICK) sticks+=source.count;
+        int demand=Math.max(1,batches*ladder.inputs.get(0).count-sticks);
+        Item best=Items.OAK_PLANKS;
+        double low=Double.POSITIVE_INFINITY;
+        for (var group:TIMBER.entrySet()) {
+            Item plank=group.getKey();
+            if (!available(plank) && group.getValue().stream().noneMatch(this::available)) continue;
+            Make stick=recipe(level,Items.STICK,new Pattern(plank,"P..P"));
+            if (stick==null) continue;
+            int need=stick.inputs.get(0).count*((demand+stick.output.count-1)/stick.output.count);
+            int onHand=state.inventory().getOrDefault(plank,0);
+            int stock=onHand;
+            double distance=onHand>=need?0:Double.POSITIVE_INFINITY;
+            for (var s:state.sources()) if (s.item==plank) {
+                stock+=s.count;
+                distance=Math.min(distance,travel(state.here(),s.pos));
+            }
+            int basic=stock;
+            if (stock<need) for (var log:group.getValue()) {
+                if (!available(log)) continue;
+                var cut=recipe(level,plank,new Pattern(log,"P"));
+                if (cut==null) continue;
+                int held=state.inventory().getOrDefault(log,0);
+                if (held>0) distance=0;
+                stock+=held*cut.output.count;
+                for (var s:state.sources()) if (s.item==log) {
+                    stock+=s.count*cut.output.count;
+                    distance=Math.min(distance,travel(state.here(),s.pos));
+                }
+            }
+            if (stock==0) continue;
+            options++;
+            double cost=1000.0*Math.max(0,need-stock)+distance+(basic<need?6:0);
+            if (cost<low) { low=cost; best=plank; }
+        }
+        return best;
+    }
 
     NpcWoodPlan(ServerLevel level, NpcWorkState state, Need goal, boolean manufacture, NpcExperience experience) {
         this.state = state;
@@ -176,9 +222,7 @@ final class NpcWoodPlan {
             var pattern = PATTERNS.get(item);
             if (item == Items.STICK && goal.item != Items.STICK) {
                 Item planks = PATTERNS.get(goal.item).ingredient;
-                if (planks == Items.STICK) planks = TIMBER.keySet().stream()
-                        .filter(p -> available(p) || TIMBER.get(p).stream().anyMatch(this::available))
-                        .findFirst().orElse(Items.OAK_PLANKS);
+                if (planks == Items.STICK) planks = stickTimber(level);
                 pattern = new Pattern(planks, "P..P");
             }
             if (!manufacture || pattern == null) continue;
@@ -209,7 +253,7 @@ final class NpcWoodPlan {
             int index = i;
             Item key = chain.get(i);
             state.sources().stream().filter(s -> equivalent(key, s.item))
-                    .sorted(Comparator.comparingDouble(s -> state.here().distSqr(s.pos))).limit(8)
+                    .sorted(Comparator.comparingDouble(s -> travel(state.here(),s.pos)+staleness(s))).limit(8)
                     .forEach(s -> stock.add(new Stock(index, s, experience.estimate(
                             s.drop == null ? NpcTask.Action.FETCH : NpcTask.Action.PICK_UP, s.item, s.pos))));
         }
@@ -223,6 +267,10 @@ final class NpcWoodPlan {
 
     private boolean available(Item item) {
         return state.inventory().containsKey(item) || state.sources().stream().anyMatch(s -> s.item == item);
+    }
+
+    private double staleness(Source source) {
+        return Math.min(12,Math.max(0,state.tick()-source.observed)/12.0);
     }
 
     private int[] required(int[] held) {
@@ -260,12 +308,16 @@ final class NpcWoodPlan {
                 return new Request(new Need(chain.get(i), missing[i]));
         }
         var open = new PriorityQueue<Node>(Comparator.comparingDouble(Node::elapsed));
+        // All operations have positive cost. Equivalent spent sources, inventory and
+        // position have the same possible future regardless of craft/fetch ordering.
+        var visited = new HashSet<Position>();
         open.add(new Node(state.here(), held, 0, 0, null));
         double best = Double.POSITIVE_INFINITY;
         Step chosen = null;
         for (int expanded = 0; expanded < 128 && !open.isEmpty(); expanded++) {
             var node = open.remove();
             if (node.elapsed >= best) break;
+            if (!visited.add(new Position(node.pos,node.used,node.held))) continue;
             if (node.held[0] >= goal.count) {
                 double cost = node.elapsed + travel(node.pos, state.destination());
                 if (cost < best) {
@@ -278,6 +330,7 @@ final class NpcWoodPlan {
             for (int i = 0; i < chain.size(); i++) {
                 var action = recipes.get(chain.get(i));
                 if (needed[i] == 0 || !canMake(action, node.held)) continue;
+                if (node.first==null) options++;
                 int[] next = node.held.clone();
                 for (var input : action.inputs) next[chain.indexOf(input.item)] -= input.count;
                 next[i] += action.output.count;
@@ -290,10 +343,11 @@ final class NpcWoodPlan {
                 var source = entry.source;
                 int amount = Math.min(needed[entry.index], source.count);
                 if (amount == 0) continue;
+                if (node.first==null) options++;
                 var action = new Fetch(source, amount);
                 int[] next = node.held.clone();
                 next[entry.index] += amount;
-                double estimate = entry.estimate.cost(action.ticks() + travel(node.pos, source.pos));
+                double estimate = entry.estimate.cost(action.ticks() + travel(node.pos, source.pos))+staleness(source);
                 open.add(node.after(action, source.pos, next, node.used | bit, estimate));
             }
         }
@@ -310,6 +364,16 @@ final class NpcWoodPlan {
             if (amount > 0) return new Fetch(entry.source, amount);
         }
         throw new IllegalStateException("Inconsistent workshop inventory");
+    }
+
+    // held[] belongs to a search node and is never mutated after enqueue.
+    private record Position(BlockPos pos,long used,int[] held) {
+        @Override public int hashCode() {
+            return 31*(31*pos.hashCode()+Long.hashCode(used))+java.util.Arrays.hashCode(held);
+        }
+        @Override public boolean equals(Object value) {
+            return value instanceof Position p && p.used==used && p.pos.equals(pos) && java.util.Arrays.equals(p.held,held);
+        }
     }
 
     private static double travel(BlockPos from, BlockPos to) {

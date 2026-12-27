@@ -190,7 +190,7 @@ final class Response {
         var stats=book.getCompound("ResponseLog");
         return "\n互助 "+book.getCompound("Responders").size()+" 人 "+stats.getString("Status")
                 +"\n累计补电 "+stats.getLong("EU")+" EU / "+stats.getLong("FE")+" FE，补液 "+stats.getInt("Fluid")
-                +" mB，供氧恢复 "+stats.getInt("Restored")+" 次，救援换装 "+stats.getInt("Rescued")+"，维护 "+stats.getInt("Repairs")+"，协产 "+stats.getInt("Produced")+" 批";
+                +" mB，供氧恢复 "+stats.getInt("Restored")+" 次，救援换装 "+stats.getInt("Rescued")+"，维护 "+stats.getInt("Repairs")+"，协产 "+stats.getInt("Produced")+" 批，接力 "+stats.getInt("Relays")+" 次";
     }
 
     // Cache only the dimension key. Never keep an entity or a level alive, never load a chunk to find a helper.

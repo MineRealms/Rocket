@@ -1,0 +1,151 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Set;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.Vec3;
+
+/** Per navigator, world-local and transient. Never resolves a route by loading a chunk. */
+public final class NpcSpatial {
+    private static final int TRAIL_LIMIT = 36;
+    private final ArrayList<BlockPos> trail = new ArrayList<>();
+    private final ArrayList<Failure> failures = new ArrayList<>();
+    private long lastWalk;
+
+    private record Failure(BlockPos from, BlockPos to, long until, int signature, int count) {}
+
+    // Cost only ranks work leads. Actual access still needs a path, reach and sight.
+    public static double cost(Vec3 here, BlockPos site) {
+        return Math.sqrt(site.distToCenterSqr(here)) + floorCost(here, site);
+    }
+
+    public static double floorCost(Vec3 here, BlockPos site) {
+        double dy = Math.abs(site.getY() - net.minecraft.util.Mth.floor(here.y));
+        return Math.max(0, dy - 1) * 2;
+    }
+
+    // Vanilla uses the air node above a lower slab even though the feet are inside its block cell.
+    public static BlockPos feet(Mob mob) {
+        var here = mob.blockPosition();
+        if (mob.getY() - here.getY() < .01 || !mob.level().hasChunkAt(here)) return here;
+        var floor = mob.level().getBlockState(here);
+        if ((floor.is(BlockTags.SLABS) || floor.is(BlockTags.STAIRS) || floor.is(Blocks.DIRT_PATH)
+                || floor.is(Blocks.FARMLAND)) && Math.abs(mob.getY() - WalkNodeEvaluator.getFloorLevel(mob.level(),here.above())) < .55)
+            return here.above();
+        return here;
+    }
+
+    public static boolean loaded(Level level, BlockPos a, BlockPos b) {
+        return level.hasChunksAt(Math.min(a.getX(), b.getX()), Math.min(a.getZ(), b.getZ()),
+                Math.max(a.getX(), b.getX()), Math.max(a.getZ(), b.getZ()));
+    }
+
+    private static boolean hazard(BlockState state) {
+        return state.is(BlockTags.FIRE) || state.is(Blocks.MAGMA_BLOCK) || state.is(Blocks.CACTUS)
+                || state.is(Blocks.CAMPFIRE) || state.is(Blocks.SOUL_CAMPFIRE) || state.is(Blocks.LAVA)
+                || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SWEET_BERRY_BUSH);
+    }
+
+    /** Candidate feet on a solid block or tread. This grants no build or inventory permission. */
+    public static boolean footing(Level level, BlockPos feet) {
+        if (!level.hasChunkAt(feet) || !level.getWorldBorder().isWithinBounds(feet)) return false;
+        var floor = feet.below();
+        var state = level.getBlockState(floor);
+        if (state.isAir() || hazard(state) || !(state.isFaceSturdy(level, floor, Direction.UP)
+                || state.is(BlockTags.STAIRS) || state.is(BlockTags.SLABS)
+                || state.is(Blocks.DIRT_PATH) || state.is(Blocks.FARMLAND))) return false;
+        var lower = level.getBlockState(feet);
+        var upper = level.getBlockState(feet.above());
+        return lower.getFluidState().isEmpty() && upper.getFluidState().isEmpty() && !hazard(lower) && !hazard(upper);
+    }
+
+    private static int scene(Level level, BlockPos at) {
+        return 31 * (31 * level.getBlockState(at.below()).hashCode() + level.getBlockState(at).hashCode())
+                + level.getBlockState(at.above()).hashCode();
+    }
+
+    void avoid(Level level, BlockPos from, BlockPos to, int ticks) {
+        if (from.equals(to) || !loaded(level, from, to)) return;
+        int signature = 31 * scene(level, from) + scene(level, to);
+        int count = 1;
+        long now = level.getGameTime();
+        for (int i = failures.size() - 1; i >= 0; i--) {
+            var old = failures.get(i);
+            if (old.from.equals(from) && old.to.equals(to)) {
+                if (old.signature == signature && now < old.until + 200) count = Math.min(3, old.count + 1);
+                failures.remove(i);
+            }
+        }
+        if (failures.size() == 8) failures.remove(0);
+        failures.add(new Failure(from.immutable(), to.immutable(), now + Math.min(480, ticks * count), signature, count));
+    }
+
+    boolean avoids(Level level, BlockPos from, BlockPos to) {
+        for (int i = failures.size() - 1; i >= 0; i--) {
+            var bad = failures.get(i);
+            if (!bad.to.equals(to) || !bad.from.equals(from)) continue;
+            if (level.getGameTime() >= bad.until) return false;
+            if (!loaded(level, from, to) || 31 * scene(level, from) + scene(level, to) == bad.signature) return true;
+            failures.remove(i);
+        }
+        return false;
+    }
+
+    void walked(Level level, BlockPos feet) {
+        long now = level.getGameTime();
+        if (!trail.isEmpty() && (now - lastWalk > 600 || !trail.get(trail.size()-1).closerThan(feet, 2))) trail.clear();
+        lastWalk = now;
+        if (!trail.isEmpty() && trail.get(trail.size()-1).equals(feet)) return;
+        int prior = trail.lastIndexOf(feet);
+        if (prior >= 0) {
+            trail.subList(prior + 1, trail.size()).clear();
+            return;
+        }
+        if (trail.size() == TRAIL_LIMIT) trail.remove(0);
+        trail.add(feet.immutable());
+    }
+
+    // A reverse journey is an optimization, never authority to walk through changed terrain.
+    // Diagonal corners, gates, missing support and new obstructions go to the vanilla planner.
+    @Nullable Path reverse(Mob mob, Set<BlockPos> sites, @Nullable Predicate<Block> avoid) {
+        var level = mob.level();
+        if (trail.size() < 3 || level.getGameTime() - lastWalk > 600 || !mob.onGround()
+                || mob.getBbWidth() > 1 || mob.getBbHeight() > 2) return null;
+        int start = trail.lastIndexOf(feet(mob));
+        int end = start - 1;
+        while (end >= 0 && !sites.contains(trail.get(end))) end--;
+        if (end < 0 || start - end < 2 || start - end > 2 * cost(mob.position(), trail.get(end)) + 6) return null;
+        var nodes = new ArrayList<Node>(start - end + 1);
+        BlockPos previous = null;
+        for (int i = start; i >= end; i--) {
+            var at = trail.get(i);
+            if (!footing(level, at) || !mob.isWithinRestriction(at)
+                    || avoid != null && (avoid.test(level.getBlockState(at).getBlock())
+                    || avoid.test(level.getBlockState(at.below()).getBlock()))) return null;
+            if (previous != null && (Math.abs(at.getX() - previous.getX()) + Math.abs(at.getZ() - previous.getZ()) != 1
+                    || Math.abs(at.getY() - previous.getY()) > 1 || avoids(level, previous, at))) return null;
+            var feet = Vec3.atBottomCenterOf(at).with(Direction.Axis.Y, WalkNodeEvaluator.getFloorLevel(level, at));
+            var bounds = mob.getBoundingBox().move(feet.subtract(mob.position()));
+            if (level.getBlockCollisions(mob, bounds).iterator().hasNext()) return null;
+            if (previous != null && previous.getY() > at.getY()
+                    && level.getBlockCollisions(mob, bounds.move(0, 1, 0)).iterator().hasNext()) return null;
+            if (previous != null && previous.getY() < at.getY()
+                    && !level.getBlockState(previous.above(2)).getCollisionShape(level, previous.above(2)).isEmpty()) return null;
+            nodes.add(new Node(at.getX(), at.getY(), at.getZ()));
+            previous = at;
+        }
+        return new Path(nodes, trail.get(end), true);
+    }
+}

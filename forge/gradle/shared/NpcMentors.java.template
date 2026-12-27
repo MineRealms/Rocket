@@ -18,7 +18,7 @@ final class NpcMentors {
             case "AID" -> "急救";
             case "FARM" -> "耕作";
             case "REPAIR" -> "修缮";
-            case "HAUL","DELIVER" -> "搬运";
+            case "HAUL","DELIVER","crew/协作补缺","crew/联产备料" -> "搬运";
             default -> "工序";
         };
     }
@@ -36,10 +36,11 @@ final class NpcMentors {
         return 1+Mth.clamp(row.getInt("Score"),-4,4)*.16*(1-age/(double)FADE);
     }
 
-    static void compare(CompoundTag book,CompoundTag tip,String group,String key,
+    static int compare(CompoundTag book,CompoundTag tip,String group,String key,
                         boolean ok,int ticks,long now,String world) {
         if (!tip.hasUUID("Teacher") || !tip.contains("ExpectedOK") || !tip.getString("World").equals(world)
-                || now<tip.getLong("Heard") || now-tip.getLong("When")>=(group.equals("Road")?6000:NpcLessons.HORIZON)) return;
+                || now<tip.getLong("Heard") || now<tip.getLong("When")
+                || now-tip.getLong("When")>=(group.equals("Road")?6000:NpcLessons.HORIZON)) return 0;
         var tutor=tip.getUUID("Teacher");
         var area=subject(group,key);
         var grades=book.getCompound("Mentors");
@@ -49,7 +50,7 @@ final class NpcMentors {
                     .ifPresent(grades::remove);
         var row=grades.getCompound(id);
         if (now-row.getLong("At")>=FADE) row=new CompoundTag();
-        int expected=Math.max(1,tip.getInt("Ticks"));
+        int expected=Math.max(1,tip.getInt(tip.contains("ObservedAt")?"ObservedTicks":"Ticks"));
         int vote;
         String reason;
         if (group.equals("Road")) {
@@ -81,6 +82,7 @@ final class NpcMentors {
         grades.put(id,row);
         book.put("Mentors",grades);
         book.putString("MentorLatest",id);
+        return vote;
     }
 
     static String report(CompoundTag book,long now) {

@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcStoragePath;
+import cn.minerealms.astracivilization.storage.NpcSpatial;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -88,8 +89,7 @@ final class HandStorage {
                 var feet=container.offset(dx,dy,dz);
                 if (feet.equals(hand.blockPosition())) continue;
                 var standing=net.minecraft.world.phys.Vec3.atBottomCenterOf(feet);
-                if (!container.closerToCenterThan(standing,2.75) || !level.hasChunkAt(feet)
-                        || !level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()
+                if (!container.closerToCenterThan(standing,2.75) || !NpcSpatial.footing(level, feet)
                         || !level.getBlockState(feet.below()).isFaceSturdy(level,feet.below(),net.minecraft.core.Direction.UP))
                     continue;
                 if (level.noCollision(hand,hand.getBoundingBox().move(standing.subtract(hand.position())))
@@ -105,7 +105,7 @@ final class HandStorage {
         var approaches = new java.util.LinkedHashSet<BlockPos>();
         for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
             var feet = container.relative(direction, 2);
-            if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
+            if (!NpcSpatial.footing(level, feet)
                     || !level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), net.minecraft.core.Direction.UP))
                 continue;
             var standing = net.minecraft.world.phys.Vec3.atBottomCenterOf(feet);

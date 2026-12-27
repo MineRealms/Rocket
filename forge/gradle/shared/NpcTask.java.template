@@ -43,7 +43,7 @@ public final class NpcTask {
         var dimension = actor.level().dimension().location().toString();
         if (d.getBoolean("Active")) {
             if (d.getString("Goal").equals(goal) && d.getLong("Site") == pos.asLong()
-                    && dimension.equals(d.getString("Dimension"))) return;
+                    && dimension.equals(d.getString("Dimension")) && source.equals(d.getString("Origin"))) return;
             end(Outcome.INTERRUPTED, Reason.INTERRUPTED);
         }
         d.putBoolean("Active", true);
@@ -110,6 +110,15 @@ public final class NpcTask {
         d.putString("FailureKey", key);
         d.putString("Reason", reason.name());
         d.putLong("FailedAt", actor.level().getGameTime());
+        NpcReasoning.failed(actor,d.getString("Goal"),target,switch (reason) {
+            case UNREACHABLE, TIMEOUT, NO_PROGRESS -> NpcReasoning.Cause.PATH;
+            case DENIED -> NpcReasoning.Cause.ACCESS;
+            case FULL -> NpcReasoning.Cause.SPACE;
+            case MISSING -> NpcReasoning.Cause.STOCK;
+            case RECIPE, RESULT_MISMATCH -> NpcReasoning.Cause.INPUT;
+            case OFFLINE, UNLOADED -> NpcReasoning.Cause.OFFLINE;
+            default -> NpcReasoning.Cause.CHANGED;
+        });
         add(d, "ActionFailures", 1);
     }
 
@@ -119,7 +128,10 @@ public final class NpcTask {
         if (outcome == Outcome.INTERRUPTED && reason == Reason.INTERRUPTED)
             NpcDeliberation.suspend(actor,d);
         if (outcome == Outcome.FAILED) failure(reason, BlockPos.of(d.getLong("Site")));
-        if (outcome == Outcome.SUCCESS) progress();
+        if (outcome == Outcome.SUCCESS) {
+            progress();
+            NpcReasoning.verified(actor,d.getString("Goal"),BlockPos.of(d.getLong("Site")));
+        }
         d.putBoolean("Active", false);
         d.putString("Outcome", outcome.name());
         d.putString("Reason", reason.name());

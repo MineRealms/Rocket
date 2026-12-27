@@ -51,7 +51,7 @@ public final class NpcDeliberation {
             if (last.contains("Ended") && recent(now,last.getLong("Ended"),1200))
                 current+=" 战后见到同伴 "+last.getInt("Present")+" 人，重伤 "+last.getInt("Wounded")+" 人。";
         }
-        return current;
+        return current+NpcReasoning.describe(actor,d,now);
     }
 
     // A paused site is only a preference when the SAME job is offered again. Re-enter
@@ -62,6 +62,13 @@ public final class NpcDeliberation {
         var row=new CompoundTag();
         for (var key:new String[]{"Goal","Dimension","Origin","Action"}) row.putString(key,work.getString(key));
         row.putLong("Site",work.getLong("Site"));
+        // Keep the missing item as a question, never an instruction to withdraw it.
+        if (work.contains("Need") && work.getInt("Missing")>0) {
+            row.putString("Need",work.getString("Need"));
+            row.putInt("Missing",work.getInt("Missing"));
+        }
+        row.putLong("Started",work.getLong("Started"));
+        row.putString("Reason",work.getString("Reason"));
         row.putLong("When",actor.level().getGameTime());
         int old=index(rows,row.getString("Goal"),row.getLong("Site"),row.getString("Dimension"),row.getString("Origin"),row.getLong("When"));
         if (old>=0) rows.remove(old);
@@ -89,7 +96,16 @@ public final class NpcDeliberation {
         long now=actor.level().getGameTime();
         int i=index(rows,goal,site.asLong(),actor.level().dimension().location().toString(),origin,now);
         if (i>=0 && consume) {
-            d.putString("PreviousStep",rows.getCompound(i).getString("Action"));
+            var prior=rows.getCompound(i);
+            d.putString("PreviousStep",prior.getString("Action"));
+            d.putString("PreviousCause",prior.getString("Reason"));
+            d.putLong("Delayed",now-prior.getLong("When"));
+            d.remove("PriorNeed");
+            d.remove("PriorCount");
+            if (prior.contains("Need")) {
+                d.putString("PriorNeed",prior.getString("Need"));
+                d.putInt("PriorCount",prior.getInt("Missing"));
+            }
             rows.remove(i);
             if (rows.isEmpty()) d.remove("Paused");
             d.putLong("RecallAt",now);

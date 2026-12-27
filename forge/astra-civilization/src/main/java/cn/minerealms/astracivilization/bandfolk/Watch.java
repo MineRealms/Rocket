@@ -2,6 +2,7 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import java.util.*;
 import cn.minerealms.astracivilization.storage.NpcStoragePath;
+import cn.minerealms.astracivilization.storage.NpcReasoning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -148,14 +149,18 @@ final class Watch {
             if (job.getBoolean("Blackout") && stored>=(stop>0?stop:Math.max(1024,job.getLong("MinEU")*2)))
                 job.remove("Blackout");
             if (job.getBoolean("Blackout") && stored>=0 && GridPlan.enabled(level,pos)) {
-                if (book.contains("发电机") && !moon && now>=job.getLong("FuelProbe"))
-                    brain.propose(CrewBrain.Goal.RESTART,"Supply",()->generator(pos));
-                brain.propose(CrewBrain.Goal.RESTART,"Cell",()->power(mill,pos,"产线补电"));
+                if (book.contains("发电机") && !moon)
+                    brain.propose(CrewBrain.Goal.RESTART,"Cell",()->restart(mill,pos));
+                else brain.propose(CrewBrain.Goal.RESTART,"Cell",()->power(mill,pos,"产线补电"));
             }
             if (job.contains("FuelCheck") && job.getLong("FuelCheck")==pos.asLong() && stored>job.getLong("FuelBefore")) {
                 job.remove("FuelCheck");
+                job.remove("FuelGrace");
                 job.putLong("PowerReturned",now);
                 job.putString("FuelReport","补给后机器储能已回升至 "+stored+" EU，继续核对加工产出");
+                job.putString("Reason",job.getString("FuelReport"));
+                job.remove("TraceAgain");
+                job.remove("TraceAt");
                 changed();
             }
             if (!moon && job.getCompound("Industrial").contains("Help") && job.getCompound("A").hasUUID("Worker")
@@ -344,21 +349,7 @@ final class Watch {
                 return continuing;
             }
             var path=feet ? nav.createPath(pos,0) : NpcStoragePath.approach(level,mob,pos);
-            if (!feet && (path==null || !path.canReach())) {
-                // A sealed controller may only have one reachable face. Also consider standing
-                // two blocks out, including diagonals; never carve a path through the seal.
-                Set<BlockPos> options=new LinkedHashSet<>();
-                for (var candidate:BlockPos.betweenClosed(pos.offset(-2,-1,-2),pos.offset(2,1,2))) {
-                    if (!level.hasChunkAt(candidate) || !level.isEmptyBlock(candidate)
-                            || !level.isEmptyBlock(candidate.above())
-                            || !level.getBlockState(candidate.below()).isFaceSturdy(level,candidate.below(),Direction.UP)) continue;
-                    var spot=net.minecraft.world.phys.Vec3.atBottomCenterOf(candidate);
-                    if (pos.closerToCenterThan(spot,2.75)
-                            && NpcStoragePath.canReachFrom(level,mob,pos,spot.add(0,mob.getEyeHeight(),0)))
-                        options.add(candidate.immutable());
-                }
-                if (!options.isEmpty()) path=nav.createPath(options,0);
-            }
+            // Shared approach already checks both rings, headroom and floor hazards.
             if (path==null || !path.canReach() || !nav.moveTo(path,1.15)
                     || continuing && now-kit.getLong("Since")>180) {
                 if (!feet && mob.onGround()) brain.feedback(mob,pos,task,false,WorkFault.Cause.ROUTE);
@@ -392,6 +383,7 @@ final class Watch {
                                  PathfinderMob patient,String supplier) {
         record Option(PathfinderMob mob,double cost) {}
         var options=new ArrayList<Option>();
+        var stalled=new ArrayList<PathfinderMob>();
         boolean nearby=false, supplied=false, deferred=false;
         for (var mob:available) {
             if (!supplier.isEmpty() && !supplier.equals("@"+mob.getUUID())) continue;
@@ -407,25 +399,58 @@ final class Watch {
             if (remembered) brain.social(mob).airCheck(enough);
             if (!enough) {
                 deferred=true;
+                stalled.add(mob);
+                NpcReasoning.failed(mob,task,pos,NpcReasoning.Cause.AIR);
                 status.add(mob.getName().getString()+" 预计往返氧气不足，留在安全处");
                 continue;
             }
             double cost=brain.cost(mob,pos,task,patient);
-            if (!Double.isFinite(cost)) { deferred=true; continue; }
+            if (!Double.isFinite(cost)) { deferred=true; stalled.add(mob); continue; }
             options.add(new Option(mob,cost+brain.opportunity(mob,available,item)));
         }
         options.sort(Comparator.comparingDouble(Option::cost).thenComparing(o->o.mob.getUUID()));
         for (var option:options) {
             var m=option.mob();
-            if (!approach(m,pos,task,false)) continue;
+            if (!approach(m,pos,task,false)) {
+                if (WorkFault.waiting(kit(m),level,task,pos)) stalled.add(m);
+                continue;
+            }
+            if (options.size()>1 || !stalled.isEmpty()) NpcReasoning.plan(m,task,pos,
+                "带现货去"+pos.toShortString()+"，执行"+task+"再复查",options.size()+stalled.size());
             available.remove(m);
             brain.service(item,true);
             status.add(m.getName().getString()+" "+task);
             if (pos.closerToCenterThan(m.position(),2.75) && NpcStoragePath.canReachFrom(level,m,pos,m.getEyePosition())) return m;
             return null;
         }
+        // A blocked owner is evidence of stock, not proof that it can be delivered.
+        if (supplier.isEmpty() && patient==null && !stalled.isEmpty()) {
+            var moves=ReliefRoute.alternatives(level,band,brain,available,stalled,item,task,pos,
+                    m->returnAir(m,pos,false,true));
+            for (var move:moves) {
+                if (!ReliefRoute.pass(level,band,move,item,task,pos,check)) continue;
+                available.remove(move.donor());
+                available.remove(move.receiver());
+                log.putInt("Relays",log.getInt("Relays")+1);
+                status.add(move.donor().getName().getString()+" 当面交给 "+move.receiver().getName().getString()+" 接力"+task);
+                brain.service(item,true);
+                return null;
+            }
+            // At most one extra approach attempt per decision. Never reserve a rescue.
+            if (!moves.isEmpty() && CrewSpace.mayUse(level,pos,band.commander)) {
+                var move=moves.get(0);
+                if (ReliefRoute.approach(level,brain,move)) {
+                    available.remove(move.donor());
+                    available.remove(move.receiver());
+                    status.add(move.receiver().getName().getString()+" 正在接应 "+move.donor().getName().getString());
+                    brain.service(item,true);
+                    return null;
+                }
+            }
+        }
         if (supplied && nearby) brain.service(item,false);
-        if (supplier.isEmpty() && !supplied && replenish(item,check,pos)) return null;
+        if (supplier.isEmpty() && (!supplied || !stalled.isEmpty() && options.isEmpty())
+                && replenish(item,check,pos,task)) return null;
         String reason=!nearby?"没有空闲且获准的近邻":!supplied?"未携带匹配物资":
                 deferred && options.isEmpty()?"此前尝试失败，稍后复查":"当前未能抵达，改派或复查路线";
         status.add(task+" "+pos.toShortString()+" "+reason);
@@ -434,7 +459,23 @@ final class Watch {
 
     // Only the explicitly authorised public reserve is accessible to volunteers.
     // Exchange a spent container and its replacement in one server-side visit.
-    private boolean replenish(String item,java.util.function.Predicate<ItemStack> check,BlockPos target) {
+    // Check both ends before handing out the only spare. A sentry can reach a
+    // barrel from its post yet have no permitted stance near the regulator.
+    static boolean canServe(PathfinderMob actor,BlockPos site) {
+        if (!actor.hasRestriction() || actor.isWithinRestriction(site)) return true;
+        if (actor.isWithinRestriction(actor.blockPosition()) && site.closerToCenterThan(actor.position(),2.75)) return true;
+        for (int x=-2;x<=2;x++) for (int z=-2;z<=2;z++) {
+            if (x*x+z*z>5) continue;
+            for (int y=-2;y<=2;y++) {
+                var feet=site.offset(x,y,z);
+                if (actor.isWithinRestriction(feet)
+                    && site.closerToCenterThan(net.minecraft.world.phys.Vec3.atBottomCenterOf(feet),2.75)) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean replenish(String item,java.util.function.Predicate<ItemStack> check,BlockPos target,String task) {
         if (!colony.contains("应急箱") || !Set.of("Supply","Cell","Suit","Tape").contains(item)) return false;
         var at=location("应急箱");
         if (at==null) return false;
@@ -450,9 +491,12 @@ final class Watch {
                 record Trip(PathfinderMob mob,double cost) {}
                 candidates=available.stream()
                         .filter(m->!(m instanceof HandEntity h && CrewOrder.assigned(level,h))
-                                && at.closerToCenterThan(m.position(),32) && target.closerToCenterThan(m.position(),32))
+                                && at.closerToCenterThan(m.position(),32) && target.closerToCenterThan(m.position(),32)
+                                && canServe(m,at) && canServe(m,target)
+                                && !WorkFault.waiting(kit(m),level,task,target)
+                                && returnAir(m,at,false,true) && returnAir(m,target,false,true))
                         .map(m->new Trip(m,brain.cost(m,at,"领取应急物资",null)
-                                + Math.sqrt(target.distToCenterSqr(m.position()))))
+                                + Math.sqrt(target.distSqr(at)) + brain.opportunity(m,available,item)))
                         .filter(t->Double.isFinite(t.cost()))
                         .sorted(Comparator.comparingDouble(Trip::cost)).map(Trip::mob).toList();
             }
@@ -463,6 +507,7 @@ final class Watch {
                 if (!old.isEmpty() && (stock.getCount()!=1 || ready(supplies,item) && (check==null || check.test(old)))) continue;
                 if (!approach(actor,at,"领取应急物资",false)) continue;
                 available.remove(actor);
+                NpcReasoning.plan(actor,task,target,"到应急箱取货，去"+target.toShortString()+"执行"+task+"再复查",candidates.size());
                 status.add(actor.getName().getString()+" 领取应急物资");
                 if (!at.closerToCenterThan(actor.position(),2.75) ||
                         !NpcStoragePath.canReachFrom(level,actor,at,actor.getEyePosition())) return true;
@@ -471,6 +516,7 @@ final class Watch {
                 if (!old.isEmpty()) box.setItem(slot,old);
                 box.setChanged();
                 supplies.put(item,one.save(new CompoundTag()));
+                brain.feedback(actor,at,"领取应急物资",true);
                 log.putInt("Refills",log.getInt("Refills")+1);
                 changed();
                 return true;
@@ -494,6 +540,41 @@ final class Watch {
     }
 
     private Direction face(String name) { return Direction.from3DDataValue(mark(name).getInt("Face")); }
+
+    // Do not dispatch both a fuel bucket and a battery for the same outage.
+    // A small shortfall can be bridged by an already nearby compatible cell;
+    // larger interruptions favour sustained supply. Reconsider on new meter readings.
+    private void restart(String name,BlockPos mill) {
+        if (available.isEmpty() || !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
+        long before=GridPlan.stored(level,mill);
+        if (before<0 || !GridPlan.enabled(level,mill)) return;
+        long stop=job.getCompound("Industrial").getCompound("Lot").getLong("StopEU");
+        long missing=(stop>0?stop:Math.max(1024,job.getLong("MinEU")*2))-before;
+        if (missing<=0) return;
+        if (job.contains("FuelCheck") && mill.asLong()==job.getLong("FuelCheck")
+                && now<job.getLong("FuelGrace")) return;
+        boolean shortfall=false;
+        for (var m:available) {
+            var kit=kit(m);
+            if (!kit.contains("Cell") || WorkFault.waiting(kit,level,"产线补电",mill)
+                    || !mill.closerToCenterThan(m.position(),6)) continue;
+            if (GridPower.bridges(level,mill,face(name),ItemStack.of(kit.getCompound("Cell")),missing)) {
+                shortfall=true;
+                break;
+            }
+        }
+        int free=available.size();
+        if (shortfall) {
+            job.putString("PowerPlan","近处电池能补足 "+missing+" EU，优先补电，保留燃料");
+            power(name,mill,"产线补电");
+            if (available.size()<free) return;
+        }
+        if (now>=job.getLong("FuelProbe")) {
+            generator(mill);
+            if (available.size()<free) return;
+        }
+        if (!shortfall) power(name,mill,"产线补电");
+    }
 
     private void generator(BlockPos mill) {
         if (available.isEmpty() || !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
@@ -527,6 +608,8 @@ final class Watch {
         kit.put("Supply",result.getResult().save(new CompoundTag()));
         job.putLong("FuelProbe",now+200);
         job.putLong("FuelCheck",mill.asLong());
+        job.putLong("FuelGrace",now+40);
+        job.putString("PowerPlan","已确认上游缺燃料并补给 "+fuel.getAmount()+" mB，等待回电再决定是否补电");
         job.putLong("FuelBefore",GridPlan.stored(level,mill));
         job.putString("FuelReport","已向 "+at.toShortString()+" 补充燃料，等待机器实际回电");
         log.putLong("FuelMB",log.getLong("FuelMB")+fuel.getAmount());
@@ -536,7 +619,8 @@ final class Watch {
 
     private void power(String name,BlockPos pos,String task) {
         if (task.equals("产线补电") && !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
-        var actor=assign("Cell",task,pos,null);
+        var actor=assign("Cell",task,pos,task.equals("产线补电")
+                ? stack->GridPower.compatible(level,pos,face(name),stack):null);
         if (actor==null) return;
         var kit=kit(actor);
         var original=ItemStack.of(kit.getCompound("Cell"));

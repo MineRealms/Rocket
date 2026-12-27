@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcSocial;
+import cn.minerealms.astracivilization.storage.NpcReasoning;
 import cn.minerealms.astracivilization.storage.NpcDeliberation;
 import cn.minerealms.astracivilization.storage.ResidentMind;
 import java.util.*;
@@ -173,7 +174,12 @@ final class CrewBrain {
         boolean factory=task.equals("协产") || task.equals("联产备料") || task.equals("补充燃料") || task.equals("产线补电");
         double value=Math.sqrt(pos.distToCenterSqr(mob.position()));
         if (Response.onDuty(mob) && task.equals(kit.getString("Task")) && pos.asLong()==kit.getLong("At")) value-=12;
-        if (!rescue) value+=social(mob).routeRisk(pos,task);
+        if (!rescue) {
+            value+=social(mob).routeRisk(pos,task)+NpcReasoning.risk(mob,task,pos);
+            if (kit.getLong("RelayAfter")>now && task.equals(kit.getString("RelayTask"))
+                && pos.asLong()==kit.getLong("RelaySite")
+                && mob.level().dimension().location().toString().equals(kit.getString("RelayWorld"))) value-=10;
+        }
         value-=NpcDeliberation.familiarity(mob,task);
         if (!(mob instanceof HandEntity)) value-=social(mob).disposition(task);
         if (rescue) {
@@ -207,12 +213,28 @@ final class CrewBrain {
         var world=(net.minecraft.server.level.ServerLevel)mob.level();
         if (ok) {
             WorkFault.clear(kit,world,task,pos);
+            NpcReasoning.verified(mob,task,pos);
+            if (task.equals(kit.getString("RelayTask")) && pos.asLong()==kit.getLong("RelaySite")
+                    && world.dimension().location().toString().equals(kit.getString("RelayWorld"))) {
+                kit.remove("RelayTask");
+                kit.remove("RelaySite");
+                kit.remove("RelayWorld");
+            }
             if (pos.distSqr(mob.blockPosition())<=16 && (Response.safe(world,mob.blockPosition(),mob)
                     || CrewSpace.call("suit",world,mob.blockPosition(),mob,null).getInt("Seconds")>=40))
                 social(mob).safePassage(pos);
         }
         else {
             WorkFault.record(kit,world,task,pos,reason);
+            NpcReasoning.failed(mob,task,pos,switch(reason) {
+                case ROUTE -> NpcReasoning.Cause.PATH;
+                case MISSING -> NpcReasoning.Cause.STOCK;
+                case LOCK,ACCESS -> NpcReasoning.Cause.ACCESS;
+                case CHANGED -> NpcReasoning.Cause.CHANGED;
+                case PORT -> NpcReasoning.Cause.INPUT;
+                case BUSY -> NpcReasoning.Cause.BUSY;
+                case UNLOADED -> NpcReasoning.Cause.OFFLINE;
+            });
             kit.remove("Until");
         }
         // Many voltage packets or path polls still represent one decision.

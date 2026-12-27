@@ -16,12 +16,9 @@ import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 /** Uses vanilla ground navigation while keeping routine routes on stairs and supported paths. */
 public final class NpcGroundNavigation extends GroundPathNavigation {
     private static final double MAX_STEP_DOWN = 1.25;
-    private Node lastNode;
-    private Node intendedNode;
+    private BlockPos lastFooting, intended;
     private double groundedY;
-    private BlockPos failedFrom;
-    private BlockPos failedTo;
-    private long retryStepAt;
+    private final NpcSpatial spatial = new NpcSpatial();
 
     private final @Nullable Predicate<Block> avoid;
 
@@ -41,22 +38,23 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     // Short follow ranges on shopkeepers are a poor limit for a trip to a known store.
     // Keep the existing node budget; only expand the range for a specific work destination.
     public @Nullable Path workPath(Set<BlockPos> destinations) {
-        return createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4);
+        var back = returnPath(destinations);
+        return back != null ? back : createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4);
+    }
+
+    public @Nullable Path returnPath(Set<BlockPos> destinations) {
+        return spatial.reverse(mob, destinations, avoid);
     }
 
     // The same short-lived edge veto as a failed step. Never penalise a whole
     // corridor, another worker or a different order's unobstructed approach.
     public void bypass(Path failed) {
         if (failed == null || failed.isDone()) return;
-        var here = mob.blockPosition();
+        var here = NpcSpatial.feet(mob);
         var next = failed.getNextNodePos();
         if (here.equals(next) && failed.getNextNodeIndex()+1 < failed.getNodeCount())
             next = failed.getNode(failed.getNextNodeIndex()+1).asBlockPos();
-        if (!here.equals(next) && here.closerThan(next,2.5)) {
-            failedFrom=here;
-            failedTo=next;
-            retryStepAt=level.getGameTime()+35;
-        }
+        if (!here.equals(next) && here.closerThan(next,2.5)) spatial.avoid(level, here, next, 35);
     }
 
     @Override protected PathFinder createPathFinder(int maxNodes) {
@@ -65,6 +63,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                 int found = super.getNeighbors(neighbors, from);
                 int accepted = 0;
                 double floor = Double.NaN;
+                var origin = from.asBlockPos();
                 for (int i = 0; i < found; i++) {
                     var candidate = neighbors[i];
                     var destination = candidate.asBlockPos();
@@ -75,8 +74,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                         if (Double.isNaN(floor)) floor = getFloorLevel(from.asBlockPos());
                         if (floor - getFloorLevel(destination) > MAX_STEP_DOWN) continue;
                     }
-                    if (NpcGroundNavigation.this.level.getGameTime() < retryStepAt && destination.equals(failedTo)
-                            && from.asBlockPos().equals(failedFrom)) continue;
+                    if (spatial.avoids(NpcGroundNavigation.this.level, origin, destination)) continue;
                     neighbors[accepted++] = candidate;
                 }
                 return accepted;
@@ -114,7 +112,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         var state=level.getBlockState(below);
         if (state.isCollisionShapeFullBlock(level,below)
                 || state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) return true;
-        var column=new net.minecraft.world.phys.AABB(x-.09,y-2.05,z-.09,x+.09,y+.08,z+.09);
+        var column=new net.minecraft.world.phys.AABB(x-.09,y-MAX_STEP_DOWN,z-.09,x+.09,y+.08,z+.09);
         return level.getBlockCollisions(mob,column).iterator().hasNext();
     }
 
@@ -136,9 +134,8 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                 && net.minecraft.util.Mth.floor(z)==net.minecraft.util.Mth.floor(z+dz)) return;
         if (mob.onClimbable() || supported(x+dx,z+dz)) return;
         if (!isDone()) {
-            failedFrom=mob.blockPosition();
-            failedTo=path.getNextNodePos();
-            retryStepAt=level.getGameTime()+80;
+            spatial.avoid(level, mob.blockPosition(), BlockPos.containing(x+dx,mob.getY(),z+dz), 80);
+            spatial.avoid(level, mob.blockPosition(), path.getNextNodePos(), 80);
             stop();
         }
         // A turn along a ledge is still possible. Brake only the unsafe direction.
@@ -149,21 +146,23 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     }
 
     @Override public void tick() {
-        if (!isDone() && lastNode != null && !mob.onGround() && !mob.isInWater()
-                && groundedY - mob.getY() > MAX_STEP_DOWN && mob.getDeltaMovement().y < 0) {
-            failedFrom = lastNode.asBlockPos();
-            failedTo = intendedNode.asBlockPos();
-            retryStepAt = level.getGameTime() + 160;
+        if (!isDone() && lastFooting != null && !mob.isInWater() && !mob.isPassenger() && mob.hurtTime == 0
+                && groundedY - mob.getY() > MAX_STEP_DOWN && (mob.onGround() || mob.getDeltaMovement().y < 0)) {
+            spatial.avoid(level, lastFooting, intended, 160);
             stop();
         }
+        BlockPos contact = !isDone() && mob.onGround() && !mob.isInWater() && !mob.isPassenger() ? NpcSpatial.feet(mob) : null;
+        if (contact != null) spatial.walked(level, contact);
         super.tick();
         checkFooting();
         if (isDone() || mob.isInWater() || mob.isPassenger()) {
-            lastNode = null;
-            intendedNode = null;
-        } else if (mob.onGround()) {
-            lastNode = path.getPreviousNode();
-            intendedNode = path.getNextNode();
+            lastFooting = null;
+            intended = null;
+        } else if (contact != null) {
+            lastFooting = contact;
+            intended = path.getNextNodePos();
+            if (intended.equals(contact) && path.getNextNodeIndex()+1 < path.getNodeCount())
+                intended = path.getNodePos(path.getNextNodeIndex()+1);
             groundedY = mob.getY();
         }
     }

@@ -20,6 +20,7 @@ final class NpcConversation {
         final long start;
         final boolean comfort;
         long checkAt;
+        int sector;
 
         Exchange(NpcSocial first,NpcSocial second,long now,boolean comfort) {
             speaker=new WeakReference<>(first);
@@ -27,6 +28,22 @@ final class NpcConversation {
             start=now;
             checkAt=now+10;
             this.comfort=comfort;
+            orient(first.speaker(),second.speaker());
+        }
+        // One coarse bearing for both actors. Update only after a real change of direction,
+        // together with the line-of-sight check. A pair on the same spot has no bearing.
+        void orient(PathfinderMob a,PathfinderMob b) {
+            double x=b.getX()-a.getX(),z=b.getZ()-a.getZ();
+            if (x*x+z*z<.0625) {
+                sector=0;
+                return;
+            }
+            int next=(int)Math.round(Math.atan2(-x,z)*(16/Math.PI))&31;
+            int delta=(next-(sector-1))&31;
+            if (sector==0 || delta>1 && delta<31) sector=next+1;
+        }
+        int bearing(boolean reverse) {
+            return sector==0 || !reverse?sector:1+((sector-1+16)&31);
         }
         void join(NpcSocial mind) {
             conversations.put(mind,this);
@@ -85,8 +102,12 @@ final class NpcConversation {
             var b=second.speaker();
             if (a.level()==b.level() && available(a) && available(b) && a.distanceToSqr(b)<=16
                     && (now<exchange.checkAt || a.hasLineOfSight(b) && b.hasLineOfSight(a))) {
-                if (now>=exchange.checkAt) exchange.checkAt=now+10;
-                return ResidentPose.TALK | (mind==second?ResidentPose.ANSWER:exchange.comfort?ResidentPose.SOOTHE:0);
+                if (now>=exchange.checkAt) {
+                    exchange.checkAt=now+10;
+                    exchange.orient(a,b);
+                }
+                return ResidentPose.TALK | (mind==second?ResidentPose.ANSWER:exchange.comfort?ResidentPose.SOOTHE:0)
+                        | exchange.bearing(mind==second)<<10;
             }
         }
         interrupt(mind);
@@ -125,6 +146,12 @@ final class NpcConversation {
         if (fact.isEmpty() || !fact.hasUUID("Victim") || !fact.hasUUID("Aggressor")) return false;
         long age=now-fact.getLong("At");
         return age>=0 && age<ttl && self.level().dimension().location().toString().equals(fact.getString("World"));
+    }
+
+    static boolean justSawAssault(PathfinderMob self,CompoundTag book,long now) {
+        if (!book.contains("SawAssault")) return false;
+        var event=book.getCompound("SawAssault");
+        return !event.getBoolean("Personal") && fresh(self,event,now,100);
     }
 
     static void tell(NpcSocial from,NpcSocial to) {

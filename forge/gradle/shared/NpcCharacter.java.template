@@ -8,7 +8,7 @@ final class NpcCharacter {
     enum Field {
         AID("救护","交游"), DELIVER("运输","交游"), TRADE("经商","交游"), MAKE("手艺","手艺"),
         FARM("农务","园艺"), STUDY("研习","读书"), GUARD("守卫","瞭望"), POWER("机务","手艺"),
-        EXPLORE("远行","瞭望"), GATHER("采集","园艺");
+        EXPLORE("远行","瞭望"), GATHER("采集","园艺"), SOCIAL("会友","交游");
 
         final String label,hobby;
         Field(String label,String hobby) {this.label=label;this.hobby=hobby;}
@@ -26,6 +26,7 @@ final class NpcCharacter {
                 case "REPAIR","POWER","ENERGY","OXYGEN","AIR","维护","产线补电","补充燃料","供氧抢电","月面维护","供氧","维修" -> POWER;
                 case "TRAVEL","EXPLORE","MOON","ROUTE","远行","月勤","旅行" -> EXPLORE;
                 case "MINE","FELL","GATHER","采矿","伐木","采集" -> GATHER;
+                case "GATHERING","VISIT","会友","回访" -> SOCIAL;
                 default -> null;
             };
         }
@@ -73,6 +74,11 @@ final class NpcCharacter {
                 +social.family.level("获救")*2,0,100);
     }
 
+    int sociable() {
+        var book=social.expressionBook();
+        return Mth.clamp(book.getInt("Sociability")+book.getInt("Openness")+strength(Field.SOCIAL)*2,0,100);
+    }
+
     int patience() {
         return Mth.clamp(social.expressionBook().getInt("Patience")
                 +strength(Field.STUDY)*3+strength(Field.FARM)*2,0,100);
@@ -83,12 +89,13 @@ final class NpcCharacter {
         if (f==null) return 0;
         var d=social.expressionBook();
         int caution=d.getInt("Caution")+d.getInt("Guarded");
-        int sociable=d.getInt("Sociability")+d.getInt("Openness");
+        int sociable=sociable();
         int curiosity=d.getInt("Curiosity");
         double initial=switch(f) {
             case AID -> (care()-50)/65.0;
             case DELIVER -> (patience()+sociable-100)/125.0;
             case TRADE -> (sociable-50)/60.0;
+            case SOCIAL -> (sociable+care()-100)/125.0;
             case MAKE,STUDY -> (curiosity+patience()-100)/125.0;
             case POWER,GUARD -> (patience()+caution-100)/125.0;
             case FARM -> (care()+patience()-100)/125.0;
@@ -108,7 +115,7 @@ final class NpcCharacter {
         var book=social.expressionBook();
         var fields=book.getCompound(KEY);
         Field favorite=Field.of(fields.getString("Favorite"));
-        String style=social.reserved()?"内向":book.getInt("Sociability")+book.getInt("Openness")>=65?"外向":"随和";
+        String style=social.reserved()?"内向":sociable()>=65?"外向":"随和";
         String quality=care()>=70?"热心":patience()>=70?"耐心":book.getInt("Caution")+book.getInt("Guarded")>=60?"谨慎":"好奇";
         return style+"、"+quality+"，喜欢"+social.life.hobby()
                 +(favorite==null?"":"，"+(strength(favorite)>0?"偏爱":"暂缓")+favorite.label);

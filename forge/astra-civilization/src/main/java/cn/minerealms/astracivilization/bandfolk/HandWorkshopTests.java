@@ -42,12 +42,24 @@ public final class HandWorkshopTests {
         }
 
         Site(GameTestHelper test, int height, boolean damagedStair) {
+            this(test,height,damagedStair,null);
+        }
+
+        Site(GameTestHelper test,int height,boolean damagedStair,Direction isolation) {
             level = test.getLevel();
             var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
             center = chunk.getBlockAt(8, height, 8);
             hole = center.east(4).above();
             for (var pos : BlockPos.betweenClosed(center.offset(-7, -1, -7), center.offset(7, -1, 7)))
                 level.setBlockAndUpdate(pos, Blocks.STONE_BRICKS.defaultBlockState());
+            // Make the obstacle before recording the town. It must not become
+            // another repair task. The new approach planner can reach diagonally
+            // and from the second ring, so a one-block moat is no longer sealed.
+            if (isolation!=null) {
+                var island=center.east(2).relative(isolation,4).below();
+                for (var p:BlockPos.betweenClosed(island.offset(-2,0,-2),island.offset(2,0,2)))
+                    if (!p.equals(island)) level.removeBlock(p,false);
+            }
             town = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
             town.rememberFootprint(List.of(new BoundingBox(center.getX() - 7, height - 2, center.getZ() - 7,
                     center.getX() + 7, height + 5, center.getZ() + 7)));
@@ -106,6 +118,24 @@ public final class HandWorkshopTests {
             test.assertTrue(residents.stream().filter(h -> h.profession() == BandData.Profession.TRADER).count() == 2
                     && VillageFarming.balance(residents) == null, "An uneven trade split or endless retraining");
         }).thenSucceed();
+    }
+
+    @GameTest(template="hand_meadow",batch="ladder_alternative",timeoutTicks=480)
+    public static void scarceOakDoesNotHideSpruce(GameTestHelper test) {
+        var site=new Site(test,220,false);
+        var pos=site.hole;
+        var store=site.store(site.center.west(),new ItemStack(Items.OAK_PLANKS),new ItemStack(Items.SPRUCE_LOG));
+        site.level.setBlockAndUpdate(pos.east(),Blocks.STONE_BRICKS.defaultBlockState());
+        var ladder=Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING,Direction.WEST);
+        site.level.setBlockAndUpdate(pos,ladder);
+        NpcEmergency.trackRepair(site.level,pos,ladder);
+        site.level.removeBlock(pos,false);
+        test.succeedWhen(()->{
+            var bag=site.builder.getInventory();
+            test.assertTrue(site.level.getBlockState(pos).equals(ladder),"Didn't repair ladder "+site.builder.getPersistentData().getCompound(NpcTask.KEY));
+            test.assertTrue(store.countItem(Items.OAK_PLANKS)==1 && store.countItem(Items.SPRUCE_LOG)==0
+                && bag.countItem(Items.STICK)==1 && bag.countItem(Items.LADDER)==2,"Incorrect timber accounting "+bag);
+        });
     }
 
     @GameTest(template = "hand_meadow", batch = "wood_chain", timeoutTicks = 640)
@@ -310,12 +340,11 @@ public final class HandWorkshopTests {
     }
 
     private static void compareRoutes(GameTestHelper test, int height, Direction direction) {
-        var site = new Site(test, height);
+        var site = new Site(test, height,true,direction);
         var worker = site.builder;
         var start = site.center.east(2);
         var near = start.relative(direction, 4);
         var far = start.relative(direction.getOpposite(), 6);
-        for (var side : Direction.Plane.HORIZONTAL) site.level.removeBlock(near.relative(side).below(), false);
         var island = site.store(near, new ItemStack(Items.OAK_STAIRS));
         var usable = site.store(far, new ItemStack(Items.OAK_STAIRS));
         var data = new net.minecraft.nbt.CompoundTag();
@@ -363,8 +392,8 @@ public final class HandWorkshopTests {
                     worker.getNavigation().stop();
                     worker.setPos(Vec3.atBottomCenterOf(start));
                     worker.setDeltaMovement(Vec3.ZERO);
-                    for (var side : Direction.Plane.HORIZONTAL)
-                        site.level.setBlockAndUpdate(near.relative(side).below(), Blocks.STONE_BRICKS.defaultBlockState());
+                    for (var p:BlockPos.betweenClosed(near.offset(-2,-1,-2),near.offset(2,-1,2)))
+                        site.level.setBlockAndUpdate(p, Blocks.STONE_BRICKS.defaultBlockState());
                     NpcEmergency.trackRepair(site.level, site.hole, site.original);
                     site.level.removeBlock(site.hole, false);
                 }).thenIdle(27).thenExecute(() -> worker.setNoAi(false))

@@ -55,7 +55,7 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
                 - 2 * trait(job.hashCode() & 15) - social.workPreference(job)
                 - (job.startsWith("crew/") ? 0 : social.disposition(job)+NpcDeliberation.familiarity(self,job))
                 // CrewBrain already weights the route for both hired and volunteer workers.
-                + (job.startsWith("crew/") ? 0 : social.routeRisk(site,job));
+                + (job.startsWith("crew/") ? 0 : social.routeRisk(site,job)+NpcReasoning.risk(self,job,site));
     }
 
     public void result(String job, boolean success, int elapsed) {
@@ -121,7 +121,7 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
         double distance = Math.sqrt(pos.distToCenterSqr(self.position()));
         if (distance < 2.75) return distance;
         double road = routeCost(self.blockPosition(), pos);
-        return social.routeRisk(pos,"HAUL") + (road == 0 ? distance
+        return NpcReasoning.risk(self,"HAUL",pos)+social.routeRisk(pos,"HAUL") + (road == 0 ? distance
                 : Math.max(2.75, distance + road * (.8 + trait(16) * .4 + social.risk() * .2)));
     }
 
@@ -145,7 +145,11 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
             social.civic.practice("物流");
             social.safePassage(goal);
         }
-        if (goal != null) route(from, goal, reached, (int)Math.max(1, now() - started));
+        if (goal != null) {
+            route(from, goal, reached, (int)Math.max(1, now() - started));
+            if (reached) NpcReasoning.verified(self,"HAUL",goal);
+            else if (self.onGround() || self.isInWater()) NpcReasoning.failed(self,"HAUL",goal,NpcReasoning.Cause.PATH);
+        }
         goal = null;
     }
 

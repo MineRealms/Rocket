@@ -86,6 +86,7 @@ public final class AlienFace {
     private ModelPart head;
     private NpcActing.Frame frame;
     private float wide, pinch, worry, wrath, joy, soft, droop, closed, speaking, dx, dy;
+    private float skew, alert, bashful;
 
     // Entity renderers are rebuilt on resource reload. Unknown skins retain
     // their own face and still receive all skeletal gestures.
@@ -115,24 +116,19 @@ public final class AlienFace {
         this.head = head;
         frame = NpcActing.sample(mob, age);
         wide = pinch = worry = wrath = joy = soft = droop = closed = speaking = dx = dy = 0;
+        skew = alert = bashful = 0;
         if (frame.detail() == 0) return;
         NpcActing.animate(frame, mob, head, body, right, left, busy);
         if (mob.isSleeping() || mob.isDeadOrDying()) {
             closed = droop = 1;
             return;
         }
-        float e = frame.expression();
-        switch (frame.mood()) {
-            case "WITNESS", "FEAR", "HELP" -> { wide = e; worry = e * .65f; }
-            case "HURT" -> { pinch = e; worry = e * .8f; }
-            case "LOSS" -> { droop = worry = e; }
-            case "DELAY" -> { worry = e; droop = e * .35f; }
-            case "TIRED" -> droop = e;
-            case "ANGER" -> wrath = e;
-            case "JOY", "FRIEND", "DELIVERY", "KEPT" -> joy = e;
-            case "AMENDS", "COMFORT", "RESCUE" -> { soft = e; joy = e * .5f; }
-            case "LEARNED" -> { wide = e * .6f; joy = e * .35f; }
-        }
+        float previous = frame.carry() * frame.expression();
+        if (previous > 0) respond(frame.previous(), previous);
+        respond(frame.pose().mood(), frame.expression() - previous);
+        skew += .34f * frame.ponder() - .28f * frame.scan();
+        wide = Math.min(1, wide + .24f * frame.startle());
+        joy = Math.min(1, joy + .18f * frame.laugh());
         // Keep the native face and appendage controls. A second cue can soften a
         // warning or leave a lowered brow above a grateful smile.
         float grief = frame.grief() * (1 - frame.tension());
@@ -149,7 +145,7 @@ public final class AlienFace {
             worry = Math.max(worry, frame.focus() * .35f);
         }
         closed = frame.blink();
-        speaking = frame.speech();
+        speaking = Math.max(frame.speech(), Math.max(frame.yawn(), .56f * frame.sigh()));
         dx = frame.gazeX();
         dy = frame.gazeY();
         // Pilots, raiders, pets and bosses share rigs without a social
@@ -162,16 +158,40 @@ public final class AlienFace {
         }
     }
 
-    /** Positive when opening or reaching, negative when recoiling or wilting. */
-    public float spread() {
-        return wide + joy * .8f - droop - pinch * .85f - wrath * .5f;
+    // Accumulate both sides of a change in one pass, including on sealed visors.
+    // These channels also drive antennae, feelers, gills, caps and jaw hinges.
+    private void respond(String mood, float e) {
+        switch (mood) {
+            case "WITNESS", "FEAR", "HELP" -> { wide += e; worry += e * .65f; }
+            case "HURT" -> { pinch += e; worry += e * .8f; }
+            case "LOSS" -> { droop += e; worry += e; }
+            case "DELAY" -> { worry += e; droop += e * .35f; }
+            case "TIRED" -> droop += e;
+            case "ANGER" -> wrath += e;
+            case "JOY", "FRIEND", "DELIVERY", "KEPT" -> joy += e;
+            case "RELIEVED", "AMENDS", "COMFORT", "RESCUE" -> { soft += e; joy += e * .5f; }
+            case "LEARNED" -> { wide += e * .6f; joy += e * .35f; }
+            case "THINKING" -> { pinch += e * .3f; skew += e * .34f; }
+            case "DOUBT" -> { skew += e; worry += e * .54f; }
+            case "EMBARRASSED" -> { bashful += e; droop += e * .33f; worry += e * .4f; }
+            case "WATCHFUL" -> { alert += e; wide += e * .45f; pinch += e * .23f; }
+        }
     }
 
-    public float tension() { return wide + wrath + pinch; }
+    /** Positive when opening or reaching, negative when recoiling or wilting. */
+    public float spread() {
+        return wide + joy * .8f - droop - pinch * .85f - wrath * .5f
+                + .32f * frame.laugh() - .3f * frame.sigh() - .37f * bashful + .21f * skew;
+    }
+
+    public float tension() { return wide + wrath + pinch + .28f * alert; }
     public float speech() { return speaking; }
     public float gaze() { return dx; }
     public boolean movesHand() {
-        return near() && frame.gesture() > 0 && switch (frame.pose().gesture()) {
+        if (!near()) return false;
+        if (frame.yawn() > .12f || frame.ponder() > .12f || frame.pose().embarrassed()
+                && frame.pose().age() >= 12 && frame.pose().age() < 39) return true;
+        return frame.gesture() > 0 && switch (frame.pose().gesture()) {
             case "POINT", "WAVE", "COMFORT", "FLINCH" -> true;
             default -> false;
         };
@@ -259,14 +279,15 @@ public final class AlienFace {
         for (int side = -1; side <= 1; side += 2) {
             float cx = side * 1.9f;
             float lid = Mth.clamp(1 - .56f * droop - .78f * pinch - .46f * joy
-                    - .35f * wrath - .28f * soft + .25f * wide, .14f, 1.25f) * (1 - closed);
+                    - .35f * wrath - .28f * soft + .25f * wide - side * .35f * skew, .14f, 1.25f) * (1 - closed);
             float y = cy + .35f * (1 - lid);
             // A heavy, almost joined lunar ridge.
             float segment = 1.64f;
             float thickness = .68f;
-            pixel(cx - side * segment * .5f, brow - tilt * .5f, 4, segment, thickness, .32f);
-            pixel(cx + side * segment * .5f, brow + tilt * .5f, 4, segment, thickness, .32f);
-            if (lid < .2f || joy > .78f) {
+            float browY = brow + side * .39f * skew;
+            pixel(cx - side * segment * .5f, browY - tilt * .5f, 4, segment, thickness, .32f);
+            pixel(cx + side * segment * .5f, browY + tilt * .5f, 4, segment, thickness, .32f);
+            if (lid < .2f || frame.laugh() > .65f) {
                 arc(cx, y, 4, 2, .16f, joy > .65f ? .39f : -.14f);
                 continue;
             }
@@ -323,17 +344,17 @@ public final class AlienFace {
 
     private void lens(float x, float y, float z, float w, float h, int side) {
         float lid = Mth.clamp(1 + .21f * wide - .54f * droop - .29f * soft - .4f * wrath
-                - .7f * pinch - .35f * joy, .12f, 1.22f) * (1 - closed);
+                - .7f * pinch - .35f * joy - side * .37f * skew, .12f, 1.22f) * (1 - closed);
         float lift = .33f * h * (worry - wrath);
         if (style == Style.ANT) lift -= .19f;
-        y += .12f * h * (dy + droop - wide);
+        y += .12f * h * (dy + droop - wide + side * 1.19f * skew);
         x += .18f * w * dx;
-        if (lid < .2f || joy > .62f) {
+        if (lid < .2f || frame.laugh() > .62f) {
             arc(x, y, z, w, .56f + .44f * joy - .23f * closed, joy > .45f ? .34f : -.12f);
             return;
         }
         float height = h * lid;
-        float brightness = 1 - .27f * droop;
+        float brightness = 1 - .27f * droop - .15f * bashful;
         // Inner and outer halves shear in opposite directions. The lit
         // aperture pinches at the bridge in anger, lifts there with concern.
         if (side == 0) pixel(x, y, z, w, height, brightness);
@@ -343,22 +364,23 @@ public final class AlienFace {
         }
         if (height > .52f) {
             float irisX = x + w * .18f * dx - side * w * .09f;
-            pixel(irisX, y, z + .04f, w * .36f, height * .63f, .16f);
+            pixel(irisX, y, z + .04f, w * (.36f - .1f * wide), height * .63f, .16f);
             if (near() && height > 1) pixel(irisX - .14f, y - .19f, z + .08f, .29f, .32f, 1);
         }
     }
 
     private void mouth(float y, float z, float width, float stroke, boolean dark) {
         float open = Math.max(.78f * wide, speaking);
-        float bend = joy * -.5f + (droop + pinch + wrath * .7f) * .46f;
+        float bend = joy * -.5f + (droop + pinch + wrath * .7f) * .46f - bashful * .25f;
+        float crooked = skew * .22f + bashful * .18f;
         float gratitude = frame.grief() * frame.warmth();
         float ink = dark ? .23f : .73f;
-        float w = width * (1 - open * .24f);
+        float w = width * (1 - open * .24f - .22f * Math.abs(skew));
         float u = style == Style.CANOPY ? 13.5f / 128 : style.u;
         float v = style == Style.CANOPY ? 9.5f / 64 : style.v;
-        quad(0, y, z + .04f, w * .62f, stroke + open * .8f, u, v, ink);
+        quad(0, y, z + .04f, w * .62f, stroke + open * .8f + frame.yawn() * .23f, u, v, ink);
         for (int s = -1; s <= 1; s += 2)
-            quad(s * w * .405f, y + bend * .75f - s * gratitude * .19f, z + .04f, w * .19f,
+            quad(s * w * .405f, y + bend * .75f - s * (gratitude * .19f + crooked), z + .04f, w * .19f,
                     stroke + Math.abs(bend) * .5f, u, v, ink);
     }
 
@@ -377,8 +399,10 @@ public final class AlienFace {
         float angle = h * .21f * (worry + joy - wrath);
         float band = Math.max(.19f, h * .23f);
         for (int side = -1; side <= 1; side += 2) {
-            pixel(side * w * .13f, gy - angle * .5f, z, .26f * w, band, bright);
-            pixel(side * w * .34f, gy + angle * .5f, z, .16f * w, band, bright);
+            float line = gy + side * skew * .19f * h;
+            float light = Mth.clamp(bright - .13f * side * skew + .12f * alert - .19f * bashful, .14f, 1);
+            pixel(side * w * .13f, line - angle * .5f, z, .26f * w, band, light);
+            pixel(side * w * .34f, line + angle * .5f, z, .16f * w, band, light);
         }
         if (aperture < .1f) return;
         if (joy > .55f) {

@@ -1,8 +1,22 @@
 # 外星居民专用服压测
 
+## 第 90 阶段的高负载与记忆复核
+
+沿用下方跨任务协作命令。首次使用独立空白实例，`residentTrial` 取新名字。把模拟观察者数量改成 100，并在同一行追加以下选项。
+
+```powershell
+-PresidentScale=300 -PresidentSoakSeconds=600 -PbusyPlant=true -PcontractTrial=true
+```
+
+- 同时启用并行工厂时保留持续采样。八条产线在最后一档第 200 刻才启动，一次实际断电恢复与交货用了 1287 刻，单个 1180 刻窗口不够。复测时可设 `-PresidentSoakSeconds=105` 跑两个完整窗口，先确认 `PLANT_PARALLEL_OK`、`MIXED60_PLANT_OK` 和 `ALIEN_RESPONSE_OK`，再核对结束标记。
+- 若货运状态显示 paused，先核对 `PLANET14_ROUTE` 的签收量和航次数。签收后等待施工时要一起看 `COLONY16_STATUS` 的电量和气压、居民可活动范围、`SETTLEMENT18_ARRIVAL_OK` 以及基地仓库余量。避免把签收后的停工误判成未发货。
+- 依次记录 0、20、80、100、300 名活跃居民。每个窗口 1180 刻，最后一档按整窗计时，实际时长以 `ALIEN_SOAK_END` 为准。采样时不启动客户端。统计的是本机服务端刻时，模拟观察者没有握手、网络流量或渲染开销。
+- 等待 `ALIEN_TRIAL_END`，在控制台执行 `save-all flush` 和 `stop`。保留同名实例及参数，追加 `-PverifyResidents=true` 重启。检查 `ALIEN_RELOADED active=300` 和 `DECISION90_RELOAD corrected=300`，再保存退出。首次启动之前的旧版压测存档没有复核标记。
+- 压测结束后才给每位居民注入一条带坐标的测试专用受阻记录，避免混入正常决策和耗时。重启后验证记录只影响指定位置，实际核销后不再扣分。这个计数仅验证跨重启的读写与核销，实际绕路行为由独立的南、北仓库场景验证。
+
 ## 跨任务协作与重启
 
-沿用下面的独立专用服配置。加入 `-PresidentPlayers=true -PresidentPlayerCount=8` 可在原有测区内布置 8 个模拟玩家，数量支持 1 到 8，默认 2。它们是 Forge FakePlayer，没有网络客户端。
+沿用下面的独立专用服配置。加入 `-PresidentPlayers=true -PresidentPlayerCount=8` 可在原有测区内布置 8 个模拟玩家，数量支持 1 到 100，默认 2。它们是 Forge FakePlayer，没有网络客户端。
 
 ```powershell
 .\gradlew.bat --no-daemon --no-configuration-cache --max-workers=2 :runServer -I ../tools/server_fixtures/alien_load/forge.gradle -PdevThief=false -PdevShaders=false -PdevBundledMods=true -PresidentTrial=decision01 -PresidentTicks=1180 -PresponseDrill=true -PdecisionTrial=true -PplanetTrial=true -PexpansionTrial=true -PcolonyTrial=true -PgrowthTrial=true -PsettlementTrial=true -PresidentPlayers=true -PresidentPlayerCount=8

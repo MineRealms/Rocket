@@ -52,6 +52,11 @@ final class NpcFamily {
             case "EXCHANGE" -> "外汇";
             case "TOGETHER" -> "协作";
             case "PRACTICED" -> "出师";
+            case "FOLLOW_UP" -> "回访";
+            case "GATHERING" -> "小聚";
+            case "OBSERVED" -> "观摩";
+            case "VERIFIED" -> "实证";
+            case "TRANSFER" -> "变通";
             default -> null;
         };
         if (field==null) return;
@@ -165,7 +170,7 @@ final class NpcFamily {
     String brief() {
         var b=journal.get().getCompound("Biography");
         var milestones=new java.util.StringJoiner("、");
-        for (var label:new String[]{"离别","获救","报恩","调解","和解","失压","成家","出师","专长","结伴","授业","外汇","协作","手艺","救助","负伤","挚友"}) {
+        for (var label:new String[]{"离别","获救","报恩","调解","和解","失压","成家","出师","专长","结伴","授业","观摩","实证","变通","回访","小聚","外汇","协作","手艺","救助","负伤","挚友","失约","履约","子女","求学","约定","供货"}) {
             if (!b.contains(label)) continue;
             var page=b.getCompound(label);
             int count=page.getInt("Total");

@@ -227,13 +227,15 @@ final class NpcWorkshop {
         var state = memory.observe(level, mob, order.settlement, order.posted, site, destination,
                 commitment.item(), bag, boundary,
                 pos -> box(level, pos, boundary), unreachable::containsKey);
-        var step = new NpcWoodPlan(level, state, commitment, manufacture, experience).choose();
+        var plan = new NpcWoodPlan(level, state, commitment, manufacture, experience);
+        var step = plan.choose();
         task.decision(started);
         // Preserve the initial joinery request. Before requesting missing raw stock,
         // walk around obstructions instead of waiting at the same blind spot.
         if (step instanceof Request && manufacture && state.unseenStore() != null && inspections < MAX_INSPECTIONS) {
             order.input = null;
             inspecting = state.unseenStore();
+            NpcReasoning.plan(mob,"查仓",inspecting,"绕到"+inspecting.toShortString()+"查证存货，再决定是否求助",2);
             if (mind != null) mind.depart(inspecting);
             inspections++;
             task.action(NpcTask.Action.INSPECT);
@@ -242,6 +244,8 @@ final class NpcWorkshop {
         }
         task.action(step.action());
         if (step instanceof Request request) {
+            NpcReasoning.plan(mob,"协作",site,"请同伴补 "+request.need().item().getDescription().getString()
+                    +" ×"+request.need().count()+"，收到后重算余量",plan.options());
             // A disabled recipe cannot recursively generate copies of its own job.
             // Asking a neighbor to make a finished piece is not a raw material shortage.
             if (manufacture) task.missing(request.need().item(), request.need().count());
@@ -264,6 +268,8 @@ final class NpcWorkshop {
         order.input = null;
         if (step instanceof Fetch fetch) {
             fetching = fetch;
+            NpcReasoning.plan(mob,"查仓",fetch.source().pos(),"取 "+fetch.source().item().getDescription().getString()
+                    +" ×"+fetch.count()+"，再核对所需材料",plan.options());
             if (mind != null) mind.depart(fetch.source().pos());
             experience.start(fetch.action(), fetch.source().item(), fetch.source().pos());
             if (fetch.source().drop() != null) {
@@ -276,6 +282,7 @@ final class NpcWorkshop {
             return fetch(level, boundary, bag);
         }
         if (step instanceof Make make) {
+            NpcReasoning.plan(mob,"加工",site,"制作"+make.output().item().getDescription().getString()+"，再清点实物",plan.options());
             if (!fits(bag, make.output())) return blocked(Reason.FULL);
             var before = new HashMap<Item, Integer>();
             for (var input : make.inputs()) {
@@ -365,6 +372,7 @@ final class NpcWorkshop {
         put(bag, need);
         if (count(bag, need.item()) - before != need.count()) return blocked(Reason.RESULT_MISMATCH);
         experience.finish(true);
+        NpcReasoning.verified(mob,"查仓",pos);
         if (mind != null) mind.arrive(true);
         task.progress();
         nextPlan = now + fetching.ticks();

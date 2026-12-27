@@ -1,0 +1,97 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** One personal follow-up. No remote target lookup or promise to deliver goods. */
+final class NpcVisits {
+    private static final String KEY="FollowUp";
+    private final NpcSocial owner;
+    NpcVisits(NpcSocial owner) {this.owner=owner;}
+
+    private PathfinderMob self() {return owner.speaker();}
+    private long now() {return self().level().getGameTime();}
+    private String world() {return self().level().dimension().location().toString();}
+    private String group() {return owner.identity().civic.scope();}
+
+    private CompoundTag pending() {
+        var book=owner.expressionBook();
+        if (!book.contains(KEY)) return null;
+        var d=book.getCompound(KEY);
+        if (!d.hasUUID("Who") || now()<d.getLong("At") || now()-d.getLong("At")>=24000
+                || !world().equals(d.getString("World")) || !group().equals(d.getString("Group"))) {
+            book.remove(KEY);
+            return null;
+        }
+        return d;
+    }
+
+    // Called only after real aid or a face-to-face conversation about a shortage.
+    void arrange(NpcSocial peer,boolean care) {
+        var other=peer.speaker();
+        if (!(self().level() instanceof ServerLevel) || self().level()!=other.level() || self()==other
+                || self().isBaby() || !other.isAlive() || self().distanceToSqr(other)>16
+                || !self().hasLineOfSight(other) || owner.waryOf(other.getUUID())) return;
+        if (!care && (!owner.friend(other.getUUID()) || owner.promises.engaged() || peer.promises.engaged())) return;
+        var prior=pending();
+        if (prior!=null && (prior.getBoolean("Care") || !care)) return;
+        var d=new CompoundTag();
+        d.putUUID("Who",other.getUUID());
+        d.putString("World",world());
+        d.putString("Group",group());
+        d.putBoolean("Care",care);
+        d.putLong("At",now());
+        d.putLong("Due",now()+(care?400:1200));
+        if (care) d.putFloat("Health",other.getHealth());
+        owner.expressionBook().put(KEY,d);
+    }
+
+    void forget(UUID who) {
+        var d=pending();
+        if (d!=null && who.equals(d.getUUID("Who"))) owner.expressionBook().remove(KEY);
+    }
+
+    boolean due(NpcSocial other) {
+        var d=owner.expressionBook();
+        if (!d.contains(KEY)) return false;
+        var reminder=d.getCompound(KEY);
+        if (!reminder.hasUUID("Who") || !reminder.getUUID("Who").equals(other.speaker().getUUID())) return false;
+        return pending()!=null && reminder.getLong("Due")<=now()
+                && (self().distanceToSqr(other.speaker())<=9 || owner.life.canApproachFriend(other.life))
+                && !owner.waryOf(other.speaker().getUUID()) && !other.waryOf(self().getUUID());
+    }
+
+    String intention() {
+        var d=pending();
+        return d==null?"":d.getBoolean("Care")?"见到上次救助的同伴，我想再问问伤势。":"再见面时，我想问问同伴的补给够不够。";
+    }
+
+    // The caller has rechecked availability, community, consent, range and mutual sight on arrival.
+    void check(NpcSocial other) {
+        var d=pending();
+        if (d==null || !due(other) || self().distanceToSqr(other.speaker())>9) return;
+        var peer=other.speaker();
+        var book=owner.expressionBook();
+        boolean care=d.getBoolean("Care");
+        boolean shortOfStock=owner.life.revisit(other.life,care);
+        boolean hurt=care && peer.getHealth()<peer.getMaxHealth();
+        String condition=care?(hurt?(peer.getHealth()<d.getFloat("Health")?"伤势加重，仍需照护":"伤势未愈，约好再看望"):"同伴伤势已好转")
+                :shortOfStock?"仍缺物资，下次再来":"补给已经够了";
+        if ((hurt || shortOfStock) && !d.getBoolean("Tried")) {
+            d.putBoolean("Tried",true);
+            d.putLong("Due",now()+2400);
+        } else {
+            book.remove(KEY);
+            if (hurt) condition="伤势未愈，还需照护";
+            else if (shortOfStock) condition="同伴仍缺补给";
+        }
+        owner.family.record("FOLLOW_UP",peer.getUUID());
+        owner.calling.decision(condition);
+        other.calling.decision(care?"同伴来询问恢复情况":"同伴来核对补给");
+        owner.practiced("VISIT",true);
+        NpcExpression.gesture(self(),hurt?"COMFORT":"NOD");
+        NpcExpression.gesture(peer,"NOD");
+    }
+}

@@ -131,6 +131,16 @@ public final class SocialLearningTests {
 
     @GameTest(template="hand_meadow",batch="learn_personality")
     public static void characterAndBoundaries(GameTestHelper t) {
+        // The observation is a single immediate meeting. An unloaded entity
+        // section would make both the stranger and friend invisible.
+        t.startSequence().thenWaitUntil(()->{
+            var at=t.absolutePos(new BlockPos(4,1,4)).atY(208).south().east(2);
+            t.assertTrue(t.getLevel().isPositionEntityTicking(at) && t.getLevel().areEntitiesLoaded(
+                    new net.minecraft.world.level.ChunkPos(at).toLong()),"Waiting for the pupil's section");
+        }).thenExecute(()->characterTrial(t));
+    }
+
+    private static void characterTrial(GameTestHelper t) {
         var s=new Site(t,208);
         var h=s.lead;
         var memory=h.mind.social;
@@ -158,7 +168,9 @@ public final class SocialLearningTests {
         meet(s,h,s.one,true);
         var novice=s.one.mind.lessons;
         t.assertTrue(novice.routeCost(origin,near)>0 && novice.routeCost(origin.above(8),near)==0,
-                "Advice ignored the route origin");
+                "Advice ignored the route origin, pupil indexed="+s.level.getEntitiesOfClass(HandEntity.class,
+                        h.getBoundingBox().inflate(5)).contains(s.one)+" local="+novice.routeCost(origin,near)
+                        +" upstairs="+novice.routeCost(origin.above(8),near)+" "+memory.report());
         var journal=s.one.getPersistentData().getCompound("WorkLessons");
         var tips=journal.getCompound("Advice");
         var tip=tips.getCompound(tips.getAllKeys().iterator().next());

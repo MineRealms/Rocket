@@ -23,8 +23,10 @@ public final class NpcStoragePath {
         private long since, checked, retry, yieldAfter;
         private int signature, failures;
         private boolean crowded, yield;
+        private int waypoint;
+        private Path followed;
 
-        public void clear() { goal=null; lastEnd=null; sample=null; failures=0; retry=0; crowded=false; yield=false; }
+        public void clear() { goal=null; lastEnd=null; sample=null; failures=0; retry=0; crowded=false; yield=false; followed=null; }
 
         private void start(ServerLevel level,PathfinderMob mob,BlockPos at) {
             if (at.equals(goal)) return;
@@ -89,9 +91,19 @@ public final class NpcStoragePath {
                 crowded=false;
                 return false;
             }
-            // A genuine winding route can move away from the target. Permit
-            // a longer detour while new waypoints are actually being reached.
-            if (path!=null && !path.isDone() && path.getNextNodeIndex()>2 && now-since<76) return false;
+            // Count actual arrivals even on a flight of stairs leading away from the goal.
+            // Replacing a path or repeatedly requesting the same node buys no extra time.
+            if (path != null && !path.isDone()) {
+                if (followed != path) {
+                    followed = path;
+                    waypoint = path.getNextNodeIndex();
+                } else if (path.getNextNodeIndex() > waypoint && path.getPreviousNode() != null
+                        && path.getPreviousNode().asBlockPos().closerToCenterThan(mob.position(), 1.6)) {
+                    waypoint = path.getNextNodeIndex();
+                    since = now;
+                    return false;
+                }
+            }
             if (path==null || path.isDone() || now-since<32 || !mob.onGround()) return false;
             since=now;
             if (path!=null) {
@@ -287,10 +299,35 @@ public final class NpcStoragePath {
         return second!=null && second.canReach() ? second : first;
     }
 
+    /** A transfer window must expose the other person's eyes, not the block under them. */
+    public static @Nullable Path meet(ServerLevel level, PathfinderMob mob, PathfinderMob other) {
+        var sites=new LinkedHashSet<BlockPos>();
+        var center=other.blockPosition();
+        for (int dx=-2;dx<=2;dx++) for (int dz=-2;dz<=2;dz++) {
+            if (dx==0 && dz==0) continue;
+            for (int dy=-1;dy<=1;dy++) {
+                var feet=center.offset(dx,dy,dz);
+                if (!NpcSpatial.footing(level,feet) || !mob.isWithinRestriction(feet)) continue;
+                var stand=Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y,WalkNodeEvaluator.getFloorLevel(level,feet));
+                if (stand.distanceToSqr(other.position())>6.25) continue;
+                var body=mob.getBoundingBox().move(stand.subtract(mob.position()));
+                if (body.intersects(other.getBoundingBox()) || level.getBlockCollisions(mob,body).iterator().hasNext()) continue;
+                var eyes=stand.add(0,mob.getEyeHeight(),0);
+                if (NpcSpatial.loaded(level,BlockPos.containing(eyes),center)
+                        && level.clip(new ClipContext(eyes,other.getEyePosition(),ClipContext.Block.COLLIDER,
+                            ClipContext.Fluid.NONE,mob)).getType()==HitResult.Type.MISS) sites.add(feet);
+            }
+        }
+        return path(mob,center,sites);
+    }
+
     private static @Nullable Path path(PathfinderMob mob,BlockPos container,LinkedHashSet<BlockPos> sites) {
         if (sites.isEmpty()) return null;
-        if (mob.getNavigation() instanceof NpcGroundNavigation ground
-                && !container.closerToCenterThan(mob.position(),8)) return ground.workPath(sites);
+        if (mob.getNavigation() instanceof NpcGroundNavigation ground) {
+            if (!container.closerToCenterThan(mob.position(),8)) return ground.workPath(sites);
+            var back = ground.returnPath(sites);
+            if (back != null) return back;
+        }
         return mob.getNavigation().createPath(sites,0);
     }
 
@@ -316,24 +353,11 @@ public final class NpcStoragePath {
         }
     }
 
-    private static boolean loaded(ServerLevel level,BlockPos a,BlockPos b) {
-        return level.hasChunksAt(Math.min(a.getX(),b.getX()),Math.min(a.getZ(),b.getZ()),
-                Math.max(a.getX(),b.getX()),Math.max(a.getZ(),b.getZ()));
-    }
-
     private static void offer(ServerLevel level,PathfinderMob mob,BlockPos container,
                               @Nullable BlockPos other,LinkedHashSet<BlockPos> sites,BlockPos feet,boolean extra) {
-        if (sites.contains(feet) || !level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
-                || level.getBlockState(feet.below()).getCollisionShape(level,feet.below()).isEmpty()) return;
-        if (extra && (!mob.isWithinRestriction(feet) || !level.getWorldBorder().isWithinBounds(feet)
-                || !level.getFluidState(feet.above()).isEmpty() || !loaded(level,feet,container)
-                || other!=null && !loaded(level,feet,other))) return;
+        if (sites.contains(feet) || !NpcSpatial.footing(level,feet) || extra && !mob.isWithinRestriction(feet)) return;
         var standing=Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y,WalkNodeEvaluator.getFloorLevel(level,feet));
-        if (extra && (!container.closerToCenterThan(standing,2.75)
-                || level.getBlockState(feet.below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)
-                || level.getBlockState(feet.below()).is(net.minecraft.world.level.block.Blocks.CACTUS)
-                || level.getBlockState(feet).is(net.minecraft.tags.BlockTags.FIRE)
-                || level.getBlockState(feet).is(net.minecraft.world.level.block.Blocks.POWDER_SNOW))) return;
+        if (!container.closerToCenterThan(standing,2.75)) return;
         if (other!=null && !other.closerToCenterThan(standing,2.75)) return;
         var body=mob.getBoundingBox().move(standing.subtract(mob.position()));
         if (level.getBlockCollisions(mob,body).iterator().hasNext()) return;
@@ -343,6 +367,7 @@ public final class NpcStoragePath {
     }
 
     public static boolean canReachFrom(ServerLevel level, PathfinderMob mob, BlockPos pos, Vec3 eyes) {
+        if (!NpcSpatial.loaded(level, BlockPos.containing(eyes), pos)) return false;
         var hit = level.clip(new ClipContext(eyes, Vec3.atCenterOf(pos),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mob));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);

@@ -1,5 +1,8 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcSpatial;
+import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
+
 import cn.minerealms.astracivilization.storage.NpcTask;
 import cn.minerealms.astracivilization.storage.NpcTask.Outcome;
 import cn.minerealms.astracivilization.storage.NpcTask.Reason;
@@ -319,6 +322,9 @@ final class HandTerrain {
         }
         if (!ground.closerToCenterThan(hand.position(), 4.5)) return travel(level, hand, project, ground);
         if (inspecting) return inspect(level, hand, band, project, ground);
+        // A jump, fall or knockback must not turn into an airborne build or a lost material.
+        if (ground.getY() > hand.getBlockY() + 1 && (!hand.onGround() || hand.isPassenger()
+                || !NpcSpatial.footing(level, NpcSpatial.feet(hand)))) return travel(level, hand, project, ground);
         hand.getLookControl().setLookAt(ground.getX() + .5, ground.getY() + .5, ground.getZ() + .5, 30, 30);
         Cell result = switch (project.kind) {
             case WEED -> weed(level, hand, ground);
@@ -470,12 +476,13 @@ final class HandTerrain {
         // independently lets the first failure throttle every other approach.
         if (sites.isEmpty()) return false;
         var navigation = hand.getNavigation();
-        var route = navigation.createPath(sites,0);
+        var route = navigation instanceof NpcGroundNavigation groundNav
+                ? groundNav.workPath(sites) : navigation.createPath(sites,0);
         return route != null && route.canReach() && navigation.moveTo(route,.95);
     }
 
     private static boolean canStand(ServerLevel level, HandEntity hand, BlockPos ground) {
-        return !hand.blockPosition().equals(ground.above()) && solidTop(level, ground)
+        return !hand.blockPosition().equals(ground.above()) && solidTop(level, ground) && NpcSpatial.footing(level,ground.above())
                 && level.getBlockState(ground.above()).isAir() && level.getBlockState(ground.above(2)).isAir();
     }
 
@@ -488,6 +495,7 @@ final class HandTerrain {
     }
 
     private static boolean canTouch(ServerLevel level, HandEntity hand, BlockPos pos, Vec3 eyes, Vec3 point) {
+        if (!NpcSpatial.loaded(level, BlockPos.containing(eyes),pos)) return false;
         var hit = level.clip(new ClipContext(eyes, point,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, hand));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);

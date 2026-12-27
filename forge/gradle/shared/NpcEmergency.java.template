@@ -258,6 +258,7 @@ public final class NpcEmergency {
     private final Map<BlockPos, Long> retryAt = new HashMap<>();
     private long settlement;
     private Path approachPath;
+    private final NpcStoragePath.Progress travel = new NpcStoragePath.Progress();
     private NpcRescue lift;
     private BlockPos liftBase;
     private int liftHeight;
@@ -588,6 +589,7 @@ public final class NpcEmergency {
         }
         var tag = location(liftBase);
         tag.putInt("Height", liftHeight);
+        tag.putUUID("Builder", mob.getUUID());
         mob.getPersistentData().put(STAND, tag);
     }
 
@@ -599,7 +601,8 @@ public final class NpcEmergency {
         var tag = memory.getCompound(STAND);
         var base = BlockPos.of(tag.getLong("Pos"));
         int height = tag.getInt("Height");
-        if (!local(tag, district) || height < 1 || height > NpcRescue.STARTER_BLOCKS) {
+        if (!local(tag, district) || tag.hasUUID("Builder") && !mob.getUUID().equals(tag.getUUID("Builder"))
+                || height < 1 || height > NpcRescue.STARTER_BLOCKS) {
             memory.remove(STAND);
             return false;
         }
@@ -610,8 +613,13 @@ public final class NpcEmergency {
                 return false;
             }
         }
+        var recorded = new NpcRescue(mob, List::of, () -> false, inClaim);
+        if (recorded.blocksAvailable() + height > NpcRescue.STARTER_BLOCKS) {
+            memory.remove(STAND);
+            return false;
+        }
         settlement = district;
-        lift = new NpcRescue(mob, List::of, () -> false, inClaim);
+        lift = recorded;
         liftBase = base;
         liftHeight = height;
         return true;
@@ -873,7 +881,9 @@ public final class NpcEmergency {
             }
             return true;
         }
-        if (canWorkFrom(level, job, mob.getEyePosition())) {
+        if (canWorkFrom(level, job, mob.getEyePosition()) && (job.kind != Kind.REPAIR
+                || job.pos.getY() <= mob.getBlockY() + 1 || mob.onGround() && !mob.isPassenger()
+                && NpcSpatial.footing(level, NpcSpatial.feet(mob)))) {
             task.action(job.kind == Kind.REPAIR ? NpcTask.Action.RESTORE : NpcTask.Action.CLEAR);
             if (finish(level, job)) {
                 if (mind != null) mind.result(job.kind.name(), true, (int)(now - assignedAt));
@@ -884,8 +894,11 @@ public final class NpcEmergency {
             return defer(level, job, Reason.NO_PROGRESS);
         }
         var navigation = mob.getNavigation();
-        if (now < nextMove || approachPath != null && navigation.getPath() == approachPath && !navigation.isDone())
-            return true;
+        if (now < nextMove) return true;
+        if (approachPath != null && navigation.getPath() == approachPath && !navigation.isDone()) {
+            if (!travel.repath(level, mob, job.pos, approachPath)) return true;
+            if (travel.deferred(level, mob, job.pos)) return defer(level, job, Reason.NO_PROGRESS);
+        }
         // A worker can collect a stair while stepping down from a barrel. Vanilla
         // cannot start the return path in midair. Keep the claim until landing
         // instead of recording a blocked route and deferring the repair.
@@ -895,7 +908,8 @@ public final class NpcEmergency {
         // Once on a work stand, either reach this job or take down the stand before walking away.
         if (liftHeight > 0) return raiseStand(level, job, inClaim) || defer(level, job, Reason.UNREACHABLE);
         var destinations = approachPositions(level, job);
-        var path = destinations.isEmpty() ? null : mob.getNavigation().createPath(destinations, 0);
+        var path = destinations.isEmpty() ? null : navigation instanceof NpcGroundNavigation ground
+                ? ground.workPath(destinations) : navigation.createPath(destinations, 0);
         if (path != null && path.canReach() && mob.getNavigation().moveTo(path, 1.12)) {
             approachPath = mob.getNavigation().getPath();
             return true;
@@ -914,7 +928,7 @@ public final class NpcEmergency {
             var nearby = new LinkedHashSet<BlockPos>();
             var pos = job.pos.atY(mob.getBlockY());
             for (var base : BlockPos.betweenClosed(pos.offset(-2, 0, -2), pos.offset(2, 0, 2))) {
-                if (!level.hasChunkAt(base) || !level.getBlockState(base.below()).isFaceSturdy(level, base.below(), Direction.UP)
+                if (!NpcSpatial.footing(level,base) || !level.getBlockState(base.below()).isFaceSturdy(level, base.below(), Direction.UP)
                         || isWalkway(level.getBlockState(base.below()))) continue;
                 if (reachableFromStand(level, job, inClaim, base)) nearby.add(base.immutable());
             }
@@ -927,7 +941,8 @@ public final class NpcEmergency {
                 return true;
             }
         }
-        return mob.blockPosition().equals(liftBase.above(liftHeight))
+        return liftBase != null && mob.blockPosition().equals(liftBase.above(liftHeight))
+                && NpcSpatial.footing(level, mob.blockPosition())
                 && reachableFromStand(level, job, inClaim, mob.blockPosition()) && lift.stepUp(level);
     }
 
@@ -935,7 +950,8 @@ public final class NpcEmergency {
         int available = lift.blocksAvailable();
         for (int rise = 1; rise <= available; rise++) {
             var next = base.above(rise);
-            if (!inClaim.test(next.below()) || !level.isEmptyBlock(next.below())
+            if (!level.hasChunkAt(next) || !level.getWorldBorder().isWithinBounds(next)
+                    || !inClaim.test(next.below()) || !level.isEmptyBlock(next.below())
                     || !level.isEmptyBlock(next) || !level.isEmptyBlock(next.above())) break;
             if (canWorkFrom(level, job, Vec3.atBottomCenterOf(next).add(0, mob.getEyeHeight(), 0))) return true;
         }
@@ -954,12 +970,34 @@ public final class NpcEmergency {
         return true;
     }
 
+    private boolean supportsFixture(ServerLevel level, BlockPos top) {
+        if (!level.isEmptyBlock(top.above())) return true;
+        var facing = net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING;
+        for (var d : Direction.Plane.HORIZONTAL) {
+            var side = top.relative(d);
+            if (!level.hasChunkAt(side)) return true;
+            var state = level.getBlockState(side);
+            if (state.hasProperty(facing) && state.getValue(facing) == d
+                    && (state.is(BlockTags.WALL_SIGNS) || state.is(Blocks.LADDER)
+                    || state.getBlock() instanceof net.minecraft.world.level.block.WallTorchBlock
+                    || state.getBlock() instanceof net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock))
+                return true;
+        }
+        return false;
+    }
+
     private boolean lowerStand(ServerLevel level, Predicate<BlockPos> inClaim) {
         long now = level.getGameTime();
         if (now < giveUp && !mob.onGround()) return true;
         if (liftHeight > 0 && now < giveUp) {
             var top = liftBase.above(liftHeight - 1);
-            if (!ownsStep(level, top, inClaim) || !ForgeEventFactory.getMobGriefingEvent(level, mob)) {
+            // A player may have replaced a lower step since we last looked. Never drop
+            // the builder, another passenger or a block newly supported by this column.
+            if (!ownsStep(level, top, inClaim) || !NpcSpatial.footing(level, top)
+                    || supportsFixture(level, top) || !ForgeEventFactory.getMobGriefingEvent(level, mob)
+                    || lift.blocksAvailable() + liftHeight > NpcRescue.STARTER_BLOCKS
+                    || liftHeight > 1 && !ownsStep(level, top.below(), inClaim)) {
+                nextStandAttempt = now + 100;
                 stop();
                 return false;
             }
@@ -974,8 +1012,9 @@ public final class NpcEmergency {
                     approachPath = navigation.getPath();
                     return true;
                 }
-            } else if (level.getEntities(mob, new AABB(top.above()),
-                    entity -> entity.isAlive() && entity.isPickable()).isEmpty() && journal(level).reclaimStep(level, top)) {
+            } else if (level.getEntities(mob, new AABB(top.above()).inflate(.05, 0, .05),
+                    entity -> entity.isAlive() && (entity.isPickable() || entity instanceof net.minecraft.world.entity.LivingEntity))
+                    .isEmpty() && journal(level).reclaimStep(level, top) && level.isEmptyBlock(top)) {
                 lift.returnStep();
                 liftHeight--;
                 saveStand();
@@ -1029,7 +1068,7 @@ public final class NpcEmergency {
     }
 
     private boolean canTouch(ServerLevel level, BlockPos job, Vec3 eyes, Vec3 point) {
-        if (point.distanceToSqr(eyes) > WORK_REACH_SQUARED) return false;
+        if (point.distanceToSqr(eyes) > WORK_REACH_SQUARED || !NpcSpatial.loaded(level, BlockPos.containing(eyes), job)) return false;
         var hit = level.clip(new ClipContext(eyes, point, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(job);
     }
@@ -1038,7 +1077,7 @@ public final class NpcEmergency {
         var pos = job.pos;
         Set<BlockPos> approaches = new LinkedHashSet<>();
         for (var offset : BlockPos.betweenClosed(pos.offset(-4, job.kind == Kind.REPAIR ? -6 : -5, -4), pos.offset(4, 1, 4))) {
-            if (offset.equals(pos) || !level.hasChunkAt(offset) || !level.getFluidState(offset).isEmpty()
+            if (offset.equals(pos) || !NpcSpatial.footing(level,offset)
                     || !supportsApproach(level, offset.below())) continue;
             var standing = Vec3.atBottomCenterOf(offset).with(Direction.Axis.Y, WalkNodeEvaluator.getFloorLevel(level, offset));
             var body = mob.getBoundingBox().move(standing.subtract(mob.position()));
@@ -1163,6 +1202,7 @@ public final class NpcEmergency {
             assigned.assignedUntil = 0;
         }
         assigned = null;
+        travel.clear();
         if (approachPath != null && mob.getNavigation().getPath() == approachPath) mob.getNavigation().stop();
         approachPath = null;
     }

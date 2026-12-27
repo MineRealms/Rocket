@@ -1,0 +1,153 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
+
+/**
+ * The book only contains observations, never executable orders, item stacks or authority.
+ * A cause belongs to one task at one site. A different technique can still be attempted
+ * there, and a live observation overrides the old prediction immediately.
+ */
+public final class NpcReasoning {
+    private NpcReasoning() {}
+    private static final int CAP=10, LIFETIME=24000;
+    private static final String KEY="AstraDeliberation";
+
+    public enum Cause {
+        PATH("路被挡住","换站位或当面交接"),
+        ACCESS("缺少权限","等待授权"),
+        STOCK("可用库存不够","换来源或请求补给"),
+        SPACE("没有空位","先转运成品"),
+        INPUT("接口未接收","核对接口与配方"),
+        AIR("往返氧气不足","留在安全处补给"),
+        BUSY("有人正在使用","错开到达时间"),
+        CHANGED("现场发生变化","重新核实现场"),
+        OFFLINE("区块未加载","等待现场重新加载");
+
+        final String evidence, remedy;
+        Cause(String evidence,String remedy) { this.evidence=evidence; this.remedy=remedy; }
+    }
+
+    private static CompoundTag book(Entity actor) {
+        var data=actor.getPersistentData();
+        if (!data.contains(KEY,Tag.TAG_COMPOUND)) data.put(KEY,new CompoundTag());
+        return data.getCompound(KEY);
+    }
+
+    private static boolean fresh(CompoundTag entry,String key,long now,int limit) {
+        if (!entry.contains(key)) return false;
+        long age=now-entry.getLong(key);
+        return age>=0 && age<limit;
+    }
+
+    private static boolean matches(CompoundTag row,Entity actor,String task,BlockPos at) {
+        return row.getLong("Site")==at.asLong() && row.getString("Task").equals(task)
+            && row.getString("World").equals(actor.level().dimension().location().toString());
+    }
+
+    private static void fill(CompoundTag row,Entity actor,String task,BlockPos at,long now) {
+        row.putLong("Site",at.asLong());
+        row.putString("Task",task);
+        row.putString("World",actor.level().dimension().location().toString());
+        row.putLong("Time",now);
+    }
+
+    /** Cost only. No veto on rescue or on retry when there is no safer alternative. */
+    public static double risk(Entity actor,String task,BlockPos at) {
+        var root=actor.getPersistentData();
+        if (!root.contains(KEY)) return 0;
+        var d=root.getCompound(KEY);
+        if (!d.contains("Evidence")) return 0;
+        long now=actor.level().getGameTime();
+        for (var entry:d.getList("Evidence",Tag.TAG_COMPOUND)) {
+            var row=(CompoundTag)entry;
+            if (matches(row,actor,task,at) && fresh(row,"Time",now,1200))
+                return row.getInt("Strikes")*4*(1-(now-row.getLong("Time"))/1200.);
+        }
+        return 0;
+    }
+
+    public static void failed(Entity actor,String task,BlockPos at,Cause cause) {
+        var d=book(actor);
+        long now=actor.level().getGameTime();
+        var rows=d.getList("Evidence",Tag.TAG_COMPOUND);
+        int strikes=1;
+        for (int i=rows.size()-1;i>=0;i--) {
+            var prior=rows.getCompound(i);
+            if (!fresh(prior,"Time",now,LIFETIME)) { rows.remove(i); continue; }
+            if (!matches(prior,actor,task,at)) continue;
+            if (cause.name().equals(prior.getString("Cause"))) {
+                if (fresh(prior,"Time",now,20)) return; // one failed attempt, many callbacks
+                if (fresh(prior,"Time",now,1200)) strikes=Math.min(3,prior.getInt("Strikes")+1);
+            }
+            rows.remove(i);
+        }
+        var row=new CompoundTag();
+        fill(row,actor,task,at,now);
+        row.putString("Cause",cause.name());
+        row.putInt("Strikes",strikes);
+        while (rows.size()>=CAP) rows.remove(0);
+        rows.add(row);
+        d.put("Evidence",rows);
+        d.putString("Reflection",cause.evidence+"（"+at.toShortString()+"），"+cause.remedy+"。");
+        d.putLong("ReflectionAt",now);
+        d.remove("RelievedUntil");
+        if (now>=d.getLong("DoubtUntil")+35 || !d.contains("DoubtUntil")) d.putLong("DoubtUntil",now+55);
+    }
+
+    public static void verified(Entity actor,String task,BlockPos at) {
+        var root=actor.getPersistentData();
+        if (!root.contains(KEY)) return;
+        var d=root.getCompound(KEY);
+        long now=actor.level().getGameTime();
+        var plan=d.getCompound("Proposal");
+        if (matches(plan,actor,task,at)) d.remove("Proposal");
+        if (!d.contains("Evidence")) return;
+        var rows=d.getList("Evidence",Tag.TAG_COMPOUND);
+        boolean recovered=false;
+        for (int i=rows.size()-1;i>=0;i--) {
+            var row=rows.getCompound(i);
+            if (!fresh(row,"Time",now,LIFETIME)) { rows.remove(i); continue; }
+            if (!matches(row,actor,task,at)) continue;
+            rows.remove(i);
+            recovered=true;
+        }
+        if (rows.isEmpty()) d.remove("Evidence");
+        if (!recovered) return;
+        d.remove("DoubtUntil");
+        d.putLong("RelievedUntil",now+60);
+        d.putLong("ReflectionAt",now);
+        d.putString("Reflection","已重新核实，"+at.toShortString()+" 的问题解决了。");
+        d.putLong("Recoveries",d.getLong("Recoveries")+1);
+    }
+
+    /** Called only on the winning branch. Deduplicate identical movement polls. */
+    public static void plan(Entity actor,String task,BlockPos at,String steps,int options) {
+        var d=book(actor);
+        var row=d.getCompound("Proposal");
+        long now=actor.level().getGameTime();
+        if (matches(row,actor,task,at) && steps.equals(row.getString("Steps"))
+                && fresh(row,"Time",now,100)) return;
+        fill(row,actor,task,at,now);
+        row.putString("Steps",steps);
+        row.putInt("Options",options);
+        d.put("Proposal",row);
+        d.putLong("Plans",d.getLong("Plans")+1);
+        if (options>1) d.putLong("Compared",d.getLong("Compared")+1);
+    }
+
+    static String describe(Entity actor,CompoundTag d,long now) {
+        String text="";
+        if (fresh(d,"ReflectionAt",now,600)) text+=" "+d.getString("Reflection");
+        if (d.contains("Proposal")) {
+            var p=d.getCompound("Proposal");
+            if (fresh(p,"Time",now,160) && p.getString("World").equals(actor.level().dimension().location().toString()))
+                text+=" "+(p.getInt("Options")>1?"比较了 "+p.getInt("Options")+" 种做法，":"")+"准备"+p.getString("Steps")+"。";
+        }
+        if (fresh(d,"RecallAt",now,300) && d.contains("PriorNeed"))
+            text+=" 中断前缺 "+d.getString("PriorNeed")+" ×"+d.getInt("PriorCount")+"，以复查为准。";
+        return text;
+    }
+}

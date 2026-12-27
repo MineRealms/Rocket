@@ -15,9 +15,10 @@ import net.minecraftforge.registries.ForgeRegistries;
 import static cn.minerealms.astracivilization.bandfolk.CrewOrderTests.*;
 
 final class GeneratorChecks {
-    static void run(GameTestHelper t) {
+    static void run(GameTestHelper t) { run(t,false); }
+    static void run(GameTestHelper t,boolean relay) {
         var l=t.getLevel();
-        var at=t.absolutePos(new BlockPos(5,0,5)).atY(207);
+        var at=t.absolutePos(new BlockPos(5,0,5)).atY(relay?192:207);
         var data=BandData.get(l);
         var b=new BandData.Band(UUID.randomUUID());
         data.add(b);
@@ -58,18 +59,43 @@ final class GeneratorChecks {
         t.assertTrue(!bucket.isEmpty(),"Missing GT fuel");
         kit.put("Supply",bucket.save(new CompoundTag()));
         aid.getPersistentData().put(Response.KEY,kit);
+        var helper=relay?hand(l,b,at.south(),BandData.Profession.TRADER):null;
+        if (relay) {
+            var reserve=new CompoundTag();
+            reserve.putUUID("Issuer",b.commander);
+            reserve.putUUID("Team",b.commander);
+            responders.putUUID(helper.getStringUUID(),helper.getUUID());
+            helper.getPersistentData().put(Response.KEY,reserve);
+        }
         CrewOrders.start(b,b.commander,worker,null,wire,16);
         var job=book.getCompound("Job");
         job.putBoolean("Process",true);
         job.putInt("Batches",6);
         var id=job.getUUID("Id");
-        boolean[] observed=new boolean[3];
+        boolean[] observed=new boolean[4];
+        BlockPos booth=at.west(4).south();
+        var window=booth.east().above();
+        int[] blocked={0};
         t.onEachTick(()->{
             if (!observed[0] && job.getBoolean("Blackout")) {
                 t.assertTrue(sink.countItem(wire.getItem())==10 && raw.countItem(Items.COPPER_INGOT)==3,"Premature debit");
                 t.assertTrue(GeneratorCare.dry(l,mill,source,Direction.UP,b.commander)==null,"Disconnected generator accepted");
+                if (relay) {
+                    for (var p:BlockPos.betweenClosed(booth.offset(-1,0,-1),booth.offset(1,2,1)))
+                        if (!p.equals(booth) && !p.equals(booth.above())) l.setBlockAndUpdate(p,Blocks.GLASS.defaultBlockState());
+                    aid.moveTo(booth,0,0);
+                    helper.moveTo(at.east(3).south(),0,0);
+                }
                 gen.setFrontFacing(Direction.WEST);
                 observed[0]=true;
+            }
+            if (relay && observed[0] && !observed[3]) {
+                t.assertTrue(kit.contains("Supply") && book.getCompound("ResponseLog").getInt("Relays")==0,
+                    "Fuel passed through a sealed booth");
+                if (WorkFault.waiting(kit,l,"补充燃料",source) && ++blocked[0]==25) {
+                    l.setBlockAndUpdate(window,Blocks.AIR.defaultBlockState());
+                    observed[3]=true;
+                }
             }
             if (gen.getRecipeLogic().isWorking()) observed[1]=true;
             if (machine.getRecipeLogic().isWorking()) observed[2]=true;
@@ -81,7 +107,14 @@ final class GeneratorChecks {
             t.assertTrue(id.equals(job.getUUID("Id")) && observed[0] && observed[1] && observed[2]
                     && raw.isEmpty() && stock.isEmpty() && worker.jobs.freight.isEmpty(),"Invalid cycle "+Arrays.toString(observed));
             t.assertTrue(book.getCompound("ResponseLog").getLong("FuelMB")==1000
-                    && ItemStack.of(kit.getCompound("Supply")).is(Items.BUCKET),"Fuel not conserved");
+                    && ItemStack.of((relay?helper.getPersistentData().getCompound(Response.KEY):kit).getCompound("Supply")).is(Items.BUCKET),"Fuel not conserved");
+            if (relay) {
+                t.assertTrue(observed[3] && l.getBlockState(booth.east()).is(Blocks.GLASS) && aid.blockPosition().equals(booth)
+                        && !kit.contains("Supply") && book.getCompound("ResponseLog").getInt("Relays")==1,
+                        "Failed handoff "+book.getCompound("ResponseLog"));
+                helper.discard();
+                data.removeHand(b,helper.getUUID());
+            }
             com.mojang.logging.LogUtils.getLogger().info("BAND80_GRID_OK dry=true bucket=1 copper=3 wire=4+6+6 ticket=unchanged");
             for (var h:List.of(worker,aid)) {h.discard();data.removeHand(b,h.getUUID());}
             data.removeEmptyBand(b);

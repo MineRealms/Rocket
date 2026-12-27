@@ -60,7 +60,7 @@ final class NpcCircle {
 
     boolean partner(UUID who) {
         return social.expressionBook().contains(KEY) && current(partners().getCompound(who.toString()))
-                && social.friend(who) && !social.waryOf(who);
+                && social.friend(who) && !social.waryOf(who) && !social.promises.unreliable(who);
     }
 
     void remove(UUID who) {
@@ -72,7 +72,36 @@ final class NpcCircle {
                 && (social.character.patience()>=60 || social.family.level("和解")>0);
     }
 
-    // Participants have already passed the caller's availability, membership, sight and cooldown tests.
+    // The existing shortlist of up to four eligible friends is also used for leisure.
+    boolean wantsGathering() {
+        var d=social.expressionBook();
+        return (social.character.sociable()>=65 || social.life.hobby().equals("交游"))
+                && now()>=d.getLong("NextGathering") && social.life.canGather() && !social.seeksComfort();
+    }
+
+    private boolean available(NpcSocial other) {
+        return other.life.canGather() && now()>=other.expressionBook().getLong("NextGathering")
+                && other.friend(id()) && !other.seeksComfort() && social.canChat(other) && other.canChat(social);
+    }
+
+    boolean gather(List<NpcSocial> near,NpcSocial chosen) {
+        if (chosen==null || !near.contains(chosen) || !available(chosen)) return false;
+        var first=chosen.speaker();
+        for (var second:near) {
+            if (second==chosen || !available(second)) continue;
+            var other=second.speaker();
+            if (!second.friend(first.getUUID()) || !chosen.friend(other.getUUID())
+                    || !chosen.canChat(second) || !second.canChat(chosen)
+                    || first.distanceToSqr(other)>9 || !first.hasLineOfSight(other) || !other.hasLineOfSight(first)) continue;
+            social.join(chosen,second);
+            chosen.join(second,social);
+            second.join(social,chosen);
+            NpcConversation.exchange(social.speaker(),first,false);
+            return true;
+        }
+        return false;
+    }
+
     // Only two mutually willing principals can discuss a specific missed handover, one time.
     boolean mediate(List<NpcSocial> near,NpcSocial distressed) {
         for (var provider:near) for (var recipient:near) {
