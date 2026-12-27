@@ -43,7 +43,7 @@ final class NpcVisits {
         d.putString("Group",group());
         d.putBoolean("Care",care);
         d.putLong("At",now());
-        d.putLong("Due",now()+(care?400:1200));
+        d.putLong("Due",now()+owner.identity().calling.followUpDelay(care));
         if (care) d.putFloat("Health",other.getHealth());
         owner.expressionBook().put(KEY,d);
     }
@@ -88,6 +88,7 @@ final class NpcVisits {
             else if (shortOfStock) condition="同伴仍缺补给";
         }
         owner.family.record("FOLLOW_UP",peer.getUUID());
+        if (care) owner.feelings.custom("CHECKUP");
         owner.calling.decision(condition);
         other.calling.decision(care?"同伴来询问恢复情况":"同伴来核对补给");
         owner.practiced("VISIT",true);

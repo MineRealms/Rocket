@@ -1,0 +1,200 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.util.Mth;
+
+/** Slower than the immediate reaction. The two modules can observe the same resident's
+ * work, so their views share one small server-side record, separate from order state. */
+final class NpcFeelings {
+    private static final String KEY="AstraFeelings";
+    private static final int DAY=24000;
+    private final NpcSocial owner;
+
+    NpcFeelings(NpcSocial owner) {this.owner=owner;}
+    private long now() {return owner.speaker().level().getGameTime();}
+    private CompoundTag read() {
+        var root=owner.speaker().getPersistentData();
+        return root.contains(KEY,Tag.TAG_COMPOUND)?root.getCompound(KEY):null;
+    }
+    private CompoundTag write() {
+        var d=read();
+        if (d==null) {
+            d=new CompoundTag();
+            owner.speaker().getPersistentData().put(KEY,d);
+        }
+        return d;
+    }
+
+    private boolean recent(CompoundTag d,String stamp,long limit) {
+        long elapsed=now()-d.getLong(stamp);
+        return d.contains(stamp) && elapsed>=0 && elapsed<limit;
+    }
+
+    private int value(CompoundTag d,String key,int interval) {
+        if (d==null || !d.contains(key)) return 0;
+        long age=now()-d.getLong(key+"At");
+        return age<0?0:(int)Math.max(0,Mth.clamp(d.getInt(key),0,8)-age/interval);
+    }
+
+    private void change(CompoundTag d,String key,int interval,int amount) {
+        int before=value(d,key,interval);
+        if (before==0 && amount<=0) return;
+        d.putInt(key,Mth.clamp(before+amount,0,8));
+        d.putLong(key+"At",now());
+    }
+
+    // A burst of damage, many polling callbacks or repeated reports of one accident
+    // must not become several independent traumas. Hearsay never enters this path.
+    void danger(boolean witnessed,boolean air) {
+        var d=write();
+        String stamp=air?"Decompression":witnessed?"Witnessed":"Injury";
+        if (recent(d,stamp,600)) return;
+        d.putLong(stamp,now());
+        change(d,"Alarm",DAY,witnessed?1:3);
+        change(d,"Safety",DAY/2,witnessed?-1:-2);
+        d.putString("Cause",air?"失压":witnessed?"目睹袭击":"受袭");
+    }
+
+    void miss(boolean bereaved) {
+        var d=write();
+        if (recent(d,bereaved?"Loss":"Apart",1200)) return;
+        d.putLong(bereaved?"Loss":"Apart",now());
+        change(d,"Longing",DAY/2,bereaved?5:2);
+    }
+
+    void recover(String cause) {
+        var d=write();
+        if (recent(d,"Recovered",600)) return;
+        d.putLong("Recovered",now());
+        d.putString("Help",cause);
+        change(d,"Alarm",DAY,-1);
+        change(d,"Safety",DAY/2,2);
+        if (cause.equals("有人陪伴")) change(d,"Longing",DAY/2,-1);
+    }
+
+    void pride(String reason) {
+        var d=write();
+        if (recent(d,"PrideAt",600)) return;
+        change(d,"Pride",6000,2);
+        d.putString("ProudOf",reason);
+    }
+
+    // Keep at most four personal regrets. Helping a third party cannot settle one.
+    void regret(UUID who) {
+        var d=write();
+        var debts=d.getCompound("Regrets");
+        String key=who.toString();
+        if (recent(debts,key,600)) return;
+        if (!debts.contains(key) && debts.size()>=4) {
+            var oldest=debts.getAllKeys().stream().min(java.util.Comparator.comparingLong(debts::getLong));
+            oldest.ifPresent(debts::remove);
+        }
+        debts.putLong(key,now());
+        d.put("Regrets",debts);
+        d.putLong("RegretAt",now());
+    }
+
+    void forgive(UUID who) {
+        var d=read();
+        if (d==null || !d.contains("Regrets")) return;
+        var debts=d.getCompound("Regrets");
+        if (!debts.contains(who.toString())) return;
+        debts.remove(who.toString());
+        d.remove("RegretAt");
+        for (String key:debts.getAllKeys())
+            if (recent(debts,key,7L*DAY) && (!d.contains("RegretAt") || debts.getLong(key)>d.getLong("RegretAt")))
+                d.putLong("RegretAt",debts.getLong(key));
+    }
+
+    void meet(boolean close,boolean reserved) {
+        var d=write();
+        d.putLong("Contact",now());
+        d.putBoolean("Familiar",close);
+        d.putBoolean("Shy",reserved);
+        if (close && !recent(d,"Company",1200)) {
+            d.putLong("Company",now());
+            change(d,"Longing",DAY/2,-2);
+            change(d,"Safety",DAY/2,1);
+        }
+    }
+
+    // Public fleeting cues only. No peer IDs, lookup of ties, lazy initialization or writing.
+    int cues() {
+        var d=read();
+        if (d==null) return 0;
+        boolean talking=recent(d,"Contact",120);
+        return (talking && d.getBoolean("Familiar")?1:0)
+                |(value(d,"Alarm",DAY)>=2?2:0)
+                |(talking && d.getBoolean("Shy")?4:0)
+                |(recent(d,"RegretAt",600)?8:0)
+                |(recent(d,"PrideAt",400)?16:0)
+                |(value(d,"Longing",DAY/2)>0?32:0);
+    }
+
+    private double unease(CompoundTag d) {
+        return Math.max(0,value(d,"Alarm",DAY)-.5*value(d,"Safety",DAY/2));
+    }
+
+    boolean guarded() {return unease(read())>=2;}
+    double caution() {return unease(read())*.065;}
+
+    // The medical triage, oxygen supply, eligibility and actual path checks are unchanged.
+    double cost(NpcCharacter.Field task) {
+        if (task==null) return 0;
+        double exposure=switch(task) {
+            case EXPLORE,GATHER,GUARD -> .24;
+            case DELIVER -> .16;
+            case MAKE,FARM,TRADE -> .06;
+            default -> 0;
+        };
+        if (exposure==0) return 0;
+        var d=read();
+        if (d==null) return 0;
+        double worry=unease(d)*exposure;
+        if (task==NpcCharacter.Field.EXPLORE) worry+=.08*value(d,"Longing",DAY/2);
+        double confidence=value(d,"Pride",6000)*.06;
+        return Mth.clamp(worry-confidence,-.6,1.5);
+    }
+
+    double company(UUID peer,boolean useful) {
+        var d=read();
+        if (d==null) return 0;
+        double score=useful && d.contains("Regrets") && recent(d.getCompound("Regrets"),peer.toString(),7L*DAY)?1.5:0;
+        double need=Math.min(2,unease(d)*.3+value(d,"Longing",DAY/2)*.35);
+        return score+(need>0 && (owner.friend(peer) || owner.kin(peer)) && !owner.waryOf(peer)?need:0);
+    }
+
+    // A familiar custom is reassuring only when the corresponding action took place.
+    void custom(String action) {
+        String line=owner.identity().calling.custom(action);
+        if (line.isEmpty()) return;
+        var d=write();
+        if (recent(d,"CustomAt",1200)) return;
+        d.putLong("CustomAt",now());
+        d.putString("Custom",line);
+        change(d,"Safety",DAY/2,1);
+        owner.family.record("CUSTOM",null);
+    }
+
+    String summary() {
+        var d=read();
+        if (d==null) return "";
+        var lines=new java.util.StringJoiner("，");
+        int alarm=value(d,"Alarm",DAY), safety=value(d,"Safety",DAY/2);
+        if (alarm>0) lines.add(d.getString("Cause")+"后仍有戒心 "+alarm);
+        if (safety>0) lines.add("安全感 "+safety+(recent(d,"Recovered",DAY/2)?"（"+d.getString("Help")+"）":""));
+        int longing=value(d,"Longing",DAY/2);
+        if (longing>0) lines.add("思念同伴 "+longing);
+        if (recent(d,"RegretAt",7L*DAY)) {
+            var debts=d.getCompound("Regrets");
+            int open=0;
+            for (String key:debts.getAllKeys()) if (recent(debts,key,7L*DAY)) open++;
+            if (open>0) lines.add("为失约内疚，想当面补偿 "+open+" 位同伴");
+        }
+        if (value(d,"Pride",6000)>0) lines.add("为"+d.getString("ProudOf")+"自豪");
+        String custom=d.contains("Custom")?"\n习俗  "+d.getString("Custom"):"";
+        return (lines.length()>0?"\n心事  "+lines:"")+custom;
+    }
+}

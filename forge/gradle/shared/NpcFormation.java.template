@@ -62,7 +62,8 @@ public final class NpcFormation {
                     release();
                     return true;
                 }
-                if (actor.getNavigation().getPath() == path && !path.isDone()) return true;
+                if (path!=null && actor.getNavigation().getPath()==path && !path.isDone()
+                        && corridor(level,path,target,allowed,true)) return true;
             }
             release();
         }
@@ -112,7 +113,26 @@ public final class NpcFormation {
         int spread = enemies > 1 ? 40 : 75;
         int arc = Math.min(enemies > 1 ? 80 : 150, (rank + 1) / 2 * spread);
         Vec3 offset = axis.yRot((float)Math.toRadians(rank % 2 == 0 ? arc : -arc)).scale(1.55);
-        stand = BlockPos.containing(target.position().add(offset));
+        // A wall, drop or teammate occupying the preferred flank should not draw
+        // everyone toward the same corner. Only test local stances, never dig.
+        for (int attempt=0;attempt<4;attempt++) {
+            int turn=switch (attempt) { case 1 -> 35; case 2 -> -35; case 3 -> 70; default -> 0; };
+            var point=target.position().add(offset.yRot((float)Math.toRadians(rank%2==0?turn:-turn)));
+            var slot=BlockPos.containing(point);
+            if (!allowed.test(slot) || !safe(level,actor,slot)) continue;
+            boolean crowded=false;
+            for (var other:nearby) {
+                if (slot.closerToCenterThan(other.position(),1.05)) { crowded=true; break; }
+                if (other instanceof PathfinderMob p && bow(p) && p.getTarget()==target && ally.test(p)) {
+                    var aim=target.position().subtract(p.position());
+                    double t=Vec3.atBottomCenterOf(slot).subtract(p.position()).dot(aim)/Math.max(.01,aim.lengthSqr());
+                    if (t>0 && t<1 && Vec3.atBottomCenterOf(slot).distanceToSqr(p.position().add(aim.scale(t)))<.65) {
+                        crowded=true; break;
+                    }
+                }
+            }
+            if (!crowded) { stand=slot; break; }
+        }
         return false;
     }
 
@@ -120,14 +140,24 @@ public final class NpcFormation {
         var navigation = actor.getNavigation();
         var route = navigation.createPath(injured, 1);
         if (route == null || !route.canReach() || route.isDone() || route.getNodeCount() > 9) return false;
-        for (int i = 0; i < route.getNodeCount(); i++) {
-            var pos = route.getNodePos(i);
-            if (!allowed.test(pos) || pos.closerToCenterThan(target.position(), 4)) return false;
-        }
+        if (!corridor((ServerLevel)actor.level(),route,target,allowed,true)) return false;
         if (!navigation.moveTo(route, 1.1)) return false;
         path = navigation.getPath();
         patient = injured;
         treatmentDeadline = actor.tickCount + 32;
+        return true;
+    }
+
+    private boolean corridor(ServerLevel level,Path route,LivingEntity danger,Predicate<BlockPos> allowed,boolean rescue) {
+        var last=actor.blockPosition();
+        for (int i=route.getNextNodeIndex();i<route.getNodeCount();i++) {
+            var pos=route.getNodePos(i);
+            if (last.getY()-pos.getY()>2 || !allowed.test(pos) || !level.hasChunkAt(pos)
+                    || rescue && pos.closerToCenterThan(danger.position(),4)
+                    || level.getBlockState(pos).is(BlockTags.FIRE) || level.getBlockState(pos.below()).is(Blocks.MAGMA_BLOCK)
+                    || level.getFluidState(pos).is(net.minecraft.tags.FluidTags.LAVA)) return false;
+            last=pos;
+        }
         return true;
     }
 
@@ -139,7 +169,8 @@ public final class NpcFormation {
         if (actor.tickCount < nextMove || !safe(level, actor, stand)) return false;
         nextMove = actor.tickCount + 10;
         var route = navigation.createPath(stand, 0);
-        if (route == null || !route.canReach() || route.isDone() || !navigation.moveTo(route, 1.15)) return false;
+        if (route == null || !route.canReach() || route.isDone() || route.getNodeCount()>24
+                || !corridor(level,route,target,allowed,false) || !navigation.moveTo(route, 1.15)) return false;
         path = navigation.getPath();
         return true;
     }

@@ -120,6 +120,7 @@ final class NpcAmbition {
     }
 
     Field focus() {return Field.of(plan().getString("Field"));}
+    int activeDays() {return plan().getInt("Days");}
 
     private boolean discouraged(CompoundTag p) {
         return p.contains("Setback") && now()>=p.getLong("Setback") && now()-p.getLong("Setback")<DAY;
@@ -169,6 +170,7 @@ final class NpcAmbition {
         completed.putInt(field.name(),Math.min(10000,completed.getInt(field.name())+1));
         p.put("Achieved",completed);
         owner.family.record("AMBITION",null);
+        owner.feelings.pride("实现"+field.label+"志向");
         start(p,choose(owner.identity().calling,field),"完成了"+field.label+"心愿，想再学一门");
     }
 
@@ -183,6 +185,8 @@ final class NpcAmbition {
         note.putString("World",world());
         note.putString("Group",owner.identity().civic.scope());
         tie.put("Discussed",note);
+        owner.relations.discuss(other,tie);
+        owner.relations.compare(other);
     }
 
     Field heard(UUID who) {

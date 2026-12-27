@@ -52,25 +52,36 @@ public final class SocialNinetyTests {
 
     static void whenReady(GameTestHelper t,int height,java.util.function.Supplier<Site> setup,
                           java.util.function.Consumer<Site> check) {
-        var level=t.getLevel();
         var origin=t.absolutePos(new BlockPos(4,1,4)).atY(height).south();
+        // Include the signalling drill's final positions as well as its spawn points.
+        whenIndexed(t,origin.west(4).north(),origin.east(4).south(3),()->{
+            var s=setup.get();
+            try {
+                var near=s.level.getEntities(s.lead,s.lead.getBoundingBox().inflate(5,2,5));
+                t.assertTrue(near.contains(s.one) && near.contains(s.two),"Missing participant before observation");
+                check.accept(s);
+            } finally {
+                s.done();
+            }
+        });
+    }
+
+    static void whenIndexed(GameTestHelper t,BlockPos from,BlockPos to,Runnable check) {
+        var level=t.getLevel();
         var claimed=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
         var area=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
-        for (var pos:BlockPos.betweenClosed(origin.west(4).north(),origin.east(4))) {
+        // A forced chunk can still be missing from the entity lookup this tick.
+        for (var pos:BlockPos.betweenClosed(from,to)) {
             var chunk=new net.minecraft.world.level.ChunkPos(pos);
             if (area.add(chunk) && level.setChunkForced(chunk.x,chunk.z,true)) claimed.add(chunk);
         }
         t.startSequence().thenWaitUntil(()->t.assertTrue(area.stream().allMatch(chunk ->
-                level.isPositionEntityTicking(chunk.getMiddleBlockPosition(height))
+                level.isPositionEntityTicking(chunk.getMiddleBlockPosition(from.getY()))
                 && level.areEntitiesLoaded(chunk.toLong())),"Inactive social test section "+area))
             .thenExecute(()->{
-                var s=setup.get();
                 try {
-                    var near=level.getEntities(s.lead,s.lead.getBoundingBox().inflate(5,2,5));
-                    t.assertTrue(near.contains(s.one) && near.contains(s.two),"Missing participant before observation");
-                    check.accept(s);
+                    check.run();
                 } finally {
-                    s.done();
                     for (var chunk:claimed) level.setChunkForced(chunk.x,chunk.z,false);
                 }
             }).thenSucceed();

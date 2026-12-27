@@ -22,6 +22,23 @@ final class CrewBrain {
     // the pool. Execution always re-reads the kit and the live machine interface.
     private final Map<String,Set<UUID>> readyBySlot=new HashMap<>();
     private int paths=4;
+    private final Set<BlockPos> lowStations=new HashSet<>();
+
+    void reserveCell(BlockPos station) { lowStations.add(station); }
+    boolean keepCell(List<PathfinderMob> pool) {
+        if (lowStations.isEmpty()) return false;
+        int cells=0;
+        for (var member:pool) {
+            if (!Response.ready(member.getPersistentData().getCompound(Response.KEY),"Cell")) continue;
+            for (var station:lowStations) {
+                if (station.closerToCenterThan(member.position(),32) && Watch.canServe(member,station)) {
+                    cells++;
+                    break;
+                }
+            }
+        }
+        return cells<=lowStations.size();
+    }
 
     // A fresh decision round shares its path budget across concurrent lanes. Evacuation
     // and rescue do not queue behind ordinary freight. Never charge for an existing path.
@@ -80,10 +97,13 @@ final class CrewBrain {
         if (cursor<0 || pool.size()<2) return;
         var current=choices.get(cursor);
         if (current.goal==Goal.RESCUE) return;
+        var stops=new ArrayList<Intent>(5);
         for (int i=cursor+1;i<choices.size() && i<=cursor+6;i++) {
             var next=choices.get(i);
             if (next.site==null || next.site.equals(current.site) && next.slot.equals(current.slot)) continue;
             if (current.goal==Goal.LIFE_SUPPORT && next.goal!=Goal.LIFE_SUPPORT) continue;
+            if (stops.size()<5 && stops.stream().noneMatch(s->s.site.equals(next.site) && s.slot.equals(next.slot)))
+                stops.add(next);
             var ids=readyBySlot.computeIfAbsent(next.slot,k->carriers(pool,k));
             PathfinderMob best=null;
             double first=Double.POSITIVE_INFINITY,second=first;
@@ -98,6 +118,19 @@ final class CrewBrain {
             double delay=Math.min(25,second-first);
             coverage.merge(best.getUUID(),delay,Math::max);
         }
+        if (stops.size()<2 || pool.size()>32) return;
+        double[][] gain=new double[pool.size()][stops.size()];
+        for (int i=0;i<pool.size();i++) {
+            var m=pool.get(i);
+            for (int j=0;j<stops.size();j++) {
+                var stop=stops.get(j);
+                if (!readyBySlot.get(stop.slot).contains(m.getUUID()) || !stop.site.closerToCenterThan(m.position(),32)
+                        || !Watch.canServe(m,stop.site)) continue;
+                gain[i][j]=(stop.goal==Goal.LIFE_SUPPORT?64:36)-Math.sqrt(stop.site.distToCenterSqr(m.position()));
+            }
+        }
+        double[] loss=DutyCover.losses(gain);
+        for (int i=0;i<pool.size();i++) coverage.merge(pool.get(i).getUUID(),loss[i],Math::max);
     }
 
     private static Set<UUID> carriers(List<PathfinderMob> pool,String slot) {
@@ -216,7 +249,7 @@ final class CrewBrain {
         double value=Math.sqrt(pos.distToCenterSqr(mob.position()));
         if (Response.onDuty(mob) && task.equals(kit.getString("Task")) && pos.asLong()==kit.getLong("At")) value-=12;
         if (!rescue) {
-            value+=social(mob).routeRisk(pos,task)+NpcReasoning.risk(mob,task,pos)+NpcReasoning.approachCost(mob,task,pos);
+            value+=social(mob).emotionalCost(task)+social(mob).routeRisk(pos,task)+NpcReasoning.risk(mob,task,pos)+NpcReasoning.approachCost(mob,task,pos);
             if (kit.getLong("RelayAfter")>now && task.equals(kit.getString("RelayTask"))
                 && pos.asLong()==kit.getLong("RelaySite")
                 && mob.level().dimension().location().toString().equals(kit.getString("RelayWorld"))) value-=10;

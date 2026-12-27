@@ -164,30 +164,36 @@ public final class HandMindTests {
     @GameTest(template="hand_meadow", batch="mind_witness")
     public static void witnessesRememberOnlyWhatTheySee(GameTestHelper t) {
         var pos = site(t);
-        var victim = person(t, pos);
-        var witness = person(t, pos.west(2));
-        var hidden = person(t, pos.east(2));
-        var assailant = t.spawnWithNoFreeWill(EntityType.HUSK, pos.south());
-        for (var h : List.of(witness, hidden)) {
-            h.setYHeadRot(h == witness ? -90 : 90);
-            h.setXRot(0);
-            for (int i = 0; i < 3; i++) h.mind.receipt(victim, true);
-            t.assertTrue(h.mind.social.friend(victim.getUUID()), "Working together never built a friendship");
-        }
-        for (int y = 0; y < 3; y++) t.setBlock(pos.east().above(y), Blocks.STONE);
-        double previous = witness.mind.social.risk();
-        t.assertTrue(victim.hurt(t.getLevel().damageSources().mobAttack(assailant), 2), "Missing attack");
-        t.assertTrue(victim.mind.bond(assailant.getUUID()) < witness.mind.bond(assailant.getUUID())
-                && witness.mind.bond(assailant.getUUID()) < 0 && hidden.mind.bond(assailant.getUUID()) == 0
-                && witness.getTarget() == null && witness.mind.social.risk() > previous, "Invalid witness, retaliation or risk");
-        var saved = new CompoundTag();
-        witness.saveWithoutId(saved);
-        var restored = (HandEntity)EntityType.VILLAGER.create(t.getLevel());
-        restored.load(saved);
-        t.assertTrue(restored.mind.social.report().equals(witness.mind.social.report())
-                && restored.mind.social.friend(victim.getUUID()) && restored.mind.bond(assailant.getUUID()) < 0
-                && !restored.mind.social.offended(assailant, true), "Lost ties or counted one attack twice");
-        t.succeed();
+        SocialNinetyTests.whenIndexed(t,t.absolutePos(pos.west(2)),t.absolutePos(pos.east(2).south()),()->{
+            var victim = person(t, pos);
+            var witness = person(t, pos.west(2));
+            var hidden = person(t, pos.east(2));
+            var assailant = t.spawnWithNoFreeWill(EntityType.HUSK, pos.south());
+            for (var h : List.of(witness, hidden)) {
+                h.setYHeadRot(h == witness ? -90 : 90);
+                h.setXRot(0);
+                for (int i = 0; i < 3; i++) h.mind.receipt(victim, true);
+                t.assertTrue(h.mind.social.friend(victim.getUUID()), "Working together never built a friendship");
+            }
+            for (int y = 0; y < 3; y++) t.setBlock(pos.east().above(y), Blocks.STONE);
+            var indexed=t.getLevel().getEntities(victim,victim.getBoundingBox().inflate(4));
+            t.assertTrue(indexed.contains(witness) && indexed.contains(hidden) && indexed.contains(assailant),
+                    "Missing bystander or attacker before combat");
+            double previous = witness.mind.social.risk();
+            t.assertTrue(victim.hurt(t.getLevel().damageSources().mobAttack(assailant), 2), "Missing attack");
+            t.assertTrue(victim.mind.bond(assailant.getUUID()) < witness.mind.bond(assailant.getUUID())
+                    && witness.mind.bond(assailant.getUUID()) < 0 && hidden.mind.bond(assailant.getUUID()) == 0
+                    && witness.getTarget() == null && witness.mind.social.risk() > previous, "Bonds of victim, witness and hidden bystander: "
+                    +victim.mind.bond(assailant.getUUID())+"/"+witness.mind.bond(assailant.getUUID())+"/"+hidden.mind.bond(assailant.getUUID())
+                    +", target="+witness.getTarget()+", risk="+previous+" -> "+witness.mind.social.risk());
+            var saved = new CompoundTag();
+            witness.saveWithoutId(saved);
+            var restored = (HandEntity)EntityType.VILLAGER.create(t.getLevel());
+            restored.load(saved);
+            t.assertTrue(restored.mind.social.report().equals(witness.mind.social.report())
+                    && restored.mind.social.friend(victim.getUUID()) && restored.mind.bond(assailant.getUUID()) < 0
+                    && !restored.mind.social.offended(assailant, true), "Lost ties or counted one attack twice");
+        });
     }
 
     @GameTest(template="hand_meadow", batch="mind_friends", timeoutTicks=150)

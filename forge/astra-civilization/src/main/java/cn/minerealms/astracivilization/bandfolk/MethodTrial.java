@@ -219,6 +219,66 @@ final class MethodTrial {
         return skills.contains("Steps")?0:FieldTeaching.adjustment(w.hand,id);
     }
 
+    // Only a successful, signed-off previous step in this order can explain a
+    // continuation. Match a real input, including subtype/NBT. No virtual inventory.
+    static double sequence(CrewOrder w,IndustryPort port,String id,net.minecraft.nbt.ListTag inputs) {
+        var tail=w.job.getCompound("LastLesson");
+        if (tail.isEmpty() || !tail.hasUUID("Worker") || !tail.getUUID("Worker").equals(w.hand.getUUID())
+                || !tail.hasUUID("Order") || !w.job.hasUUID("Id") || !w.job.getUUID("Id").equals(tail.getUUID("Order"))
+                || !tail.getString("World").equals(w.level.dimension().location().toString())
+                || !tail.hasUUID("Coach") || !w.band.canManage(tail.getUUID("Coach"))
+                || !links(tail,id,inputs,w.now)) return 0;
+        var teacher=tail.getUUID("Coach");
+        var skills=w.hand.getPersistentData().getCompound(FieldTeaching.SKILLS);
+        var recipe=tail.getString("Recipe");
+        var prior=skills.getCompound("Instructors").getCompound(teacher+"/"+recipe);
+        if (!skills.getCompound("Methods").hasUUID(recipe) || !prior.hasUUID("Teacher")
+                || !teacher.equals(prior.getUUID("Teacher")) || prior.getLong("Taught")>tail.getLong("At")
+                || !tail.getString("Setup").equals(prior.getString("Setup"))
+                || !prior.getString("Guard").equals(guard(w.level,recipe))
+                || prior.hasUUID("Ticket") && !unchanged(w.level,recipe,prior)) return 0;
+        var next=select(w,port,id);
+        return next!=null && next.example.equals(id) && next.teacher.equals(teacher) && next.cost<0
+                ? -Math.min(5,1+tail.getInt("Length")) : 0;
+    }
+
+    static boolean links(CompoundTag tail,String id,net.minecraft.nbt.ListTag inputs,long now) {
+        if (tail.getString("Recipe").equals(id) || now<tail.getLong("At") || now-tail.getLong("At")>24000
+                || tail.getInt("Actual")<=0 || tail.getString("Material").isEmpty()) return false;
+        for (int i=0;i<inputs.size();i++) {
+            var row=inputs.getCompound(i);
+            if (row.contains("mB") || row.getInt("Qty")<=0 || row.getInt("Qty")>tail.getInt("Actual")) continue;
+            var stack=ItemStack.of(row);
+            if (!stack.isEmpty() && material(stack).equals(tail.getString("Material"))) return true;
+        }
+        return false;
+    }
+
+    static String material(ItemStack stack) {
+        if (stack.isEmpty()) return "";
+        var spec=stack.copyWithCount(1).save(new CompoundTag()).toString();
+        return spec.length()>384?"":spec;
+    }
+
+    private static void retain(CrewOrder w,CompoundTag lot,String id,UUID teacher) {
+        if (!lot.getBoolean("Checked") || !lot.hasUUID("Ticket") || lot.getInt("Actual")<=0
+                || lot.contains("Reagent") || !id.equals(lot.getString("Example")) || !w.job.hasUUID("Id")) return;
+        var item=material(ItemStack.of(lot.getCompound("Goal")));
+        if (item.isEmpty()) return;
+        var row=new CompoundTag();
+        row.putString("Recipe",id);
+        row.putString("Setup",lot.getString("Practiced"));
+        row.putInt("Actual",lot.getInt("Actual"));
+        row.putString("Material",item);
+        row.putLong("At",w.now);
+        row.putUUID("Order",w.job.getUUID("Id"));
+        row.putUUID("Worker",w.hand.getUUID());
+        row.putUUID("Coach",teacher);
+        row.putString("World",w.level.dimension().location().toString());
+        row.putInt("Length",Math.max(1,Math.min(8,lot.getInt("LessonChain"))));
+        w.job.put("LastLesson",row);
+    }
+
     static double adjust(double base,CompoundTag result) {
         int clean=result.getInt("Clean");
         return base+Math.min(100,result.getInt("Faults")*15)
@@ -232,6 +292,11 @@ final class MethodTrial {
         if (port==null || !port.error.isEmpty() || port.at.asLong()!=lot.getLong("At")) return;
         var lesson=select(w,port,id);
         if (lesson==null) return;
+        if (sequence(w,port,id,lot.getList("Rows",10))<0) {
+            int length=Math.min(8,1+w.job.getCompound("LastLesson").getInt("Length"));
+            lot.putInt("LessonChain",length);
+            TaskTrace.record(w,"衔接","按实收中间料复核第 "+length+" 步 "+id);
+        }
         lot.putString("Practiced",lesson.setup);
         if (port.machine instanceof SimpleTieredMachine mill)
             lot.putString("PracticeLayout",geometry(mill,w.book.getCompound(port.key).getInt("Face")));
@@ -272,6 +337,7 @@ final class MethodTrial {
         row.putString("Example",example);
         row.putLong("Updated",w.now);
         if (cause==TeachingEvidence.Cause.PASS) {
+            retain(w,lot,id,teacher);
             row.putInt("Clean",Math.min(10,row.getInt("Clean")+1));
             row.putInt("Faults",Math.max(0,row.getInt("Faults")-1));
             row.putDouble("Ticks",row.contains("Ticks")?.75*row.getDouble("Ticks")+.25*time:time);

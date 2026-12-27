@@ -149,30 +149,31 @@ public final class SocialSeventyTests {
 
     @GameTest(template="hand_meadow",batch="social70_signal")
     public static void supplyRequestReachesNearbyCarer(GameTestHelper t) {
-        var s=new Site(t,230);
-        var p=s.pad.south(2);
-        position(s.lead,p.west(4),-90);
-        position(s.one,p.south(2),180);
-        position(s.two,p,0);
-        s.two.setHealth(5);
-        for (int i=0;i<3;i++) s.level.setBlockAndUpdate(p.west(2).above(i),Blocks.STONE.defaultBlockState());
-        var aid=new HashMap<HandEntity,NpcAid<HandEntity>>();
-        for (var h:List.of(s.one,s.two,s.lead)) aid.put(h,new NpcAid<>(h,HandEntity.class,aid::get));
-        t.assertTrue(!s.lead.hasLineOfSight(s.two) && s.lead.hasLineOfSight(s.one)
-                && aid.get(s.lead).select(s.level,true,h->h==s.two,s.lead.mind::aidCost,s.lead.mind.social)==null,
-                "Received a request before anyone called");
-        var first=aid.get(s.one);
-        t.assertTrue(first.select(s.level,true,h->h==s.two,s.one.mind::aidCost,s.one.mind.social)==s.two,
-                "Eyewitness failed to identify the injury");
-        first.requestSupport();
-        first.stop();
-        var relief=new NpcAid<>(s.lead,HandEntity.class,aid::get);
-        t.assertTrue(relief.select(s.level,true,h->h==s.two,s.lead.mind::aidCost,s.lead.mind.social)==s.two
-                && s.lead.mind.social.nextStep().contains("听见") && !relief.inReach(s.two),
-                "Did not distinguish a local request from direct access");
-        relief.stop();
-        s.done();
-        t.succeed();
+        SocialNinetyTests.whenReady(t,230,()->new Site(t,230),s->{
+            var p=s.pad.south(2);
+            position(s.lead,p.west(4),-90);
+            position(s.one,p.south(2),180);
+            position(s.two,p,0);
+            t.assertTrue(s.level.getEntities(s.one,s.one.getBoundingBox().inflate(3)).contains(s.two),
+                    "The injured participant is missing from the witness's entity section");
+            s.two.setHealth(5);
+            for (int i=0;i<3;i++) s.level.setBlockAndUpdate(p.west(2).above(i),Blocks.STONE.defaultBlockState());
+            var aid=new HashMap<HandEntity,NpcAid<HandEntity>>();
+            for (var h:List.of(s.one,s.two,s.lead)) aid.put(h,new NpcAid<>(h,HandEntity.class,aid::get));
+            t.assertTrue(!s.lead.hasLineOfSight(s.two) && s.lead.hasLineOfSight(s.one)
+                    && aid.get(s.lead).select(s.level,true,h->h==s.two,s.lead.mind::aidCost,s.lead.mind.social)==null,
+                    "Received a request before anyone called");
+            var first=aid.get(s.one);
+            t.assertTrue(first.select(s.level,true,h->h==s.two,s.one.mind::aidCost,s.one.mind.social)==s.two,
+                    "Eyewitness failed to identify the injury");
+            first.requestSupport();
+            first.stop();
+            var relief=new NpcAid<>(s.lead,HandEntity.class,aid::get);
+            t.assertTrue(relief.select(s.level,true,h->h==s.two,s.lead.mind::aidCost,s.lead.mind.social)==s.two
+                    && s.lead.mind.social.nextStep().contains("听见") && !relief.inReach(s.two),
+                    "Did not distinguish a local request from direct access");
+            relief.stop();
+        });
     }
 
     @GameTest(template="hand_meadow",batch="social70_gaze")

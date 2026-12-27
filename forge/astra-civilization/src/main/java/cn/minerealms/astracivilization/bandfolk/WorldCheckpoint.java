@@ -1,0 +1,166 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import com.mojang.logging.LogUtils;
+import java.io.File;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.Util;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import org.slf4j.Logger;
+
+/** One in-flight level.dat per open world. No entity, chunk, registry or WorldData access on the I/O worker. */
+@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="bandfolk")
+public final class WorldCheckpoint {
+    private static final Logger LOG=LogUtils.getLogger();
+    private static final ThreadLocal<Sample> ACTIVE=new ThreadLocal<>();
+    private static final class Sample {
+        final long start=System.nanoTime();
+        long worlds, metadata;
+        boolean submitted;
+    }
+    private volatile CompletableFuture<Void> write;
+
+    // Only the installed mod list and the static registry mapping are reusable.
+    // Forge signals even a possible id change. Never cache player or world state.
+    private static final ThreadLocal<RegistryFrame> FRAME=new ThreadLocal<>();
+    private static final java.util.concurrent.atomic.AtomicLong MAPPINGS=new java.util.concurrent.atomic.AtomicLong();
+    private record RegistryFrame(net.minecraft.server.MinecraftServer server,long revision,CompoundTag extra) {}
+
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void remapped(net.minecraftforge.registries.IdMappingEvent event) {
+        MAPPINGS.incrementAndGet();
+    }
+
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void started(net.minecraftforge.event.server.ServerStartedEvent event) {
+        if (!Boolean.getBoolean("bandfolk.syncLevelSave")) prepare(event.getServer());
+    }
+
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void tick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
+        if (event.phase!=net.minecraftforge.event.TickEvent.Phase.END) return;
+        var server=event.getServer();
+        int tick=server.getTickCount();
+        if (Boolean.getBoolean("bandfolk.syncLevelSave")) return;
+        // Drain dirty dimension data one loaded dimension at a time in the last
+        // few seconds. Vanilla still checks every dirty flag at the real save.
+        // Never touch chunks, entities, disabled worlds or save-off servers here.
+        int index=tick%6000-5896;
+        if (index>=0 && index<96 && !server.overworld().noSave) {
+            for (var level:server.getAllLevels()) if (index--==0) {
+                if (!level.noSave) {
+                    long start=System.nanoTime();
+                    level.getDataStorage().save();
+                    long us=(System.nanoTime()-start)/1000;
+                    if (us>1000) LOG.debug("Bandfolk dimension={} dirtyUs={}",level.dimension().location(),us);
+                }
+                break;
+            }
+        }
+        if (tick%6000==5997 && !current(FRAME.get(),server)) prepare(server);
+    }
+
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event) {
+        ACTIVE.remove();
+        FRAME.remove();
+    }
+
+    private static boolean current(RegistryFrame frame,net.minecraft.server.MinecraftServer server) {
+        return frame!=null && frame.server==server && frame.revision==MAPPINGS.get();
+    }
+
+    private static void prepare(net.minecraft.server.MinecraftServer server) {
+        long start=System.nanoTime();
+        long revision=MAPPINGS.get();
+        FRAME.remove();
+        try {
+            var extra=new CompoundTag();
+            net.minecraftforge.common.ForgeHooks.writeAdditionalLevelSaveData(server.getWorldData(),extra);
+            if (extra.size()==1 && extra.getCompound("fml").size()==2
+                    && extra.getCompound("fml").contains("Registries",10)
+                    && extra.getCompound("fml").contains("LoadingModList",9))
+                FRAME.set(new RegistryFrame(server,revision,extra));
+            LOG.debug("Bandfolk registryUs={}",(System.nanoTime()-start)/1000);
+        } catch (RuntimeException ex) {
+            LOG.warn("Registry snapshot unavailable, retaining regular metadata generation",ex);
+        }
+    }
+
+    public boolean prepared(File directory,net.minecraft.world.level.storage.WorldData world,CompoundTag root) {
+        var saved=FRAME.get();
+        if (saved==null || ACTIVE.get()==null || saved.revision!=MAPPINGS.get()
+                || saved.server.getWorldData()!=world || root.size()!=1 || !root.contains("Data",10)) return false;
+        var combined=new CompoundTag();
+        combined.put("Data",root.get("Data"));
+        combined.put("fml",saved.extra.get("fml"));
+        return enqueue(directory,combined);
+    }
+
+    public static void enter(boolean periodic) {
+        if (periodic) ACTIVE.set(new Sample());
+        else ACTIVE.remove();
+    }
+
+    public static void worlds() {
+        Sample s=ACTIVE.get();
+        if (s!=null) s.worlds=System.nanoTime();
+    }
+
+    public static void metadata() {
+        Sample s=ACTIVE.get();
+        if (s!=null) s.metadata=System.nanoTime();
+    }
+
+    public static void leave() {
+        Sample s=ACTIVE.get();
+        ACTIVE.remove();
+        if (s!=null && s.metadata!=0) {
+            LOG.debug("Bandfolk autosave playersUs={} worldsUs={} metadataUs={} queued={}",
+                    (s.worlds-s.start)/1000,(s.metadata-s.worlds)/1000,(System.nanoTime()-s.metadata)/1000,s.submitted);
+        }
+    }
+
+    public synchronized void await() {
+        var pending=write;
+        if (pending!=null) {
+            pending.join();
+            write=null;
+        }
+    }
+
+    public synchronized boolean enqueue(File directory, CompoundTag root) {
+        Sample s=ACTIVE.get();
+        if (s==null || s.submitted || s.metadata==0 || write!=null || Boolean.getBoolean("bandfolk.syncLevelSave")) return false;
+        if (!root.contains("Data",10) || !root.contains("fml",10)) return false;
+        // The mod/id snapshot is read-only and independent of live game state.
+        // Data (including player's inventory) and third-party payloads may alias live state.
+        CompoundTag snapshot=new CompoundTag();
+        for (String key:root.getAllKeys()) {
+            var value=root.get(key);
+            snapshot.put(key,key.equals("fml")?value:value.copy());
+        }
+        try {
+            write=CompletableFuture.runAsync(()->store(directory,snapshot),Util.ioPool());
+            s.submitted=true;
+            return true;
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            return false;
+        }
+    }
+
+    private static void store(File directory,CompoundTag snapshot) {
+        long start=System.nanoTime();
+        File primary=new File(directory,"level.dat");
+        File previous=new File(directory,"level.dat_old");
+        try {
+            File tmp=File.createTempFile("level",".dat",directory);
+            NbtIo.writeCompressed(snapshot,tmp);
+            Util.safeReplaceFile(primary,tmp,previous);
+            if (tmp.exists() || !primary.isFile()) throw new java.io.IOException("World metadata replacement failed: "+tmp);
+            LOG.debug("Bandfolk committed level.dat bytes={} ioUs={}",primary.length(),(System.nanoTime()-start)/1000);
+        } catch (Exception e) {
+            LOG.error("Cannot commit world metadata in {}. Retaining recovery files.",directory,e);
+        }
+    }
+}

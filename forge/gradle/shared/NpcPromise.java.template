@@ -128,9 +128,11 @@ final class NpcPromise {
                 link.putInt("Misses",Math.min(4,misses(link)+1));
                 link.putLong("LastMiss",now());
                 link.remove("Reliable");
+                social.relations.missed(helper,link,link.getInt("Misses"));
             }
         } else if (reason.equals("Reliable")) repair(helper);
         else if (reason.equals("Apology")) {
+            social.feelings.regret(helper);
             var root=self.getPersistentData();
             var emotion=root.getCompound("AstraDeliberation");
             if (!emotion.contains("EmbarrassedAt") || now()-emotion.getLong("EmbarrassedAt")>=120) {
@@ -210,7 +212,9 @@ final class NpcPromise {
             social.family.record("RETURN",client.id());
             social.calling.decision("曾受对方救助，这次回报了他");
         }
-        if (gift && open(link,"Apology")) {
+        // Even after the short apology window, a real handover to the person
+        // who was let down can mend a rift. Waiting or chatting alone cannot.
+        if (gift && (open(link,"Apology") || client.bond(id()).contains("Estranged"))) {
             client.repair(id());
             var emotion=self.getPersistentData().getCompound("AstraDeliberation");
             if (emotion.hasUUID("OwedTo") && emotion.getUUID("OwedTo").equals(client.id())) {

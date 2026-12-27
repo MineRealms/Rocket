@@ -55,7 +55,7 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
                 - 2 * trait(job.hashCode() & 15) - social.workPreference(job)
                 - (job.startsWith("crew/") ? 0 : social.disposition(job)+NpcDeliberation.familiarity(self,job))
                 // CrewBrain already weights the route for both hired and volunteer workers.
-                + (job.startsWith("crew/") ? 0 : social.routeRisk(site,job)+NpcReasoning.risk(self,job,site)+NpcReasoning.approachCost(self,job,site));
+                + (job.startsWith("crew/") ? 0 : social.emotionalCost(job)+social.routeRisk(site,job)+NpcReasoning.risk(self,job,site)+NpcReasoning.approachCost(self,job,site));
     }
 
     public void result(String job, boolean success, int elapsed) {

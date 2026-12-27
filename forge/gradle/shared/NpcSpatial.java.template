@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Per navigator, world-local and transient. Never resolves a route by loading a chunk. */
 public final class NpcSpatial {
-    final NpcPassages passages = new NpcPassages();
+    private final NpcPassages passages = new NpcPassages();
     private final ArrayList<Failure> failures = new ArrayList<>();
 
     private record Failure(BlockPos from, BlockPos to, long until, int signature, int count) {}

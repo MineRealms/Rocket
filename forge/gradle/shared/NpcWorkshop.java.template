@@ -177,6 +177,7 @@ final class NpcWorkshop {
         order.until = now + 40;
         var bag = inventory.apply(mob);
         if (bag == null) return blocked(Reason.DENIED);
+        task.recount(bag);
         var recipient = assisting() && level.getEntity(order.recipient) instanceof PathfinderMob other ? other : null;
         if (assisting() && (recipient == null || !recipient.isAlive() || inventory.apply(recipient) == null))
             return blocked(Reason.RECIPIENT_GONE);
@@ -301,7 +302,7 @@ final class NpcWorkshop {
                 return blocked(Reason.RESULT_MISMATCH);
             experience.finish(true);
             crafted = true;
-            task.progress();
+            task.received(make.output().item(),result+make.output().count(),mob.blockPosition());
             mob.swing(InteractionHand.MAIN_HAND);
             nextPlan = now + make.ticks();
             return Result.WORKING;
@@ -374,7 +375,7 @@ final class NpcWorkshop {
         experience.finish(true);
         NpcReasoning.verified(mob,"查仓",pos);
         if (mind != null) mind.arrive(true);
-        task.progress();
+        task.received(need.item(),before+need.count(),pos);
         nextPlan = now + fetching.ticks();
         cancelRoute();
         return Result.WORKING;

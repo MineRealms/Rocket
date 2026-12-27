@@ -218,6 +218,10 @@ public final class AlienLoad {
         finally {
             long end=System.nanoTime(),mark=started;
             started=0;
+            int phase=event.getServer().getTickCount()%6000;
+            if (phase==0 || phase>=5896 && (phase>=5997 || before-mark>25000000))
+                LogUtils.getLogger().info("CHECKPOINT110 phase={} tier={} tick={} engineUs={} fixtureUs={}",
+                        phase,tier,tick,(before-mark)/1000,(end-before)/1000);
             if (end-mark>50000000) LogUtils.getLogger().info("TICK19_SLOW tier={} tick={} engineMs={} fixtureMs={}",
                     tier,tick,(before-mark)/1000000,(end-before)/1000000);
         }
@@ -294,7 +298,7 @@ public final class AlienLoad {
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
-            int resumed=0;
+            int resumed=0, reconciled=0;
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0, corrected = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
@@ -323,6 +327,21 @@ public final class AlienLoad {
                                     || holder.getCompound("AstraDeliberation").getInt("PriorCount")!=7)
                                 throw new AssertionError("Lost or unsafe deferred task "+mob.getUUID());
                             resumed++;
+                            if (holder.getBoolean("TrialReceipt110")) {
+                                work.end(NpcTask.Outcome.INTERVENED,NpcTask.Reason.PLAYER);
+                                work.begin("MAKE",site,"trial110");
+                                var slip=state.getCompound("Receipt");
+                                if (slip.getInt("Total")!=12 || !slip.hasUUID("Carrier")
+                                        || !slip.getUUID("Carrier").equals(mob.getUUID()))
+                                    throw new AssertionError("Lost cross-month custody "+mob.getUUID());
+                                var empty=new net.minecraft.world.SimpleContainer(3);
+                                work.recount(empty);
+                                if (!empty.isEmpty() || state.contains("Milestone") || state.contains("Receipt")
+                                        || state.getLong("Resumed")!=2 || !"SELECT".equals(state.getString("Action")))
+                                    throw new AssertionError("Replay instead of verification "+mob.getUUID());
+                                holder.remove("TrialReceipt110");
+                                reconciled++;
+                            }
                             holder.remove("TrialArchive");
                             holder.remove(NpcTask.KEY);
                             if (old!=null) holder.put(NpcTask.KEY,old);
@@ -370,6 +389,7 @@ public final class AlienLoad {
             LogUtils.getLogger().info("ALIEN_LEDGER_RELOAD count={}",ledgers);
             LogUtils.getLogger().info("DECISION90_RELOAD corrected={}",corrected);
             LogUtils.getLogger().info("DECISION100_RELOAD archived={}",resumed);
+            LogUtils.getLogger().info("DECISION110_RELOAD recounted={}",reconciled);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -509,11 +529,17 @@ public final class AlienLoad {
                 var work=new NpcTask(mob);
                 work.begin("SUPPLY",site,"trial100");
                 work.missing(net.minecraft.world.item.Items.IRON_INGOT,7);
+                work.begin("MAKE",site,"trial110");
+                work.received(net.minecraft.world.item.Items.OAK_PLANKS,12,site.south());
                 for (int j=1;j<=7;j++) work.begin("REPAIR",site.above(j),"trial100");
                 work.end(NpcTask.Outcome.INTERVENED,NpcTask.Reason.PLAYER);
                 holder.remove(NpcTask.KEY);
                 if (old!=null) holder.put(NpcTask.KEY,old);
                 holder.putBoolean("TrialArchive",true);
+                var kept=holder.getCompound("AstraDeliberation").getList("Obligations",10);
+                if (kept.isEmpty() || kept.size()>6) throw new AssertionError("Unbounded or missing receipts");
+                kept.getCompound(kept.size()-1).putLong("When",level.getGameTime()-75L*24000);
+                holder.putBoolean("TrialReceipt110",true);
                 if (mob.getPersistentData().getCompound("AstraDeliberation").getList("Evidence",10).size()>10)
                     throw new AssertionError("Evidence cap exceeded");
             }

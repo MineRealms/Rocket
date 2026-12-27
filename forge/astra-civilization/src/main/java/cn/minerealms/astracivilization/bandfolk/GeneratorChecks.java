@@ -16,9 +16,10 @@ import static cn.minerealms.astracivilization.bandfolk.CrewOrderTests.*;
 
 final class GeneratorChecks {
     static void run(GameTestHelper t) { run(t,false); }
-    static void run(GameTestHelper t,boolean relay) {
+    static void run(GameTestHelper t,boolean relay) { run(t,relay,false); }
+    static void run(GameTestHelper t,boolean relay,boolean resupply) {
         var l=t.getLevel();
-        var at=t.absolutePos(new BlockPos(5,0,5)).atY(relay?192:207);
+        var at=t.absolutePos(new BlockPos(5,0,5)).atY(resupply?222:relay?192:207);
         var data=BandData.get(l);
         var b=new BandData.Band(UUID.randomUUID());
         data.add(b);
@@ -57,7 +58,19 @@ final class GeneratorChecks {
         var diesel=ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse("gtceu:diesel"));
         var bucket=new ItemStack(diesel.getBucket());
         t.assertTrue(!bucket.isEmpty(),"Missing GT fuel");
-        kit.put("Supply",bucket.save(new CompoundTag()));
+        var depot=resupply?box(l,b,"应急箱",at.east().north(),new ItemStack(Items.WATER_BUCKET)):null;
+        if (resupply) {
+            var base=new CompoundTag();
+            var mark=book.getCompound("应急箱");
+            mark.putUUID("Issuer",b.commander);
+            base.put("应急箱",mark.copy());
+            book.remove("应急箱");
+            var bases=new CompoundTag();
+            bases.put(l.dimension().location().toString(),base);
+            var office=new CompoundTag();
+            office.put("Bases",bases);
+            book.put("Office",office);
+        } else kit.put("Supply",bucket.save(new CompoundTag()));
         aid.getPersistentData().put(Response.KEY,kit);
         var helper=relay?hand(l,b,at.south(),BandData.Profession.TRADER):null;
         if (relay) {
@@ -90,6 +103,13 @@ final class GeneratorChecks {
                 gen.setFrontFacing(Direction.WEST);
                 observed[0]=true;
             }
+            if (resupply && observed[0] && !observed[3] && job.getString("SupplyChain").contains("无适配燃料")) {
+                t.assertTrue(depot.getItem(0).is(Items.WATER_BUCKET) && !kit.contains("Supply")
+                        && raw.countItem(Items.COPPER_INGOT)==3,"False fuel match or early production");
+                depot.setItem(1,bucket);
+                depot.setChanged();
+                observed[3]=true;
+            }
             if (relay && observed[0] && !observed[3]) {
                 t.assertTrue(kit.contains("Supply") && book.getCompound("ResponseLog").getInt("Relays")==0,
                     "Fuel passed through a sealed booth");
@@ -110,6 +130,8 @@ final class GeneratorChecks {
                     && raw.isEmpty() && stock.isEmpty() && worker.jobs.freight.isEmpty(),"Invalid cycle "+Arrays.toString(observed));
             t.assertTrue(book.getCompound("ResponseLog").getLong("FuelMB")==1000
                     && ItemStack.of((relay?helper.getPersistentData().getCompound(Response.KEY):kit).getCompound("Supply")).is(Items.BUCKET),"Fuel not conserved");
+            if (resupply) t.assertTrue(observed[3] && depot.getItem(1).isEmpty() && depot.getItem(0).is(Items.WATER_BUCKET)
+                    && book.getCompound("ResponseLog").getInt("Refills")==1,"Reserve not conserved");
             if (relay) {
                 t.assertTrue(observed[3] && l.getBlockState(booth.east()).is(Blocks.GLASS) && aid.blockPosition().equals(booth)
                         && !kit.contains("Supply") && book.getCompound("ResponseLog").getInt("Relays")==1,

@@ -165,11 +165,13 @@ final class FactoryProcess {
         }
         var lot=plan.lot();
         if (lot.contains("BenchItem")) {
+            w.job.remove("LastLesson");
             AdaptiveMethods.start(w,lot,plan.steps());
             return;
         }
         if (w.job.getBoolean("Adaptive")) TaskTrace.record(w,"采用",plan.steps());
         MethodTrial.start(w,lot);
+        w.job.remove("LastLesson");
         state.put("Lot",lot);
         w.job.putInt("MaxDepth",Math.max(w.job.getInt("MaxDepth"),lot.getInt("Depth")));
         if (!lot.getBoolean("Direct") && !lot.contains("Buy")) ProcessPlanner.inspect(w,lot.getString("Key"),lot.contains("ReserveEU")?lot.getLong("ReserveEU"):lot.getLong("EU")*20);

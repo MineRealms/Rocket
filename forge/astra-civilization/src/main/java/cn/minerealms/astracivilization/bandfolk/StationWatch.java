@@ -25,6 +25,13 @@ final class StationWatch {
         return 20+(rescue?5:12)+(int)Math.ceil(2*Math.max(0,oneWay)/1.5);
     }
 
+    // One itinerary, not two independent "round trips" from the same origin.
+    static int airVia(BlockPos origin,BlockPos depot,BlockPos target) {
+        double distance=Math.sqrt(origin.distSqr(depot))+Math.sqrt(depot.distSqr(target))
+                +Math.sqrt(target.distSqr(origin));
+        return airFor(distance*.5,false)+4; // inspect, exchange the spent container, verify
+    }
+
     static int deadline(CompoundTag trend,int pressure,int energy,int minimum,long now) {
         long elapsed=now-trend.getLong("Sample");
         int drop=trend.getInt("Pressure")-pressure;

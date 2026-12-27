@@ -23,7 +23,11 @@ import net.minecraftforge.network.simple.SimpleChannel;
  */
 public record ResidentPose(String mood, float intensity, int age, int style,
                            String gesture, int gestureAge, boolean speaking,
-                           int cues, int prior, int transitionAge, int priorAge) {
+                           int cues, int prior, int transitionAge, int priorAge, NpcGaze previousGaze) {
+    public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
+                        int cues,int prior,int transitionAge,int priorAge) {
+        this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,priorAge,null);
+    }
     public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
                         int cues,int prior,int transitionAge) {
         this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,age);
@@ -134,6 +138,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         final Snapshot value;
         final WeakReference<LivingEntity> owner;
         final int tick,prior,changed,priorAge;
+        final NpcGaze previousGaze;
         int sampled=-1;
         ResidentPose pose;
 
@@ -147,13 +152,23 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             // Hold the outgoing clock at the interruption. A cue update must neither
             // replay a flinch nor substitute the new mood's age for the old one.
             this.priorAge=old==null?value.elapsed:changed?old.value.elapsed+Math.max(0,tick-old.tick):old.priorAge;
+            // Preserve the actual interpolated landmarks through rapid changes,
+            // not an unsampled destination. Nothing is derived for distant or
+            // newly tracked actors. Two packets in one tick share the boundary.
+            if (old==null) previousGaze=null;
+            else if (!changed || old.tick==tick) previousGaze=old.previousGaze;
+            else if (old.pose!=null && old.sampled>=tick-4)
+                previousGaze=NpcGaze.sample(old.sample(tick),actor.getUUID().hashCode(),tick,0);
+            else previousGaze=null;
         }
 
         ResidentPose sample(int now) {
             if (sampled!=now || pose==null) {
                 int dt=Math.max(0,now-tick);
                 sampled=now;
-                pose=unpack(value.bits,value.elapsed+dt,value.motion+dt,prior,Math.max(0,now-changed),priorAge);
+                int transition=Math.max(0,now-changed);
+                pose=unpack(value.bits,value.elapsed+dt,value.motion+dt,prior,transition,priorAge,
+                        transition<36?previousGaze:null);
             }
             return pose;
         }
@@ -179,10 +194,10 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
 
     static ResidentPose unpack(int bits,int age,int motion) {
-        return unpack(bits,age,motion,bits,32,age);
+        return unpack(bits,age,motion,bits,32,age,null);
     }
 
-    private static ResidentPose unpack(int bits,int age,int motion,int prior,int transition,int priorAge) {
+    private static ResidentPose unpack(int bits,int age,int motion,int prior,int transition,int priorAge,NpcGaze previousGaze) {
         int cues=(bits>>>15)&1023;
         String gesture=GESTURES[(bits>>>11)&7];
         boolean spoken=(bits&(1<<14))!=0;
@@ -203,7 +218,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             }
         }
         return new ResidentPose(key(bits),((bits>>>5)&15)/15f,Math.max(age,0),Math.min(2,(bits>>>9)&3),
-                gesture,Math.min(motion,255),spoken,cues,prior,transition,priorAge);
+                gesture,Math.min(motion,255),spoken,cues,prior,transition,priorAge,previousGaze);
     }
 
     static NpcSocial resident(PathfinderMob actor) {
@@ -246,7 +261,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         String mood=NpcExpression.visibleMood(self,s,book,now);
         int style=s.reserved()?0:book.getInt("Sociability")>=65 || s.veteran()?2:1;
         int power=NpcExpression.power(book,mood,now,style);
-        int cues=NpcExpression.cues(self,book,now,mood,style);
+        int cues=NpcExpression.cues(self,s,book,now,mood,style);
         int turn="TURN".equals(s.visibleGesture)?NpcConversation.turn(s,now):0;
         int motion=motionAge(self,s);
         if (motion<36 && (self.isSleeping() || (mood.equals("FEAR") || mood.equals("ANGER"))

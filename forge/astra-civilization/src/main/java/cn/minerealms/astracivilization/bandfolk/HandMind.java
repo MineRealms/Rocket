@@ -198,6 +198,9 @@ final class HandMind {
         };
         double learned = skill==Skill.AID && social.medical() || skill==Skill.DELIVER && social.logistics() ? .6 : 0;
         return stress() * .04 - Math.min(6, practice(skill) * .4) + own * .3 - social.mood() * .025 - learned - social.workPreference(skill.name())
+                // Fieldwork is ranked here. Collaborative supply and production already
+                // include the emotional cost of the actual task in CrewBrain.
+                + (skill==Skill.MINE || skill==Skill.FELL ? social.emotionalCost(skill.name()) : 0)
                 - social.disposition(skill.name())
                 - cn.minerealms.astracivilization.storage.NpcDeliberation.familiarity(self,skill.name());
     }

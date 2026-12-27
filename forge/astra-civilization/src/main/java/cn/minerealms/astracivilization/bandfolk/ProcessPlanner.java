@@ -283,6 +283,8 @@ final class ProcessPlanner {
         double base=eu*(double)r.duration;
         double risk=FactoryReview.risk(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),r.id.toString(),w.now,r.duration);
         double learned=MethodTrial.preference(w,p,r.id.toString());
+        if (learned<0 && missing.isEmpty() && reagents.isEmpty() && w.job.contains("LastLesson"))
+            learned+=MethodTrial.sequence(w,p,r.id.toString(),rows);
         String layout=p.machine.getRecipeType()+"/"+p.voltage+"/"+eu+"/"+p.inputs.size()+"/"+p.outputs.size()+"/"+p.sources.size()+"/"+p.drains.size()
                 +"/"+r.getInputContents(ITEM).size()+"/"+r.getInputContents(FLUID).size()+"/"+fluid+"/"+p.circuit.getDamageValue()
                 +"/"+(p.circuit.hasTag()?p.circuit.getTag().hashCode():0);

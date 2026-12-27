@@ -106,7 +106,7 @@ final class NpcExpression {
     }
 
     /** These are observable cues, independent of the strongest immediate reaction. */
-    static int cues(PathfinderMob self,CompoundTag book,long now,String mood,int style) {
+    static int cues(PathfinderMob self,NpcSocial social,CompoundTag book,long now,String mood,int style) {
         if (self.isSleeping() || !self.isAlive()) return 0;
         int cues=grieving(book,now)?ResidentPose.GRIEF:0;
         boolean alarm=switch(mood) {
@@ -119,6 +119,14 @@ final class NpcExpression {
         if (alarm) cues|=ResidentPose.SCAN;
         if (strain || mood.equals("TIRED") || self.getHealth()<self.getMaxHealth()*.5f) cues|=ResidentPose.TIRED;
         if (alarm) return cues;
+        // A familiar face can put a guarded speaker at ease only partly.
+        // Send the already public expression layers, never a bond or its cause.
+        int disposition=social.socialCues();
+        if ((disposition & 2)!=0) cues|=ResidentPose.TENSE;
+        if ((disposition & (4|8))!=0 || (disposition & 32)!=0 && mood.equals("CALM")) cues|=ResidentPose.SHY;
+        if ((disposition & 1)!=0 || (disposition & 16)!=0 && (cues&ResidentPose.GRIEF)==0
+                && !mood.equals("DELAY") && !mood.equals("EMBARRASSED"))
+            cues|=ResidentPose.WARMTH;
         if (mood.equals("RESCUE") || mood.equals("COMFORT") || mood.equals("AMENDS")
                 || (cues&ResidentPose.GRIEF)!=0 && (mood.equals("DELIVERY") || mood.equals("KEPT")))
             cues|=ResidentPose.WARMTH;

@@ -7,6 +7,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Node;
@@ -19,8 +20,10 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     private static final double MAX_STEP_DOWN = 1.25;
     private BlockPos lastFooting, intended;
     private double groundedY;
-    private boolean roundTrip;
+    private boolean roundTrip, multiFloor;
+    private @Nullable Path stairRoute;
     private final NpcSpatial spatial = new NpcSpatial();
+    final NpcItinerary itinerary = new NpcItinerary();
 
     private final @Nullable Predicate<Block> avoid;
 
@@ -40,33 +43,51 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     // Short follow ranges on shopkeepers are a poor limit for a trip to a known store.
     // Keep the existing node budget; only expand the range for a specific work destination.
     public @Nullable Path workPath(Set<BlockPos> destinations) {
-        return workPath(destinations, true);
+        return workPath(destinations, true, null);
     }
 
-    @Nullable Path workPath(Set<BlockPos> destinations, boolean extended) {
-        var back = returnPath(destinations);
+    @Nullable Path workPath(Set<BlockPos> destinations, boolean extended, @Nullable BlockPos target) {
+        var back = spatial.reverse(mob, destinations, avoid);
+        if (back == null) back = learnedPath(target, destinations);
         if (back != null) return back;
         // Ordinary errands must allow the worker back out. Keep rescue and
         // combat on vanilla's directional search, and keep its node budget.
+        // A short displacement may require several flights. Keep vanilla's region,
+        // node budget and allowed destinations unchanged. Only change walk length.
         roundTrip = true;
+        // A store may be directly above us even when the nearest staircase is far away.
+        multiFloor = destinations.stream().anyMatch(p->Math.abs(p.getY()-mob.getBlockY())>=2);
         try {
-            return extended ? createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4)
+            return extended || multiFloor ? createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4)
                     : createPath(destinations, 0);
         } finally {
-            roundTrip = false;
+            roundTrip = multiFloor = false;
         }
     }
 
     public @Nullable Path returnPath(Set<BlockPos> destinations) {
-        return spatial.reverse(mob, destinations, avoid);
+        var recent = spatial.reverse(mob, destinations, avoid);
+        return recent != null ? recent : learnedPath(null, destinations);
+    }
+
+    public @Nullable Path learnedPath(@Nullable BlockPos target, Set<BlockPos> sites) {
+        if (!(mob instanceof PathfinderMob actor) || !mob.onGround() || sites.isEmpty() || level.isClientSide) return null;
+        var resident = ResidentPose.resident(actor);
+        if (resident == null || resident.lessons() == null) return null;
+        return resident.lessons().remembered(this, target, sites);
+    }
+
+    @Nullable Path inspect(CompoundTag form, @Nullable BlockPos target, Set<BlockPos> sites) {
+        return NpcItinerary.inspect(mob, form, target, sites, avoid, spatial);
     }
 
     @Nullable CompoundTag example(BlockPos from, BlockPos to) {
-        return spatial.passages.example(mob, from, to);
+        return itinerary.example(mob, from, to);
     }
 
     boolean matches(BlockPos from, BlockPos to, CompoundTag form) {
-        return spatial.passages.matches(mob, from, to, form, avoid, spatial);
+        return from.equals(NpcSpatial.feet(mob)) && form.getLong("Dest") != to.asLong()
+                && NpcItinerary.inspect(mob, form, to, null, avoid, spatial) != null;
     }
 
     // The same short-lived edge veto as a failed step. Never penalise a whole
@@ -90,14 +111,27 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                 for (int i = 0; i < found; i++) {
                     var candidate = neighbors[i];
                     var destination = candidate.asBlockPos();
+                    // Keep detours inside the original search radius even when the
+                    // accumulated walking distance is higher than the direct distance.
+                    if (multiFloor && mob.blockPosition().distSqr(destination) >
+                            (NpcLoot.STORAGE_RADIUS+4)*(NpcLoot.STORAGE_RADIUS+4)) continue;
                     // Some partial blocks are classified as a step, but leave no usable foothold.
                     if (avoid != null && (avoid.test(level.getBlockState(destination).getBlock())
                             || avoid.test(level.getBlockState(destination.below()).getBlock()))) continue;
+                    if (multiFloor && from.x!=candidate.x && from.z!=candidate.z) {
+                        // Never plan a diagonal rise or cut a right angle over a void.
+                        var world=NpcGroundNavigation.this.level;
+                        if (from.y!=candidate.y || !NpcSpatial.footing(world,new BlockPos(from.x,from.y,candidate.z))
+                                || !NpcSpatial.footing(world,new BlockPos(candidate.x,from.y,from.z))) continue;
+                    }
                     if (from.y > candidate.y) {
                         if (Double.isNaN(floor)) floor = getFloorLevel(from.asBlockPos());
                         if (floor - getFloorLevel(destination) > MAX_STEP_DOWN) continue;
                     }
                     if (spatial.avoids(NpcGroundNavigation.this.level, origin, destination)) continue;
+                    // Use the same home boundary as a remembered trip. Allow a displaced
+                    // resident to get back inside, then keep the route inside.
+                    if (roundTrip && !mob.isWithinRestriction(destination) && mob.isWithinRestriction(origin)) continue;
                     if (roundTrip && (spatial.avoids(NpcGroundNavigation.this.level, destination, origin)
                             || NpcSpatial.hazard(level.getBlockState(destination))
                             || NpcSpatial.hazard(level.getBlockState(destination.below())))) continue;
@@ -108,7 +142,14 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         };
         nodeEvaluator.setCanPassDoors(true);
         nodeEvaluator.setCanOpenDoors(true);
-        return new PathFinder(nodeEvaluator, maxNodes);
+        return new PathFinder(nodeEvaluator, maxNodes) {
+            @Override public @Nullable Path findPath(net.minecraft.world.level.PathNavigationRegion region,
+                    Mob actor,Set<BlockPos> targets,float range,int accuracy,float multiplier) {
+                var result=super.findPath(region,actor,targets,multiFloor?64:range,accuracy,multiplier);
+                if (multiFloor) stairRoute=result;
+                return result;
+            }
+        };
     }
 
     @Override protected void followThePath() {
@@ -117,7 +158,9 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         int following = path.getNextNodeIndex() + 1;
         boolean changesHeight = (previous != null && previous.y != next.y)
                 || (following < path.getNodeCount() && path.getNode(following).y != next.y);
-        if (!changesHeight) {
+        // Vanilla shortcuts can turn two legal steps into one unsupported diagonal.
+        // Follow every landing on the multi-floor approach and its checked return.
+        if (!changesHeight && path!=stairRoute && !(path instanceof NpcItinerary.Route)) {
             super.followThePath();
             return;
         }
@@ -175,12 +218,29 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         if (!isDone() && lastFooting != null && !mob.isInWater() && !mob.isPassenger() && mob.hurtTime == 0
                 && groundedY - mob.getY() > MAX_STEP_DOWN && (mob.onGround() || mob.getDeltaMovement().y < 0)) {
             spatial.avoid(level, lastFooting, intended, 160);
+            itinerary.interrupt();
             stop();
         }
         BlockPos contact = !isDone() && mob.onGround() && !mob.isInWater() && !mob.isPassenger() ? NpcSpatial.feet(mob) : null;
-        if (contact != null) spatial.walked(level, contact);
+        if (mob.isPassenger() || mob.isInWater()) itinerary.interrupt();
+        if (contact != null && path instanceof NpcItinerary.Route walk && !walk.stillSafe(mob, avoid, spatial)) {
+            var next = walk.getNextNodePos();
+            if (contact.equals(next) && walk.getNextNodeIndex()+1 < walk.getNodeCount())
+                next = walk.getNodePos(walk.getNextNodeIndex()+1);
+            if (contact.closerThan(next, 2.5) && level.hasChunkAt(next)) spatial.avoid(level, contact, next, 60);
+            stop();
+            mob.setDeltaMovement(0, mob.getDeltaMovement().y, 0);
+            mob.getMoveControl().setWantedPosition(mob.getX(), mob.getY(), mob.getZ(), 0);
+            contact = null;
+            itinerary.interrupt();
+        }
+        if (contact != null) {
+            spatial.walked(level, contact);
+            itinerary.walked(mob, contact);
+        }
         super.tick();
         checkFooting();
+        if (stairRoute!=null && (path!=stairRoute || isDone())) stairRoute=null;
         if (isDone() || mob.isInWater() || mob.isPassenger()) {
             lastFooting = null;
             intended = null;

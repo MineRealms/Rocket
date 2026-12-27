@@ -1,5 +1,11 @@
 # 外星居民专用服压测
 
+## 第 110 阶段的自动保存与复工检查
+
+新建本地专用服实例。设置 `residentPlayerCount=100`、`residentPlayers=true`、`residentScale=300`、`residentTicks=1180`、`residentSoakSeconds=105`，使最大人群的采样覆盖第 6000 刻。核对 `CHECKPOINT110 phase=0 tier=4`，同时查看保存前 104 刻的慢刻、`ALIEN_SOAK_END` 以及 debug.log 中的 registryUs、dirtyUs、worldsUs、metadataUs、queued 和 committed。统计单位为微秒，后台用时与主线程用时分开。模拟观察者不产生真实网络流量。
+
+采样结束后再给每位居民插入一份测试收据，把中断时间回拨 75 个游戏日。退出、重启同一个测试世界，检查 `DECISION110_RELOAD recounted=300`。空背包仍应为空，旧收据不能恢复物品。旧测试档没有这组测试数据。
+
 ## 第 100 阶段的长期任务检查
 
 沿用下面的参数并使用新实例。最后一个采样窗口完成后，测试工具才给每个存活居民插入 1 个缺 7 个铁锭的中断任务和 7 个后续工作地点。重启后先给出来源不同的请求，再提供原请求。前者不得接单，后者只能从 SELECT 复查。核对 `DECISION100_RELOAD archived=300`。这些任务用来测试持久化，不计入自主劳动或性能采样。旧测试档没有此标记。

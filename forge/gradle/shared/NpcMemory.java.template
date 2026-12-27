@@ -128,10 +128,11 @@ final class NpcMemory {
                 && world().equals(book.getString("AirCheckWorld"));
     }
 
-    void safePassage(BlockPos destination) {
+    boolean safePassage(BlockPos destination) {
         var book=journal.get();
         if (!book.contains(KEY) || destination.distSqr(self.blockPosition())>16 || self.hurtTime>0
-                || self.isOnFire() || self.getAirSupply()<=0 || self.getTarget()!=null) return;
+                || self.isOnFire() || self.getAirSupply()<=0 || self.getTarget()!=null) return false;
+        boolean recovered=false;
         var rows=book.getList(KEY,Tag.TAG_COMPOUND);
         for (int i=rows.size()-1;i>=0;i--) {
             var row=rows.getCompound(i);
@@ -142,10 +143,12 @@ final class NpcMemory {
             row.remove("Crossed");
             row.putBoolean("Counted",true);
             int passed=row.getInt("Passed")+1;
+            if (!row.getString("Event").equals("LOSS")) recovered=true;
             if (passed>=SAFE_TRIPS && !row.getString("Event").equals("LOSS")) rows.remove(i);
             else row.putInt("Passed",Math.min(SAFE_TRIPS,passed));
         }
         if (rows.isEmpty()) book.remove(KEY);
+        return recovered;
     }
 
     void airCheck(boolean ready) {

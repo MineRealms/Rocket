@@ -1,0 +1,169 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+
+/** A mentor and a friendly contest must be grounded in actual meetings and work.
+ * Their existence never supplies a route, a lesson, borrowed credit or a permission. */
+final class NpcRelations {
+    private static final String APPRENTICE="TeacherReturn", CONTEST="Challenge";
+    private static final int DAY=24000;
+    private final NpcSocial owner;
+
+    NpcRelations(NpcSocial owner) {this.owner=owner;}
+    private long now() {return owner.speaker().level().getGameTime();}
+    private String world() {return owner.speaker().level().dimension().location().toString();}
+    private String group() {return owner.identity().civic.scope();}
+    private CompoundTag tie(UUID who) {
+        return owner.expressionBook().getCompound("Bonds").getCompound(who.toString());
+    }
+
+    // A missed promise can cost a friendship even when there is still accumulated
+    // goodwill. A conversation or a mediator alone cannot repair the break.
+    void missed(UUID who,CompoundTag tie,int misses) {
+        if (misses<2 || !tie.contains("TrustedBeforeDelay") || tie.contains("Estranged")
+                || now()<tie.getLong("TrustedBeforeDelay") || now()-tie.getLong("TrustedBeforeDelay")>=14L*DAY) return;
+        tie.putLong("Estranged",now());
+        owner.circle.remove(who);
+        forget(who);
+        owner.family.record("FALLING_OUT",who);
+        owner.calling.decision("几次没等到补给，先不再托付给这位朋友");
+    }
+
+    void repaired(UUID who) {
+        var tie=tie(who);
+        tie.remove("TrustedBeforeDelay");
+        if (!tie.contains("Estranged")) return;
+        tie.remove("Estranged");
+        owner.family.record("RECONCILED",who);
+        owner.calling.decision("对方亲自补上了缺口，愿意重新来往");
+    }
+
+    private CompoundTag start(String key,UUID who) {
+        var d=new CompoundTag();
+        d.putUUID("Who",who);
+        d.putString("World",world());
+        d.putString("Group",group());
+        d.putLong("At",now());
+        owner.expressionBook().put(key,d);
+        return d;
+    }
+
+    private CompoundTag current(String key) {
+        var book=owner.expressionBook();
+        if (!book.contains(key)) return null;
+        var d=book.getCompound(key);
+        if (!d.hasUUID("Who") || now()<d.getLong("At") || now()-d.getLong("At")>=7L*DAY
+                || !d.getString("World").equals(world()) || !d.getString("Group").equals(group())) return null;
+        var who=d.getUUID("Who");
+        return owner.friend(who) && !owner.waryOf(who) && !owner.promises.unreliable(who)
+                && !tie(who).getBoolean("Lost")?d:null;
+    }
+
+    void forget(UUID who) {
+        var book=owner.expressionBook();
+        for (String key:new String[]{APPRENTICE,CONTEST}) {
+            var d=book.getCompound(key);
+            if (d.hasUUID("Who") && who.equals(d.getUUID("Who"))) book.remove(key);
+        }
+    }
+
+    // Only a successful trial reported by NpcCalling can start this return visit.
+    // Until the next meeting the teacher has no knowledge of the pupil's result.
+    void verified(UUID teacher) {
+        if (!owner.friend(teacher) || owner.waryOf(teacher) || owner.promises.unreliable(teacher)) return;
+        start(APPRENTICE,teacher);
+        owner.calling.decision("亲手试成了，下次见到师傅要回报结果");
+    }
+
+    boolean returning(UUID who) {
+        var d=current(APPRENTICE);
+        return d!=null && who.equals(d.getUUID("Who"));
+    }
+
+    // Called immediately after a mutually trusted, nearby conversation. No remote
+    // examination of another resident's bag, task journal or production records.
+    void discuss(NpcSocial peer,CompoundTag tie) {
+        var who=peer.speaker().getUUID();
+        var me=owner.speaker().getUUID();
+        if (owner.promises.unreliable(who) || peer.promises.unreliable(me)
+                || !owner.calling.nativeTeaching(peer.calling)) return;
+        if (returning(who)) {
+            owner.expressionBook().remove(APPRENTICE);
+            owner.family.record("MENTORED",who);
+            peer.family.record("GRADUATE",me);
+            owner.calling.decision("把亲试成功的经过告诉了师傅");
+            peer.calling.decision("徒弟带回了亲试的结果");
+            peer.feelings.pride("带徒出师");
+            owner.feelings.custom("LESSON");
+            peer.feelings.custom("LESSON");
+            return;
+        }
+        var f=owner.ambition.focus();
+        if (f==NpcCharacter.Field.SOCIAL || f==NpcCharacter.Field.AID || f==NpcCharacter.Field.GUARD
+                || !f.name().equals(tie.getCompound("Discussed").getString("Field"))
+                || owner.ambition.activeDays()==0 || peer.ambition.activeDays()==0 || current(CONTEST)!=null
+                || tie.contains("Competed") && now()-tie.getLong("Competed")<DAY) return;
+        var challenge=start(CONTEST,who);
+        challenge.putString("Field",f.name());
+        tie.putLong("Competed",now());
+        owner.family.record("CONTEST",who);
+        owner.calling.decision("约好各自练习"+f.label+"，再见时切磋");
+    }
+
+    void practiced(NpcCharacter.Field f) {
+        var contest=current(CONTEST);
+        if (contest==null || now()<=contest.getLong("At") || !f.name().equals(contest.getString("Field"))
+                || contest.contains("Ready")) return;
+        contest.putLong("Ready",now());
+    }
+
+    void compare(NpcSocial peer) {
+        var a=current(CONTEST);
+        if (a==null || !a.contains("Ready") || !a.getUUID("Who").equals(peer.speaker().getUUID())) return;
+        var b=peer.relations.current(CONTEST);
+        if (b==null || !b.contains("Ready") || !b.getUUID("Who").equals(owner.speaker().getUUID())
+                || !a.getString("Field").equals(b.getString("Field"))) return;
+        for (var participant:java.util.List.of(owner,peer)) {
+            var other=participant==owner?peer:owner;
+            participant.expressionBook().remove(CONTEST);
+            participant.relations.tie(other.speaker().getUUID()).putLong("Competed",now());
+            participant.family.record("COMPARED",other.speaker().getUUID());
+            participant.feelings.pride("完成切磋");
+            participant.calling.decision("各自练过了，和朋友交流了做法");
+        }
+    }
+
+    double priority(UUID who) {
+        if (returning(who)) return 2.5;
+        var contest=current(CONTEST);
+        return contest!=null && who.equals(contest.getUUID("Who")) && contest.contains("Ready")?1.5:0;
+    }
+
+    double incentive(NpcCharacter.Field field) {
+        if (field==null) return 0;
+        var contest=current(CONTEST);
+        return contest!=null && !contest.contains("Ready") && field.name().equals(contest.getString("Field"))?.35:0;
+    }
+
+    String summary() {
+        var book=owner.expressionBook();
+        var contest=current(CONTEST);
+        var teacher=current(APPRENTICE);
+        if (contest==null && teacher==null && !book.contains("Biography")) return "";
+        var lines=new java.util.StringJoiner("，");
+        if (teacher!=null) lines.add("亲试成功，想向师傅报喜");
+        if (contest!=null) {
+            var field=NpcCharacter.Field.of(contest.getString("Field"));
+            if (field!=null) lines.add(field.label+(contest.contains("Ready")?"练好了，等朋友切磋":"约好与朋友切磋"));
+        }
+        var b=book.getCompound("Biography");
+        for (String label:new String[]{"师承","带徒","切磋","失和","重修旧好"}) {
+            if (!b.contains(label)) continue;
+            var fact=b.getCompound(label);
+            String name=fact.getString("Name");
+            lines.add(label+" "+fact.getInt("Total")+" 次"+(name.isBlank()?"":"（"+name+"）"));
+        }
+        return lines.length()>0?"\n交往  "+lines:"";
+    }
+}

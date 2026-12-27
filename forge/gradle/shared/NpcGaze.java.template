@@ -1,0 +1,188 @@
+package @PACKAGE@;
+
+import static @PACKAGE@.NpcNuance.ease;
+import static @PACKAGE@.NpcNuance.pulse;
+import net.minecraft.util.Mth;
+
+/**
+ * Near-field facial landmarks on the model's local X axis. A negative side is
+ * the resident's right. Positive brow and lip values lift the feature. Only
+ * the public pose, a stable individual seed and the local clock are used.
+ */
+public record NpcGaze(float x, float y, float follow, float convergence,
+                      float rightLid, float leftLid, float brow, float arch,
+                      float lift, float curl, float jaw, float tension, float warmth) {
+    public static final NpcGaze STILL = new NpcGaze(0,0,0,0,0,0,0,0,0,0,0,0,0);
+
+    public float lid(int side) { return side < 0 ? rightLid : side > 0 ? leftLid : (leftLid+rightLid)*.5f; }
+    public float brow(int side) { return brow + side*arch; }
+    public float corner(int side) { return lift + side*curl; }
+
+    // The three intervals are intentionally unequal. Never advance a random
+    // generator or a timer just because the same head was drawn in two passes.
+    private static float blink(float clock,int seed,float delay) {
+        int interval = 62 + ((seed>>>8)&31);
+        float period = interval*3 + 32;
+        float phase = (clock + period + seed%197 - delay) % period;
+        float beat = phase;
+        if (beat >= interval*2 + 21) beat -= interval*2 + 21;
+        else if (beat >= interval) beat -= interval;
+        float lid = pulse(beat,0,1.25f,2.1f,4.65f);
+        if ((seed&2)!=0 && phase<12)
+            lid += .86f*pulse(beat,6,7.4f,8.1f,10.6f);
+        return lid;
+    }
+
+    public static NpcGaze sample(ResidentPose p,int seed,int tick,float partial) {
+        seed &= Integer.MAX_VALUE;
+        int side = (seed&1)==0 ? -1 : 1;
+        float clock = tick + partial;
+        float age = p.age()+partial;
+        float beat = p.gestureAge()+partial;
+        float delay = .34f + ((seed>>>3)&7)*.068f;
+        float phase = age - ((seed>>>6)&7)*.28f;
+        boolean alarm = p.scanning();
+        boolean shy = p.shy();
+        boolean talking = p.inConversation() || p.speaking();
+        float tension = p.tense() ? 1 : 0;
+        float warmth = alarm ? 0 : p.grateful() ? 1 : p.reassuring() ? .83f : 0;
+        float x=0, y=0, follow=0, depth=0, brow=0, arch=0, lift=0, curl=0, jaw=0;
+        float first=0, second=0;
+        if (talking && !alarm) {
+            // Look to the mouth, up to an eye and back before the speaker
+            // yields the turn. A shy speaker briefly breaks eye contact.
+            float avert = shy ? pulse(beat,3,5,12,16) : 0;
+            float returnLook = pulse(beat,14,16,20,23);
+            float listen = p.listening() ? pulse(beat,1,3,8,11) : 0;
+            x = side*(.73f*avert-.32f*returnLook+.24f*listen);
+            y = .77f*avert + .52f*listen - .27f*returnLook;
+            follow = side*(.65f*(shy ? pulse(beat,6,10,14,20) : 0) - .21f*pulse(beat,17,21,23,28));
+            depth = .26f*pulse(beat,0,3,24,30)*(1-.8f*avert);
+            arch = side*(.49f*listen-.32f*returnLook);
+            brow = .56f*returnLook + .22f*listen;
+            lift = warmth*(.31f*listen + .42f*returnLook);
+            curl = side*warmth*(.24f*returnLook-.19f*avert);
+            if (p.listening()) {
+                first = pulse(beat,9,10.4f,11.2f,13.6f);
+                second = pulse(beat-delay,9,10.4f,11.2f,13.6f);
+            }
+        }
+        // Old danger is a brief second look, not a perpetual flinch. Company
+        // can soften this response without cancelling the memory itself.
+        if (!alarm && !p.fatigued() && !p.thinking() && (p.tense() || shy || warmth>0)) {
+            float t = (clock + seed%137) % (121+((seed>>>11)&31));
+            if (p.tense()) tension = (.28f+.42f*pulse(t,1,4,15,30))*(1-.38f*warmth);
+            if (!talking && (p.mood().equals("CALM") || p.mood().equals("DELAY"))) {
+                float check = pulse(t,2,4,11,14) - .53f*pulse(t,15,17,20,24);
+                x += side*tension*check;
+                follow += side*tension*.64f*pulse(t,5,10,13,24);
+                arch += .47f*side*tension*check;
+                if (shy) y += .58f*pulse(t,41,46,60,68);
+                lift += .41f*warmth*pulse(t,20,29,40,58);
+            }
+        }
+
+        float startle = 0;
+        switch (p.mood()) {
+            case "HURT","FEAR","WITNESS","WATCHFUL","ANGER" -> {
+                // Locate the disturbance before recoiling. The brow returns
+                // past neutral while the jaw remains held for a few more ticks.
+                startle = pulse(age,0,2,6,13);
+                float after = pulse(phase,10,15,19,29);
+                brow = 1.04f*startle - .44f*after;
+                arch = side*(.57f*after - .32f*pulse(phase,25,29,31,39));
+                curl = side*(.31f*startle - .53f*pulse(phase,7,12,17,27));
+                jaw = .92f*startle - .46f*after;
+                if (!p.mood().equals("ANGER")) {
+                    x = side*(.65f*pulse(age,0,1,4,6)-.44f*pulse(phase,8,10,13,16));
+                    follow = side*.63f*pulse(age,2,6,9,17);
+                }
+                if (p.mood().equals("HURT")) {
+                    first = pulse(age,0,1.6f,5.4f,10);
+                    second = pulse(age-delay,0,1.6f,4.2f,8);
+                } else {
+                    first = .67f*pulse(phase,12,13.5f,14,17);
+                    second = .6f*pulse(phase-delay,12,13.5f,14,17);
+                }
+            }
+            case "DOUBT","THINKING","LEARNED" -> {
+                float compare = pulse(phase,14,16,26,29);
+                float inspect = pulse(phase,0,3,33,46);
+                depth = .34f*inspect;
+                arch += side*(.68f-1.26f*compare)*inspect;
+                curl += side*(.48f-.92f*pulse(phase,17,20,27,34))*inspect;
+                if (p.doubtful() && !talking) {
+                    x = side*(.83f-1.77f*compare)*inspect;
+                    y = (-.4f+.91f*compare)*inspect;
+                    follow = side*(.61f-1.16f*pulse(phase,17,21,28,35))*pulse(phase,3,8,35,49);
+                    first = pulse(phase,25,26.5f,27,30);
+                    second = pulse(phase-delay,25,26.5f,27,30);
+                }
+            }
+            case "EMBARRASSED" -> {
+                float away = pulse(phase,0,3,25,34) + .75f*pulse(phase,45,49,64,88);
+                float peek = pulse(phase,30,33,40,44);
+                x = side*(.96f*away-.69f*peek);
+                y = .89f*away-.34f*peek;
+                follow = side*(.84f*pulse(phase,4,10,27,40)-.32f*pulse(phase,35,39,42,49));
+                first = pulse(phase,3,5,7,11);
+                second = pulse(phase-delay,3,5,8.5f,13);
+                brow += .71f*peek-.38f*away;
+                arch += side*(.49f*away-.47f*peek);
+                lift = .27f*peek;
+                curl = side*(.58f*pulse(phase,6,12,24,37) - .32f*pulse(phase,33,40,44,56));
+            }
+            case "RELIEVED","AMENDS","COMFORT","RESCUE","KEPT" -> {
+                // Relax the nearer lid, let the other catch up, then look up
+                // again. The two corners recover later than the inner brow.
+                first = Math.max(first,pulse(phase,4,8,15,24));
+                second = Math.max(second,pulse(phase-delay,5,10,17,27));
+                brow += .82f*pulse(phase,0,4,8,15)-.29f*pulse(phase,14,19,21,32);
+                float settle = pulse(phase,17,26,34,54);
+                float rebound = pulse(phase,31,36,39,46);
+                lift = .75f*settle-.21f*rebound;
+                curl = side*(.47f*pulse(phase,13,20,25,34)-.32f*rebound);
+                jaw = .54f*pulse(phase,6,11,15,24);
+                if (!talking) y -= .36f*settle;
+            }
+            case "FRIEND","JOY","DELIVERY" -> {
+                lift = .69f*pulse(phase,1,6,24,40);
+                curl = side*(.52f*pulse(phase,1,4,7,14) - .31f*pulse(phase,10,14,19,28));
+                brow += .58f*pulse(phase,0,3,8,15);
+            }
+        }
+        float natural = 1-startle;
+        first = Math.max(first,natural*blink(clock,seed,0));
+        second = Math.max(second,natural*blink(clock,seed,delay));
+        float right = side<0 ? first : second, left = side<0 ? second : first;
+        float gain = p.style()==0 ? .8f : p.style()==2 ? 1.08f : 1;
+        brow *= gain;
+        arch *= gain;
+        lift *= gain;
+        curl *= gain;
+
+        // Only a viewer who actually saw the transition carries an aftereffect.
+        // The stored sample has no links to an older pose or to the entity.
+        var last = p.previousGaze();
+        float dt = p.transitionAge()+partial;
+        if (last!=null && dt<36) {
+            float eyes = ease(dt,0,alarm?1.5f:3);
+            float face = ease(dt,0,alarm?3:6);
+            float lips = ease(dt,0,alarm?4:9);
+            x = Mth.lerp(eyes,last.x,x);
+            y = Mth.lerp(eyes,last.y,y);
+            depth = Mth.lerp(eyes,last.convergence,depth);
+            right = Mth.lerp(eyes,last.rightLid,right);
+            left = Mth.lerp(eyes,last.leftLid,left);
+            brow = Mth.lerp(face,last.brow,brow);
+            arch = Mth.lerp(face,last.arch,arch);
+            follow = Mth.lerp(lips,last.follow,follow);
+            jaw = Mth.lerp(lips,last.jaw,jaw);
+            lift = Mth.lerp(lips,last.lift,lift);
+            curl = Mth.lerp(lips,last.curl,curl);
+            tension = Mth.lerp(ease(dt,0,tension<last.tension?36:3),last.tension,tension);
+            warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
+        }
+        return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth);
+    }
+}

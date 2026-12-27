@@ -65,6 +65,7 @@ public final class NpcLife {
         if (!(self.level() instanceof ServerLevel)) return;
         social.practiced("TRADE",true);
         social.family.record("EXCHANGE",null);
+        social.feelings.custom("BANK");
         if (!mobile || duty || !self.hasRestriction() || !self.isWithinRestriction(self.blockPosition())) return;
         var d=data();
         d.putLong("MarketStop",self.blockPosition().asLong());
@@ -249,6 +250,14 @@ public final class NpcLife {
             rhythm.remove("Heard");
             rhythm.putBoolean("Recount",supplies!=null);
             if (days>0 && !journal.get().getCompound("Bonds").isEmpty()) {
+                var ties=journal.get().getCompound("Bonds");
+                for (String key:ties.getAllKeys()) {
+                    var tie=ties.getCompound(key);
+                    if (tie.hasUUID("Who") && !tie.getBoolean("Lost") && social.friend(tie.getUUID("Who"))) {
+                        social.feelings.miss(false);
+                        break;
+                    }
+                }
                 rhythm.putInt("Apart",days);
                 rhythm.putLong("Reconnect",now()+Math.min(24000,days*2400));
             }
@@ -829,6 +838,7 @@ public final class NpcLife {
             default -> "观摩工艺";
         });
         d.putLong("LastSpot", target.asLong());
+        if (activity.equals("园艺")) social.feelings.custom("GARDEN");
         d.putInt("Practice", Math.min(100, d.getInt("Practice") + 1));
         social.relax(5);
     }
@@ -928,6 +938,7 @@ public final class NpcLife {
         self.getLookControl().setLookAt(point.x, point.y, point.z, 55, 30);
         did(duty || hobby.equals("瞭望") ? "观察周围" : "四处张望");
         if (duty || hobby.equals("瞭望")) social.ambition.practice(NpcCharacter.Field.GUARD,true);
+        if (duty) social.feelings.custom("WATCH");
         if (hobby.equals("瞭望")) social.relax(2);
     }
 

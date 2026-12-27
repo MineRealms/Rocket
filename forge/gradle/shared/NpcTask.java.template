@@ -46,6 +46,9 @@ public final class NpcTask {
                     && dimension.equals(d.getString("Dimension")) && source.equals(d.getString("Origin"))) return;
             end(Outcome.INTERRUPTED, Reason.INTERRUPTED);
         }
+        d.remove("Milestone");
+        d.remove("Receipt");
+        d.remove("ProgressAt");
         d.putBoolean("Active", true);
         d.putString("Goal", goal);
         d.putLong("Site", pos.asLong());
@@ -100,6 +103,37 @@ public final class NpcTask {
         d.remove("FailureKey");
         d.putString("Reason", Reason.NONE.name());
         d.putLong("ProgressAt", actor.level().getGameTime());
+    }
+
+    // A proof of the last real transfer. Never save a second stack or use a receipt as inventory.
+    public void received(Item item,int total,BlockPos from) {
+        if (total<=0 || !data().getBoolean("Active")) return;
+        progress();
+        var row=new CompoundTag();
+        row.putString("Item",BuiltInRegistries.ITEM.getKey(item).toString());
+        row.putInt("Total",total);
+        row.putUUID("Carrier",actor.getUUID());
+        row.putLong("From",from.asLong());
+        row.putLong("At",actor.level().getGameTime());
+        data().put("Milestone",row);
+    }
+
+    public void recount(net.minecraft.world.Container bag) {
+        var d=data();
+        if (!d.contains("Receipt")) return;
+        var row=d.getCompound("Receipt");
+        d.remove("Receipt");
+        int count=0;
+        for (int i=0;i<bag.getContainerSize();i++) {
+            var stack=bag.getItem(i);
+            if (!stack.isEmpty() && row.getString("Item").equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()))
+                count+=stack.getCount();
+        }
+        boolean same=count==row.getInt("Total");
+        if (same) d.put("Milestone",row);
+        else d.remove("Milestone");
+        NpcDeliberation.consider(actor,"清点上次经手的材料",
+                row.getString("Item")+" 原有 "+row.getInt("Total")+"，现有 "+count+(same?"，再查需求。":"，按实物重算。"),!same);
     }
 
     public void failure(Reason reason, BlockPos target) {

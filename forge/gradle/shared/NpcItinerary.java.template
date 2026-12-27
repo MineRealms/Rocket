@@ -1,0 +1,224 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * A compact history of actual footfalls for completed errands. One byte per
+ * step encodes rise, heading and type of crossing. It is never a work order.
+ */
+final class NpcItinerary {
+    private static final int LIMIT = 64, SIZE = LIMIT + 1;
+    private static final int[] DX = {0,1,1,1,0,-1,-1,-1}, DZ = {-1,-1,0,1,1,1,0,-1};
+    private final BlockPos[] recent = new BlockPos[SIZE];
+    private final byte[] step = new byte[SIZE];
+    private int cursor, length, witnessed;
+    private long contact;
+    private boolean recorded;
+    private UUID pupil;
+    private long appointed;
+
+    // Vanilla may keep following a path after a floor block disappears.
+    // Inspect just the next swept step, at a node change or every fourth tick.
+    static final class Route extends Path {
+        private int previous = -1;
+        private long check;
+
+        Route(ArrayList<Node> nodes, BlockPos target) { super(nodes, target, true); }
+
+        boolean stillSafe(Mob mob, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
+            long now = mob.level().getGameTime();
+            int index = getNextNodeIndex();
+            if (index == previous && now < check) return true;
+            previous = index;
+            check = now + 4;
+            if (getNodeCount() < 2) return false;
+            if (index == 0) index++;
+            var a = new NpcPassages.Cell(getNodePos(index - 1));
+            var b = new NpcPassages.Cell(getNodePos(index));
+            return NpcPassages.clear(mob, a, avoid) && NpcPassages.safe(mob, a, b, avoid, memory);
+        }
+    }
+
+    void watch(UUID peer, long now) {
+        pupil = peer;
+        appointed = now;
+        interrupt();
+    }
+
+    void interrupt() {
+        length = witnessed = 0;
+    }
+
+    private static int encode(Mob mob, BlockPos a, BlockPos b) {
+        int x = b.getX() - a.getX(), y = b.getY() - a.getY(), z = b.getZ() - a.getZ();
+        if (Math.abs(x) > 1 || Math.abs(z) > 1 || Math.abs(y) > 1
+                || x == 0 && z == 0 || x != 0 && z != 0 && y != 0 || !mob.level().hasChunkAt(b)) return -1;
+        int heading = 0;
+        while (DX[heading] != x || DZ[heading] != z) heading++;
+        int type = NpcPassages.exposure(mob.level(), a, b);
+        if (type == 4) return -1; // unknown side of a span
+        if (type == 1 && mob.level().getBlockState(b.below()).is(BlockTags.STAIRS)) type = 4;
+        return (y + 1) * 40 + heading * 5 + type;
+    }
+
+    void walked(Mob mob, BlockPos feet) {
+        long now = mob.level().getGameTime();
+        if (now < contact || now - contact > 20) interrupt();
+        contact = now;
+        if (length > 0 && recent[cursor].equals(feet)) return;
+        int code = length == 0 ? -1 : encode(mob, recent[cursor], feet);
+        if (code < 0) interrupt();
+        cursor = (cursor + 1) % SIZE;
+        length = Math.min(SIZE, length + 1);
+        recent[cursor] = feet.immutable();
+        step[cursor] = (byte)code;
+        recorded = false;
+        if (pupil != null && (now < appointed || now - appointed >= 6000)) pupil = null;
+        if (pupil != null && NpcDemonstration.witness(mob, pupil, feet))
+            witnessed = Math.min(length, witnessed + 1);
+        else witnessed = 0;
+    }
+
+    boolean showed(UUID peer, CompoundTag form) {
+        boolean observed = peer.equals(pupil) && recorded && witnessed > form.getByteArray("Steps").length
+                && form.getLong("Landing") == recent[cursor].asLong();
+        pupil = null;
+        witnessed = 0;
+        return observed;
+    }
+
+    @Nullable CompoundTag example(Mob mob, BlockPos from, BlockPos to) {
+        var level = mob.level();
+        // Vanilla can exhaust the Path while the feet still occupy the penultimate
+        // cell. On arrival only append the observed adjacent footfall, never a node.
+        long elapsed=level.getGameTime()-contact;
+        if (length>0 && !recorded && mob.onGround() && !mob.isPassenger() && !mob.isInWater()
+                && elapsed>=0 && elapsed<=20) {
+            var feet=NpcSpatial.feet(mob);
+            if (!feet.equals(recent[cursor]) && feet.distSqr(to)<=6 && encode(mob,recent[cursor],feet)>=0)
+                walked(mob,feet);
+        }
+        if (length < 4 || recorded || !mob.onGround() || level.getGameTime() < contact || level.getGameTime() - contact > 20
+                || !level.hasChunkAt(to) || !recent[cursor].equals(NpcSpatial.feet(mob))
+                || recent[cursor].distSqr(to) > 6 || from.equals(to)) return null;
+        int count = 0;
+        while (count < length && !recent[(cursor + SIZE - count) % SIZE].equals(from)) count++;
+        if (count < 3 || count == length) return null;
+        byte[] codes = new byte[count];
+        boolean distinct = false;
+        for (int i = 0; i < count; i++) {
+            int index = (cursor + SIZE - count + i + 1) % SIZE;
+            codes[i] = step[index];
+            if (codes[i] % 5 != 0 || i > 0 && codes[i] != codes[i - 1]) distinct = true;
+        }
+        if (!distinct) return null;
+        recorded = true;
+        var form = new CompoundTag();
+        form.putLong("Start", from.asLong());
+        form.putLong("Dest", to.asLong());
+        form.putLong("Landing", recent[cursor].asLong());
+        form.putString("Fixture", BuiltInRegistries.BLOCK.getKey(level.getBlockState(to).getBlock()).toString());
+        form.putByteArray("Steps", codes);
+        return form;
+    }
+
+    private static int turn(BlockPos a, BlockPos b, BlockPos c, BlockPos d) {
+        if (b.getY() - a.getY() != d.getY() - c.getY()) return -1;
+        int x = b.getX() - a.getX(), z = b.getZ() - a.getZ();
+        for (int i = 0; i < 4; i++) {
+            if (c.getX() + x == d.getX() && c.getZ() + z == d.getZ()) return i;
+            int old = x;
+            x = -z;
+            z = old;
+        }
+        return -1;
+    }
+
+    private static BlockPos rotate(BlockPos a, BlockPos b, BlockPos c, int quarterTurns) {
+        int x = b.getX() - a.getX(), z = b.getZ() - a.getZ();
+        for (int i = 0; i < quarterTurns; i++) {
+            int old = x;
+            x = -z;
+            z = old;
+        }
+        return c.offset(x, b.getY() - a.getY(), z);
+    }
+
+    // Legacy straight examples have no explicit landing. They may still
+    // influence a comparison, but are never copied as navigation nodes.
+    private static int legacyHeading(BlockPos a, BlockPos b) {
+        if (a.getX() == b.getX()) return a.getZ() < b.getZ() ? 4 : 0;
+        if (a.getZ() == b.getZ()) return a.getX() < b.getX() ? 2 : 6;
+        return -1;
+    }
+
+    /** With no standing sites this is just an estimate. Only a caller that has
+     * already selected legal sites may receive a path. Validate in recorded
+     * order even on the way back so tread types are compared to the right cells. */
+    static @Nullable Path inspect(Mob mob, CompoundTag form, @Nullable BlockPos destination,
+                                  @Nullable Set<BlockPos> sites, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
+        var level = mob.level();
+        if (!(mob instanceof PathfinderMob actor) || !(level instanceof ServerLevel server)
+                || !mob.onGround() || mob.isPassenger() || mob.isInWater() || mob.getBbWidth() > 1
+                || mob.getBbHeight() > 2 || !form.contains("Start", 4) || !form.contains("Dest", 4)) return null;
+        var origin = BlockPos.of(form.getLong("Start"));
+        var goal = BlockPos.of(form.getLong("Dest"));
+        boolean legacy = !form.contains("Landing", 4);
+        if (legacy && sites != null) return null;
+        var landing = BlockPos.of(form.getLong("Landing"));
+        var here = NpcSpatial.feet(mob);
+        boolean reverse = !legacy && destination == null && here.equals(landing);
+        var to = destination == null ? goal : destination;
+        var from = destination == null ? origin : here;
+        int rotation = turn(origin, goal, from, to);
+        if (rotation < 0 || destination == null && !reverse && !here.equals(origin)
+                || sites != null && !sites.contains(reverse ? origin : rotate(origin, landing, from, rotation))) return null;
+        var codes = form.getByteArray("Steps");
+        if (codes.length < 3 || codes.length > (legacy ? 10 : LIMIT) || sites == null && codes.length > 24) return null;
+        if (!reverse && (!level.hasChunkAt(to) || !form.getString("Fixture")
+                .equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(to).getBlock()).toString()))) return null;
+        var at = new NpcPassages.Cell(from);
+        if (!NpcPassages.clear(mob, at, avoid)) return null;
+        var nodes = new ArrayList<Node>(sites == null ? 0 : codes.length + 1);
+        if (sites != null) nodes.add(new Node(from.getX(), from.getY(), from.getZ()));
+        for (int code : codes) {
+            if (code < 0 || code >= (legacy ? 12 : 120)) return null;
+            int heading = legacy ? legacyHeading(origin, goal) : code / 5 % 8;
+            if (heading < 0) return null;
+            heading = (heading + rotation * 2) % 8;
+            int rise = code / (legacy ? 4 : 40) - 1;
+            var cell = at.pos.offset(DX[heading], rise, DZ[heading]);
+            var next = new NpcPassages.Cell(cell);
+            if (!NpcPassages.safe(mob, at, next, avoid, memory)) return null;
+            int actual = encode(mob, at.pos, cell);
+            if (actual < 0 || (legacy ? NpcPassages.exposure(level, at.pos, cell) != code % 4
+                    : actual % 5 != code % 5)) return null;
+            if (sites != null) nodes.add(new Node(cell.getX(), cell.getY(), cell.getZ()));
+            at = next;
+        }
+        if ((!legacy && !at.pos.equals(rotate(origin, landing, from, rotation))) || at.pos.distSqr(to) > 6) return null;
+        if (!reverse) {
+            var eyes = Vec3.atBottomCenterOf(at.pos).with(Direction.Axis.Y, at.floor + mob.getEyeHeight());
+            if (!NpcStoragePath.canReachFrom(server, actor, to, eyes)) return null;
+        }
+        if (reverse) Collections.reverse(nodes);
+        return new Route(nodes, reverse ? origin : at.pos);
+    }
+}

@@ -135,9 +135,23 @@ public final class DockTests {
         var s=new SiteTeamTests.Site(t,255);
         var p=s.base;
         s.stone(p.offset(-4,-1,-4),p.offset(7,-1,4));
+        // setChunkForced schedules the section load. Workshop must reject a
+        // carrier that is not yet present in the level's UUID index.
+        t.startSequence().thenWaitUntil(()->{
+            for (var cell:java.util.List.of(p.west(2),p.west(),p,p.east(2),p.east(5)))
+                t.assertTrue(s.level.isPositionEntityTicking(cell)
+                        && s.level.areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(cell).toLong()),
+                        "Inactive relay section "+cell);
+        }).thenExecute(()->indexedRelay(t,s));
+    }
+
+    private static void indexedRelay(GameTestHelper t,SiteTeamTests.Site s) {
+        var p=s.base;
         var lead=s.hire(p);
         var h=s.hire(p.west());
         h.setNoAi(true);
+        t.assertTrue(s.level.getEntity(lead.getUUID())==lead && s.level.getEntity(h.getUUID())==h,
+                "Relay workers absent from entity index");
         var bench=CrewOrderTests.box(s.level,s.band,Workshop.BOX,p.east(2),ItemStack.EMPTY);
         var sink=CrewOrderTests.box(s.level,s.band,"交付箱",p.east(5),ItemStack.EMPTY);
         var source=CrewOrderTests.box(s.level,s.band,"仓库",p.west(2),new ItemStack(Items.GOLD_INGOT,7));

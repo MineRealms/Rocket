@@ -4,10 +4,11 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 
 /** A single, reciprocal invitation to watch the next real repetition of one technique.
- * The observer gains no stock, work credit, order, exact route or new recipe. */
+ * Only a continuous eyewitness can try the same approach. No stock, orders or credit change hands. */
 final class NpcDemonstration {
     private NpcDemonstration() {}
     private static final String LEARN="WatchTeacher", TEACH="ShowPupil", EXAMPLE="VerifiedExample";
@@ -44,6 +45,8 @@ final class NpcDemonstration {
                 || current(b,pupil) && !b.getUUID("Who").equals(guide)) return;
         first.put(TEACH,plan(teacher,novice,task));
         second.put(LEARN,plan(pupil,guide,task));
+        if (task.startsWith("Road/") && teacher.speaker().getNavigation() instanceof NpcGroundNavigation ground)
+            ground.itinerary.watch(novice,teacher.speaker().level().getGameTime());
     }
 
     static boolean partner(NpcSocial self,UUID who) {
@@ -66,6 +69,7 @@ final class NpcDemonstration {
         var d=book.getCompound(LEARN);
         if (current(d,mind) && mind.friend(d.getUUID("Who"))) {
             var tip=book.getCompound("Advice").getCompound(d.getString("Task"));
+            if (tip.contains("Walk")) return "，看完整条路线，等亲自走一遍";
             if (tip.contains("ObservedAt")) return "，已观摩，等亲试";
             if (tip.hasUUID("Teacher")) return "，跟师学艺";
         }
@@ -79,6 +83,28 @@ final class NpcDemonstration {
                 net.minecraft.world.phys.Vec3.atCenterOf(end),net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE,pupil));
         return ray.getType()==net.minecraft.world.phys.HitResult.Type.MISS || ray.getBlockPos().equals(end);
+    }
+
+    // Only on a changed foot contact, and only for the one agreed observer.
+    // Seeing the teacher's head through a window does not reveal the tread.
+    static boolean witness(Mob actor,UUID id,BlockPos feet) {
+        if (!(actor instanceof PathfinderMob guide) || !(guide.level() instanceof ServerLevel level)
+                || !(level.getEntity(id) instanceof PathfinderMob peer) || peer.distanceToSqr(guide)>64
+                || !NpcSpatial.loaded(level,peer.blockPosition(),feet)) return false;
+        var teacher=ResidentPose.resident(guide);
+        var pupil=ResidentPose.resident(peer);
+        if (teacher==null || pupil==null || teacher.lessons()==null || pupil.lessons()==null
+                || teacher.lessons().getClass()!=pupil.lessons().getClass()) return false;
+        var a=teacher.lessons().journal(false);
+        var b=pupil.lessons().journal(false);
+        if (a==null || b==null || !matches(a,TEACH,teacher,id)
+                || !matches(b,LEARN,pupil,actor.getUUID())) return false;
+        var offered=a.getCompound(TEACH);
+        var wanted=b.getCompound(LEARN);
+        return offered.getString("Task").startsWith("Road/")
+                && offered.getString("Task").equals(wanted.getString("Task"))
+                && offered.getLong("At")==wanted.getLong("At")
+                && pupil.observes(teacher) && seesArrival(peer,level,feet);
     }
 
     // One previously agreed UUID, only on a matching completion. No spectator search.
@@ -108,12 +134,18 @@ final class NpcDemonstration {
         if (from!=null) {
             tip.putLong("Start",from.asLong());
             tip.putLong("Dest",to.asLong());
+            var walk=journal.getCompound("PassageExample");
+            if (walk.contains("Landing") && walk.getLong("When")==source.now()
+                    && walk.getLong("Start")==from.asLong() && walk.getLong("Dest")==to.asLong()
+                    && source.self.getNavigation() instanceof NpcGroundNavigation ground
+                    && ground.itinerary.showed(peer.getUUID(),walk)) tip.put("Walk",walk.copy());
         }
         tip.putLong("ObservedAt",source.now());
         tip.putInt("ObservedTicks",ticks);
         journal.remove(TEACH);
         pupil.family.record("OBSERVED",source.self.getUUID());
-        pupil.calling.decision("亲眼看到师傅完成这一步，等自己做过再判断");
+        pupil.calling.decision(tip.contains("Walk") ? "看清了每个转弯和落脚点，出发前还要再检查通路"
+                : "亲眼看到师傅完成这一步，等自己做过再判断");
         teacher.calling.decision("当着徒弟做了一次，等他自己试试");
         NpcExpression.gesture(peer,"NOD");
     }
@@ -123,8 +155,7 @@ final class NpcDemonstration {
                 || student.now()-tip.getLong("ObservedAt")>=6000 || !book.contains(LEARN)) return false;
         var d=book.getCompound(LEARN);
         var learner=ResidentPose.resident(student.self);
-        return learner!=null && current(d,learner) && task.equals(d.getString("Task"))
-                && tip.getUUID("Teacher").equals(d.getUUID("Who")) && learner.friend(d.getUUID("Who"));
+        return learner!=null && task.equals(d.getString("Task")) && matches(book,LEARN,learner,tip.getUUID("Teacher"));
     }
 
     // Only the learner's matching trial can turn an observed result into a transferable clue.
@@ -141,6 +172,7 @@ final class NpcDemonstration {
         var example=d.copy();
         example.putLong("At",student.now());
         example.putDouble("Cost",Math.signum(delta)*Math.min(.65,Math.abs(delta)*.15));
+        if (tip.contains("Walk")) example.put("Walk",tip.getCompound("Walk").copy());
         if (tip.contains("Start") && tip.contains("Dest")) {
             example.putLong("Start",tip.getLong("Start"));
             example.putLong("Dest",tip.getLong("Dest"));

@@ -226,8 +226,9 @@ final class Watch {
         if (soon) status.add("供氧电量按当前消耗约 "+runway+" 刻到下限，提前备电");
         if (energy<minimum*3 || soon) record.putBoolean("ChargingStation",true);
         if (energy>=minimum*8) record.remove("ChargingStation");
+        if (soon || energy<2L*minimum) brain.reserveCell(pos);
         if (record.getBoolean("ChargingStation"))
-            brain.propose(crisis?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",pos,()->power(name,pos,"供氧抢电"));
+            brain.propose(crisis || soon?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",pos,()->power(name,pos,"供氧抢电"));
         if (!need.isEmpty() && !job.contains("BaseRun"))
             brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Supply",pos,()->fluid(name,pos,need));
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
@@ -399,8 +400,8 @@ final class Watch {
                 continue;
             }
             boolean remembered=brain.social(mob).checkAir(pos);
-            boolean needsCheck=remembered || task.equals("供氧抢电") || item.equals("Supply") || patient!=null;
-            boolean enough=!needsCheck || returnAir(mob,pos,patient!=null,remembered);
+            boolean needsCheck=remembered || !item.equals("Stock") || patient!=null;
+            boolean enough=!needsCheck || returnAir(mob,pos,patient!=null,true);
             if (remembered) brain.social(mob).airCheck(enough);
             if (!enough) {
                 deferred=true;
@@ -499,7 +500,7 @@ final class Watch {
                                 && at.closerToCenterThan(m.position(),32) && target.closerToCenterThan(m.position(),32)
                                 && canServe(m,at) && canServe(m,target)
                                 && !WorkFault.waiting(kit(m),level,task,target)
-                                && returnAir(m,at,false,true) && returnAir(m,target,false,true))
+                                && circuitAir(m,at,target))
                         .map(m->new Trip(m,brain.cost(m,at,"领取应急物资",null)
                                 + Math.sqrt(target.distSqr(at)) + brain.opportunity(m,available,item)))
                         .filter(t->Double.isFinite(t.cost()))
@@ -528,6 +529,20 @@ final class Watch {
             }
         }
         return false;
+    }
+
+    private boolean circuitAir(PathfinderMob m,BlockPos depot,BlockPos target) {
+        var start=m.blockPosition();
+        if (safe(level,start.above(),m) && safe(level,depot.above(),m) && safe(level,target.above(),m)
+                && safe(level,midpoint(start,depot),m) && safe(level,midpoint(depot,target),m)
+                && safe(level,midpoint(target,start),m)) return true;
+        int seconds=CrewSpace.call("suit",level,start,m,band.commander).getInt("Seconds");
+        return seconds>=StationWatch.airVia(start,depot,target);
+    }
+
+    private static BlockPos midpoint(BlockPos a,BlockPos b) {
+        return BlockPos.containing(net.minecraft.world.phys.Vec3.atCenterOf(a)
+                .lerp(net.minecraft.world.phys.Vec3.atCenterOf(b),.5)).above();
     }
 
     // Only for an exposed trip. Never spend the last 20s of suit air on a job.
@@ -560,30 +575,73 @@ final class Watch {
                 && now<job.getLong("FuelGrace")) return;
         // Estimate only. The exact cell passing the estimate must also pass the
         // live check at the machine. A spent closer cell cannot win this branch.
-        boolean shortfall=false;
+        double bridge=Double.POSITIVE_INFINITY;
         for (var m:available) {
             var kit=kit(m);
             if (!kit.contains("Cell") || !canServe(m,mill) || WorkFault.waiting(kit,level,"产线补电",mill)
-                    || !mill.closerToCenterThan(m.position(),6)) continue;
-            if (GridPower.bridges(level,mill,face(name),ItemStack.of(kit.getCompound("Cell")),missing)) {
-                shortfall=true;
-                break;
-            }
+                    || !mill.closerToCenterThan(m.position(),32)) continue;
+            if (GridPower.bridges(level,mill,face(name),ItemStack.of(kit.getCompound("Cell")),missing)
+                    && returnAir(m,mill,false,true))
+                bridge=Math.min(bridge,Math.sqrt(mill.distToCenterSqr(m.position())));
         }
         int free=available.size();
-        if (shortfall) {
+        boolean spare=!brain.keepCell(available);
+        if (bridge<6 && spare) {
             job.putString("PowerPlan","近处电池能补足 "+missing+" EU，优先补电，保留燃料");
             power(name,mill,"产线补电",missing);
             if (available.size()<free) return;
         }
         if (now>=job.getLong("FuelProbe")) {
-            generator(mill);
+            generator(mill,name,missing,spare && bridge>=6?bridge:Double.POSITIVE_INFINITY);
             if (available.size()<free) return;
         }
         power(name,mill,"产线补电");
     }
 
-    private void generator(BlockPos mill) {
+    // Getting a cell to the line may be cheaper even when the generator really is dry.
+    // A tie favours sustained supply. The executor checks ports and access again.
+    static boolean preferCell(double bridge,double fuel) {
+        return Double.isFinite(bridge) && (bridge+6<fuel);
+    }
+
+    private record FuelRoute(double distance,String why) {}
+    private FuelRoute surveyFuel(BlockPos at,java.util.function.Predicate<ItemStack> matches) {
+        double best=Double.POSITIVE_INFINITY;
+        String why="没人携带匹配燃料";
+        boolean blocked=false;
+        for (var m:available) {
+            var kit=kit(m);
+            if (!kit.contains("Supply") || !matches.test(ItemStack.of(kit.getCompound("Supply")))) continue;
+            if (!at.closerToCenterThan(m.position(),32) || !canServe(m,at)
+                    || WorkFault.waiting(kit,level,"补充燃料",at) || !returnAir(m,at,false,true)) {
+                blocked=true;
+                continue;
+            }
+            best=Math.min(best,Math.sqrt(at.distToCenterSqr(m.position())));
+        }
+        if (Double.isFinite(best)) return new FuelRoute(best,"有人携带匹配燃料，复核通道");
+        if (blocked) why="有燃料但直送受限，尝试接力";
+        if (!colony.contains("应急箱")) return new FuelRoute(best,why+"，未登记应急箱");
+        var depot=location("应急箱");
+        var box=depot==null?null:PlanetSupply.store(level,band,depot);
+        if (box==null) return new FuelRoute(best,why+"，应急箱不可读");
+        boolean found=false;
+        for (int i=0;i<box.getContainerSize();i++) {
+            var stack=box.getItem(i);
+            if (!stack.isEmpty() && matches.test(stack.copyWithCount(1))) { found=true; break; }
+        }
+        if (!found) return new FuelRoute(best,why+"，应急箱无适配燃料");
+        for (var m:available) {
+            if (!at.closerToCenterThan(m.position(),32) || !depot.closerToCenterThan(m.position(),32)
+                    || !canServe(m,at) || !canServe(m,depot)
+                    || WorkFault.waiting(kit(m),level,"补充燃料",at)
+                    || WorkFault.waiting(kit(m),level,"领取应急物资",depot) || !circuitAir(m,depot,at)) continue;
+            best=Math.min(best,Math.sqrt(depot.distToCenterSqr(m.position()))+Math.sqrt(depot.distSqr(at))+4);
+        }
+        return new FuelRoute(best,why+(Double.isFinite(best)?"，可从应急箱补给":"，应急箱有货但需重查往返路线和氧气"));
+    }
+
+    private void generator(BlockPos mill,String name,long missing,double bridge) {
         if (available.isEmpty() || !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
         var at=location("发电机");
         if (at==null || !mark("发电机").hasUUID("Issuer")) return;
@@ -591,7 +649,7 @@ final class Watch {
         var finding=GeneratorCare.diagnose(level,mill,at,side,band.commander);
         var tank=finding.port();
         String report="机器 "+mill.toShortString()+" 缺电 → 登记电源 "+at.toShortString()+" → "+finding.state().why;
-        if (!report.equals(job.getString("SupplyChain"))) {
+        if (tank==null && !report.equals(job.getString("SupplyChain"))) {
             job.putString("SupplyChain",report);
             if (tank==null) job.putString("PowerPlan","暂不领取燃料，检查能否用合规电池过渡");
             changed();
@@ -600,12 +658,34 @@ final class Watch {
             job.putLong("FuelProbe",now+40);
             return;
         }
+        var eligible=new java.util.function.Predicate<ItemStack>() {
+            // Many identical drums in a depot need only one GT recipe scan this decision.
+            ItemStack previous=ItemStack.EMPTY;
+            boolean result;
+            public boolean test(ItemStack stack) {
+                if (!stack.isEmpty() && ItemStack.isSameItemSameTags(previous,stack)) return result;
+                previous=stack.copy();
+                return result=GeneratorCare.matches(level,at,tank,stack);
+            }
+        };
+        var route=surveyFuel(at,eligible);
+        String explanation=report+" → "+route.why;
+        if (!explanation.equals(job.getString("SupplyChain"))) {
+            job.putString("SupplyChain",explanation);
+            changed();
+        }
+        if (preferCell(bridge,route.distance)) {
+            int free=available.size();
+            job.putString("PowerPlan","燃料运输受阻或绕路，电池能补足 "+missing+" EU，先保本批");
+            power(name,mill,"产线补电",missing);
+            if (free!=available.size()) return;
+        }
         int count=available.size();
-        var actor=assign("Supply","补充燃料",at,item->GeneratorCare.matches(level,at,tank,item));
+        var actor=assign("Supply","补充燃料",at,eligible);
         if (actor==null) {
             if (count==available.size()) {
                 job.putLong("FuelProbe",now+40);
-                job.putString("FuelReport","上游发电机空仓，检查互助燃料与通道 "+at.toShortString());
+                job.putString("FuelReport",route.why+"，保留原单，复查电池与接力点 "+at.toShortString());
             }
             return;
         }
@@ -638,6 +718,10 @@ final class Watch {
 
     private void power(String name,BlockPos pos,String task,long bridge) {
         if (task.equals("产线补电") && !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
+        if (task.equals("产线补电") && brain.keepCell(available)) {
+            job.putString("PowerPlan","先保住供氧站的应急电池，复查可用燃料和备电");
+            return;
+        }
         var actor=assign("Cell",task,pos,task.equals("产线补电")
                 ? stack->bridge>0?GridPower.bridges(level,pos,face(name),stack,bridge)
                         :GridPower.compatible(level,pos,face(name),stack):null);

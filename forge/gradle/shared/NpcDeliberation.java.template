@@ -48,7 +48,7 @@ public final class NpcDeliberation {
             current+=days>0?" 中断了 "+days+" 天，我已重新核对原任务。":" 刚才中断了，我已经重新核对过原任务。";
         }
         int waiting=0;
-        for (var key:new String[]{"Paused","Deferred"}) {
+        for (var key:new String[]{"Paused","Deferred","Obligations"}) {
             if (!d.contains(key)) continue;
             for (var raw:d.getList(key,Tag.TAG_COMPOUND))
                 if (valid((CompoundTag)raw,now)) waiting++;
@@ -80,6 +80,7 @@ public final class NpcDeliberation {
         row.putLong("Started",work.getLong("Started"));
         row.putString("Reason",work.getString("Reason"));
         row.putLong("When",actor.level().getGameTime());
+        if (durable(row) && work.contains("Milestone")) row.put("Milestone",work.getCompound("Milestone").copy());
         int old=index(rows,row.getString("Goal"),row.getLong("Site"),row.getString("Dimension"),row.getString("Origin"),row.getLong("When"));
         if (old>=0) rows.remove(old);
         var archive=d.getList("Deferred",Tag.TAG_COMPOUND);
@@ -88,12 +89,24 @@ public final class NpcDeliberation {
             var oldRow=archive.getCompound(i);
             if (!valid(oldRow,now) || same(oldRow,row)) archive.remove(i);
         }
+        var obligations=d.getList("Obligations",Tag.TAG_COMPOUND);
+        for (int i=obligations.size()-1;i>=0;i--) {
+            var prior=obligations.getCompound(i);
+            if (!valid(prior,now) || same(prior,row)) obligations.remove(i);
+        }
         while (rows.size()>=4) {
             var displaced=(CompoundTag)rows.remove(0);
             if (!durable(displaced) || !valid(displaced,now)) continue;
+            if (displaced.contains("Milestone")) {
+                while (obligations.size()>=6) obligations.remove(0);
+                obligations.add(displaced);
+                continue;
+            }
             while (archive.size()>=ARCHIVE_LIMIT) archive.remove(0);
             archive.add(displaced);
         }
+        if (obligations.isEmpty()) d.remove("Obligations");
+        else d.put("Obligations",obligations);
         if (archive.isEmpty()) d.remove("Deferred");
         else d.put("Deferred",archive);
         rows.add(row);
@@ -115,7 +128,7 @@ public final class NpcDeliberation {
     }
 
     private static boolean valid(CompoundTag row,long now) {
-        return recent(now,row.getLong("When"),durable(row)?LONG_TERM:HORIZON);
+        return recent(now,row.getLong("When"),!durable(row)?HORIZON:row.contains("Milestone")?90L*HORIZON:LONG_TERM);
     }
 
     private static int index(ListTag rows,String goal,long site,String world,String origin,long now) {
@@ -137,7 +150,7 @@ public final class NpcDeliberation {
             d.remove("PriorNeed");
             d.remove("PriorCount");
         }
-        if (!d.contains("Paused") && !d.contains("Deferred")) return false;
+        if (!d.contains("Paused") && !d.contains("Deferred") && !d.contains("Obligations")) return false;
         long now=actor.level().getGameTime();
         String world=actor.level().dimension().location().toString();
         String bucket="Paused";
@@ -148,8 +161,19 @@ public final class NpcDeliberation {
             rows=d.getList(bucket,Tag.TAG_COMPOUND);
             i=index(rows,goal,site.asLong(),world,origin,now);
         }
+        if (i<0 && d.contains("Obligations")) {
+            bucket="Obligations";
+            rows=d.getList(bucket,Tag.TAG_COMPOUND);
+            i=index(rows,goal,site.asLong(),world,origin,now);
+        }
         if (i>=0 && consume) {
             var prior=rows.getCompound(i);
+            var receipt=prior.getCompound("Milestone");
+            if (receipt.hasUUID("Carrier") && actor.getUUID().equals(receipt.getUUID("Carrier"))) {
+                var active=root.getCompound(NpcTask.KEY);
+                active.put("Receipt",receipt.copy());
+                active.put("Milestone",receipt.copy());
+            }
             d.putString("PreviousStep",prior.getString("Action"));
             d.putString("PreviousCause",prior.getString("Reason"));
             d.putLong("Delayed",now-prior.getLong("When"));

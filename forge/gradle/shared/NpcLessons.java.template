@@ -1,10 +1,13 @@
 package @PACKAGE@;
 
 import java.util.Comparator;
+import java.util.Set;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.level.pathfinder.Path;
 
 /** Personal evidence and weaker, single-hop advice. The owner defines the scope of the journal. */
 public abstract class NpcLessons<T extends PathfinderMob> {
@@ -263,8 +266,15 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         return age>=0 && age<ROAD_LIFE && world().equals(form.getString("World"));
     }
 
-    // Only the carrier's own repeated walk can justify a small preference in
-    // another building. A leader's receipts and heard advice lack footsteps.
+    private static boolean sameWalk(CompoundTag old,CompoundTag form) {
+        return old.contains("Landing") && old.getLong("Landing")==form.getLong("Landing")
+                && old.getLong("Start")==form.getLong("Start") && old.getLong("Dest")==form.getLong("Dest")
+                && old.getString("Fixture").equals(form.getString("Fixture"))
+                && java.util.Arrays.equals(old.getByteArray("Steps"),form.getByteArray("Steps"));
+    }
+
+    // A second personal walk or a complete demonstration followed by a
+    // matching trial. A manager's receipt or a glimpse of the exit is not enough.
     private void passage(CompoundTag book,BlockPos from,BlockPos to,boolean reached,double delta) {
         if (!(self.getNavigation() instanceof NpcGroundNavigation ground)) return;
         var old=book.getCompound(PASSAGE);
@@ -286,15 +296,51 @@ public abstract class NpcLessons<T extends PathfinderMob> {
             else book.remove(PREVIOUS);
             old=previous;
         }
-        boolean repeated=freshPassage(old) && old.getLong("Start")==from.asLong() && old.getLong("Dest")==to.asLong()
-                && old.getString("Fixture").equals(form.getString("Fixture"))
-                && java.util.Arrays.equals(old.getByteArray("Steps"),form.getByteArray("Steps"))
+        boolean repeated=freshPassage(old) && sameWalk(old,form)
                 && Math.signum(old.getDouble("Cost"))==Math.signum(delta);
-        form.putBoolean("Confirmed",repeated);
+        var verified=book.getCompound("VerifiedExample");
+        boolean practiced=verified.getLong("At")==now() && verified.contains("Walk")
+                && sameWalk(verified.getCompound("Walk"),form);
+        form.putBoolean("Confirmed",repeated || practiced);
         form.putDouble("Cost",Mth.clamp(delta*.2,-.6,1));
         form.putString("World",world());
         form.putLong("When",now());
         book.put(PASSAGE,form);
+    }
+
+    @Nullable Path remembered(NpcGroundNavigation ground,@Nullable BlockPos target,Set<BlockPos> sites) {
+        var book=journal(false);
+        if (book==null) return null;
+        var here=NpcSpatial.feet(self);
+        if (sites.contains(here)) return null;
+        for (var name:new String[]{PASSAGE,PREVIOUS}) {
+            if (!book.contains(name)) continue;
+            var form=book.getCompound(name);
+            if (!freshPassage(form) || !form.contains("Landing")) continue;
+            // A return to a bench has a new work target. Its authorized
+            // standing sites must still include the original departure cell.
+            if (target!=null && form.getLong("Landing")==here.asLong()
+                    && sites.contains(BlockPos.of(form.getLong("Start")))) {
+                var back=ground.inspect(form,null,sites);
+                if (back!=null) return back;
+            }
+            if (target!=null && (form.getLong("Start")!=here.asLong() || form.getLong("Dest")!=target.asLong())) {
+                // An analogy can suggest a shortcut only on an unfamiliar leg,
+                // and only after two matching observations. Actual experience wins.
+                if (!form.getBoolean("Confirmed") || !Double.isFinite(form.getDouble("Cost")) || form.getDouble("Cost")>0
+                        || form.getLong("Dest")==target.asLong() || read("Road",path(here,target))!=null) continue;
+            }
+            var checked=ground.inspect(form,target,sites);
+            if (checked!=null) return checked;
+        }
+        if (target==null || !book.contains("WatchTeacher")) return null;
+        var task="Road/"+path(here,target);
+        var tip=book.getCompound("Advice").getCompound(task);
+        if (!tip.contains("Walk") || !NpcDemonstration.observed(this,book,tip,task)) return null;
+        var walk=tip.getCompound("Walk");
+        if (walk.getLong("Start")!=here.asLong() || walk.getLong("Dest")!=target.asLong()
+                || !freshPassage(walk)) return null;
+        return ground.inspect(walk,target,sites);
     }
 
     private double analogy(CompoundTag book,BlockPos from,BlockPos to) {

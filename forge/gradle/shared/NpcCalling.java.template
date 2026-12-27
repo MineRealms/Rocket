@@ -145,6 +145,34 @@ final class NpcCalling {
         return custom==Custom.EUROPA || custom==Custom.VENUS_CHOIR || social.family.level("获救")>=2;
     }
 
+    // Local ways of feeling at home, grounded in witnessed activity. These never
+    // relax a post, trade consent, pressure check or teaching boundary.
+    int followUpDelay(boolean care) {
+        return switch(culture()) {
+            case EUROPA,VENUS_CHOIR -> care?240:1200;
+            case PROXIMA_ANT,LUNAR,MERCURY -> care?400:800;
+            default -> care?400:1200;
+        };
+    }
+
+    String custom(String action) {
+        return switch(culture()) {
+            case EARTH -> action.equals("HOME")?"和家人当面报平安":"";
+            case LUNAR -> action.equals("PASS")?"重走险路，确认归途安全":"";
+            case MARTIAN -> action.equals("TRADE")?"用余货周济短缺":"";
+            case MERCURY -> action.equals("POWER")?"亲手整备机件":"";
+            case PROXIMA -> action.equals("GARDEN")?"在花草旁静心":"";
+            case PROXIMA_ANT -> action.equals("TEAM")?"和同巢伙伴协作交货":"";
+            case PROXIMA_FUNGI -> action.equals("LESSON")?"和同族核对传下的本领":"";
+            case VENUS -> action.equals("LESSON")?"师徒当面交流亲试结果":"";
+            case VENUS_CHOIR -> action.equals("COMFORT")?"陪伴低落的同伴":"";
+            case EUROPA -> action.equals("CHECKUP")?"再见伤员，确认恢复情况":"";
+            case EXCHANGE -> guard()?(action.equals("WATCH")?"留岗瞭望":""):(action.equals("TRADE")?"值班时办妥交易":"");
+            case BANKER -> action.equals("BANK")?"在本摊办妥兑换":"";
+            case LOCAL -> "";
+        };
+    }
+
     String tradition() {
         var c=culture();
         if (c==Custom.EARTH && profession!=null) return c.name+" · "+switch(profession.get()) {
@@ -261,6 +289,7 @@ final class NpcCalling {
         d.putString("Verdict",ok?"亲试完成":"亲试受阻，核对现场");
         if (ok) {
             social.family.record("PRACTICED",d.getUUID("Teacher"));
+            social.relations.verified(d.getUUID("Teacher"));
             if (group.equals("Plan")) social.practiced(id.substring(sep+1),true);
         }
         // Repeated trials affect the matching subject, never unrelated classes.
@@ -289,7 +318,7 @@ final class NpcCalling {
 
     double priority(PathfinderMob peer,boolean trade,String phase) {
         var id=peer.getUUID();
-        double score=0;
+        double score=social.relations.priority(id)+social.feelings.company(id,trade);
         if (social.kin(id)) score+=phase.equals("顾家")?4:1;
         if (shareWith(peer)) score+=2;
         if ((social.kin(id) || social.friend(id)) && peer.getHealth()<peer.getMaxHealth()) score+=1.5;

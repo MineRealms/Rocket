@@ -48,11 +48,15 @@ final class NpcCharacter {
         Field f=Field.of(skill);
         if (f==null || social.speaker().level().isClientSide || social.speaker().isBaby()) return;
         social.ambition.practice(f,success);
+        if (success) {
+            if (f==Field.TRADE || f==Field.POWER) social.feelings.custom(f.name());
+        }
         var now=social.speaker().level().getGameTime();
         var book=social.expressionBook();
         var fields=book.getCompound(KEY);
         var row=fields.getCompound(f.name());
         if (row.contains("At") && now>=row.getLong("At") && now-row.getLong("At")<600) return;
+        if (success) social.relations.practiced(f);
         row.putLong("At",now);
         int n=Mth.clamp(strength(f)+(success?1:-1),-6,8);
         row.putInt("Affinity",n);
@@ -102,7 +106,7 @@ final class NpcCharacter {
             case FARM -> (care()+patience()-100)/125.0;
             case EXPLORE,GATHER -> (curiosity-caution)/90.0;
         };
-        double learned=strength(f)*.31;
+        double learned=strength(f)*.31+social.relations.incentive(f);
         if (f.hobby.equals(social.life.hobby())) learned+=.25;
         if (f==Field.AID) learned+=.16*social.family.level("获救");
         if (f==Field.STUDY) learned+=.12*social.family.level("授业");

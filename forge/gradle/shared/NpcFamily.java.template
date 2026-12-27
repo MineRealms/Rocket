@@ -48,6 +48,13 @@ final class NpcFamily {
             case "AIR" -> "失压";
             case "VOCATION" -> "专长";
             case "AMBITION" -> "如愿";
+            case "CUSTOM" -> "习俗";
+            case "MENTORED" -> "师承";
+            case "GRADUATE" -> "带徒";
+            case "CONTEST" -> "约练";
+            case "COMPARED" -> "切磋";
+            case "FALLING_OUT" -> "失和";
+            case "RECONCILED" -> "重修旧好";
             case "PARTNER" -> "结伴";
             case "MEDIATE" -> "调解";
             case "EXCHANGE" -> "外汇";
