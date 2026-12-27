@@ -108,11 +108,14 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HandRender
                 leftArm.y -= lift;
                 float tilt = frame.focus() * .1f + frame.shy() * .12f + frame.care() * .13f
                         + frame.amount("DOUBT") * .24f + frame.yawn() * .08f;
-                float shrug = frame.amount("DOUBT") * .39f;
+                var nuance = frame.nuance();
+                float shrug = frame.amount("DOUBT") * .39f - .42f*nuance.asymmetry();
                 rightArm.y -= shrug;
                 leftArm.y += shrug;
                 if (frame.mood().equals("HELP") || frame.mood().equals("LEARNED")) tilt += .14f * frame.posture();
-                head.zRot = Math.min(.23f, tilt) * (hand.getMainArm() == HumanoidArm.RIGHT ? 1 : -1);
+                float roll = tilt * (hand.getMainArm() == HumanoidArm.RIGHT ? 1 : -1)
+                        + .125f*nuance.asymmetry() + .024f*nuance.tremor();
+                head.zRot = Mth.clamp(roll,-.26f,.26f);
             }
             hat.copyFrom(head);
         }

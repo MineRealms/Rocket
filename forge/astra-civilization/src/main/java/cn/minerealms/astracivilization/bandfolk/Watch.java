@@ -150,8 +150,8 @@ final class Watch {
                 job.remove("Blackout");
             if (job.getBoolean("Blackout") && stored>=0 && GridPlan.enabled(level,pos)) {
                 if (book.contains("发电机") && !moon)
-                    brain.propose(CrewBrain.Goal.RESTART,"Cell",()->restart(mill,pos));
-                else brain.propose(CrewBrain.Goal.RESTART,"Cell",()->power(mill,pos,"产线补电"));
+                    brain.propose(CrewBrain.Goal.RESTART,0,"Cell",pos,()->restart(mill,pos));
+                else brain.propose(CrewBrain.Goal.RESTART,0,"Cell",pos,()->power(mill,pos,"产线补电"));
             }
             if (job.contains("FuelCheck") && job.getLong("FuelCheck")==pos.asLong() && stored>job.getLong("FuelBefore")) {
                 job.remove("FuelCheck");
@@ -167,21 +167,21 @@ final class Watch {
                     && level.getEntity(job.getCompound("A").getUUID("Worker")) instanceof HandEntity lead
                     && band.commander.equals(lead.commander()) && band.effectiveOrder(lead.getUUID())==BandData.Order.WORK
                     && lead.getTarget()==null && lead.isAlive() && ForgeEventFactory.getMobGriefingEvent(level,lead))
-                brain.propose(CrewBrain.Goal.MAKE,"Stock",()->handover(lead));
+                brain.propose(CrewBrain.Goal.MAKE,0,"Stock",lead.blockPosition(),()->handover(lead));
             if (!moon && job.getLong("RequestUntil")>now && job.getString("Stage").equals("备料")
                     && job.getInt("Pending")==0 && job.getInt("Need")>0 && job.hasUUID("Team")
                     && band.commander.equals(job.getUUID("Team")) && job.getCompound("A").hasUUID("Worker")
                     && level.getEntity(job.getCompound("A").getUUID("Worker")) instanceof HandEntity lead
                     && band.commander.equals(lead.commander()) && band.effectiveOrder(lead.getUUID())==BandData.Order.WORK
                     && lead.getTarget()==null && lead.isAlive() && lead.jobs.freight.getItem(7).isEmpty())
-                brain.propose(CrewBrain.Goal.MAKE,"Stock",()->produce(new CrewOrder(level,lead,band),pos));
+                brain.propose(CrewBrain.Goal.MAKE,0,"Stock",pos,()->produce(new CrewOrder(level,lead,band),pos));
         }
         String hatch=moon?"月面维护仓":"维护仓";
         var at=location(hatch);
         if ((moon || job.getString("Stage").equals("巡检") || job.getString("Stage").equals("领胶带")
                 || job.getInt("Pending")>0) && at!=null && FactoryGT.allowed(level,at,band.commander) && FactoryGT.hatch(level,at)
                 && FactoryGT.broken(level,at) && !job.contains("Workshop") && !job.contains("TapeFrom"))
-            brain.propose(CrewBrain.Goal.REPAIR,"Tape",()->patch(hatch,at));
+            brain.propose(CrewBrain.Goal.REPAIR,0,"Tape",at,()->patch(hatch,at));
     }
 
     private void habitat(String name,BlockPos pos) {
@@ -227,9 +227,9 @@ final class Watch {
         if (energy<minimum*3 || soon) record.putBoolean("ChargingStation",true);
         if (energy>=minimum*8) record.remove("ChargingStation");
         if (record.getBoolean("ChargingStation"))
-            brain.propose(crisis?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",()->power(name,pos,"供氧抢电"));
+            brain.propose(crisis?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",pos,()->power(name,pos,"供氧抢电"));
         if (!need.isEmpty() && !job.contains("BaseRun"))
-            brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Supply",()->fluid(name,pos,need));
+            brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Supply",pos,()->fluid(name,pos,need));
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
         int earlier=history.contains("Pressure")?history.getInt("Pressure"):pressure;
         if (active && pressure<earlier) status.add("设备运行但气压下降 "+earlier+"→"+pressure);
@@ -393,6 +393,11 @@ final class Watch {
             var bag=kit(mob);
             if (!ready(bag,item) || check!=null && !check.test(ItemStack.of(bag.getCompound(item)))) continue;
             supplied=true;
+            if (!canServe(mob,pos)) {
+                deferred=true;
+                stalled.add(mob);
+                continue;
+            }
             boolean remembered=brain.social(mob).checkAir(pos);
             boolean needsCheck=remembered || task.equals("供氧抢电") || item.equals("Supply") || patient!=null;
             boolean enough=!needsCheck || returnAir(mob,pos,patient!=null,remembered);
@@ -553,10 +558,12 @@ final class Watch {
         if (missing<=0) return;
         if (job.contains("FuelCheck") && mill.asLong()==job.getLong("FuelCheck")
                 && now<job.getLong("FuelGrace")) return;
+        // Estimate only. The exact cell passing the estimate must also pass the
+        // live check at the machine. A spent closer cell cannot win this branch.
         boolean shortfall=false;
         for (var m:available) {
             var kit=kit(m);
-            if (!kit.contains("Cell") || WorkFault.waiting(kit,level,"产线补电",mill)
+            if (!kit.contains("Cell") || !canServe(m,mill) || WorkFault.waiting(kit,level,"产线补电",mill)
                     || !mill.closerToCenterThan(m.position(),6)) continue;
             if (GridPower.bridges(level,mill,face(name),ItemStack.of(kit.getCompound("Cell")),missing)) {
                 shortfall=true;
@@ -566,14 +573,14 @@ final class Watch {
         int free=available.size();
         if (shortfall) {
             job.putString("PowerPlan","近处电池能补足 "+missing+" EU，优先补电，保留燃料");
-            power(name,mill,"产线补电");
+            power(name,mill,"产线补电",missing);
             if (available.size()<free) return;
         }
         if (now>=job.getLong("FuelProbe")) {
             generator(mill);
             if (available.size()<free) return;
         }
-        if (!shortfall) power(name,mill,"产线补电");
+        power(name,mill,"产线补电");
     }
 
     private void generator(BlockPos mill) {
@@ -581,7 +588,14 @@ final class Watch {
         var at=location("发电机");
         if (at==null || !mark("发电机").hasUUID("Issuer")) return;
         var side=face("发电机");
-        var tank=GeneratorCare.dry(level,mill,at,side,band.commander);
+        var finding=GeneratorCare.diagnose(level,mill,at,side,band.commander);
+        var tank=finding.port();
+        String report="机器 "+mill.toShortString()+" 缺电 → 登记电源 "+at.toShortString()+" → "+finding.state().why;
+        if (!report.equals(job.getString("SupplyChain"))) {
+            job.putString("SupplyChain",report);
+            if (tank==null) job.putString("PowerPlan","暂不领取燃料，检查能否用合规电池过渡");
+            changed();
+        }
         if (tank==null) {
             job.putLong("FuelProbe",now+40);
             return;
@@ -611,6 +625,7 @@ final class Watch {
         job.putLong("FuelGrace",now+40);
         job.putString("PowerPlan","已确认上游缺燃料并补给 "+fuel.getAmount()+" mB，等待回电再决定是否补电");
         job.putLong("FuelBefore",GridPlan.stored(level,mill));
+        job.remove("PowerReturned");
         job.putString("FuelReport","已向 "+at.toShortString()+" 补充燃料，等待机器实际回电");
         log.putLong("FuelMB",log.getLong("FuelMB")+fuel.getAmount());
         brain.feedback(actor,at,"补充燃料",true);
@@ -618,9 +633,14 @@ final class Watch {
     }
 
     private void power(String name,BlockPos pos,String task) {
+        power(name,pos,task,0);
+    }
+
+    private void power(String name,BlockPos pos,String task,long bridge) {
         if (task.equals("产线补电") && !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
         var actor=assign("Cell",task,pos,task.equals("产线补电")
-                ? stack->GridPower.compatible(level,pos,face(name),stack):null);
+                ? stack->bridge>0?GridPower.bridges(level,pos,face(name),stack,bridge)
+                        :GridPower.compatible(level,pos,face(name),stack):null);
         if (actor==null) return;
         var kit=kit(actor);
         var original=ItemStack.of(kit.getCompound("Cell"));
@@ -646,6 +666,11 @@ final class Watch {
         brain.feedback(actor,pos,task,delivered>0);
         if (delivered<=0) { status.add("检查电池、输入面和电压 "+pos.toShortString()); return; }
         if (units.equals("EU") && task.equals("产线补电")) {
+            if (job.contains("FuelCheck") && job.getLong("FuelCheck")==pos.asLong()) {
+                job.remove("FuelCheck");
+                job.remove("FuelGrace");
+                job.putString("FuelReport","补给后未独立确认回电，已改用电池，待核对实际产出");
+            }
             job.putUUID("Charging",actor.getUUID());
             job.putLong("ChargeUntil",now+5);
         }

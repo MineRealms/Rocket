@@ -140,7 +140,11 @@ public final class FactoryScaleChecks {
         for (var m:line) m.energyContainer.changeEnergy(32);
         for (var h:feeds) h.energyContainer.changeEnergy(128);
         if (!book.contains("Job")) {
-            if (level.getGameTime()-last<20) return false;
+            // A forced chunk can contain the machines before either worker is
+            // searchable. Keep the test deadline and the real opportunity check.
+            if (level.getGameTime()-last<20 || !level.isPositionEntityTicking(pad)) return false;
+            var indexed=level.getEntitiesOfClass(HandEntity.class,player.getBoundingBox().inflate(48));
+            if (!indexed.contains(a) || !indexed.contains(b)) return false;
             start(item("bronze_foil"),"并线","3","4");
             start(new ItemStack(Items.WATER_BUCKET),"流体","1250","1");
             com.mojang.logging.LogUtils.getLogger().info("FACTORY12_READY {}",ForgeRegistries.ITEMS.getKey(stock.getItem(2).getItem()));

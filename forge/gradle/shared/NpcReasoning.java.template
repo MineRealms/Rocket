@@ -69,15 +69,43 @@ public final class NpcReasoning {
         return 0;
     }
 
+    // Only a repeated physical obstruction can affect another job here. It is a
+    // soft cost, so a sole route is still probed. Never transfer permissions, item
+    // shortages, air readings, or an entire failed plan to a different task.
+    public static double approachCost(Entity actor,String task,BlockPos site) {
+        var root=actor.getPersistentData();
+        if (!root.contains(KEY)) return 0;
+        var data=root.getCompound(KEY);
+        if (!data.contains("Evidence")) return 0;
+        long now=actor.level().getGameTime();
+        double surcharge=0;
+        for (var raw:data.getList("Evidence",Tag.TAG_COMPOUND)) {
+            var row=(CompoundTag)raw;
+            if (row.getLong("Site")!=site.asLong() || row.getInt("Strikes")<2
+                    || !fresh(row,"Time",now,600) || !row.getString("Cause").equals("PATH")
+                    || row.getString("Task").equals(task) || row.getBoolean("TransferCleared")
+                    || !row.getString("World").equals(actor.level().dimension().location().toString())) continue;
+            surcharge=Math.max(surcharge,row.getInt("Strikes")*2*(1-(now-row.getLong("Time"))/600.0));
+        }
+        return surcharge;
+    }
+
+    private static String evidence(String cause) {
+        for (var kind:Cause.values()) if (kind.name().equals(cause)) return kind.evidence;
+        return "";
+    }
+
     public static void failed(Entity actor,String task,BlockPos at,Cause cause) {
         var d=book(actor);
         long now=actor.level().getGameTime();
         var rows=d.getList("Evidence",Tag.TAG_COMPOUND);
         int strikes=1;
+        String previous="";
         for (int i=rows.size()-1;i>=0;i--) {
             var prior=rows.getCompound(i);
             if (!fresh(prior,"Time",now,LIFETIME)) { rows.remove(i); continue; }
             if (!matches(prior,actor,task,at)) continue;
+            if (fresh(prior,"Time",now,1200)) previous=prior.getString("Cause");
             if (cause.name().equals(prior.getString("Cause"))) {
                 if (fresh(prior,"Time",now,20)) return; // one failed attempt, many callbacks
                 if (fresh(prior,"Time",now,1200)) strikes=Math.min(3,prior.getInt("Strikes")+1);
@@ -88,10 +116,15 @@ public final class NpcReasoning {
         fill(row,actor,task,at,now);
         row.putString("Cause",cause.name());
         row.putInt("Strikes",strikes);
+        String history="";
+        if (!previous.isEmpty() && !previous.equals(cause.name())) {
+            history="上次是"+evidence(previous)+"，这次查到";
+            d.putLong("Revisions",d.getLong("Revisions")+1);
+        } else if (strikes>1) history="已重试，仍然";
         while (rows.size()>=CAP) rows.remove(0);
         rows.add(row);
         d.put("Evidence",rows);
-        d.putString("Reflection",cause.evidence+"（"+at.toShortString()+"），"+cause.remedy+"。");
+        d.putString("Reflection",history+cause.evidence+"（"+at.toShortString()+"），"+cause.remedy+"。");
         d.putLong("ReflectionAt",now);
         d.remove("RelievedUntil");
         if (now>=d.getLong("DoubtUntil")+35 || !d.contains("DoubtUntil")) d.putLong("DoubtUntil",now+55);
@@ -110,7 +143,15 @@ public final class NpcReasoning {
         for (int i=rows.size()-1;i>=0;i--) {
             var row=rows.getCompound(i);
             if (!fresh(row,"Time",now,LIFETIME)) { rows.remove(i); continue; }
-            if (!matches(row,actor,task,at)) continue;
+            if (!matches(row,actor,task,at)) {
+                // Reaching the site for a different goal cancels only the analogy.
+                // It never proves the original job succeeded or retires its evidence.
+                if (row.getInt("Strikes")>=2 && row.getLong("Site")==at.asLong() && "PATH".equals(row.getString("Cause"))
+                        && row.getString("World").equals(actor.level().dimension().location().toString())
+                        && actor.distanceToSqr(at.getX()+.5,at.getY()+.5,at.getZ()+.5)<=9)
+                    row.putBoolean("TransferCleared",true);
+                continue;
+            }
             rows.remove(i);
             recovered=true;
         }
@@ -140,6 +181,8 @@ public final class NpcReasoning {
 
     static String describe(Entity actor,CompoundTag d,long now) {
         String text="";
+        if (d.getLong("Revisions")>0 && fresh(d,"ReflectionAt",now,600))
+            text+=" 修正过 "+d.getLong("Revisions")+" 次故障判断。";
         if (fresh(d,"ReflectionAt",now,600)) text+=" "+d.getString("Reflection");
         if (d.contains("Proposal")) {
             var p=d.getCompound("Proposal");

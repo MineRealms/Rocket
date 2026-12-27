@@ -123,7 +123,10 @@ public final class SocialEightyTests {
 
     @GameTest(template="hand_meadow",batch="social80_agreement")
     public static void mediatorNeedsBothParties(GameTestHelper t) {
-        var s=site(t,238);
+        SocialNinetyTests.whenReady(t,238,()->site(t,238),s->checkMediation(t,s));
+    }
+
+    private static void checkMediation(GameTestHelper t,Site s) {
         friends(s.lead,s.one);
         friends(s.lead,s.two);
         friends(s.one,s.two);
@@ -168,8 +171,6 @@ public final class SocialEightyTests {
         t.assertTrue(s.one.provisions.countItem(Items.BREAD)==2 && s.two.provisions.countItem(Items.BREAD)==1
                 && !supplier.contains("Apology") && !client.contains("Missed")
                 && book(s.one).getCompound("Biography").contains("和解"),"Real repayment missing "+supplier+" "+client);
-        s.done();
-        t.succeed();
     }
 
     @GameTest(template="hand_meadow",batch="social80_gratitude")

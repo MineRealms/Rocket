@@ -26,6 +26,7 @@ final class Continuity {
                     pause.putInt("Need",job.getInt("Need"));
                     pause.putInt("Pending",job.getInt("Pending"));
                     pause.putInt("Cargo",cargo(h));
+                    pause.putInt("CargoMark",manifest(h));
                     h.getPersistentData().put(KEY,pause);
                     d=pause;
                 }
@@ -51,6 +52,17 @@ final class Continuity {
         return count;
     }
 
+    // Diagnostic only. A match never authorises a withdrawal or skips a live count.
+    private static int manifest(HandEntity h) {
+        var bag=h.jobs.freight;
+        int hash=1;
+        for (int i=0;i<bag.getContainerSize();i++) {
+            var stack=bag.getItem(i);
+            hash=31*hash+(stack.isEmpty()?0:stack.save(new CompoundTag()).hashCode());
+        }
+        return hash;
+    }
+
     static void review(CrewOrder w) {
         var root=w.hand.getPersistentData();
         String stage=w.stage();
@@ -67,7 +79,9 @@ final class Continuity {
                 var causes=new java.util.StringJoiner("、");
                 for (var tag:chain) causes.add(((CompoundTag)tag).getString("Why"));
                 boolean changed=!stage.equals(d.getString("Stage")) || d.getInt("Need")!=w.job.getInt("Need")
-                        || d.getInt("Pending")!=w.job.getInt("Pending") || cargo(w.hand)!=d.getInt("Cargo");
+                        || d.getInt("Pending")!=w.job.getInt("Pending") || cargo(w.hand)!=d.getInt("Cargo")
+                        || d.contains("CargoMark") && d.getInt("CargoMark")!=manifest(w.hand)
+                        || !w.level.dimension().location().toString().equals(d.getString("World"));
                 String summary=(chain.isEmpty()?"":causes+"后，")+(changed?"进度已变，按实物复核"+stage:"从"+stage+"继续")
                         +"，随身货物 "+cargo(w.hand)+"，待收 "+w.job.getInt("Pending")+"。";
                 w.actor.putString("LastResume",summary);

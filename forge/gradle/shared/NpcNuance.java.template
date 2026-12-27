@@ -1,0 +1,97 @@
+package @PACKAGE@;
+
+import net.minecraft.util.Mth;
+
+/**
+ * Near-field expression, derived entirely from the public pose. Signed study
+ * leads the eyes from one detail to another. Wince, resolve, fear, gratitude
+ * and release are independent weights so a resident can show mixed feelings.
+ * No client classes, entity access, random ticks or per-actor state.
+ */
+public record NpcNuance(float study, float wince, float resolve, float fear,
+                        float gratitude, float release, float tremor, int side) {
+    public static final NpcNuance STILL = new NpcNuance(0,0,0,0,0,0,0,1);
+
+    static float ease(float age,float start,float end) {
+        float t = Mth.clamp((age - start) / (end - start), 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    static float pulse(float t,float a,float b,float c,float d) {
+        return ease(t,a,b) * (1 - ease(t,c,d));
+    }
+
+    static float transition(ResidentPose pose,float partial) {
+        return ease(pose.transitionAge()+partial,0,pose.scanning()?4:8);
+    }
+
+    public static NpcNuance sample(ResidentPose pose, int seed, float partial) {
+        float blend = transition(pose,partial);
+        var next = at(pose.mood(),pose.age()+partial,pose.strength(),pose.style(),pose.cues(),seed);
+        if (blend >= 1) return next;
+        int old = pose.prior();
+        // Freeze a superseded event at its last witnessed phase. In particular a
+        // cancelled reaction cannot start a second shiver while fading out.
+        var last = at(pose.priorMood(),pose.priorAge(),pose.priorIntensity(),(old>>>9)&3,old>>>15,seed);
+        if (next == STILL && last == STILL) return STILL;
+        return new NpcNuance(Mth.lerp(blend,last.study,next.study), Mth.lerp(blend,last.wince,next.wince),
+                Mth.lerp(blend,last.resolve,next.resolve), Mth.lerp(blend,last.fear,next.fear),
+                Mth.lerp(blend,last.gratitude,next.gratitude), Mth.lerp(blend,last.release,next.release),
+                Mth.lerp(blend,last.tremor,next.tremor), (seed & 1)==0 ? -1 : 1);
+    }
+
+    private static NpcNuance at(String mood,float age,float strength,int style,int cues,int seed) {
+        int side = (seed & 1)==0 ? -1 : 1;
+        float hesitation = ((seed>>>5)&7)*.38f + (style==0 ? 2 : 0);
+        float t = age - hesitation;
+        boolean tired = (cues & ResidentPose.TIRED)!=0;
+        float study=0, wince=0, resolve=0, fear=0, gratitude=0, release=0;
+        switch (mood) {
+            case "DOUBT" -> study = pulse(t,0,5,12,18) - .88f*pulse(t,13,18,27,35)
+                    + .48f*pulse(t,31,36,40,47);
+            case "THINKING","LEARNED" -> study = .75f*pulse(t,1,6,14,23);
+            case "WATCHFUL","WITNESS" -> study = .69f*pulse(t,2,7,14,18) - .52f*pulse(t,17,22,30,40);
+            case "HURT" -> {
+                // Reflex closure comes first. The two lids reopen at different
+                // rates, followed by a shorter second contraction of the jaw.
+                wince = pulse(age,0,3,10,18) + .61f*pulse(t,17,20,23,31) + .22f*pulse(t,32,39,56,78);
+                fear = .55f*pulse(age,3,9,20,46);
+            }
+            case "FEAR","ANGER" -> {
+                boolean defending = mood.equals("ANGER");
+                if (defending && !tired) return STILL;
+                // Wounded defenders in fighting stance still betray fear. For
+                // immediate hazards the same effort only partly steadies them.
+                resolve = (defending ? 1 : style==2 ? .72f : style==1 ? .43f : .24f)
+                        * ease(t,4,15);
+                fear = (defending ? .71f : 1) * (1-.35f*resolve) * ease(age,0,3);
+            }
+            case "RELIEVED" -> {
+                study = .74f*pulse(t,0,2,5,10);
+                release = pulse(t,9,20,33,55);
+            }
+            case "AMENDS","RESCUE","COMFORT","KEPT" -> release = .55f*pulse(t,7,17,28,50);
+        }
+        int mixed = ResidentPose.GRIEF | ResidentPose.WARMTH;
+        if ((cues & mixed)==mixed && (cues & ResidentPose.SCAN)==0) {
+            // A lingering crease and a small return of eye contact. A late
+            // acknowledgement during mourning must not replay the initial loss.
+            gratitude = mood.equals("LOSS") ? .58f : .32f*ease(t,4,14) + .68f*pulse(t,11,23,36,64);
+        }
+        if (study==0 && wince==0 && resolve==0 && fear==0 && gratitude==0 && release==0) return STILL;
+        float shake = fear==0 ? 0 : fear * Mth.sin(t*(1.19f + ((seed>>>13)&3)*.09f))
+                * pulse((age + ((seed>>>9)&31)) % 43,0,6,16,27);
+        return new NpcNuance(side*study*strength,wince*strength,resolve*strength,fear*strength,
+                gratitude,release*strength,shake*strength,side);
+    }
+
+    /** Signed difference between the two eyelids and the two brows. */
+    public float asymmetry() {
+        return .72f*study + side*(.68f*wince - .38f*gratitude + .19f*release);
+    }
+
+    /** The head follows the eyes. A guarded jaw stays up as the shoulders draw in. */
+    public float pitch() {
+        return .11f*wince + .09f*resolve - .17f*gratitude - .105f*release + .023f*tremor;
+    }
+}

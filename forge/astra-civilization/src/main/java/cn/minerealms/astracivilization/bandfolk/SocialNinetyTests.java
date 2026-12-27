@@ -47,11 +47,16 @@ public final class SocialNinetyTests {
     // These conversations query the entity index in the same tick as spawn.
     // Preparing terrain alone does not ensure the section is already ticking.
     private static void whenReady(GameTestHelper t,int height,java.util.function.Consumer<Site> check) {
+        whenReady(t,height,()->scene(t,height),check);
+    }
+
+    static void whenReady(GameTestHelper t,int height,java.util.function.Supplier<Site> setup,
+                          java.util.function.Consumer<Site> check) {
         var level=t.getLevel();
         var origin=t.absolutePos(new BlockPos(4,1,4)).atY(height).south();
         var claimed=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
         var area=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
-        for (var pos:BlockPos.betweenClosed(origin.west(4),origin.east(4))) {
+        for (var pos:BlockPos.betweenClosed(origin.west(4).north(),origin.east(4))) {
             var chunk=new net.minecraft.world.level.ChunkPos(pos);
             if (area.add(chunk) && level.setChunkForced(chunk.x,chunk.z,true)) claimed.add(chunk);
         }
@@ -59,7 +64,7 @@ public final class SocialNinetyTests {
                 level.isPositionEntityTicking(chunk.getMiddleBlockPosition(height))
                 && level.areEntitiesLoaded(chunk.toLong())),"Inactive social test section "+area))
             .thenExecute(()->{
-                var s=scene(t,height);
+                var s=setup.get();
                 try {
                     var near=level.getEntities(s.lead,s.lead.getBoundingBox().inflate(5,2,5));
                     t.assertTrue(near.contains(s.one) && near.contains(s.two),"Missing participant before observation");

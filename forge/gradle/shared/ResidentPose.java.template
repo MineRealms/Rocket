@@ -23,7 +23,11 @@ import net.minecraftforge.network.simple.SimpleChannel;
  */
 public record ResidentPose(String mood, float intensity, int age, int style,
                            String gesture, int gestureAge, boolean speaking,
-                           int cues, int prior, int transitionAge) {
+                           int cues, int prior, int transitionAge, int priorAge) {
+    public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
+                        int cues,int prior,int transitionAge) {
+        this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,age);
+    }
     public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking) {
         this(mood,intensity,age,style,gesture,gestureAge,speaking,0,0,32);
     }
@@ -67,7 +71,11 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         float before=(prior & (cue<<15))==0?0:1;
         return before+blend*(((cues & cue)==0?0:1)-before);
     }
-    float priorIntensity() { return ((prior>>>5)&15)/15f; }
+    float priorIntensity() { return strength(((prior>>>5)&15)/15f,(prior>>>9)&3); }
+    private static float strength(float value,int style) {
+        return Math.min(1,value*(style==0?.85f:style==2?1.1f:1));
+    }
+    float strength() { return strength(intensity,style); }
     String priorMood() { return key(prior); }
 
     public static final ResidentPose CALM = new ResidentPose("CALM",0,200,1,"NONE",200,false);
@@ -125,7 +133,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     private static final class Arrival {
         final Snapshot value;
         final WeakReference<LivingEntity> owner;
-        final int tick,prior,changed;
+        final int tick,prior,changed,priorAge;
         int sampled=-1;
         ResidentPose pose;
 
@@ -136,13 +144,16 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             boolean changed=old!=null && ((old.value.bits^value.bits)&FEATURES)!=0;
             this.prior=old==null?value.bits:changed?old.value.bits:old.prior;
             this.changed=old==null?tick-32:changed?tick:old.changed;
+            // Hold the outgoing clock at the interruption. A cue update must neither
+            // replay a flinch nor substitute the new mood's age for the old one.
+            this.priorAge=old==null?value.elapsed:changed?old.value.elapsed+Math.max(0,tick-old.tick):old.priorAge;
         }
 
         ResidentPose sample(int now) {
             if (sampled!=now || pose==null) {
                 int dt=Math.max(0,now-tick);
                 sampled=now;
-                pose=unpack(value.bits,value.elapsed+dt,value.motion+dt,prior,Math.max(0,now-changed));
+                pose=unpack(value.bits,value.elapsed+dt,value.motion+dt,prior,Math.max(0,now-changed),priorAge);
             }
             return pose;
         }
@@ -168,10 +179,10 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
 
     static ResidentPose unpack(int bits,int age,int motion) {
-        return unpack(bits,age,motion,bits,32);
+        return unpack(bits,age,motion,bits,32,age);
     }
 
-    private static ResidentPose unpack(int bits,int age,int motion,int prior,int transition) {
+    private static ResidentPose unpack(int bits,int age,int motion,int prior,int transition,int priorAge) {
         int cues=(bits>>>15)&1023;
         String gesture=GESTURES[(bits>>>11)&7];
         boolean spoken=(bits&(1<<14))!=0;
@@ -192,7 +203,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             }
         }
         return new ResidentPose(key(bits),((bits>>>5)&15)/15f,Math.max(age,0),Math.min(2,(bits>>>9)&3),
-                gesture,Math.min(motion,255),spoken,cues,prior,transition);
+                gesture,Math.min(motion,255),spoken,cues,prior,transition,priorAge);
     }
 
     static NpcSocial resident(PathfinderMob actor) {

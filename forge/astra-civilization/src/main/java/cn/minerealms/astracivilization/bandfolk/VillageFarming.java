@@ -18,7 +18,14 @@ final class VillageFarming {
 
     VillageFarming(HandEntity hand) {
         this.hand = hand;
-        farm = new NpcFarm(hand, hand::getInventory);
+        farm = new NpcFarm(hand, hand::getInventory, new NpcFarm.Learning() {
+            @Override public void result(String action, boolean success, int effort) {
+                hand.mind.social.practiced(action, success);
+            }
+            @Override public double storeCost(net.minecraft.core.BlockPos pos) {
+                return pos.distToCenterSqr(hand.position());
+            }
+        });
     }
 
     void stop(ServerLevel level) { farm.stop(level); }
@@ -48,10 +55,17 @@ final class VillageFarming {
         // most numerous trade is busy or tied to a permanent post.
         int minimum = needed == Profession.FARMHAND || counts.get(needed) < share
                 ? share : counts.get(needed) + 1;
+        String field = switch (needed) {
+            case FARMHAND -> "FARM";
+            case TRADER -> "TRADE";
+            case WARDEN -> "GUARD";
+            case HAULER -> "DELIVER";
+        };
         var volunteer = workers.stream().filter(HandEntity::availableForRetraining)
                 .filter(h -> workers.size() >= 4 || h.profession() == Profession.HAULER || h.profession() == Profession.FARMHAND)
                 .filter(h -> counts.get(h.profession()) > (h.profession() == Profession.FARMHAND ? farmers : minimum))
                 .min(Comparator.<HandEntity>comparingInt(h -> -counts.get(h.profession()))
+                        .thenComparingDouble(h -> h.mind.social.goalCost(field))
                         .thenComparing(HandEntity::getUUID)).orElse(null);
         if (volunteer == null || volunteer.profession() == needed) return null;
         volunteer.setProfession(needed);

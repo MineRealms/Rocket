@@ -74,7 +74,7 @@ final class NpcDemonstration {
     }
 
     private static boolean seesArrival(PathfinderMob pupil,ServerLevel level,BlockPos end) {
-        if (!level.hasChunkAt(end)) return false;
+        if (!NpcSpatial.loaded(level,pupil.blockPosition(),end)) return false;
         var ray=level.clip(new net.minecraft.world.level.ClipContext(pupil.getEyePosition(),
                 net.minecraft.world.phys.Vec3.atCenterOf(end),net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE,pupil));
@@ -150,11 +150,21 @@ final class NpcDemonstration {
         learner.calling.decision("示范和实做结果一致，下次会比较相近的条件");
     }
 
-    private static boolean comparable(CompoundTag example,BlockPos from,BlockPos to) {
-        if (!example.contains("Dest") || example.getLong("Start")!=from.asLong()) return false;
+    private static boolean comparable(NpcLessons<?> learner,CompoundTag example,BlockPos from,BlockPos to) {
+        if (!example.getString("Task").startsWith("Road/") || !example.contains("Dest")
+                || !example.contains("Start") || example.getLong("Start")!=from.asLong()
+                || !learner.world().equals(example.getString("World"))) return false;
         var prior=BlockPos.of(example.getLong("Dest"));
-        return !to.equals(prior) && to.getY()==prior.getY() && to.distSqr(prior)<=4
-                && from.distSqr(to)>=16 && from.distSqr(prior)>=16;
+        var level=learner.self.level();
+        // Even adjacent shelves may be separated by a partition. Check only
+        // the two end cells and the small space between them, never an inventory.
+        if (to.equals(prior) || to.getY()!=prior.getY() || to.distSqr(prior)>4
+                || from.distSqr(to)<16 || from.distSqr(prior)<16 || !NpcSpatial.loaded(level,prior,to)
+                || !level.getBlockState(to).is(level.getBlockState(prior).getBlock())) return false;
+        for (var cell:BlockPos.betweenClosed(prior,to))
+            if (!cell.equals(to) && !cell.equals(prior)
+                    && !level.getBlockState(cell).getCollisionShape(level,cell).isEmpty()) return false;
+        return true;
     }
 
     private static boolean similar(String task,String key) {
@@ -167,7 +177,7 @@ final class NpcDemonstration {
     static double estimate(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to) {
         if (book==null || !book.contains(EXAMPLE)) return 0;
         var d=book.getCompound(EXAMPLE);
-        if (from==null?!similar(d.getString("Task"),key):!comparable(d,from,to)) return 0;
+        if (from==null?!similar(d.getString("Task"),key):!comparable(learner,d,from,to)) return 0;
         var owner=ResidentPose.resident(learner.self);
         if (owner==null || !current(d,owner)) return 0;
         return d.getDouble("Cost")*(1-(learner.now()-d.getLong("At"))/6000.0);
@@ -176,7 +186,7 @@ final class NpcDemonstration {
     static void checked(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to,boolean ok,double delta) {
         if (!book.contains(EXAMPLE)) return;
         var d=book.getCompound(EXAMPLE);
-        if (from==null?!similar(d.getString("Task"),key):!comparable(d,from,to)) return;
+        if (from==null?!similar(d.getString("Task"),key):!comparable(learner,d,from,to)) return;
         book.remove(EXAMPLE);
         var owner=ResidentPose.resident(learner.self);
         if (owner==null || !current(d,owner)) return;

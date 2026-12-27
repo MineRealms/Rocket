@@ -283,10 +283,15 @@ final class ProcessPlanner {
         double base=eu*(double)r.duration;
         double risk=FactoryReview.risk(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),r.id.toString(),w.now,r.duration);
         double learned=MethodTrial.preference(w,p,r.id.toString());
+        String layout=p.machine.getRecipeType()+"/"+p.voltage+"/"+eu+"/"+p.inputs.size()+"/"+p.outputs.size()+"/"+p.sources.size()+"/"+p.drains.size()
+                +"/"+r.getInputContents(ITEM).size()+"/"+r.getInputContents(FLUID).size()+"/"+fluid+"/"+p.circuit.getDamageValue()
+                +"/"+(p.circuit.hasTag()?p.circuit.getTag().hashCode():0);
+        int overhead=FactoryReview.overhead(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),
+                r.id.toString(),layout,w.now,r.duration);
         // Compare useful yield, including the partly used final batch. The executor
         // still orders just one real cycle and replans on the measured output.
         double useful=FactoryReview.usefulYield(expected,quantity);
-        double cost=(r.duration+risk+learned+FactoryOffice.delay(w,p,r.duration)+base/64+Math.max(0,base-p.energy)/8+scarcity+rows.size()*12
+        double cost=(r.duration+overhead+risk+learned+FactoryOffice.delay(w,p,r.duration)+base/64+Math.max(0,base-p.energy)/8+scarcity+rows.size()*12
                 +CrewBrain.route(w.hand,p.at))/useful;
         StringJoiner partners=new StringJoiner("、");
         for (var raw:rows) {
@@ -359,6 +364,9 @@ final class ProcessPlanner {
         lot.putString("World",w.level.dimension().location().toString());
         lot.putString("Ports",p.fingerprint());
         lot.putString("Recipe",r.id.toString());
+        lot.putString("Layout",layout);
+        lot.putInt("BaseTime",r.duration);
+        if (overhead>0) name+="（同线类似工序预计多等 "+overhead+" 刻）";
         lot.putLong("EU",eu);
         if (p.machine instanceof SimpleTieredMachine mill) {
             // A volunteer can walk away between offers. A long cycle needs time to call them back

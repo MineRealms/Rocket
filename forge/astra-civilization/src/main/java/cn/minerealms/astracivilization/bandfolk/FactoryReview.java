@@ -45,6 +45,26 @@ final class FactoryReview {
         return 0;
     }
 
+    // Estimate handling and wait time for an unfamiliar recipe using two clean
+    // batches on this particular line. This never changes EU, recipe or yield.
+    static int overhead(CompoundTag book,String world,long site,String recipe,String layout,long now,int ticks) {
+        if (layout.isEmpty() || ticks<=0 || !book.contains("FactoryLessons")) return 0;
+        var list=book.getList("FactoryLessons",Tag.TAG_COMPOUND);
+        int samples=0;
+        double total=0;
+        for (int i=list.size()-1;i>=0;i--) {
+            var row=list.getCompound(i);
+            long age=now-row.getLong("Time");
+            if (row.getLong("At")!=site || !world.equals(row.getString("World")) || age<0 || age>=48000) continue;
+            if (recipe.equals(row.getString("Recipe"))) return 0; // measured costs take precedence
+            if (!layout.equals(row.getString("Layout")) || row.getInt("Failures")>0) continue;
+            int weight=Math.min(3,row.getInt("Comparable"));
+            samples+=weight;
+            total+=weight*row.getDouble("Extra")*(1-age/48000.0);
+        }
+        return samples<2?0:(int)Math.min(Math.min(80,ticks/3.0+4),Math.round(total/samples));
+    }
+
     static void review(CompoundTag book,CompoundTag lot,long now,boolean ok) {
         if (!lot.contains("Recipe") || !lot.contains("World") || !lot.contains("At") || lot.getBoolean("Reviewed")) return;
         lot.putBoolean("Reviewed",true);
@@ -64,8 +84,21 @@ final class FactoryReview {
         row.putLong("At",lot.getLong("At"));
         row.putLong("Time",now);
         row.putInt("Failures",ok?0:Math.min(4,row.getInt("Failures")+1));
+        String layout=lot.getString("Layout");
+        if (!layout.equals(row.getString("Layout")) || !ok || lot.getBoolean("Interrupted")) {
+            row.remove("Comparable");
+            row.remove("Extra");
+        }
         if (ok) {
             long elapsed=now-lot.getLong("Started");
+            int ticks=lot.getInt("BaseTime");
+            if (!layout.isEmpty() && !lot.getBoolean("Interrupted") && ticks>0 && lot.contains("Started")
+                    && elapsed>0 && elapsed<=ticks*2L+200) {
+                row.putString("Layout",layout);
+                int n=Math.min(5,row.getInt("Comparable"));
+                row.putDouble("Extra",(row.getDouble("Extra")*n+Math.max(0,elapsed-ticks))/(n+1));
+                row.putInt("Comparable",n+1);
+            }
             if (lot.contains("Started") && elapsed>0 && elapsed<24000)
                 row.putDouble("Mean",row.contains("Mean")?.7*row.getDouble("Mean")+.3*elapsed:elapsed);
             row.putInt("Successes",Math.min(1000000,row.getInt("Successes")+1));
@@ -101,6 +134,7 @@ final class FactoryReview {
             text.add((task.getBoolean("Active")?"正在":"上次")+stage+" · "+CrewOrders.describe(task));
             if (task.contains("Reason")) text.add("最近调查  "+task.getString("Reason"));
             if (task.contains("Alternatives")) text.add(task.getString("Alternatives"));
+            if (task.contains("SupplyChain")) text.add("最近核查 "+task.getString("SupplyChain"));
             if (task.contains("PowerPlan")) text.add("供电决策 "+task.getString("PowerPlan"));
             if (task.contains("FuelReport")) text.add(task.getString("FuelReport"));
             for (String role:CrewOrder.ROLES) {

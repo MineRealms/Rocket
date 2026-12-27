@@ -12,17 +12,14 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
 
 /** Per navigator, world-local and transient. Never resolves a route by loading a chunk. */
 public final class NpcSpatial {
-    private static final int TRAIL_LIMIT = 36;
-    private final ArrayList<BlockPos> trail = new ArrayList<>();
+    final NpcPassages passages = new NpcPassages();
     private final ArrayList<Failure> failures = new ArrayList<>();
-    private long lastWalk;
 
     private record Failure(BlockPos from, BlockPos to, long until, int signature, int count) {}
 
@@ -52,7 +49,7 @@ public final class NpcSpatial {
                 Math.max(a.getX(), b.getX()), Math.max(a.getZ(), b.getZ()));
     }
 
-    private static boolean hazard(BlockState state) {
+    static boolean hazard(BlockState state) {
         return state.is(BlockTags.FIRE) || state.is(Blocks.MAGMA_BLOCK) || state.is(Blocks.CACTUS)
                 || state.is(Blocks.CAMPFIRE) || state.is(Blocks.SOUL_CAMPFIRE) || state.is(Blocks.LAVA)
                 || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SWEET_BERRY_BUSH);
@@ -104,48 +101,10 @@ public final class NpcSpatial {
     }
 
     void walked(Level level, BlockPos feet) {
-        long now = level.getGameTime();
-        if (!trail.isEmpty() && (now - lastWalk > 600 || !trail.get(trail.size()-1).closerThan(feet, 2))) trail.clear();
-        lastWalk = now;
-        if (!trail.isEmpty() && trail.get(trail.size()-1).equals(feet)) return;
-        int prior = trail.lastIndexOf(feet);
-        if (prior >= 0) {
-            trail.subList(prior + 1, trail.size()).clear();
-            return;
-        }
-        if (trail.size() == TRAIL_LIMIT) trail.remove(0);
-        trail.add(feet.immutable());
+        passages.walked(level, feet);
     }
 
-    // A reverse journey is an optimization, never authority to walk through changed terrain.
-    // Diagonal corners, gates, missing support and new obstructions go to the vanilla planner.
     @Nullable Path reverse(Mob mob, Set<BlockPos> sites, @Nullable Predicate<Block> avoid) {
-        var level = mob.level();
-        if (trail.size() < 3 || level.getGameTime() - lastWalk > 600 || !mob.onGround()
-                || mob.getBbWidth() > 1 || mob.getBbHeight() > 2) return null;
-        int start = trail.lastIndexOf(feet(mob));
-        int end = start - 1;
-        while (end >= 0 && !sites.contains(trail.get(end))) end--;
-        if (end < 0 || start - end < 2 || start - end > 2 * cost(mob.position(), trail.get(end)) + 6) return null;
-        var nodes = new ArrayList<Node>(start - end + 1);
-        BlockPos previous = null;
-        for (int i = start; i >= end; i--) {
-            var at = trail.get(i);
-            if (!footing(level, at) || !mob.isWithinRestriction(at)
-                    || avoid != null && (avoid.test(level.getBlockState(at).getBlock())
-                    || avoid.test(level.getBlockState(at.below()).getBlock()))) return null;
-            if (previous != null && (Math.abs(at.getX() - previous.getX()) + Math.abs(at.getZ() - previous.getZ()) != 1
-                    || Math.abs(at.getY() - previous.getY()) > 1 || avoids(level, previous, at))) return null;
-            var feet = Vec3.atBottomCenterOf(at).with(Direction.Axis.Y, WalkNodeEvaluator.getFloorLevel(level, at));
-            var bounds = mob.getBoundingBox().move(feet.subtract(mob.position()));
-            if (level.getBlockCollisions(mob, bounds).iterator().hasNext()) return null;
-            if (previous != null && previous.getY() > at.getY()
-                    && level.getBlockCollisions(mob, bounds.move(0, 1, 0)).iterator().hasNext()) return null;
-            if (previous != null && previous.getY() < at.getY()
-                    && !level.getBlockState(previous.above(2)).getCollisionShape(level, previous.above(2)).isEmpty()) return null;
-            nodes.add(new Node(at.getX(), at.getY(), at.getZ()));
-            previous = at;
-        }
-        return new Path(nodes, trail.get(end), true);
+        return passages.find(mob, sites, avoid, this);
     }
 }

@@ -13,7 +13,10 @@ import net.minecraft.world.entity.PathfinderMob;
  * passed consent checks. Scores rank them; only the executor can spend a resource. */
 final class CrewBrain {
     enum Goal { RESCUE, LIFE_SUPPORT, REPAIR, RESTART, MAKE, RESERVE }
-    private record Intent(Goal goal,int deadline,String slot,Runnable action) {}
+    private record Intent(Goal goal,int deadline,String slot,BlockPos site,Runnable action) {}
+    private int cursor=-1;
+    private int assessed=-1;
+    private final Map<UUID,Double> coverage=new HashMap<>();
     private final Map<String,Integer> remaining=new HashMap<>();
     // Snapshot only for scoring this round. The chosen worker is removed from
     // the pool. Execution always re-reads the kit and the live machine interface.
@@ -43,7 +46,11 @@ final class CrewBrain {
     }
 
     void propose(Goal goal,int deadline,String slot,Runnable task) {
-        choices.add(new Intent(goal,deadline,slot,task));
+        propose(goal,deadline,slot,null,task);
+    }
+
+    void propose(Goal goal,int deadline,String slot,BlockPos site,Runnable task) {
+        choices.add(new Intent(goal,deadline,slot,site,task));
         remaining.merge(slot,1,Integer::sum);
     }
 
@@ -54,30 +61,64 @@ final class CrewBrain {
         for (var entry:remaining.entrySet()) {
             String key=entry.getKey();
             if (current.equals(key)) continue;
-            var carriers=readyBySlot.computeIfAbsent(key,k->{
-                var ids=new HashSet<UUID>();
-                for (var member:pool) if (Response.ready(member.getPersistentData().getCompound(Response.KEY),k))
-                    ids.add(member.getUUID());
-                return ids;
-            });
+            var carriers=readyBySlot.computeIfAbsent(key,k->carriers(pool,k));
             if (!carriers.contains(actor.getUUID())) continue;
             int spares=0;
             for (var other:pool) if (actor!=other && carriers.contains(other.getUUID())) spares++;
             if (spares<entry.getValue()) penalty+=24.0/(1+spares);
         }
-        return penalty;
+        lookAhead(pool);
+        return Math.max(penalty,coverage.getOrDefault(actor.getUUID(),0.0));
+    }
+
+    // Compare the next few destinations as well as equipment. Two carriers
+    // with identical kits may cover different stations. No path searches here.
+    private void lookAhead(List<PathfinderMob> pool) {
+        if (assessed==cursor) return;
+        assessed=cursor;
+        coverage.clear();
+        if (cursor<0 || pool.size()<2) return;
+        var current=choices.get(cursor);
+        if (current.goal==Goal.RESCUE) return;
+        for (int i=cursor+1;i<choices.size() && i<=cursor+6;i++) {
+            var next=choices.get(i);
+            if (next.site==null || next.site.equals(current.site) && next.slot.equals(current.slot)) continue;
+            if (current.goal==Goal.LIFE_SUPPORT && next.goal!=Goal.LIFE_SUPPORT) continue;
+            var ids=readyBySlot.computeIfAbsent(next.slot,k->carriers(pool,k));
+            PathfinderMob best=null;
+            double first=Double.POSITIVE_INFINITY,second=first;
+            for (var peer:pool) {
+                if (!ids.contains(peer.getUUID()) || !next.site.closerToCenterThan(peer.position(),32)
+                        || !Watch.canServe(peer,next.site)) continue;
+                double cost=Math.sqrt(next.site.distToCenterSqr(peer.position()));
+                if (cost<first) { second=first; first=cost; best=peer; }
+                else if (cost<second) second=cost;
+            }
+            if (best==null) continue;
+            double delay=Math.min(25,second-first);
+            coverage.merge(best.getUUID(),delay,Math::max);
+        }
+    }
+
+    private static Set<UUID> carriers(List<PathfinderMob> pool,String slot) {
+        var ids=new HashSet<UUID>();
+        for (var member:pool) if (Response.ready(member.getPersistentData().getCompound(Response.KEY),slot))
+            ids.add(member.getUUID());
+        return ids;
     }
 
     void danger(PathfinderMob victim,int air,Runnable rescue) {
         int priority=air*100+Math.round(40*victim.getHealth()/victim.getMaxHealth());
-        choices.add(new Intent(Goal.RESCUE,priority,"Suit",rescue));
+        choices.add(new Intent(Goal.RESCUE,priority,"Suit",victim.blockPosition(),rescue));
     }
 
     void run() {
         // Retain emergency ordering. Within routine work age past a long queue
         // without promoting it above a rescue or a life-support obligation.
         choices.sort(Comparator.comparingInt(this::rank).thenComparingInt(Intent::deadline));
-        for (var choice:choices) {
+        for (int i=0;i<choices.size();i++) {
+            cursor=i;
+            var choice=choices.get(i);
             remaining.computeIfPresent(choice.slot,(k,n)->n<=1?null:n-1);
             choice.action.run();
         }
@@ -175,7 +216,7 @@ final class CrewBrain {
         double value=Math.sqrt(pos.distToCenterSqr(mob.position()));
         if (Response.onDuty(mob) && task.equals(kit.getString("Task")) && pos.asLong()==kit.getLong("At")) value-=12;
         if (!rescue) {
-            value+=social(mob).routeRisk(pos,task)+NpcReasoning.risk(mob,task,pos);
+            value+=social(mob).routeRisk(pos,task)+NpcReasoning.risk(mob,task,pos)+NpcReasoning.approachCost(mob,task,pos);
             if (kit.getLong("RelayAfter")>now && task.equals(kit.getString("RelayTask"))
                 && pos.asLong()==kit.getLong("RelaySite")
                 && mob.level().dimension().location().toString().equals(kit.getString("RelayWorld"))) value-=10;
@@ -200,6 +241,7 @@ final class CrewBrain {
         if (job.getCompound("A").hasUUID("Worker")) {
             var id=job.getCompound("A").getUUID("Worker");
             value-=social(mob).bond(id)*.06;
+            value+=social(mob).partnerGoalCost(id,task);
         }
         return value+(1-mob.getHealth()/mob.getMaxHealth())*10;
     }

@@ -38,7 +38,7 @@ final class NpcCalling {
 
     void profession(Supplier<String> value) {profession=value;}
 
-    private enum Custom {
+    enum Custom {
         EARTH("城邦","照应家人","AID"),
         LUNAR("月球","留足行粮","DELIVER"),
         MARTIAN("火星","互通有无","HAUL"),
@@ -66,7 +66,7 @@ final class NpcCalling {
 
     // Rescue/work scorers may create short-lived ResidentMind views of the same journal.
     // They may read the owner's actual origin but must never overwrite it with a default.
-    private Custom culture() {
+    Custom culture() {
         if (banker==null) {
             var key=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(self.getType());
             banker=key!=null && "immersiveastra".equals(key.getNamespace()) && "interstellar_banker".equals(key.getPath());
@@ -83,6 +83,11 @@ final class NpcCalling {
         if (key.isEmpty()) return Custom.LOCAL;
         try {return Custom.valueOf(key);}
         catch (IllegalArgumentException ignored) {return Custom.LOCAL;}
+    }
+
+    String occupation() {
+        if (profession!=null) return profession.get();
+        return role==null?data().getString("Role"):role;
     }
 
     private UUID partner() {

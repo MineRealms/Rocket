@@ -48,6 +48,19 @@ public final class StageThirtyTests {
 
     @GameTest(template="hand_meadow",batch="study30")
     public static void teachingAndConsent(GameTestHelper t) {
+        var site=t.absolutePos(new BlockPos(2,0,2)).atY(206).east(2);
+        var chunk=new net.minecraft.world.level.ChunkPos(site);
+        var level=t.getLevel();
+        boolean forced=level.setChunkForced(chunk.x,chunk.z,true);
+        t.startSequence().thenWaitUntil(()->t.assertTrue(level.isPositionEntityTicking(site)
+                && level.areEntitiesLoaded(chunk.toLong()),"Inactive teaching section"))
+                .thenExecute(()->{
+                    try { checkConsent(t); }
+                    finally { if (forced) level.setChunkForced(chunk.x,chunk.z,false); }
+                }).thenSucceed();
+    }
+
+    private static void checkConsent(GameTestHelper t) {
         var level=t.getLevel();
         var crew=new BandData.Band(UUID.randomUUID());
         var admin=new FakePlayer(level,new GameProfile(UUID.randomUUID(),"Tutor"));
@@ -89,7 +102,6 @@ public final class StageThirtyTests {
         CrewOrders.command(admin,"确认派工");
         t.assertTrue(crew.workOrder.getCompound("Job").getInt("Count")==16,"Missing confirmed order");
         h.discard();data.removeHand(crew,h.getUUID());data.removeEmptyBand(crew);
-        t.succeed();
     }
 
     @GameTest(template="hand_meadow",batch="practice30")

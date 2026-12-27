@@ -5,6 +5,7 @@ import cn.minerealms.ImmersiveAstra.civilization.Civilization;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import cn.minerealms.ImmersiveAstra.storage.NpcReasoning;
+import cn.minerealms.ImmersiveAstra.storage.NpcTask;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
@@ -293,6 +294,7 @@ public final class AlienLoad {
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
+            int resumed=0;
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0, corrected = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
@@ -302,10 +304,29 @@ public final class AlienLoad {
                     if (mob.getPersistentData().contains("TrialEvidence")) {
                         var site=BlockPos.of(mob.getPersistentData().getLong("TrialEvidence"));
                         if (NpcReasoning.risk(mob,"verification",site)<=0 || NpcReasoning.risk(mob,"verification",site.above())!=0)
-                            throw new AssertionError("Misattributed path evidence "+mob.getUUID());
+                            throw new AssertionError("Misattributed path evidence "+mob.getUUID()+" site="+site
+                                    +" evidence="+mob.getPersistentData().getCompound("AstraDeliberation").getList("Evidence",10));
                         NpcReasoning.verified(mob,"verification",site);
                         if (NpcReasoning.risk(mob,"verification",site)!=0)
                             throw new AssertionError("Did not retire old evidence "+mob.getUUID());
+                        if (mob.getPersistentData().contains("TrialArchive")) {
+                            var holder=mob.getPersistentData();
+                            var old=holder.get(NpcTask.KEY);
+                            holder.remove(NpcTask.KEY);
+                            var work=new NpcTask(mob);
+                            work.begin("SUPPLY",site,"other");
+                            if (holder.getCompound(NpcTask.KEY).contains("Resumed")) throw new AssertionError("Wrong issuer");
+                            work.end(NpcTask.Outcome.INTERVENED,NpcTask.Reason.PLAYER);
+                            work.begin("SUPPLY",site,"trial100");
+                            var state=holder.getCompound(NpcTask.KEY);
+                            if (state.getLong("Resumed")!=1 || state.contains("Need") || !"SELECT".equals(state.getString("Action"))
+                                    || holder.getCompound("AstraDeliberation").getInt("PriorCount")!=7)
+                                throw new AssertionError("Lost or unsafe deferred task "+mob.getUUID());
+                            resumed++;
+                            holder.remove("TrialArchive");
+                            holder.remove(NpcTask.KEY);
+                            if (old!=null) holder.put(NpcTask.KEY,old);
+                        }
                         mob.getPersistentData().remove("TrialEvidence");
                         corrected++;
                     }
@@ -348,6 +369,7 @@ public final class AlienLoad {
                     restored, records, oldTies, remembered, hobbies);
             LogUtils.getLogger().info("ALIEN_LEDGER_RELOAD count={}",ledgers);
             LogUtils.getLogger().info("DECISION90_RELOAD corrected={}",corrected);
+            LogUtils.getLogger().info("DECISION100_RELOAD archived={}",resumed);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -481,6 +503,17 @@ public final class AlienLoad {
                 var site=mob.blockPosition().north();
                 mob.getPersistentData().putLong("TrialEvidence",site.asLong());
                 NpcReasoning.failed(mob,"verification",site,NpcReasoning.Cause.PATH);
+                var holder=mob.getPersistentData();
+                var old=holder.get(NpcTask.KEY);
+                holder.remove(NpcTask.KEY);
+                var work=new NpcTask(mob);
+                work.begin("SUPPLY",site,"trial100");
+                work.missing(net.minecraft.world.item.Items.IRON_INGOT,7);
+                for (int j=1;j<=7;j++) work.begin("REPAIR",site.above(j),"trial100");
+                work.end(NpcTask.Outcome.INTERVENED,NpcTask.Reason.PLAYER);
+                holder.remove(NpcTask.KEY);
+                if (old!=null) holder.put(NpcTask.KEY,old);
+                holder.putBoolean("TrialArchive",true);
                 if (mob.getPersistentData().getCompound("AstraDeliberation").getList("Evidence",10).size()>10)
                     throw new AssertionError("Evidence cap exceeded");
             }

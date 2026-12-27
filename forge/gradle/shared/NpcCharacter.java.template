@@ -26,7 +26,7 @@ final class NpcCharacter {
                 case "REPAIR","POWER","ENERGY","OXYGEN","AIR","维护","产线补电","补充燃料","供氧抢电","月面维护","供氧","维修" -> POWER;
                 case "TRAVEL","EXPLORE","MOON","ROUTE","远行","月勤","旅行" -> EXPLORE;
                 case "MINE","FELL","GATHER","采矿","伐木","采集" -> GATHER;
-                case "GATHERING","VISIT","会友","回访" -> SOCIAL;
+                case "SOCIAL","GATHERING","VISIT","会友","回访" -> SOCIAL;
                 default -> null;
             };
         }
@@ -47,6 +47,7 @@ final class NpcCharacter {
     void practiced(String skill,boolean success) {
         Field f=Field.of(skill);
         if (f==null || social.speaker().level().isClientSide || social.speaker().isBaby()) return;
+        social.ambition.practice(f,success);
         var now=social.speaker().level().getGameTime();
         var book=social.expressionBook();
         var fields=book.getCompound(KEY);
@@ -108,7 +109,7 @@ final class NpcCharacter {
         if (f==Field.GUARD) learned+=.12*social.family.level("负伤");
         if (f==Field.EXPLORE) learned-=.18*social.family.level("失压");
         if (f==Field.DELIVER && social.promises.preparing()) learned+=.5;
-        return Mth.clamp(initial+learned+social.calling.inclination(f),-5,5);
+        return Mth.clamp(initial+learned+social.calling.inclination(f)-social.ambition.cost(f),-5,5);
     }
 
     String summary() {

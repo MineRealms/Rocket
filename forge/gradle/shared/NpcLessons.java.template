@@ -135,6 +135,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
             for (var key:rows.getAllKeys()) {
                 var row=rows.getCompound(key);
                 long when=row.getLong("When"), age=now()-when;
+                if (road && !key.startsWith("floor/")) continue;
                 if (key.length()>192 || practiced.contains(key) || age<0 || age>=ttl
                         || !dim.equals(row.getString("World"))) continue;
                 var id=group+"/"+key;
@@ -207,7 +208,9 @@ public abstract class NpcLessons<T extends PathfinderMob> {
     }
 
     private String path(BlockPos from,BlockPos to) {
-        return world()+"/"+(from.getX()>>3)+"/"+(from.getY()>>3)+"/"+(from.getZ()>>3)+"/"+to.asLong();
+        // Old rows lack the departure floor. Leave them for reports and normal eviction,
+        // never guess which storey their time or a teacher's warning belongs to.
+        return "floor/"+world()+"/"+(from.getX()>>3)+"/"+from.getY()+"/"+(from.getZ()>>3)+"/"+to.asLong();
     }
 
     public boolean sameLeg(BlockPos a,BlockPos b,BlockPos to) {
@@ -253,6 +256,62 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         book.put("Approach",clue);
     }
 
+    private static final String PASSAGE="PassageExample", PREVIOUS="PreviousPassage";
+
+    private boolean freshPassage(CompoundTag form) {
+        long age=now()-form.getLong("When");
+        return age>=0 && age<ROAD_LIFE && world().equals(form.getString("World"));
+    }
+
+    // Only the carrier's own repeated walk can justify a small preference in
+    // another building. A leader's receipts and heard advice lack footsteps.
+    private void passage(CompoundTag book,BlockPos from,BlockPos to,boolean reached,double delta) {
+        if (!(self.getNavigation() instanceof NpcGroundNavigation ground)) return;
+        var old=book.getCompound(PASSAGE);
+        if (!reached) {
+            if (old.isEmpty() && !book.contains(PREVIOUS)) return;
+            for (var key:new String[]{PASSAGE,PREVIOUS}) {
+                var row=book.getCompound(key);
+                if (freshPassage(row) && (row.getLong("Dest")==to.asLong()
+                        || row.getBoolean("Confirmed") && ground.matches(from,to,row))) book.remove(key);
+            }
+            return;
+        }
+        var form=ground.example(from,to);
+        if (form==null) return;
+        // Keep one intervening leg, e.g. a trip back to the bench between pickups.
+        if (old.getLong("Dest")!=to.asLong() || old.getLong("Start")!=from.asLong()) {
+            var previous=book.getCompound(PREVIOUS);
+            if (freshPassage(old)) book.put(PREVIOUS,old);
+            else book.remove(PREVIOUS);
+            old=previous;
+        }
+        boolean repeated=freshPassage(old) && old.getLong("Start")==from.asLong() && old.getLong("Dest")==to.asLong()
+                && old.getString("Fixture").equals(form.getString("Fixture"))
+                && java.util.Arrays.equals(old.getByteArray("Steps"),form.getByteArray("Steps"))
+                && Math.signum(old.getDouble("Cost"))==Math.signum(delta);
+        form.putBoolean("Confirmed",repeated);
+        form.putDouble("Cost",Mth.clamp(delta*.2,-.6,1));
+        form.putString("World",world());
+        form.putLong("When",now());
+        book.put(PASSAGE,form);
+    }
+
+    private double analogy(CompoundTag book,BlockPos from,BlockPos to) {
+        if (book.contains(PASSAGE)) {
+            double latest=transfer(book.getCompound(PASSAGE),from,to);
+            if (latest!=0) return latest;
+        }
+        return book.contains(PREVIOUS) ? transfer(book.getCompound(PREVIOUS),from,to) : 0;
+    }
+
+    private double transfer(CompoundTag form,BlockPos from,BlockPos to) {
+        double cost=form.getDouble("Cost");
+        if (!Double.isFinite(cost) || !form.getBoolean("Confirmed") || !freshPassage(form)
+                || !(self.getNavigation() instanceof NpcGroundNavigation ground) || !ground.matches(from,to,form)) return 0;
+        return Mth.clamp(cost,-.6,1)*(1-(now()-form.getLong("When"))/(double)ROAD_LIFE);
+    }
+
     public double routeCost(BlockPos from,BlockPos to) {
         var key=path(from,to);
         var row=read("Road",key);
@@ -265,8 +324,10 @@ public abstract class NpcLessons<T extends PathfinderMob> {
                 if (clue.getBoolean("Repeated") && comparable(clue,from,to))
                     return 3*(1-(now()-clue.getLong("When"))/600.0);
             }
-            return NpcDemonstration.estimate(this,book,key,from,to);
+            double personal=analogy(book,from,to);
+            return personal!=0 ? personal : NpcDemonstration.estimate(this,book,key,from,to);
         }
+        if (!world().equals(row.getString("World")) || now()<row.getLong("When")) return 0;
         return estimate(row)*Mth.clamp(1-(now()-row.getLong("When"))/(double)ROAD_LIFE,0,1);
     }
 
@@ -288,6 +349,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         read("Road",key).putBoolean("Open",reached);
         book=journal(true);
         book.putString("RoadWorld",world());
+        passage(book,from,to,reached,delta);
         if (novelRoad) NpcDemonstration.checked(this,book,key,from,to,reached,delta);
         if (reached && book.contains("ShowPupil"))
             NpcDemonstration.finished(this,book,"Road/"+key,ticks,from,to);

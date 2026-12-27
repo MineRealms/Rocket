@@ -37,6 +37,7 @@ public final class NpcSocial {
     final NpcCalling calling;
     final NpcPromise promises;
     final NpcCharacter character=new NpcCharacter(this);
+    final NpcAmbition ambition=new NpcAmbition(this);
     final NpcCircle circle=new NpcCircle(this);
     final NpcVisits visits=new NpcVisits(this);
 
@@ -44,6 +45,12 @@ public final class NpcSocial {
     public void profession(Supplier<String> value) {calling.profession(value);}
     public void practiced(String skill,boolean success) {character.practiced(skill,success);}
     public double disposition(String skill) {return character.disposition(skill);}
+    /** Lower costs break ties between feasible jobs. Already included in disposition. */
+    public double goalCost(String skill) {return ambition.cost(NpcCharacter.Field.of(skill));}
+    /** A small preference for a familiar colleague's stated interests, never evidence of competence. */
+    public double partnerGoalCost(UUID colleague,String task) {
+        return ambition.partnerCost(colleague,NpcCharacter.Field.of(task));
+    }
     public boolean preferredPartner(UUID who) {return circle.partner(who);}
     // A workshop may open a temporary view to acknowledge a delivery. Read only
     // identity from the registered owner of that exact journal, never job permissions.
@@ -53,7 +60,7 @@ public final class NpcSocial {
         return owner!=null && owner!=this && owner.expressionBook()==data()?owner:this;
     }
     public String biography() {
-        return calling.tradition()+"　"+character.summary()+"\n"+circle.summary()+NpcDemonstration.status(this)
+        return calling.tradition()+"　"+character.summary()+"\n"+ambition.summary()+"\n"+circle.summary()+NpcDemonstration.status(this)
                 +"　经历 "+family.brief();
     }
 
@@ -397,6 +404,8 @@ public final class NpcSocial {
         adjust(patient.self, "HELP", 1, 8, true);
         patient.adjust(self, "RESCUE", 2, 18, true);
         practiced("AID",true);
+        circle.worked(patient,"AID");
+        patient.circle.worked(this,"AID");
         promises.settle(patient.promises,false,true);
         patient.promises.owe(self.getUUID(),"Rescued");
         visits.arrange(patient,true);
@@ -441,7 +450,10 @@ public final class NpcSocial {
 
     public double careCost(LivingEntity other) {
         int trust = bond(other.getUUID());
-        return -trust * (.35 + character.care() / 160.0)
+        double followThrough=trust>0 && ambition.focus()==NpcCharacter.Field.AID
+                && !waryOf(other.getUUID()) && (family.benefactor(other.getUUID())
+                || ambition.heard(other.getUUID())!=null)?.65:0;
+        return -followThrough-trust * (.35 + character.care() / 160.0)
                 - (circle.partner(other.getUUID())?.9:0) - (family.benefactor(other.getUUID())?1.5:0)
                 - (kin(other.getUUID()) ? 1.5 : 0) - family.level("救助")*.08
                 + Math.min(3,routeRisk(other.blockPosition(),"AID")*.35);
@@ -589,6 +601,10 @@ public final class NpcSocial {
         boolean comfort=role==Visit.THANK;
         var tie=link(other.self);
         tie.putLong("Talked",now());
+        if (role==Visit.CHAT && self.distanceToSqr(other.self)<=9 && friend(other.self.getUUID())) {
+            ambition.hear(other,tie);
+            ambition.practice(NpcCharacter.Field.SOCIAL,true);
+        }
         memory.together(tie,comfort?"COMFORT":"VISIT");
         tie.putInt("Meetings",Math.min(100,tie.getInt("Meetings")+1));
         data().putLong("NextTalk", now() + (reserved()?640:400));
@@ -662,6 +678,7 @@ public final class NpcSocial {
         }
         calling.verify();
         if (!life.begin()) return;
+        if (!self.isBaby()) ambition.focus();
         if (pending()) {
             life.solo(level);
             return;
@@ -815,6 +832,6 @@ public final class NpcSocial {
         return "心情 " + feeling() + "  合群 " + outgoing() + "  耐心 " + d.getInt("Patience")
                 + "  朋友 " + friends + "  心结 " + grudges
                 + (d.contains("Guarded") ? "\n经历影响  合群 " + d.getInt("Openness") + "  戒备 " + d.getInt("Guarded") : "")
-                + life.report() + family.report() + promises.report() + "\n"+outlook()+calling.report() + lastMemory(d) + (lessons == null ? "" : lessons.adviceReport()+lessons.mentorReport());
+                + life.report() + "\n"+ambition.summary() + family.report() + promises.report() + "\n"+outlook()+calling.report() + lastMemory(d) + (lessons == null ? "" : lessons.adviceReport()+lessons.mentorReport());
     }
 }

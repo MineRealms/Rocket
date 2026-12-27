@@ -43,72 +43,70 @@ public final class SocialSeventyTests {
 
     @GameTest(template="hand_meadow",batch="social70_support")
     public static void visibleDistressAndOneCompanion(GameTestHelper t) {
-        var s=new Site(t,220);
-        var p=s.pad.south();
-        position(s.lead,p,90);
-        position(s.one,p.west(2),-90);
-        position(s.two,p.east(2),90);
-        friends(s.one,s.lead);
-        friends(s.two,s.lead);
-        var attacker=t.spawnWithNoFreeWill(EntityType.HUSK,BlockPos.ZERO);
-        s.lead.mind.social.offended(attacker,false);
-        int mood=s.lead.mind.social.mood();
-        s.one.provisions.setItem(0,new ItemStack(Items.BREAD,4));
-        for (int i=0;i<3;i++) s.level.setBlockAndUpdate(p.west().above(i),Blocks.STONE.defaultBlockState());
-        ask(s,s.one,s.lead);
-        t.assertTrue(!book(s.lead).contains("TalkSupport") && s.lead.mind.social.mood()==mood
-                && !book(s.one).getCompound("Life").contains("Heard"),"Observed distress through a wall");
-        for (int i=0;i<3;i++) s.level.setBlockAndUpdate(p.west().above(i),Blocks.AIR.defaultBlockState());
-        s.one.setYHeadRot(90);
-        ask(s,s.one,s.lead);
-        t.assertFalse(book(s.lead).contains("TalkSupport"),"Read a signal behind the observer");
-        s.one.setYHeadRot(-90);
-        ask(s,s.one,s.lead);
-        ask(s,s.two,s.lead);
-        t.assertTrue(s.lead.mind.social.mood()==mood+16
-                && book(s.lead).getCompound("Reaction").getUUID("Who").equals(s.one.getUUID())
-                && !book(s.two).contains("NextTalk"),"Duplicate or missing companion "+s.lead.mind.report());
-        t.assertTrue(s.one.mind.bond(attacker.getUUID())==0 && !book(s.one).getCompound("Life").contains("Heard")
-                && s.one.provisions.countItem(Items.BREAD)==4 && s.lead.provisions.isEmpty(),
-                "Comfort exposed a private source or moved food");
-        attacker.discard();
-        s.done();
-        t.succeed();
+        SocialNinetyTests.whenReady(t,220,()->new Site(t,220),s->{
+            var p=s.pad.south();
+            position(s.lead,p,90);
+            position(s.one,p.west(2),-90);
+            position(s.two,p.east(2),90);
+            friends(s.one,s.lead);
+            friends(s.two,s.lead);
+            var attacker=t.spawnWithNoFreeWill(EntityType.HUSK,BlockPos.ZERO);
+            s.lead.mind.social.offended(attacker,false);
+            int mood=s.lead.mind.social.mood();
+            s.one.provisions.setItem(0,new ItemStack(Items.BREAD,4));
+            for (int i=0;i<3;i++) s.level.setBlockAndUpdate(p.west().above(i),Blocks.STONE.defaultBlockState());
+            ask(s,s.one,s.lead);
+            t.assertTrue(!book(s.lead).contains("TalkSupport") && s.lead.mind.social.mood()==mood
+                    && !book(s.one).getCompound("Life").contains("Heard"),"Observed distress through a wall");
+            for (int i=0;i<3;i++) s.level.setBlockAndUpdate(p.west().above(i),Blocks.AIR.defaultBlockState());
+            s.one.setYHeadRot(90);
+            ask(s,s.one,s.lead);
+            t.assertFalse(book(s.lead).contains("TalkSupport"),"Read a signal behind the observer");
+            s.one.setYHeadRot(-90);
+            ask(s,s.one,s.lead);
+            ask(s,s.two,s.lead);
+            t.assertTrue(s.lead.mind.social.mood()==mood+16
+                    && book(s.lead).getCompound("Reaction").getUUID("Who").equals(s.one.getUUID())
+                    && !book(s.two).contains("NextTalk"),"Duplicate or missing companion "+s.lead.mind.report());
+            t.assertTrue(s.one.mind.bond(attacker.getUUID())==0 && !book(s.one).getCompound("Life").contains("Heard")
+                    && s.one.provisions.countItem(Items.BREAD)==4 && s.lead.provisions.isEmpty(),
+                    "Comfort exposed a private source or moved food");
+            attacker.discard();
+        });
     }
 
     @GameTest(template="hand_meadow",batch="social70_refusal")
     public static void reservedFriendCanDeclineAndReturn(GameTestHelper t) {
-        var s=new Site(t,222);
-        position(s.lead,s.pad.south(),90);
-        position(s.one,s.pad.south().west(2),-90);
-        position(s.two,s.pad.south().east(2),90);
-        friends(s.one,s.lead);
-        friends(s.two,s.lead);
-        book(s.lead).putInt("Sociability",0);
-        var lost=(HandEntity)EntityType.VILLAGER.create(s.level);
-        friends(s.lead,lost);
-        s.lead.mind.social.mourn(lost);
-        var mind=s.lead.mind.social;
-        int before=mind.mood();
-        ask(s,s.one,s.lead);
-        t.assertTrue(mind.needsSpace() && before==mind.mood() && !book(s.lead).contains("TalkSupport")
-                && s.one.mind.social.nextStep().contains("再问"),"Refusal was ignored");
-        var saved=s.lead.saveWithoutId(new CompoundTag());
-        s.lead.load(saved);
-        t.assertTrue(mind.needsSpace(),"Reload forgot the request for quiet");
-        ask(s,s.one,s.lead);
-        t.assertTrue(before==mind.mood(),"Pestered a friend after refusal");
-        // Advance the agreed appointment, keeping the original cause and both parties' cooldowns intact.
-        var d=book(s.lead);
-        d.putLong("Invited",s.level.getGameTime()-241);
-        d.putLong("QuietUntil",s.level.getGameTime()-1);
-        ask(s,s.two,s.lead);
-        t.assertTrue(before==mind.mood(),"Somebody else took the appointment");
-        ask(s,s.one,s.lead);
-        t.assertTrue(mind.mood()==before+16 && !d.hasUUID("Companion") && d.contains("Mourning")
-                && d.getCompound("Reaction").getString("What").equals("COMFORT"),"Scheduled support lost "+mind.report());
-        s.done();
-        t.succeed();
+        SocialNinetyTests.whenReady(t,222,()->new Site(t,222),s->{
+            position(s.lead,s.pad.south(),90);
+            position(s.one,s.pad.south().west(2),-90);
+            position(s.two,s.pad.south().east(2),90);
+            friends(s.one,s.lead);
+            friends(s.two,s.lead);
+            book(s.lead).putInt("Sociability",0);
+            var lost=(HandEntity)EntityType.VILLAGER.create(s.level);
+            friends(s.lead,lost);
+            s.lead.mind.social.mourn(lost);
+            var mind=s.lead.mind.social;
+            int before=mind.mood();
+            ask(s,s.one,s.lead);
+            t.assertTrue(mind.needsSpace() && before==mind.mood() && !book(s.lead).contains("TalkSupport")
+                    && s.one.mind.social.nextStep().contains("再问"),"Refusal was ignored");
+            var saved=s.lead.saveWithoutId(new CompoundTag());
+            s.lead.load(saved);
+            t.assertTrue(mind.needsSpace(),"Reload forgot the request for quiet");
+            ask(s,s.one,s.lead);
+            t.assertTrue(before==mind.mood(),"Pestered a friend after refusal");
+            // Advance the agreed appointment, keeping the original cause and both parties' cooldowns intact.
+            var d=book(s.lead);
+            d.putLong("Invited",s.level.getGameTime()-241);
+            d.putLong("QuietUntil",s.level.getGameTime()-1);
+            ask(s,s.two,s.lead);
+            t.assertTrue(before==mind.mood(),"Somebody else took the appointment");
+            ask(s,s.one,s.lead);
+            t.assertTrue(mind.mood()==before+16 && !d.hasUUID("Companion") && d.contains("Mourning")
+                    && d.getCompound("Reaction").getString("What").equals("COMFORT"),"Scheduled support lost "+mind.report());
+        });
     }
 
     @GameTest(template="hand_meadow",batch="social70_responder")

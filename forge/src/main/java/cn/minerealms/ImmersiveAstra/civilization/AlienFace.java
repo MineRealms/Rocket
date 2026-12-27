@@ -82,7 +82,7 @@ public final class AlienFace {
     }
 
     private Style style;
-    private boolean compatible;
+    private boolean compatible, machine;
     private ModelPart head;
     private NpcActing.Frame frame;
     private float wide, pinch, worry, wrath, joy, soft, droop, closed, speaking, dx, dy;
@@ -93,9 +93,13 @@ public final class AlienFace {
     public void bind(Style style, ResourceLocation skin) {
         this.style = style;
         compatible = supports(skin);
+        machine = style==Style.WARDEN || style==Style.MERCURY || style==Style.MENDER || style==Style.SENTRY;
     }
 
     public static boolean supports(ResourceLocation skin) {
+        // RedvaultRenderer never binds the banker. Keep that exclusion even
+        // if a replacement pack supplies a general resident layout marker.
+        if (skin.getPath().equals("textures/entity/interstellar_banker.png")) return false;
         var resources = Minecraft.getInstance().getResourceManager();
         // Forge can group mod packs for getResource but exposes individual
         // sources in both stacks. Only the highest priority skin is visible.
@@ -114,11 +118,14 @@ public final class AlienFace {
     public void apply(Mob mob, float age, ModelPart head, ModelPart body,
                       ModelPart right, ModelPart left, boolean busy) {
         this.head = head;
-        frame = NpcActing.sample(mob, age);
+        frame = NpcActing.sample(mob, age, machine);
         wide = pinch = worry = wrath = joy = soft = droop = closed = speaking = dx = dy = 0;
         skew = alert = bashful = 0;
         if (frame.detail() == 0) return;
-        NpcActing.animate(frame, mob, head, body, right, left, busy);
+        // Rigid housings can pitch and follow a signal, but do not mime a
+        // human hand rubbing the face or raising a waving arm.
+        NpcActing.animate(frame, mob, head, body, machine ? null : right, machine ? null : left, busy);
+        if (style == null) return;
         if (mob.isSleeping() || mob.isDeadOrDying()) {
             closed = droop = 1;
             return;
@@ -148,6 +155,27 @@ public final class AlienFace {
         speaking = Math.max(frame.speech(), Math.max(frame.yawn(), .56f * frame.sigh()));
         dx = frame.gazeX();
         dy = frame.gazeY();
+        var n = frame.nuance();
+        // Blend on the native landmarks before the particular rig turns them
+        // into eyelids, mandibles, fins, antennae, or a scanner aperture.
+        skew = Mth.clamp(skew + .66f*n.asymmetry(),-1.28f,1.28f);
+        pinch = Mth.clamp(pinch*(1-.56f*frame.amount("HURT")) + .57f*n.wince(),0,1);
+        wide = Mth.clamp(wide + .42f*n.fear() - .58f*n.resolve(),0,1);
+        worry = Math.max(worry,.77f*n.fear() + .22f*n.wince());
+        wrath = Math.max(0,wrath - .53f*n.fear());
+        joy = Math.min(1,joy + .31f*n.gratitude() + .29f*n.release());
+        droop *= 1-.54f*n.gratitude();
+        if (machine && near()) {
+            // A focus motor sweeps to the next notch and settles there.
+            // Stagger reads per device. Short power dips replace facial tics.
+            float period = 37 + ((mob.getUUID().hashCode()>>>9)&15);
+            float step = ((age + (mob.getUUID().hashCode()&31)) % period) / period;
+            float read = Mth.clamp(1 - Math.abs(step-.42f)*4,0,1);
+            float load = Math.max(frame.focus(),Math.max(frame.tension(),Math.abs(n.study())));
+            alert = Math.max(alert,load*read);
+            closed = Math.max(closed,.31f*read*(.25f+.75f*load));
+            dx = Mth.clamp(dx + .27f*load*(read-.5f),-1,1);
+        }
         // Pilots, raiders, pets and bosses share rigs without a social
         // memory. Use only the visible vanilla hurt / attack animation.
         if (frame.pose().mood().equals("CALM")) {
@@ -181,10 +209,11 @@ public final class AlienFace {
     /** Positive when opening or reaching, negative when recoiling or wilting. */
     public float spread() {
         return wide + joy * .8f - droop - pinch * .85f - wrath * .5f
-                + .32f * frame.laugh() - .3f * frame.sigh() - .37f * bashful + .21f * skew;
+                + .32f * frame.laugh() - .3f * frame.sigh() - .37f * bashful + .21f * skew
+                + .17f*frame.nuance().release() - .12f*frame.nuance().wince();
     }
 
-    public float tension() { return wide + wrath + pinch + .28f * alert; }
+    public float tension() { return wide + wrath + pinch + .28f * alert + .16f*frame.nuance().resolve(); }
     public float speech() { return speaking; }
     public float gaze() { return dx; }
     public boolean movesHand() {
@@ -293,7 +322,7 @@ public final class AlienFace {
             }
             float h = .22f + lid * 1.4f;
             pixel(cx, y, 4, 2.08f, h, 1);
-            float irisX = cx + .48f * dx - side * .12f;
+            float irisX = cx + .46f * dx - side * .06f;
             float irisY = y + .15f * lid * dy;
             pixel(irisX, irisY, 4.04f, 1.07f, .78f * h, .12f);
             if (near() && lid > .5f) pixel(irisX - .28f, irisY - .18f, 4.08f, .43f, .42f, 1);
@@ -349,6 +378,18 @@ public final class AlienFace {
         if (style == Style.ANT) lift -= .19f;
         y += .12f * h * (dy + droop - wide + side * 1.19f * skew);
         x += .18f * w * dx;
+        if (machine) {
+            // The mender's central sensor stays open to track the subject. Its
+            // two outer shutters take turns sampling, never forming a smile.
+            float lock = side==0 ? 1 : 1 - .36f*alert*(1+side*dx);
+            float aperture = h * Mth.clamp(lid*lock,side==0 && closed<1 ? .45f : .12f,1.15f);
+            pixel(x,y,z,w,aperture,.55f+.38f*lock);
+            if (aperture>.38f) {
+                pixel(x+.21f*w*dx,y,z+.04f,.29f*w,aperture,.17f);
+                if (near()) pixel(x+.21f*w*dx,y,z+.08f,.13f*w,.67f*aperture,.76f+.24f*alert);
+            }
+            return;
+        }
         if (lid < .2f || frame.laugh() > .62f) {
             arc(x, y, z, w, .56f + .44f * joy - .23f * closed, joy > .45f ? .34f : -.12f);
             return;
@@ -370,10 +411,12 @@ public final class AlienFace {
     }
 
     private void mouth(float y, float z, float width, float stroke, boolean dark) {
-        float open = Math.max(.78f * wide, speaking);
+        var n = frame.nuance();
+        float open = Math.max(.78f * wide * (1-.64f*n.resolve()), speaking);
+        y += .12f*n.tremor();
         float bend = joy * -.5f + (droop + pinch + wrath * .7f) * .46f - bashful * .25f;
         float crooked = skew * .22f + bashful * .18f;
-        float gratitude = frame.grief() * frame.warmth();
+        float gratitude = frame.grief()*frame.warmth()*n.side()*(.76f+1.25f*n.gratitude());
         float ink = dark ? .23f : .73f;
         float w = width * (1 - open * .24f - .22f * Math.abs(skew));
         float u = style == Style.CANOPY ? 13.5f / 128 : style.u;
@@ -405,6 +448,16 @@ public final class AlienFace {
             pixel(side * w * .34f, line + angle * .5f, z, .16f * w, band, light);
         }
         if (aperture < .1f) return;
+        if (machine) {
+            // A narrow rangefinder on alert, a wider, stable band after a
+            // successful check. Retain its own lens rather than drawing eyes.
+            float width = w*(.23f - .09f*alert + .13f*frame.nuance().release());
+            float height = h*.76f*aperture;
+            pixel(cx,gy,z+.04f,width,height,.96f);
+            pixel(cx,gy,z+.08f,width*.43f,height,.19f);
+            if (near()) pixel(cx,gy,z+.12f,width*.18f,height*.77f,.73f+.27f*alert);
+            return;
+        }
         if (joy > .55f) {
             arc(cx, gy - .12f, z + .04f, w * .38f, 1, h * .22f);
             return;

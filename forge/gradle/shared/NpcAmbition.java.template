@@ -1,0 +1,245 @@
+package @PACKAGE@;
+
+import @PACKAGE@.NpcCharacter.Field;
+import static @PACKAGE@.NpcCharacter.Field.*;
+import java.util.UUID;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+
+/** One current ambition, a bounded record of past achievements and first-hand introductions.
+ * No inventory, order or authority lives here. Only an observed action can advance the record. */
+final class NpcAmbition {
+    private static final String KEY="Ambition";
+    private static final long DAY=24000L;
+    private final NpcSocial owner;
+
+    NpcAmbition(NpcSocial owner) {this.owner=owner;}
+    private long now() {return owner.speaker().level().getGameTime();}
+    private String world() {return owner.speaker().level().dimension().location().toString();}
+
+    // Occupations influence the initial choice. A job change does not rewrite someone's past.
+    private Field vocation(NpcCalling calling) {
+        var key=BuiltInRegistries.ENTITY_TYPE.getKey(owner.speaker().getType());
+        if (key!=null && key.getNamespace().equals("immersiveastra")) {
+            switch (key.getPath()) {
+                case "mars_city_grower","proxima_ant_grower","proxima_grove_tender": return FARM;
+                case "ice_porter","mars_city_waymaster","proxima_ant_scout": return DELIVER;
+                case "vent_mechanic","pump_engineer","seam_mender","mercury_solar_clerk": return POWER;
+                case "proxima_ant_watch","proxima_night_guide","proxima_fungal_guard","well_patrol","echo_guard": return GUARD;
+                case "proxima_ant_queen","europa_medusan_leader","proxima_fungal_king": return STUDY;
+                case "mars_city_brinemaster","mars_city_ceramist","light_gatherer": return MAKE;
+                case "ice_factor","interstellar_trader","interstellar_banker": return TRADE;
+            }
+        }
+        return switch(calling.occupation()) {
+            case "WARDEN","GUARD" -> GUARD;
+            case "FARMHAND" -> FARM;
+            case "HAULER" -> DELIVER;
+            case "TRADER","CLERK" -> TRADE;
+            case "MACHINE" -> POWER;
+            default -> null;
+        };
+    }
+
+    private int trait(Field field,CompoundTag d) {
+        return switch(field) {
+            case AID -> d.getInt("Care");
+            case SOCIAL -> d.getInt("Sociability");
+            case TRADE -> (d.getInt("Sociability")+d.getInt("Curiosity")*2)/3;
+            case STUDY,EXPLORE,GATHER -> d.getInt("Curiosity");
+            case GUARD,POWER -> d.getInt("Caution");
+            case MAKE -> (d.getInt("Patience")+d.getInt("Curiosity"))/2;
+            case FARM -> (d.getInt("Patience")+d.getInt("Care"))/2;
+            case DELIVER -> (d.getInt("Patience")+d.getInt("Sociability"))/2;
+        };
+    }
+
+    private Field choose(NpcCalling calling,Field previous) {
+        // The options are customs, never an eligibility list. Real experience can change direction.
+        Field[] customs=switch(calling.culture()) {
+            case EARTH -> new Field[]{AID,MAKE,DELIVER,SOCIAL,GATHER,FARM,GUARD,TRADE};
+            case LUNAR -> new Field[]{DELIVER,MAKE,POWER};
+            case MARTIAN -> new Field[]{TRADE,DELIVER,MAKE};
+            case MERCURY -> new Field[]{POWER,GUARD,STUDY};
+            case VENUS -> new Field[]{STUDY,MAKE,AID};
+            case VENUS_CHOIR -> new Field[]{AID,SOCIAL,STUDY};
+            case PROXIMA -> new Field[]{FARM,GUARD,SOCIAL};
+            case PROXIMA_ANT -> new Field[]{FARM,DELIVER,AID};
+            case PROXIMA_FUNGI -> new Field[]{STUDY,GUARD,AID};
+            case EUROPA -> new Field[]{AID,POWER,SOCIAL};
+            case EXCHANGE -> calling.guard()?new Field[]{GUARD,SOCIAL}:new Field[]{TRADE,SOCIAL};
+            case BANKER -> new Field[]{TRADE,SOCIAL};
+            case LOCAL -> new Field[]{MAKE,AID,SOCIAL};
+        };
+        var book=owner.expressionBook();
+        Field job=vocation(calling);
+        Field favorite=Field.of(book.getCompound("Interests").getString("Favorite"));
+        Field best=null;
+        int highest=Integer.MIN_VALUE;
+        for (int i=-1;i<customs.length;i++) {
+            Field f=i<0?job:customs[i];
+            if (f==null || f==previous) continue;
+            int score=trait(f,book)+(f==job?34:i==0?18:0)+(f==favorite?45:0);
+            if (f==AID) score+=owner.family.level("获救")*9;
+            if (f==POWER) score+=owner.family.level("失压")*9;
+            if (f==STUDY) score+=owner.family.level("出师")*9;
+            if (f==TRADE) score+=owner.family.level("供货")*9;
+            if (score>highest) {best=f;highest=score;}
+        }
+        return best;
+    }
+
+    private void start(CompoundTag plan,Field field,String why) {
+        plan.putString("Field",field.name());
+        plan.putString("Reason",why);
+        plan.putInt("Days",0);
+        plan.putInt("Target",3+(owner.character.patience()>=65?1:0));
+        plan.remove("Setback");
+        plan.remove("Other");
+        plan.remove("OtherDays");
+    }
+
+    private CompoundTag plan() {
+        var book=owner.expressionBook();
+        var p=book.getCompound(KEY);
+        boolean valid=p.contains("Field",Tag.TAG_STRING) && Field.of(p.getString("Field"))!=null
+                && p.getInt("Target")>=3 && p.getInt("Target")<=4 && p.getInt("Days")>=0 && p.getInt("Days")<p.getInt("Target");
+        if (!valid || p.getBoolean("Local")) {
+            var calling=owner.identity().calling;
+            var culture=calling.culture();
+            // A temporary workshop view may see a resident before its own server brain has run.
+            if (valid && p.getBoolean("Local") && culture==NpcCalling.Custom.LOCAL) return p;
+            var initial=choose(calling,null);
+            start(p,initial,initial==vocation(calling)?"想把本职练好":"从自己的兴趣出发");
+            if (culture==NpcCalling.Custom.LOCAL) p.putBoolean("Local",true);
+            else p.remove("Local");
+            book.put(KEY,p);
+        }
+        return p;
+    }
+
+    Field focus() {return Field.of(plan().getString("Field"));}
+
+    private boolean discouraged(CompoundTag p) {
+        return p.contains("Setback") && now()>=p.getLong("Setback") && now()-p.getLong("Setback")<DAY;
+    }
+
+    double cost(Field task) {
+        if (task==null || owner.speaker().isBaby() || owner.speaker().level().isClientSide) return 0;
+        var p=plan();
+        double experience=p.contains("Achieved") && p.getCompound("Achieved").contains(task.name())?.35:0;
+        if (!task.name().equals(p.getString("Field"))) return -experience;
+        // A setback before the first success can put a novice off. A practised worker
+        // becomes more hesitant but retains some preference and all completed days.
+        if (discouraged(p)) return (p.getInt("Days")==0?.35:-.55)-experience;
+        return -Math.min(1.5,.75+.15*p.getInt("Days")+experience);
+    }
+
+    // Use game time, never daylight or elapsed wall time. Distinct callbacks for the same
+    // batch, repeated meetings, reloads and skipped days cannot finish an ambition.
+    void practice(Field field,boolean success) {
+        if (owner.speaker().isBaby() || owner.speaker().level().isClientSide) return;
+        var p=plan();
+        long day=Math.floorDiv(now(),DAY);
+        boolean current=field.name().equals(p.getString("Field"));
+        if (!success) {
+            if (current && !discouraged(p)) p.putLong("Setback",now());
+            return;
+        }
+        if (current) p.remove("Setback");
+        if (p.contains("Day") && p.getLong("Day")>=day) return;
+        if (!current) {
+            // Passing the time at a post or chatting never displaces a chosen vocation.
+            if (field==SOCIAL || field==GUARD || p.contains("Tried") && p.getLong("Tried")>=day) return;
+            int count=field.name().equals(p.getString("Other"))?p.getInt("OtherDays")+1:1;
+            p.putLong("Tried",day);
+            p.putString("Other",field.name());
+            p.putInt("OtherDays",count);
+            if (count<4) return;
+            start(p,field,"多次亲手做过，决定改学"+field.label);
+        }
+        p.putLong("Day",day);
+        p.remove("Other");
+        p.remove("OtherDays");
+        int days=p.getInt("Days")+1;
+        p.putInt("Days",days);
+        if (days<p.getInt("Target")) return;
+        var completed=p.getCompound("Achieved");
+        completed.putInt(field.name(),Math.min(10000,completed.getInt(field.name())+1));
+        p.put("Achieved",completed);
+        owner.family.record("AMBITION",null);
+        start(p,choose(owner.identity().calling,field),"完成了"+field.label+"心愿，想再学一门");
+    }
+
+    // A conversation discloses an interest, not skill, stock, a promise or an assignment.
+    void hear(NpcSocial other,CompoundTag tie) {
+        if (owner.speaker().isBaby() || other.speaker().isBaby() || owner.speaker().distanceToSqr(other.speaker())>9
+                || !owner.friend(other.speaker().getUUID()) || !other.friend(owner.speaker().getUUID())
+                || owner.waryOf(other.speaker().getUUID()) || other.waryOf(owner.speaker().getUUID())) return;
+        var note=new CompoundTag();
+        note.putString("Field",other.ambition.focus().name());
+        note.putLong("At",now());
+        note.putString("World",world());
+        note.putString("Group",owner.identity().civic.scope());
+        tie.put("Discussed",note);
+    }
+
+    Field heard(UUID who) {
+        var tie=owner.expressionBook().getCompound("Bonds").getCompound(who.toString());
+        if (!tie.contains("Discussed") || tie.getBoolean("Lost")) return null;
+        var note=tie.getCompound("Discussed");
+        if (now()<note.getLong("At") || now()-note.getLong("At")>=7*DAY
+                || !world().equals(note.getString("World")) || !owner.identity().civic.scope().equals(note.getString("Group"))
+                || !owner.friend(who) || owner.waryOf(who) || owner.promises.unreliable(who)) return null;
+        return Field.of(note.getString("Field"));
+    }
+
+    double company(UUID who,boolean trade) {
+        Field own=focus();
+        if (trade && (own==TRADE || own==DELIVER)) return 1.25;
+        if (own==SOCIAL) return 1;
+        Field friend=heard(who);
+        if (friend==null) return 0;
+        if (friend==own || own==STUDY) return 1;
+        return complementary(own,friend)?1.5:0;
+    }
+
+    private static boolean complementary(Field a,Field b) {
+        return switch(a) {
+            case FARM,MAKE -> b==DELIVER || b==TRADE;
+            case DELIVER,TRADE -> b==FARM || b==MAKE;
+            case POWER,GUARD -> b==AID;
+            case AID -> b==GUARD || b==POWER;
+            default -> false;
+        };
+    }
+
+    double partnerCost(UUID lead,Field task) {
+        if (lead==null || lead.equals(owner.speaker().getUUID()) || task==null || owner.speaker().isBaby()) return 0;
+        Field other=heard(lead);
+        if (other==null) return 0;
+        if (task==other) return -.3;
+        return complementary(task,other)?-.5:0;
+    }
+
+    String summary() {
+        var p=plan();
+        Field field=Field.of(p.getString("Field"));
+        String wish=switch(field) {
+            case AID -> "照护受伤的同伴";
+            case DELIVER -> "把补给送到需要的人手上";
+            case MAKE -> "独立完成制作";
+            case TRADE -> "促成更多物资交换";
+            case FARM -> "照料庄稼";
+            case POWER -> "备好零件，维护设备";
+            case GUARD -> "守望周围的动静";
+            case STUDY -> "和同伴切磋手艺";
+            case SOCIAL -> "常常探望朋友";
+            case EXPLORE -> "走熟出行的路";
+            case GATHER -> "亲手采集材料";
+        };
+        return "志向 "+wish+"（已践行 "+p.getInt("Days")+"/"+p.getInt("Target")+" 天）"
+                +(discouraged(p)?"，受挫后想先缓一缓":"，"+p.getString("Reason"));
+    }
+}

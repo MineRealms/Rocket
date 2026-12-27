@@ -32,6 +32,7 @@ public final class NpcLife {
     private IntConsumer fed;
     private boolean machine, duty;
     private BlockPos interest;
+    private String interestKind;
     private long expires;
     private java.util.UUID visitor;
     private Runnable recheckVisit;
@@ -670,7 +671,8 @@ public final class NpcLife {
         if (trade && data().getString("ShortagePlan").equals("TRADE")) bonus+=5;
         if (trade) bonus += (phase.equals("理货") ? 8 : 5) + (social.logistics()?2:0)
                 + social.family.level("供货")*.35;
-        return bonus+social.calling.priority(peer.self,trade,phase)
+        return bonus+social.ambition.company(peer.self.getUUID(),trade)
+                +social.calling.priority(peer.self,trade,phase)
                 +social.promises.priority(peer.self.getUUID(),trade);
     }
 
@@ -756,7 +758,8 @@ public final class NpcLife {
         boolean told = peer.listen(this);
         // Workshop cultures consult an experienced friend before optional barter. Hunger,
         // a pending repayment and a concrete resupply request keep priority.
-        if (social.calling.seeksLesson() && quantity()>0 && peer.quantity()>0
+        if ((social.calling.seeksLesson() || social.ambition.focus()==NpcCharacter.Field.STUDY)
+                && quantity()>0 && peer.quantity()>0
                 && !social.promises.preparing() && !peer.social.promises.preparing() && peer.teach(this)) return;
         if (!exchange(peer)) {
             if (teach(peer) || peer.teach(this)) return;
@@ -817,10 +820,10 @@ public final class NpcLife {
         self.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, 40, 35);
     }
 
-    private void enjoy(BlockPos target) {
+    private void enjoy(BlockPos target,String activity) {
         var d = data();
         look(target);
-        did(switch (d.getString("Hobby")) {
+        did(switch (activity) {
             case "园艺" -> "观察花草";
             case "读书" -> "看书";
             default -> "观摩工艺";
@@ -888,18 +891,30 @@ public final class NpcLife {
             did("独自平复心情");
             return;
         }
+        // Alternate a personal project with the existing hobby. The usual leisure and
+        // vision checks still apply. Looking at a crop is never credited as farming.
+        boolean leisure=!duty && (phase.equals("闲趣") || phase.equals("研习"));
+        boolean project=leisure && d.getBoolean("Project");
+        if (leisure) d.putBoolean("Project",!project);
+        if (project) {
+            var focus=social.ambition.focus();
+            if (focus==NpcCharacter.Field.GUARD) hobby="瞭望";
+            if (focus==NpcCharacter.Field.MAKE || focus==NpcCharacter.Field.POWER
+                    || focus==NpcCharacter.Field.FARM || focus==NpcCharacter.Field.STUDY) hobby=focus.hobby;
+        }
         if (!duty && !hobby.equals("交游") && !hobby.equals("瞭望")) {
             var center = self.blockPosition();
             // One small, loaded, level patch. No block entity or chest search.
             for (var p : BlockPos.withinManhattan(center, 4, 1, 4)) {
                 if (p.distSqr(center) > 20 || !matches(level, p, hobby) || !visible(level, p)) continue;
-                if (center.distSqr(p) <= REACH_SQ) enjoy(p);
+                if (center.distSqr(p) <= REACH_SQ) enjoy(p,hobby);
                 else {
                     look(p);
                     visitor = null;
                     recheckVisit=null;
                     marketVisit=false;
                     interest = p.immutable();
+                    interestKind=hobby;
                     expires = now() + 90;
                     did("留意附近的兴趣点");
                 }
@@ -912,6 +927,7 @@ public final class NpcLife {
         var point = self.getEyePosition().add(direction.scale(4));
         self.getLookControl().setLookAt(point.x, point.y, point.z, 55, 30);
         did(duty || hobby.equals("瞭望") ? "观察周围" : "四处张望");
+        if (duty || hobby.equals("瞭望")) social.ambition.practice(NpcCharacter.Field.GUARD,true);
         if (hobby.equals("瞭望")) social.relax(2);
     }
 
@@ -920,6 +936,7 @@ public final class NpcLife {
         canStroll = allowed;
         return new Goal() {
             private BlockPos destination;
+            private String activity;
             private java.util.UUID contact;
             private Runnable recheck;
             private boolean atMarket;
@@ -938,7 +955,7 @@ public final class NpcLife {
                 return self.level() instanceof ServerLevel level && now() < expires && !duty && !self.isPassenger()
                         && !self.isSleeping() && self.getTarget() == null && self.hurtTime == 0
                         && allowed.getAsBoolean() && !resting()
-                        && (contact == null ? (atMarket?samePost(destination):matches(level, destination, data().getString("Hobby"))) && visible(level, destination)
+                        && (contact == null ? (atMarket?samePost(destination):matches(level, destination, activity)) && visible(level, destination)
                             : level.getEntity(contact) instanceof PathfinderMob other && other.isAlive()
                             && !other.isSleeping() && other.getTarget() == null && self.hasLineOfSight(other)
                             && other.blockPosition().distSqr(destination) <= 1);
@@ -947,6 +964,7 @@ public final class NpcLife {
             @Override public boolean canUse() {
                 if (interest == null || !self.getNavigation().isDone()) return false;
                 destination = interest;
+                activity=interestKind;
                 contact = visitor;
                 recheck=recheckVisit;
                 recheckVisit=null;
@@ -985,7 +1003,7 @@ public final class NpcLife {
                     } else if (atMarket) {
                         did("回访兑换摊位");
                         social.practiced("TRAVEL",true);
-                    } else enjoy(destination);
+                    } else enjoy(destination,activity);
                 }
                 recheck=null;
                 path = null;

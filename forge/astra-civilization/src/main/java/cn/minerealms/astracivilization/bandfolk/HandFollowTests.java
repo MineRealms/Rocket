@@ -230,7 +230,7 @@ public final class HandFollowTests {
         });
     }
 
-    @GameTest(template = "hand_meadow", batch = "bandfolk_follow_damage", timeoutTicks = 120)
+    @GameTest(template = "hand_meadow", batch = "bandfolk_follow_damage", setupTicks = 10, timeoutTicks = 120)
     public static void followsAPlayersAttackAgainstAnOtherwiseIdleMonster(GameTestHelper test) {
         var start = new BlockPos(6, 85, 5);
         floor(test, start.offset(-2, -1, -2), start.offset(3, -1, 2));
@@ -243,12 +243,18 @@ public final class HandFollowTests {
         var district = new ChunkPos(skeleton.blockPosition()).toLong();
         var town = VillageTerritories.get(test.getLevel()).register(district, java.util.Set.of(district));
         skeleton.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        {
+            var nearby=test.getLevel().getEntities(owner,owner.getBoundingBox().inflate(6));
+            test.assertTrue(nearby.contains(hand) && nearby.contains(skeleton)
+                    && test.getLevel().isPositionEntityTicking(hand.blockPosition()),"Follower and target not indexed");
+        }
         test.assertTrue(skeleton.hurt(test.getLevel().damageSources().playerAttack(owner), 1),
                 "The captain could not hit the test skeleton");
         float healthAfterOwnerHit = skeleton.getHealth();
         test.succeedWhen(() -> {
             test.assertTrue(hand.getTarget() == skeleton && skeleton.getHealth() < healthAfterOwnerHit,
-                    "The following farmhand did not join its captain's attack");
+                    "The following farmhand did not join its captain's attack, target="+hand.getTarget()
+                            +", remaining="+skeleton.getHealth()+", ticks="+hand.tickCount);
             test.assertTrue(hand.getAttackAnim(1.0F) > 0, "The farmhand hit without advancing its arm swing");
             test.assertTrue(!town.wanted.containsKey(owner.getUUID()) && !town.wanted.containsKey(hand.getUUID()),
                     "Attacking a monster triggered a village alarm");

@@ -628,21 +628,22 @@ public final class ResidentBehavior {
 
     /** Cheap lookup for pose changes. Never query territory, load chunks or change a duty assignment. */
     @Nullable public static NpcSocial expressionOwner(PathfinderMob mob) {
-        if (mob instanceof ExchangeGuard guard) return guard.social();
-        if (mob instanceof ExchangeMerchant trader) return trader.social();
+        if (mob instanceof ExchangeGuard guard) {
+            var mind=guard.social();
+            mind.culture(()->"EXCHANGE","GUARD");
+            return mind;
+        }
+        if (mob instanceof ExchangeMerchant trader) {
+            var mind=trader.social();
+            mind.culture(()->"EXCHANGE","CLERK");
+            return mind;
+        }
         var resident = of(mob);
         return resident == null || resident.learning == null ? null : resident.learning.social;
     }
 
     @Nullable static NpcSocial social(PathfinderMob mob) {
-        if (mob instanceof ExchangeGuard guard) {
-            guard.social().culture(()->"EXCHANGE","GUARD");
-            return guard.social();
-        }
-        if (mob instanceof ExchangeMerchant trader) {
-            trader.social().culture(()->"EXCHANGE","CLERK");
-            return trader.social();
-        }
+        if (mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant) return expressionOwner(mob);
         var behavior = of(mob);
         if (behavior == null) return null;
         behavior.learning.social.life.duty(behavior.role == Role.GUARD || behavior.role == Role.MACHINE

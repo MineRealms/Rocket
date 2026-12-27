@@ -28,15 +28,35 @@ final class GeneratorCare {
         return tile==null?null:tile.getCapability(ForgeCapabilities.FLUID_HANDLER,face).orElse(null);
     }
 
-    static IFluidHandler dry(ServerLevel level,BlockPos mill,BlockPos at,Direction side,UUID owner) {
-        if (!allowed(level,at,side,owner) || !FactoryGT.allowed(level,mill,owner) || !GridPlan.enabled(level,mill)
-                || !(MetaMachine.getMachine(level,at) instanceof SimpleGeneratorMachine gen)
-                || !gen.getRecipeLogic().isWorkingEnabled() || gen.getRecipeLogic().isWorking()
-                || gen.getRecipeLogic().getProgress()>0 || gen.energyContainer.getEnergyStored()>0) return null;
+    enum State {
+        UNKNOWN("授权、设备或接口无法核实"), STOPPED("发电机已禁用"),
+        WORKING("发电机仍在运转"), BUFFERED("发电端有余电，检查传输和负载"),
+        LOADED("仓内仍有流体，检查燃料种类和启动条件"),
+        UNPROVEN("无法确认空仓电源是本线供电端，检查接线、朝向和其他电源"),
+        DRY("接线已确认，发电机空仓且无余电");
+        final String why;
+        State(String why) { this.why=why; }
+    }
+
+    record Finding(State state,IFluidHandler port) {
+        private Finding(State state) { this(state,null); }
+    }
+
+    static Finding diagnose(ServerLevel level,BlockPos mill,BlockPos at,Direction side,UUID owner) {
+        if (!level.hasChunkAt(mill) || !allowed(level,at,side,owner) || !FactoryGT.allowed(level,mill,owner)
+                || !GridPlan.enabled(level,mill) || !(MetaMachine.getMachine(level,at) instanceof SimpleGeneratorMachine gen))
+            return new Finding(State.UNKNOWN);
+        if (!gen.getRecipeLogic().isWorkingEnabled()) return new Finding(State.STOPPED);
+        if (gen.getRecipeLogic().isWorking() || gen.getRecipeLogic().getProgress()>0) return new Finding(State.WORKING);
+        if (gen.energyContainer.getEnergyStored()>0) return new Finding(State.BUFFERED);
         var tank=port(level,at,side);
-        if (tank==null || tank.getTanks()==0) return null;
-        for (int i=0;i<tank.getTanks();i++) if (!tank.getFluidInTank(i).isEmpty()) return null;
-        return PowerInquiry.linked(level,owner,mill,at)?tank:null;
+        if (tank==null || tank.getTanks()==0) return new Finding(State.UNKNOWN);
+        for (int i=0;i<tank.getTanks();i++) if (!tank.getFluidInTank(i).isEmpty()) return new Finding(State.LOADED);
+        return PowerInquiry.linked(level,owner,mill,at)?new Finding(State.DRY,tank):new Finding(State.UNPROVEN);
+    }
+
+    static IFluidHandler dry(ServerLevel level,BlockPos mill,BlockPos at,Direction side,UUID owner) {
+        return diagnose(level,mill,at,side,owner).port();
     }
 
     static boolean matches(ServerLevel level,BlockPos at,IFluidHandler tank,ItemStack item) {

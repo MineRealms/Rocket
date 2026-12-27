@@ -323,11 +323,8 @@ public final class NpcStoragePath {
 
     private static @Nullable Path path(PathfinderMob mob,BlockPos container,LinkedHashSet<BlockPos> sites) {
         if (sites.isEmpty()) return null;
-        if (mob.getNavigation() instanceof NpcGroundNavigation ground) {
-            if (!container.closerToCenterThan(mob.position(),8)) return ground.workPath(sites);
-            var back = ground.returnPath(sites);
-            if (back != null) return back;
-        }
+        if (mob.getNavigation() instanceof NpcGroundNavigation ground)
+            return ground.workPath(sites, !container.closerToCenterThan(mob.position(),8));
         return mob.getNavigation().createPath(sites,0);
     }
 

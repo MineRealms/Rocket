@@ -5,6 +5,7 @@ import java.util.function.Predicate;
 import net.minecraft.world.level.block.Block;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.level.Level;
@@ -18,6 +19,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     private static final double MAX_STEP_DOWN = 1.25;
     private BlockPos lastFooting, intended;
     private double groundedY;
+    private boolean roundTrip;
     private final NpcSpatial spatial = new NpcSpatial();
 
     private final @Nullable Predicate<Block> avoid;
@@ -38,12 +40,33 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     // Short follow ranges on shopkeepers are a poor limit for a trip to a known store.
     // Keep the existing node budget; only expand the range for a specific work destination.
     public @Nullable Path workPath(Set<BlockPos> destinations) {
+        return workPath(destinations, true);
+    }
+
+    @Nullable Path workPath(Set<BlockPos> destinations, boolean extended) {
         var back = returnPath(destinations);
-        return back != null ? back : createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4);
+        if (back != null) return back;
+        // Ordinary errands must allow the worker back out. Keep rescue and
+        // combat on vanilla's directional search, and keep its node budget.
+        roundTrip = true;
+        try {
+            return extended ? createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4)
+                    : createPath(destinations, 0);
+        } finally {
+            roundTrip = false;
+        }
     }
 
     public @Nullable Path returnPath(Set<BlockPos> destinations) {
         return spatial.reverse(mob, destinations, avoid);
+    }
+
+    @Nullable CompoundTag example(BlockPos from, BlockPos to) {
+        return spatial.passages.example(mob, from, to);
+    }
+
+    boolean matches(BlockPos from, BlockPos to, CompoundTag form) {
+        return spatial.passages.matches(mob, from, to, form, avoid, spatial);
     }
 
     // The same short-lived edge veto as a failed step. Never penalise a whole
@@ -75,6 +98,9 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                         if (floor - getFloorLevel(destination) > MAX_STEP_DOWN) continue;
                     }
                     if (spatial.avoids(NpcGroundNavigation.this.level, origin, destination)) continue;
+                    if (roundTrip && (spatial.avoids(NpcGroundNavigation.this.level, destination, origin)
+                            || NpcSpatial.hazard(level.getBlockState(destination))
+                            || NpcSpatial.hazard(level.getBlockState(destination.below())))) continue;
                     neighbors[accepted++] = candidate;
                 }
                 return accepted;

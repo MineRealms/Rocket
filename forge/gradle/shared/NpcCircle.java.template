@@ -75,7 +75,8 @@ final class NpcCircle {
     // The existing shortlist of up to four eligible friends is also used for leisure.
     boolean wantsGathering() {
         var d=social.expressionBook();
-        return (social.character.sociable()>=65 || social.life.hobby().equals("交游"))
+        return (social.character.sociable()>=65 || social.life.hobby().equals("交游")
+                || social.ambition.focus()==NpcCharacter.Field.SOCIAL)
                 && now()>=d.getLong("NextGathering") && social.life.canGather() && !social.seeksComfort();
     }
 

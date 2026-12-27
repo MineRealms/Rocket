@@ -148,6 +148,21 @@ public final class HandFormationTests {
     @GameTest(template = "hand_meadow", batch = "bandfolk_crossfire", timeoutTicks = 80)
     public static void archerHoldsFireWhenAnAllyStepsAcrossTheArc(GameTestHelper test) {
         var center = court(test);
+        // Draw time advances only in an entity-ticking section. The arena may
+        // straddle the edge of the generated test structure.
+        var level=test.getLevel();
+        var chunks=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
+        var claimed=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
+        for (var pos:List.of(center,center.east(5).north(2),center.east(10))) {
+            var chunk=new net.minecraft.world.level.ChunkPos(pos);
+            if (chunks.add(chunk) && level.setChunkForced(chunk.x,chunk.z,true)) claimed.add(chunk);
+        }
+        test.startSequence().thenWaitUntil(()->test.assertTrue(chunks.stream().allMatch(c->
+                level.isPositionEntityTicking(c.getMiddleBlockPosition(center.getY())) && level.areEntitiesLoaded(c.toLong())),
+                "Inactive archer range")).thenExecute(()->draw(test,center,claimed));
+    }
+
+    private static void draw(GameTestHelper test, BlockPos center, java.util.Set<net.minecraft.world.level.ChunkPos> claimed) {
         var band = band(test);
         var archer = defender(test, center, band);
         var crossing = defender(test, center.east(5).north(2), band);
@@ -161,7 +176,12 @@ public final class HandFormationTests {
             crossing.setDeltaMovement(0, 0, .7);
             test.assertTrue(archer.getTicksUsingItem() >= 16 && !combat.shoot(test.getLevel(), target)
                             && archer.valuables.countItem(Items.ARROW) == 3 && bow.getDamageValue() == 0
-                            && !archer.isUsingItem(), "A crossing ally did not interrupt the release");
+                            && !archer.isUsingItem(), "A crossing ally did not interrupt the release, draw="+archer.getTicksUsingItem()
+                            +", arrows="+archer.valuables.countItem(Items.ARROW)+", damage="+bow.getDamageValue());
+            archer.discard();
+            crossing.discard();
+            target.discard();
+            for (var c:claimed) test.getLevel().setChunkForced(c.x,c.z,false);
             test.succeed();
         });
     }

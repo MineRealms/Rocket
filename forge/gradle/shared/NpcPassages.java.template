@@ -1,0 +1,260 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Set;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * One traveller's recent foot contacts. Revisiting a junction keeps both arms.
+ * Never joins two cells by proximity, never uses a planned node as evidence.
+ */
+final class NpcPassages {
+    private static final int LIMIT = 36, TTL = 600;
+    private final LinkedHashMap<BlockPos, Landing> map = new LinkedHashMap<>();
+    private Landing last;
+    private long contact;
+    private int sequence, recorded;
+
+    private static final class Landing {
+        final BlockPos pos;
+        final ArrayList<Link> links = new ArrayList<>(2);
+        // Scratch for one synchronous search. Each position is checked at most once.
+        Landing previous;
+        int visit;
+        long visited;
+        int cost;
+        boolean checked, closed;
+        double floor;
+
+        Landing(BlockPos pos) { this.pos = pos.immutable(); }
+
+        void link(Landing next, long now, boolean crossed) {
+            for (var link : links) {
+                if (link.next != next) continue;
+                link.seen = now;
+                if (crossed) link.crossed = now;
+                return;
+            }
+            links.add(new Link(next, now, crossed));
+        }
+    }
+
+    private static final class Link {
+        final Landing next;
+        long seen, crossed;
+        Link(Landing next, long now, boolean crossed) {
+            this.next = next;
+            this.seen = now;
+            this.crossed = crossed ? now : -TTL;
+        }
+    }
+
+    void walked(Level level, BlockPos pos) {
+        long now = level.getGameTime();
+        if (now < contact || now - contact > TTL) {
+            map.clear();
+            last = null;
+        }
+        if (last != null && last.pos.equals(pos)) { contact = now; return; }
+        var here = map.remove(pos);
+        if (here == null) {
+            if (map.size() == LIMIT) {
+                var oldest = map.values().iterator().next();
+                map.remove(oldest.pos);
+                for (var edge : oldest.links) edge.next.links.removeIf(link -> link.next == oldest);
+            }
+            here = new Landing(pos);
+        }
+        map.put(here.pos, here);
+        // A move over an unloaded section, a fall or a teleport is not a corridor.
+        if (last != null && now - contact <= 20 && Math.abs(pos.getY() - last.pos.getY()) <= 1
+                && Math.abs(pos.getX() - last.pos.getX()) + Math.abs(pos.getZ() - last.pos.getZ()) == 1) {
+            last.link(here, now, true);
+            here.link(last, now, false);
+        }
+        here.visit = ++sequence;
+        here.visited = now;
+        last = here;
+        contact = now;
+    }
+
+    private static boolean clear(Mob mob, Landing node, @Nullable Predicate<Block> avoid) {
+        var level = mob.level();
+        var at = node.pos;
+        if (node.checked) return Double.isFinite(node.floor);
+        node.checked = true;
+        node.floor = Double.NaN;
+        if (!NpcSpatial.footing(level, at) || !mob.isWithinRestriction(at)
+                || avoid != null && (avoid.test(level.getBlockState(at).getBlock())
+                || avoid.test(level.getBlockState(at.below()).getBlock()))) return false;
+        double y = WalkNodeEvaluator.getFloorLevel(level, at);
+        var center = Vec3.atBottomCenterOf(at).with(Direction.Axis.Y, y);
+        var bounds = mob.getBoundingBox().move(center.subtract(mob.position()));
+        if (level.getBlockCollisions(mob, bounds).iterator().hasNext()) return false;
+        node.floor = y;
+        return true;
+    }
+
+    // Check the swept body in both directions. In particular a door may close
+    // or swing across our axis while leaving the block centre unoccupied.
+    private static boolean crosses(Mob mob, Landing from, Landing to) {
+        if (Math.abs(from.floor - to.floor) > 1.125) return false;
+        var a = from.pos;
+        var b = to.pos;
+        var high = Vec3.atBottomCenterOf(a).with(Direction.Axis.Y, Math.max(from.floor, to.floor));
+        var body = mob.getBoundingBox().move(high.subtract(mob.position()))
+                .expandTowards(b.getX() - a.getX(), 0, b.getZ() - a.getZ());
+        return !mob.level().getBlockCollisions(mob, body).iterator().hasNext();
+    }
+
+    // On a tie prefer landings over narrow spans and open thresholds. Edges
+    // personally crossed both ways require less caution than a first return.
+    private static int exposure(Level level, BlockPos a, BlockPos b) {
+        if (level.getBlockState(b).is(BlockTags.DOORS)) return 3;
+        if (a.getY() != b.getY() || level.getBlockState(b.below()).is(BlockTags.STAIRS)) return 1;
+        var side = a.getX() == b.getX() ? Direction.EAST : Direction.SOUTH;
+        var left = b.below().relative(side);
+        var right = b.below().relative(side.getOpposite());
+        if (!level.hasChunkAt(left) || !level.hasChunkAt(right)) return 4;
+        return level.isEmptyBlock(left) && level.isEmptyBlock(right) ? 2 : 0;
+    }
+
+    // The only transferable pattern is a short, straight, actually walked
+    // approach. Encode relative rises and structural features, never a path
+    // to execute. Turns, irregular steps and other shelf heights need a trial.
+    private static int length(BlockPos from, BlockPos to) {
+        if (from.getX() != to.getX() && from.getZ() != to.getZ()) return 0;
+        int n = Math.abs(from.getX() - to.getX()) + Math.abs(from.getZ() - to.getZ());
+        return n >= 4 && n <= 10 ? n : 0;
+    }
+
+    private static Direction towards(BlockPos from, BlockPos to) {
+        if (from.getX() != to.getX()) return from.getX() < to.getX() ? Direction.EAST : Direction.WEST;
+        return from.getZ() < to.getZ() ? Direction.SOUTH : Direction.NORTH;
+    }
+
+    @Nullable CompoundTag example(Mob mob, BlockPos from, BlockPos to) {
+        int distance = length(from, to);
+        var level = mob.level();
+        if (distance == 0 || last == null || recorded == sequence || !mob.onGround()
+                || contact > level.getGameTime() || level.getGameTime() - contact > 20
+                || !level.hasChunkAt(to) || !last.pos.equals(NpcSpatial.feet(mob))
+                || last.pos.getY() != to.getY() || last.pos.distSqr(to) > 4) return null;
+        var dir = towards(from, to);
+        int count = distance - (int)Math.sqrt(last.pos.distSqr(to));
+        if (count < 3 || !from.relative(dir, count).atY(to.getY()).equals(last.pos)) return null;
+        var steps = new byte[count];
+        Landing at = last;
+        boolean distinct = false;
+        for (int i = count - 1; i >= 0; i--) {
+            Landing prior = null;
+            for (var edge : at.links)
+                if (edge.next.visit == at.visit - 1 && edge.seen == at.visited
+                        && edge.next.pos.relative(dir).atY(at.pos.getY()).equals(at.pos)) prior = edge.next;
+            if (prior == null || !level.hasChunkAt(at.pos) || !level.hasChunkAt(prior.pos)) return null;
+            int kind = exposure(level, prior.pos, at.pos);
+            if (kind > 3) return null;
+            if (kind != 0) distinct = true;
+            steps[i] = (byte)(4 * (at.pos.getY() - prior.pos.getY() + 1) + kind);
+            at = prior;
+        }
+        if (!distinct || !at.pos.equals(from)) return null;
+        recorded = sequence;
+        var form = new CompoundTag();
+        form.putLong("Start", from.asLong());
+        form.putLong("Dest", to.asLong());
+        form.putString("Fixture", BuiltInRegistries.BLOCK.getKey(level.getBlockState(to).getBlock()).toString());
+        form.putByteArray("Steps", steps);
+        return form;
+    }
+
+    boolean matches(Mob mob, BlockPos from, BlockPos to, CompoundTag form,
+                    @Nullable Predicate<Block> avoid, NpcSpatial memory) {
+        var level = mob.level();
+        var origin = BlockPos.of(form.getLong("Start"));
+        var goal = BlockPos.of(form.getLong("Dest"));
+        int distance = length(from, to);
+        if (distance == 0 || length(origin, goal) != distance || goal.equals(to)
+                || to.getY() - from.getY() != goal.getY() - origin.getY()
+                || !from.equals(NpcSpatial.feet(mob)) || !level.hasChunkAt(to)
+                || !form.getString("Fixture").equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(to).getBlock()).toString()))
+            return false;
+        var steps = form.getByteArray("Steps");
+        if (steps.length < Math.max(3, distance - 2) || steps.length > distance) return false;
+        var prior = new Landing(from);
+        if (!clear(mob, prior, avoid)) return false;
+        var dir = towards(from, to);
+        for (int code : steps) {
+            if (code < 0 || code >= 12) return false;
+            var at = new Landing(prior.pos.relative(dir).above(code / 4 - 1));
+            if (!clear(mob, at, avoid) || exposure(level, prior.pos, at.pos) != code % 4
+                    || !crosses(mob, prior, at) || memory.avoids(level, prior.pos, at.pos)
+                    || memory.avoids(level, at.pos, prior.pos)) return false;
+            prior = at;
+        }
+        if (prior.pos.getY() != to.getY() || !(level instanceof ServerLevel server)
+                || !(mob instanceof PathfinderMob worker)) return false;
+        var eyes = Vec3.atBottomCenterOf(prior.pos).with(Direction.Axis.Y, prior.floor + mob.getEyeHeight());
+        return NpcStoragePath.canReachFrom(server, worker, to, eyes);
+    }
+
+    @Nullable Path find(Mob mob, Set<BlockPos> sites, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
+        var level = mob.level();
+        long now = level.getGameTime();
+        if (map.size() < 3 || now < contact || now - contact > TTL || !mob.onGround()
+                || mob.getBbWidth() > 1 || mob.getBbHeight() > 2 || mob.isPassenger() || mob.isInWater()) return null;
+        var start = map.get(NpcSpatial.feet(mob));
+        if (start == null || sites.contains(start.pos) || Collections.disjoint(map.keySet(), sites)) return null;
+        for (var node : map.values()) {
+            node.previous = null;
+            node.closed = node.checked = false;
+            node.cost = Integer.MAX_VALUE;
+        }
+        if (!clear(mob, start, avoid)) return null;
+        start.cost = 0;
+        while (true) {
+            Landing at = null;
+            for (var node : map.values()) {
+                if (!node.closed && node.cost < (at == null ? Integer.MAX_VALUE : at.cost)) at = node;
+            }
+            if (at == null) return null;
+            if (sites.contains(at.pos)) {
+                var nodes = new ArrayList<Node>();
+                for (var step = at; step != null; step = step.previous)
+                    nodes.add(new Node(step.pos.getX(), step.pos.getY(), step.pos.getZ()));
+                if (nodes.size() < 3 || nodes.size() - 1 > 2 * NpcSpatial.cost(mob.position(), at.pos) + 6) return null;
+                Collections.reverse(nodes);
+                return new Path(nodes, at.pos, true);
+            }
+            at.closed = true;
+            for (var link : at.links) {
+                var next = link.next;
+                if (next.closed || now - link.seen > TTL || next.cost <= at.cost + 10
+                        || !clear(mob, next, avoid) || memory.avoids(level, at.pos, next.pos)
+                        || memory.avoids(level, next.pos, at.pos) || !crosses(mob, at, next)) continue;
+                int rank = at.cost + 10 + exposure(level, at.pos, next.pos) + (now - link.crossed > TTL ? 2 : 0);
+                if (rank < next.cost) {
+                    next.cost = rank;
+                    next.previous = at;
+                }
+            }
+        }
+    }
+}

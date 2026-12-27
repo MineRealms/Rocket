@@ -79,7 +79,8 @@ final class GeneratorChecks {
         t.onEachTick(()->{
             if (!observed[0] && job.getBoolean("Blackout")) {
                 t.assertTrue(sink.countItem(wire.getItem())==10 && raw.countItem(Items.COPPER_INGOT)==3,"Premature debit");
-                t.assertTrue(GeneratorCare.dry(l,mill,source,Direction.UP,b.commander)==null,"Disconnected generator accepted");
+                t.assertTrue(GeneratorCare.diagnose(l,mill,source,Direction.UP,b.commander).state()==GeneratorCare.State.UNPROVEN
+                                && GeneratorCare.dry(l,mill,source,Direction.UP,b.commander)==null,"Disconnected generator accepted");
                 if (relay) {
                     for (var p:BlockPos.betweenClosed(booth.offset(-1,0,-1),booth.offset(1,2,1)))
                         if (!p.equals(booth) && !p.equals(booth.above())) l.setBlockAndUpdate(p,Blocks.GLASS.defaultBlockState());
@@ -104,6 +105,7 @@ final class GeneratorChecks {
             t.assertTrue(!job.getBoolean("Active") && sink.countItem(wire.getItem())==16,
                     Arrays.toString(observed)+" "+job.getString("Reason")+" "+job.getString("FuelReport")
                     +" "+book.getCompound("ResponseLog")+" "+job.getCompound("A").getString("Message"));
+            t.assertTrue(job.getString("SupplyChain").contains("接线已确认"),"Missing live diagnosis "+job.getString("SupplyChain"));
             t.assertTrue(id.equals(job.getUUID("Id")) && observed[0] && observed[1] && observed[2]
                     && raw.isEmpty() && stock.isEmpty() && worker.jobs.freight.isEmpty(),"Invalid cycle "+Arrays.toString(observed));
             t.assertTrue(book.getCompound("ResponseLog").getLong("FuelMB")==1000

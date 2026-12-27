@@ -13,6 +13,7 @@ import net.minecraft.world.entity.Entity;
 public final class NpcDeliberation {
     private static final String KEY="AstraDeliberation";
     private static final int HORIZON=24000;
+    private static final int LONG_TERM=14*HORIZON, ARCHIVE_LIMIT=12;
     private NpcDeliberation() {}
 
     private static CompoundTag data(Entity actor) {
@@ -42,8 +43,17 @@ public final class NpcDeliberation {
         long now=actor.level().getGameTime();
         String current=!d.contains("Choice") || !recent(now,d.getLong("Since"),450)
                 ? "我现在没有紧急安排。" : "我在"+d.getString("Choice")+"。"+d.getString("Why");
-        if (d.contains("RecallAt") && recent(now,d.getLong("RecallAt"),600))
-            current+=" 刚才中断了，我已经重新核对过原任务。";
+        if (d.contains("RecallAt") && recent(now,d.getLong("RecallAt"),600)) {
+            long days=d.getLong("Delayed")/HORIZON;
+            current+=days>0?" 中断了 "+days+" 天，我已重新核对原任务。":" 刚才中断了，我已经重新核对过原任务。";
+        }
+        int waiting=0;
+        for (var key:new String[]{"Paused","Deferred"}) {
+            if (!d.contains(key)) continue;
+            for (var raw:d.getList(key,Tag.TAG_COMPOUND))
+                if (valid((CompoundTag)raw,now)) waiting++;
+        }
+        if (waiting>0) current+=" 还记着 "+waiting+" 处中断的工作，接手前要再看现场。";
         if (d.contains("Learning") && recent(now,d.getLong("Learned"),2400))
             current+=" "+d.getString("Learning");
         if (actor.getPersistentData().contains("AstraAfterAction")) {
@@ -72,9 +82,40 @@ public final class NpcDeliberation {
         row.putLong("When",actor.level().getGameTime());
         int old=index(rows,row.getString("Goal"),row.getLong("Site"),row.getString("Dimension"),row.getString("Origin"),row.getLong("When"));
         if (old>=0) rows.remove(old);
-        while (rows.size()>=4) rows.remove(0);
+        var archive=d.getList("Deferred",Tag.TAG_COMPOUND);
+        long now=row.getLong("When");
+        for (int i=archive.size()-1;i>=0;i--) {
+            var oldRow=archive.getCompound(i);
+            if (!valid(oldRow,now) || same(oldRow,row)) archive.remove(i);
+        }
+        while (rows.size()>=4) {
+            var displaced=(CompoundTag)rows.remove(0);
+            if (!durable(displaced) || !valid(displaced,now)) continue;
+            while (archive.size()>=ARCHIVE_LIMIT) archive.remove(0);
+            archive.add(displaced);
+        }
+        if (archive.isEmpty()) d.remove("Deferred");
+        else d.put("Deferred",archive);
         rows.add(row);
         d.put("Paused",rows);
+    }
+
+    // A hazard is transient. Only actual work can outlive the first day, and only
+    // a fresh offer can revive it. There are no timers or background world scans.
+    private static boolean durable(CompoundTag row) {
+        return switch (row.getString("Goal")) {
+            case "REPAIR","SUPPLY","MAKE","HAUL","DELIVER","OBSTRUCTION","GATHER" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean same(CompoundTag a,CompoundTag b) {
+        return a.getLong("Site")==b.getLong("Site") && a.getString("Goal").equals(b.getString("Goal"))
+                && a.getString("Dimension").equals(b.getString("Dimension")) && a.getString("Origin").equals(b.getString("Origin"));
+    }
+
+    private static boolean valid(CompoundTag row,long now) {
+        return recent(now,row.getLong("When"),durable(row)?LONG_TERM:HORIZON);
     }
 
     private static int index(ListTag rows,String goal,long site,String world,String origin,long now) {
@@ -82,7 +123,7 @@ public final class NpcDeliberation {
             var row=rows.getCompound(i);
             if (site==row.getLong("Site") && goal.equals(row.getString("Goal"))
                     && origin.equals(row.getString("Origin")) && world.equals(row.getString("Dimension"))
-                    && recent(now,row.getLong("When"),HORIZON)) return i;
+                    && valid(row,now)) return i;
         }
         return -1;
     }
@@ -91,23 +132,33 @@ public final class NpcDeliberation {
         var root=actor.getPersistentData();
         if (!root.contains(KEY)) return false;
         var d=root.getCompound(KEY);
-        if (!d.contains("Paused")) return false;
-        var rows=d.getList("Paused",Tag.TAG_COMPOUND);
+        if (consume) {
+            d.remove("RecallAt");
+            d.remove("PriorNeed");
+            d.remove("PriorCount");
+        }
+        if (!d.contains("Paused") && !d.contains("Deferred")) return false;
         long now=actor.level().getGameTime();
-        int i=index(rows,goal,site.asLong(),actor.level().dimension().location().toString(),origin,now);
+        String world=actor.level().dimension().location().toString();
+        String bucket="Paused";
+        var rows=d.getList(bucket,Tag.TAG_COMPOUND);
+        int i=index(rows,goal,site.asLong(),world,origin,now);
+        if (i<0 && d.contains("Deferred")) {
+            bucket="Deferred";
+            rows=d.getList(bucket,Tag.TAG_COMPOUND);
+            i=index(rows,goal,site.asLong(),world,origin,now);
+        }
         if (i>=0 && consume) {
             var prior=rows.getCompound(i);
             d.putString("PreviousStep",prior.getString("Action"));
             d.putString("PreviousCause",prior.getString("Reason"));
             d.putLong("Delayed",now-prior.getLong("When"));
-            d.remove("PriorNeed");
-            d.remove("PriorCount");
             if (prior.contains("Need")) {
                 d.putString("PriorNeed",prior.getString("Need"));
                 d.putInt("PriorCount",prior.getInt("Missing"));
             }
             rows.remove(i);
-            if (rows.isEmpty()) d.remove("Paused");
+            if (rows.isEmpty()) d.remove(bucket);
             d.putLong("RecallAt",now);
         }
         return i>=0;

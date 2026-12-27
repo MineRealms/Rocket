@@ -31,7 +31,7 @@ final class PowerInquiry {
         var seen=new HashSet<BlockPos>();
         queue.add(start);
         seen.add(start);
-        boolean unknown=false;
+        boolean unknown=false, found=false;
         int cables=0;
         String empty=null;
         while (!queue.isEmpty() && cables<24) {
@@ -56,11 +56,13 @@ final class PowerInquiry {
                 if (!FactoryGT.allowed(level,at,owner)) { unknown=true; continue; }
                 var source=GTCapabilityHelper.getEnergyContainer(level,at,back);
                 if (source==null || !source.outputsEnergy(back) || source.getOutputVoltage()<=0) continue;
-                if (wanted!=null && at.equals(wanted) && source.getEnergyStored()==0) return "";
+                if (at.equals(wanted) && source.getEnergyStored()==0) found=true;
                 if (source.getEnergyStored()>0) return "上游 "+at.toShortString()+" 有储能，检查输出档位、线损和负载";
                 empty="输出端 "+at.toShortString()+" 储能为零，请检查上游供能或燃料";
             }
         }
+        // Don't let direction order choose an empty generator ahead of a live one.
+        if (found && queue.isEmpty()) return "";
         if (empty!=null) return empty;
         if (unknown || !queue.isEmpty()) return "供电链未查全，检查区块和授权，保留原单";
         return cables>0?"已连通 "+cables+" 段线缆，未找到可确认的供电端，检查接线和输出面":

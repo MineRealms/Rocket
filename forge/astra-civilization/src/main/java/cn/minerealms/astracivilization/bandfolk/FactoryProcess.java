@@ -67,6 +67,8 @@ final class FactoryProcess {
         }
         if (lot.hasUUID("Ticket")) {
             var receipt=CycleReceipt.read(p);
+            if (!receipt.getBoolean("Done") && (p.energy<lot.getLong("EU") || !p.machine.getRecipeLogic().isWorkingEnabled()))
+                lot.putBoolean("Interrupted",true);
             if (job.contains("Trial")) {
                 boolean wait=!receipt.getBoolean("Done") && p.energy<lot.getLong("EU");
                 PlantDiagnosis.observe(w,"Power",wait?"在机电源不足 "+p.at.toShortString():"");
