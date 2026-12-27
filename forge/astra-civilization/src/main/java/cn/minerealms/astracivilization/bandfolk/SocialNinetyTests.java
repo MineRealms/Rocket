@@ -44,6 +44,33 @@ public final class SocialNinetyTests {
         for (int i=0;i<3;i++) a.mind.receipt(b,true);
     }
 
+    // These conversations query the entity index in the same tick as spawn.
+    // Preparing terrain alone does not ensure the section is already ticking.
+    private static void whenReady(GameTestHelper t,int height,java.util.function.Consumer<Site> check) {
+        var level=t.getLevel();
+        var origin=t.absolutePos(new BlockPos(4,1,4)).atY(height).south();
+        var claimed=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
+        var area=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
+        for (var pos:BlockPos.betweenClosed(origin.west(4),origin.east(4))) {
+            var chunk=new net.minecraft.world.level.ChunkPos(pos);
+            if (area.add(chunk) && level.setChunkForced(chunk.x,chunk.z,true)) claimed.add(chunk);
+        }
+        t.startSequence().thenWaitUntil(()->t.assertTrue(area.stream().allMatch(chunk ->
+                level.isPositionEntityTicking(chunk.getMiddleBlockPosition(height))
+                && level.areEntitiesLoaded(chunk.toLong())),"Inactive social test section "+area))
+            .thenExecute(()->{
+                var s=scene(t,height);
+                try {
+                    var near=level.getEntities(s.lead,s.lead.getBoundingBox().inflate(5,2,5));
+                    t.assertTrue(near.contains(s.one) && near.contains(s.two),"Missing participant before observation");
+                    check.accept(s);
+                } finally {
+                    s.done();
+                    for (var chunk:claimed) level.setChunkForced(chunk.x,chunk.z,false);
+                }
+            }).thenSucceed();
+    }
+
     private static Site scene(GameTestHelper t,int height) {
         var s=new Site(t,height);
         place(s.lead,s.pad.south(),-90);
@@ -77,145 +104,140 @@ public final class SocialNinetyTests {
 
     @GameTest(template="hand_meadow",batch="social90_witness")
     public static void observationNeedsRealRepetition(GameTestHelper t) {
-        var s=scene(t,246);
-        var round=new CrewBrain(s.job(),s.level.getGameTime());
-        var pupil=s.one.mind.lessons;
-        completed(round,s.lead,"协作补缺");
-        lesson(s);
-        var tip=work(s.one).getCompound("Advice").getCompound("Plan/crew/协作补缺");
-        double heard=pupil.method("crew/协作补缺");
-        t.assertTrue(heard<0 && !tip.contains("ObservedAt") && pupil.method("crew/联产备料")==0,
-                "Advice alone granted a demonstration or a related skill");
-        s.one.setYHeadRot(-90);
-        completed(round,s.lead,"协作补缺");
-        t.assertFalse(tip.contains("ObservedAt"),"Saw an action behind the learner");
-        s.one.setYHeadRot(90);
-        completed(round,s.lead,"协产");
-        t.assertTrue(!tip.contains("ObservedAt") && pupil.method("crew/协产")==0,"Wrong lesson");
-        completed(round,s.lead,"协作补缺");
-        t.assertTrue(tip.contains("ObservedAt") && pupil.method("crew/协作补缺")<heard && pupil.method("crew/联产备料")==0
-                && !work(s.one).contains("Plan") && !work(s.two).contains("Advice")
-                && s.one.mind.practice(HandMind.Skill.MOON)==0 && s.one.mind.practice(HandMind.Skill.FACTORY)==0
-                && s.one.provisions.isEmpty() && s.one.jobs.freight.isEmpty(),"Fabricated practice or missing observation "+work(s.one));
-        s.one.mind.social.membership(()->"Crew/other",true);
-        t.assertTrue(pupil.method("crew/协作补缺")==heard,"Observation boost crossed group boundaries");
-        s.one.mind.social.membership(()->"Crew/"+s.one.commander(),true);
-        completed(round,s.one,"协作补缺");
-        t.assertTrue(pupil.method("crew/联产备料")<0 && pupil.method("crew/联产备料")>=-.65 && pupil.method("crew/协产")==0,
-                "Verified example failed to transfer selectively "+work(s.one));
-        var copy=(HandEntity)EntityType.VILLAGER.create(s.level);
-        copy.load(s.one.saveWithoutId(new CompoundTag()));
-        double cost=round.cost(copy,s.pad,"联产备料",null);
-        t.assertTrue(copy.mind.lessons.method("crew/联产备料")<0,"Forgot the verified example on reload");
-        work(copy).getCompound("VerifiedExample").putLong("At",s.level.getGameTime()-6000);
-        t.assertTrue(copy.mind.lessons.method("crew/联产备料")==0 && round.cost(copy,s.pad,"联产备料",null)>cost,
-                "Expired example still influenced the production scorer");
-        completed(round,s.one,"联产备料");
-        t.assertTrue(mind(s.one).getCompound("Biography").contains("变通") && !work(s.one).contains("VerifiedExample")
-                && s.one.mind.practice(HandMind.Skill.FACTORY)==1,"Missing firsthand production credit");
-        s.done();
-        t.succeed();
+        whenReady(t,246,s->{
+            var round=new CrewBrain(s.job(),s.level.getGameTime());
+            var pupil=s.one.mind.lessons;
+            completed(round,s.lead,"协作补缺");
+            lesson(s);
+            var tip=work(s.one).getCompound("Advice").getCompound("Plan/crew/协作补缺");
+            double heard=pupil.method("crew/协作补缺");
+            t.assertTrue(heard<0 && !tip.contains("ObservedAt") && pupil.method("crew/联产备料")==0,
+                    "Advice alone granted a demonstration or a related skill");
+            s.one.setYHeadRot(-90);
+            completed(round,s.lead,"协作补缺");
+            t.assertFalse(tip.contains("ObservedAt"),"Saw an action behind the learner");
+            s.one.setYHeadRot(90);
+            completed(round,s.lead,"协产");
+            t.assertTrue(!tip.contains("ObservedAt") && pupil.method("crew/协产")==0,"Wrong lesson");
+            completed(round,s.lead,"协作补缺");
+            t.assertTrue(tip.contains("ObservedAt") && pupil.method("crew/协作补缺")<heard && pupil.method("crew/联产备料")==0
+                    && !work(s.one).contains("Plan") && !work(s.two).contains("Advice")
+                    && s.one.mind.practice(HandMind.Skill.MOON)==0 && s.one.mind.practice(HandMind.Skill.FACTORY)==0
+                    && s.one.provisions.isEmpty() && s.one.jobs.freight.isEmpty(),"Fabricated practice or missing observation "+work(s.one));
+            s.one.mind.social.membership(()->"Crew/other",true);
+            t.assertTrue(pupil.method("crew/协作补缺")==heard,"Observation boost crossed group boundaries");
+            s.one.mind.social.membership(()->"Crew/"+s.one.commander(),true);
+            completed(round,s.one,"协作补缺");
+            t.assertTrue(pupil.method("crew/联产备料")<0 && pupil.method("crew/联产备料")>=-.65 && pupil.method("crew/协产")==0,
+                    "Verified example failed to transfer selectively "+work(s.one));
+            var copy=(HandEntity)EntityType.VILLAGER.create(s.level);
+            copy.load(s.one.saveWithoutId(new CompoundTag()));
+            double cost=round.cost(copy,s.pad,"联产备料",null);
+            t.assertTrue(copy.mind.lessons.method("crew/联产备料")<0,"Forgot the verified example on reload");
+            work(copy).getCompound("VerifiedExample").putLong("At",s.level.getGameTime()-6000);
+            t.assertTrue(copy.mind.lessons.method("crew/联产备料")==0 && round.cost(copy,s.pad,"联产备料",null)>cost,
+                    "Expired example still influenced the production scorer");
+            completed(round,s.one,"联产备料");
+            t.assertTrue(mind(s.one).getCompound("Biography").contains("变通") && !work(s.one).contains("VerifiedExample")
+                    && s.one.mind.practice(HandMind.Skill.FACTORY)==1,"Missing firsthand production credit");
+        });
     }
 
     @GameTest(template="hand_meadow",batch="social90_route")
     public static void verifiedRouteAnalogyCanFail(GameTestHelper t) {
-        var s=scene(t,247);
-        var source=s.lead.mind.lessons;
-        var pupil=s.one.mind.lessons;
-        var end=s.lead.blockPosition();
-        var from=end.west(6);
-        source.route(from,end,true,5);
-        lesson(s);
-        source.route(from,end,true,6);
-        t.assertTrue(pupil.routeCost(from,end)<0 && pupil.routeCost(from,end.south())==0,
-                "One observation became a general rule");
-        pupil.route(from,end,true,7);
-        t.assertTrue(pupil.routeCost(from,end.south())<0 && pupil.routeCost(from,end.above())==0
-                && pupil.routeCost(from.north(),end.south())==0 && pupil.routeCost(from,end.south(4))==0,
-                "Wrong floor, origin or destination "+work(s.one));
-        pupil.route(from,end.south(),false,90);
-        t.assertTrue(pupil.routeCost(from,end.south())>0 && pupil.routeCost(from,end.north())==0
-                && !work(s.one).contains("VerifiedExample") && pupil.mentorWeight(s.lead.getUUID(),"Road","")>1,
-                "Did not retire analogy or incorrectly blamed the mentor");
-        s.done();
-        t.succeed();
+        whenReady(t,247,s->{
+            var source=s.lead.mind.lessons;
+            var pupil=s.one.mind.lessons;
+            var end=s.lead.blockPosition();
+            var from=end.west(6);
+            source.route(from,end,true,5);
+            lesson(s);
+            source.route(from,end,true,6);
+            t.assertTrue(pupil.routeCost(from,end)<0 && pupil.routeCost(from,end.south())==0,
+                    "One observation became a general rule");
+            pupil.route(from,end,true,7);
+            t.assertTrue(pupil.routeCost(from,end.south())<0 && pupil.routeCost(from,end.above())==0
+                    && pupil.routeCost(from.north(),end.south())==0 && pupil.routeCost(from,end.south(4))==0,
+                    "Wrong floor, origin or destination "+work(s.one));
+            pupil.route(from,end.south(),false,90);
+            t.assertTrue(pupil.routeCost(from,end.south())>0 && pupil.routeCost(from,end.north())==0
+                    && !work(s.one).contains("VerifiedExample") && pupil.mentorWeight(s.lead.getUUID(),"Road","")>1,
+                    "Did not retire analogy or incorrectly blamed the mentor");
+        });
     }
 
     @GameTest(template="hand_meadow",batch="social90_group")
     public static void friendsGatherOnlyAtLeisure(GameTestHelper t) {
-        var s=scene(t,248);
-        friends(s.lead,s.two);
-        friends(s.one,s.two);
-        mind(s.lead).putInt("Sociability",100);
-        for (var h:List.of(s.lead,s.one,s.two)) h.provisions.setItem(0,new ItemStack(Items.BREAD));
-        s.level.setDayTime(10300);
-        s.one.mind.social.life.duty(true);
-        new HandMind(s.lead).social.idle(s.level,HandEntity.class,h->h==s.one||h==s.two?h.mind.social:null);
-        t.assertFalse(mind(s.lead).contains("GatheredWith"),"Called a guard off duty");
-        pause(s.lead,s.one);
-        pause(s.lead,s.two);
-        s.one.mind.social.life.duty(false);
-        s.lead.mind.social.idle(s.level,HandEntity.class,h->h==s.one||h==s.two?h.mind.social:null);
-        for (var h:List.of(s.lead,s.one,s.two)) {
-            var book=mind(h);
-            t.assertTrue(book.hasUUID("GatheredWith") && book.hasUUID("GatheredAlso")
-                    && !book.getUUID("GatheredWith").equals(book.getUUID("GatheredAlso"))
-                    && book.getCompound("Biography").contains("小聚") && book.getLong("NextGathering")>s.level.getGameTime()
-                    && h.provisions.countItem(Items.BREAD)==1 && h.getTarget()==null,
-                    "Meeting lost a participant or spent food "+h.mind.report());
-        }
-        s.done();
-        t.succeed();
+        whenReady(t,248,s->{
+            friends(s.lead,s.two);
+            friends(s.one,s.two);
+            mind(s.lead).putInt("Sociability",100);
+            for (var h:List.of(s.lead,s.one,s.two)) h.provisions.setItem(0,new ItemStack(Items.BREAD));
+            s.level.setDayTime(10300);
+            s.one.mind.social.life.duty(true);
+            new HandMind(s.lead).social.idle(s.level,HandEntity.class,h->h==s.one||h==s.two?h.mind.social:null);
+            t.assertFalse(mind(s.lead).contains("GatheredWith"),"Called a guard off duty");
+            pause(s.lead,s.one);
+            pause(s.lead,s.two);
+            s.one.mind.social.life.duty(false);
+            s.lead.mind.social.idle(s.level,HandEntity.class,h->h==s.one||h==s.two?h.mind.social:null);
+            for (var h:List.of(s.lead,s.one,s.two)) {
+                var book=mind(h);
+                t.assertTrue(book.hasUUID("GatheredWith") && book.hasUUID("GatheredAlso")
+                        && !book.getUUID("GatheredWith").equals(book.getUUID("GatheredAlso"))
+                        && book.getCompound("Biography").contains("小聚") && book.getLong("NextGathering")>s.level.getGameTime()
+                        && h.provisions.countItem(Items.BREAD)==1 && h.getTarget()==null,
+                        "Meeting lost a participant or spent food "+h.mind.report());
+            }
+        });
     }
 
     @GameTest(template="hand_meadow",batch="social90_promise")
     public static void missesChangeFuturePromises(GameTestHelper t) {
-        var s=scene(t,249);
-        friends(s.lead,s.one);
-        var link=tie(s.lead,s.one);
-        s.lead.mind.receipt(s.one,false);
-        s.lead.mind.receipt(s.one,false);
-        t.assertTrue(link.getInt("Misses")==1,"Counted one delay twice");
-        link.putLong("LastMiss",s.level.getGameTime()-601);
-        s.lead.mind.receipt(s.one,false);
-        var emotion=s.one.getPersistentData().getCompound("AstraDeliberation");
-        s.one.provisions.setItem(0,new ItemStack(Items.WHEAT));
-        s.lead.mind.social.idle(s.level,HandEntity.class,h->h==s.one?h.mind.social:null);
-        t.assertTrue(link.getInt("Misses")==2 && emotion.getLong("EmbarrassedUntil")>s.level.getGameTime()
-                && !mind(s.one).contains("SupplyPromise") && mind(s.lead).contains("NextTalk"),
-                "Immediately renewed after repeated failures "+link);
-        pause(s.lead,s.one);
-        s.lead.mind.receipt(s.one,true);
-        new HandMind(s.lead).social.idle(s.level,HandEntity.class,h->h==s.one?h.mind.social:null);
-        t.assertTrue(link.getInt("Misses")==1 && !emotion.contains("EmbarrassedUntil")
-                && mind(s.one).contains("SupplyPromise") && mind(s.lead).contains("SupplyRequest")
-                && s.one.provisions.countItem(Items.WHEAT)==1 && s.lead.provisions.isEmpty(),
-                "Could not rebuild trust after actual delivery "+link);
-        s.done();
-        t.succeed();
+        whenReady(t,249,s->{
+            friends(s.lead,s.one);
+            var link=tie(s.lead,s.one);
+            s.lead.mind.receipt(s.one,false);
+            s.lead.mind.receipt(s.one,false);
+            t.assertTrue(link.getInt("Misses")==1,"Counted one delay twice");
+            link.putLong("LastMiss",s.level.getGameTime()-601);
+            s.lead.mind.receipt(s.one,false);
+            var emotion=s.one.getPersistentData().getCompound("AstraDeliberation");
+            s.one.provisions.setItem(0,new ItemStack(Items.WHEAT));
+            s.lead.mind.social.idle(s.level,HandEntity.class,h->h==s.one?h.mind.social:null);
+            t.assertTrue(link.getInt("Misses")==2 && emotion.getLong("EmbarrassedUntil")>s.level.getGameTime()
+                    && !mind(s.one).contains("SupplyPromise") && mind(s.lead).contains("NextTalk"),
+                    "Immediately renewed after repeated failures "+link);
+            pause(s.lead,s.one);
+            s.lead.mind.receipt(s.one,true);
+            new HandMind(s.lead).social.idle(s.level,HandEntity.class,h->h==s.one?h.mind.social:null);
+            t.assertTrue(link.getInt("Misses")==1 && !emotion.contains("EmbarrassedUntil")
+                    && mind(s.one).contains("SupplyPromise") && mind(s.lead).contains("SupplyRequest")
+                    && s.one.provisions.countItem(Items.WHEAT)==1 && s.lead.provisions.isEmpty(),
+                    "Could not rebuild trust after actual delivery "+link);
+        });
     }
 
     @GameTest(template="hand_meadow",batch="social90_reserves")
     public static void shortageVisitsUseOnlySurplus(GameTestHelper t) {
-        var s=scene(t,250);
-        s.lead.mind.social.idle(s.level,HandEntity.class,h->h==s.one?h.mind.social:null);
-        var plan=mind(s.lead).getCompound("FollowUp");
-        t.assertTrue(plan.hasUUID("Who") && plan.getUUID("Who").equals(s.one.getUUID()),"No appointment");
-        pause(s.lead,s.one);
-        plan.putLong("Due",s.level.getGameTime());
-        s.lead.provisions.setItem(0,new ItemStack(Items.BREAD,2));
-        new HandMind(s.lead).social.idle(s.level,HandEntity.class,h->h==s.one||h==s.two?h.mind.social:null);
-        t.assertTrue(plan.getBoolean("Tried") && s.lead.provisions.countItem(Items.BREAD)==2
-                && s.one.provisions.isEmpty() && !mind(s.two).contains("NextTalk"),"Gave away reserves or visited the wrong person");
-        pause(s.lead,s.one);
-        plan.putLong("Due",s.level.getGameTime());
-        s.lead.provisions.setItem(0,new ItemStack(Items.BREAD,3));
-        new HandMind(s.lead).social.idle(s.level,HandEntity.class,h->h==s.one?h.mind.social:null);
-        t.assertTrue(s.one.provisions.countItem(Items.BREAD)==1 && s.lead.provisions.countItem(Items.BREAD)==2
-                && !mind(s.lead).contains("FollowUp") && !mind(s.one).contains("SeekingHelp"),
-                "Resupply did not resolve the appointment");
-        s.done();
-        t.succeed();
+        whenReady(t,250,s->{
+            s.lead.mind.social.idle(s.level,HandEntity.class,h->h==s.one?h.mind.social:null);
+            var plan=mind(s.lead).getCompound("FollowUp");
+            t.assertTrue(plan.hasUUID("Who") && plan.getUUID("Who").equals(s.one.getUUID()),"No appointment");
+            pause(s.lead,s.one);
+            plan.putLong("Due",s.level.getGameTime());
+            s.lead.provisions.setItem(0,new ItemStack(Items.BREAD,2));
+            new HandMind(s.lead).social.idle(s.level,HandEntity.class,h->h==s.one||h==s.two?h.mind.social:null);
+            t.assertTrue(plan.getBoolean("Tried") && s.lead.provisions.countItem(Items.BREAD)==2
+                    && s.one.provisions.isEmpty() && !mind(s.two).contains("NextTalk"),"Gave away reserves or visited the wrong person");
+            pause(s.lead,s.one);
+            plan.putLong("Due",s.level.getGameTime());
+            s.lead.provisions.setItem(0,new ItemStack(Items.BREAD,3));
+            new HandMind(s.lead).social.idle(s.level,HandEntity.class,h->h==s.one?h.mind.social:null);
+            t.assertTrue(s.one.provisions.countItem(Items.BREAD)==1 && s.lead.provisions.countItem(Items.BREAD)==2
+                    && !mind(s.lead).contains("FollowUp") && !mind(s.one).contains("SeekingHelp"),
+                    "Resupply did not resolve the appointment");
+        });
     }
 
     @GameTest(template="hand_meadow",batch="social90_checkup",timeoutTicks=130)
