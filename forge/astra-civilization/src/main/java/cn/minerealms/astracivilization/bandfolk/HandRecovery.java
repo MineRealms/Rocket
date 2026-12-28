@@ -322,18 +322,29 @@ final class HandRecovery {
             }
         }
         int routes = 0;
-        for (BlockPos pos : boxes.stream().sorted(Comparator.comparingDouble(p -> p.distToCenterSqr(hand.position()))).limit(16).toList()) {
-            String key = foodStore(level,team,pos,task);
-            Container inventory = supplies(level,team,pos,key);
-            if (inventory == null || supplySlot(inventory,task,team,key,pos) < 0) continue;
+        var stops = boxes.stream().sorted(Comparator.comparingDouble(p -> p.distToCenterSqr(hand.position()))).limit(16).toList();
+        if (task == Errand.AID) {
+            stops = aid.supplies(level, stops, pos -> supplies(level, team, pos, null), container -> {
+                int i = slot(container, task);
+                return i >= 0 && hand.provisions.canAddItem(container.getItem(i).copyWithCount(1)) ? i : -1;
+            }, pos -> Math.sqrt(pos.distToCenterSqr(hand.position())));
+        }
+        for (BlockPos pos : stops) {
+            if (task != Errand.AID) {
+                String key = foodStore(level,team,pos,task);
+                Container inventory = supplies(level,team,pos,key);
+                if (inventory == null || supplySlot(inventory,task,team,key,pos) < 0) continue;
+            }
             if (takeFromBox(level, team, pos, task)) return true;
             if (!canLeave) continue;
             if (routes++ >= 4) break;
             if (startSupplyPath(HandStorage.approach(level, hand, pos))) {
                 box = pos;
+                if (task == Errand.AID) aid.collecting(pos, stops.size());
                 errand = task;
                 return true;
             }
+            if (task == Errand.AID) aid.missed(pos, true);
         }
         return false;
     }
@@ -344,8 +355,11 @@ final class HandRecovery {
             stopSupply();
             return true;
         }
-        return hand.tickCount < searchDeadline && hand.getNavigation().getPath() == supplyPath
+        boolean walking = hand.tickCount < searchDeadline && hand.getNavigation().getPath() == supplyPath
                 && !supplyPath.isDone() && (drop != null ? drop.isAlive() : errand != Errand.AID || patient != null);
+        if (!walking && errand == Errand.AID && patient != null && box != null)
+            aid.missed(box, !HandStorage.inReach(level, hand, box));
+        return walking;
     }
 
     void stopSeeking() {
@@ -391,6 +405,7 @@ final class HandRecovery {
             case AID -> packMedicine(container);
         };
         if (!took) return false;
+        if (task == Errand.AID) aid.collected(pos);
         NpcStorageLids.open(level, pos, hand);
         ZombieChestOwnership.recordUse(level, pos);
         return true;

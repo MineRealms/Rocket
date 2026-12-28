@@ -1,5 +1,9 @@
 # 外星居民专用服压测
 
+## 第 120 阶段的取料中断检查
+
+沿用第 110 阶段参数，启用 `decisionTrial`，首次运行使用新实例。最后一轮采样完成后，再为每位在场居民模拟领取 6 块木板后道路中断，给中断记录设置 75 个游戏日的历史时间。保存、正常停服，以 `verifyResidents=true` 重开同一个世界。核对 `DECISION120_RELOAD revalidated=300`。要求原委托能查回领取人和数量，重数背包时不动有自定义名称的保留物品。这一组是存档注入测试，不计入居民自发完成的工作次数。
+
 ## 第 110 阶段的自动保存与复工检查
 
 新建本地专用服实例。设置 `residentPlayerCount=100`、`residentPlayers=true`、`residentScale=300`、`residentTicks=1180`、`residentSoakSeconds=105`，使最大人群的采样覆盖第 6000 刻。核对 `CHECKPOINT110 phase=0 tier=4`，同时查看保存前 104 刻的慢刻、`ALIEN_SOAK_END` 以及 debug.log 中的 registryUs、dirtyUs、worldsUs、metadataUs、queued 和 committed。统计单位为微秒，后台用时与主线程用时分开。模拟观察者不产生真实网络流量。

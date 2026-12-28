@@ -148,6 +148,108 @@ final class NpcPassages {
         return clear(mob, a, avoid) && clear(mob, b, avoid) && a.floor == from.floor && b.floor == from.floor;
     }
 
+    // A local repair is a proposal, never a witnessed crossing. Keep its
+    // search cells separate from the graph of actual foot contacts.
+    private static final class Option extends Cell {
+        Option previous;
+        boolean closed;
+        int score = Integer.MAX_VALUE;
+        int reconnect = -1;
+        Option(BlockPos pos) { super(pos); }
+    }
+
+    // On the server thread only. A collapsed span may stop a whole group at
+    // once. Avoid a burst of local searches; excess callers keep the usual
+    // stop/retry behaviour. No level or entity is held by a budget value.
+    private static final class Budget { long tick; int searches; }
+    private static final java.util.WeakHashMap<Level,Budget> budgets = new java.util.WeakHashMap<>();
+
+    static @Nullable Path detour(Mob mob, Path route, int broken, BlockPos here,
+                                 @Nullable Predicate<Block> avoid, NpcSpatial memory) {
+        var level = mob.level();
+        int last = route.getNodeCount() - 1;
+        if (level.isClientSide || broken < 1 || broken > last || last > 64 || !route.canReach()
+                || !route.getNodePos(last).equals(route.getTarget()) || here.equals(route.getTarget())
+                || !here.closerThan(route.getNodePos(broken), 3) || mob.getBbWidth() > 1 || mob.getBbHeight() > 2)
+            return null;
+        var budget = budgets.computeIfAbsent(level, key -> new Budget());
+        long now = level.getGameTime();
+        if (budget.tick != now) { budget.tick = now; budget.searches = 0; }
+        if (budget.searches >= 4) return null;
+        budget.searches++;
+        var choices = new LinkedHashMap<BlockPos,Option>();
+        var start = new Option(here);
+        if (!clear(mob, start, avoid)) return null;
+        choices.put(here, start);
+        start.score = 0;
+
+        // Never splice onto an unchecked tail. Check backwards to find the
+        // nearest usable landing even when several adjacent steps were lost.
+        int farthest = Math.min(last, broken + 4);
+        Cell next = null;
+        boolean connected = false;
+        for (int i = last; i >= broken; --i) {
+            var pos = route.getNodePos(i);
+            var step = new Option(pos);
+            if (!clear(mob, step, avoid) || next != null && !safe(mob, step, next, avoid, memory)) break;
+            next = step;
+            if (i <= farthest && !pos.equals(here) && !choices.containsKey(pos)) {
+                step.reconnect = i;
+                choices.put(pos, step);
+                connected = true;
+            }
+        }
+        if (!connected) return null;
+
+        Option best = null;
+        int cost = Integer.MAX_VALUE;
+        for (int tried = 0; tried < 32; tried++) {
+            Option at = null;
+            for (var option : choices.values()) {
+                if (!option.closed && option.score < (at == null ? cost : at.score)) at = option;
+            }
+            if (at == null) break;
+            at.closed = true;
+            if (at.reconnect >= 0) {
+                int total = at.score + 10 * (farthest - at.reconnect);
+                if (total < cost) { best = at; cost = total; }
+                continue;
+            }
+            // Only cardinal transitions, on nearby loaded floors. Prefer a
+            // dry level alternative to repeated climbing or exposed spans.
+            for (var d : Direction.Plane.HORIZONTAL) {
+                var side = at.pos.relative(d);
+                if (Math.abs(here.getX()-side.getX()) > 4 || Math.abs(here.getZ()-side.getZ()) > 4) continue;
+                for (int dy = -1; dy <= 1; dy++) {
+                    var pos = side.above(dy);
+                    if (Math.abs(here.getY()-pos.getY()) > 2) continue;
+                    var candidate = choices.get(pos);
+                    if (candidate == null) {
+                        if (choices.size() >= 96) continue;
+                        candidate = new Option(pos);
+                        choices.put(pos, candidate);
+                    }
+                    int base = at.score + 10 + Math.abs(dy) * 4;
+                    if (candidate.closed || base >= candidate.score || base >= cost
+                            || !safe(mob, at, candidate, avoid, memory)) continue;
+                    int rank = base + exposure(level, at.pos, pos);
+                    if (rank < candidate.score) {
+                        candidate.score = rank;
+                        candidate.previous = at;
+                    }
+                }
+            }
+        }
+        if (best == null) return null;
+        var nodes = new ArrayList<Node>();
+        for (var step = best; step != null; step = step.previous)
+            nodes.add(new Node(step.pos.getX(), step.pos.getY(), step.pos.getZ()));
+        Collections.reverse(nodes);
+        for (int i = best.reconnect + 1; i <= last; i++) nodes.add(route.getNode(i));
+        if (nodes.size() > 65) return null;
+        return new NpcItinerary.Route(nodes, route.getTarget());
+    }
+
     @Nullable Path find(Mob mob, Set<BlockPos> sites, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
         var level = mob.level();
         long now = level.getGameTime();

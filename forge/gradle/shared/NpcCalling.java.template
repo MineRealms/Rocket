@@ -267,6 +267,15 @@ final class NpcCalling {
         }
     }
 
+    // The learner saw the instructor's next attempt fail. No later,
+    // unrelated success may graduate this withdrawn appointment.
+    void withdrawn(UUID teacher,String task,long heard) {
+        var d=data();
+        if (sameContext(d) && !d.contains("Verdict") && teacher.equals(d.getUUID("Teacher"))
+                && task.equals(d.getString("Lesson")) && d.getLong("Heard")==heard)
+            d.putString("Verdict","示范受阻，等待重新请教");
+    }
+
     // The original advice itself remains under NpcLessons' TTL and permissions.
     // Only a matching, first-hand attempt can graduate one pending lesson.
     void verify() {

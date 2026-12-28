@@ -258,14 +258,20 @@ final class CrewOrders {
                 for (String other : SITES) if (!other.equals(text) && samePlace(book.getCompound(other),level,pos))
                     return reply(p,"该位置已指定为" + other + "，请分开存放");
             }
-            if (text.equals("发电机") && (!ModList.get().isLoaded("gtceu")
-                    || !GeneratorCare.allowed(level,pos,hit.getDirection(),band.commander)))
-                return reply(p,"请选择可授权的格雷单方块发电机流体输入面");
+            boolean generator=StationWatch.GENERATORS.contains(text);
+            if (generator) {
+                if (!ModList.get().isLoaded("gtceu") || !level.mayInteract(p,pos)
+                        || !GeneratorCare.allowed(level,pos,hit.getDirection(),band.commander))
+                    return reply(p,"请选择可授权的格雷单方块发电机流体输入面");
+                for (String key:StationWatch.GENERATORS)
+                    if (!key.equals(text) && samePlace(book.getCompound(key),level,pos))
+                        return reply(p,"这里已登记为"+key+"，请指向另一台发电机");
+            }
             bind(book,text,level,pos,hit.getDirection());
-            if (text.equals("发电机")) {
+            if (generator) {
                 book.getCompound(text).putUUID("Issuer",p.getUUID());
                 data.setDirty();
-                return reply(p,"已授权发电机输入面。手持一桶匹配燃料对准互助成员 /ia crew 互助，空桶仍归携带者。");
+                return reply(p,"已授权"+text+"输入面 "+pos.toShortString()+"。可另登记发电机2、发电机3。手持一桶匹配燃料对准互助成员 /ia crew 互助，空桶仍归携带者。");
             }
             data.setDirty();
             if (text.equals(Workshop.BOX)) return reply(p,"协作箱 "+pos.toShortString()+"，侧面贴工作台。已授权本队协作使用仓库和原料箱，支持格雷缺料求助。手持样品 /ia crew 协作 16");

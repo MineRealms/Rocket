@@ -26,6 +26,8 @@ final class Watch {
     private final StringJoiner status;
     private final long now;
     private final CrewBrain brain;
+    // Parallel lanes share the set for one decision, not a persistent lock.
+    private final Set<BlockPos> fuelDispatches;
 
     Watch(ServerLevel level,BandData.Band band,CompoundTag log,List<PathfinderMob> actors,StringJoiner status) {
         this.level=level;
@@ -38,6 +40,7 @@ final class Watch {
         this.status=status;
         now=level.getGameTime();
         brain=new CrewBrain(job,now);
+        fuelDispatches=new HashSet<>();
     }
 
     private Watch(Watch parent,CompoundTag order) {
@@ -51,6 +54,7 @@ final class Watch {
         status=parent.status;
         now=parent.now;
         brain=parent.brain;
+        fuelDispatches=parent.fuelDispatches;
     }
 
     private CompoundTag mark(String name) {
@@ -149,7 +153,7 @@ final class Watch {
             if (job.getBoolean("Blackout") && stored>=(stop>0?stop:Math.max(1024,job.getLong("MinEU")*2)))
                 job.remove("Blackout");
             if (job.getBoolean("Blackout") && stored>=0 && GridPlan.enabled(level,pos)) {
-                if (book.contains("发电机") && !moon)
+                if (!moon && StationWatch.GENERATORS.stream().anyMatch(book::contains))
                     brain.propose(CrewBrain.Goal.RESTART,0,"Cell",pos,()->restart(mill,pos));
                 else brain.propose(CrewBrain.Goal.RESTART,0,"Cell",pos,()->power(mill,pos,"产线补电"));
             }
@@ -573,6 +577,16 @@ final class Watch {
         if (missing<=0) return;
         if (job.contains("FuelCheck") && mill.asLong()==job.getLong("FuelCheck")
                 && now<job.getLong("FuelGrace")) return;
+        PowerInquiry.Survey grid=null;
+        if (!fuelDispatches.isEmpty()) {
+            grid=PowerInquiry.survey(level,band.commander,mill);
+            // A different lane may see a second dry source on the very same
+            // network. Wait one decision instead of withdrawing a second drum.
+            if (fuelDispatches.contains(mill) || !Collections.disjoint(grid.dry(),fuelDispatches)) {
+                job.putString("PowerPlan","同网已有送油人员，下一轮复核回电和供电路径");
+                return;
+            }
+        }
         // Estimate only. The exact cell passing the estimate must also pass the
         // live check at the machine. A spent closer cell cannot win this branch.
         double bridge=Double.POSITIVE_INFINITY;
@@ -592,7 +606,7 @@ final class Watch {
             if (available.size()<free) return;
         }
         if (now>=job.getLong("FuelProbe")) {
-            generator(mill,name,missing,spare && bridge>=6?bridge:Double.POSITIVE_INFINITY);
+            generator(mill,name,missing,spare && bridge>=6?bridge:Double.POSITIVE_INFINITY,grid);
             if (available.size()<free) return;
         }
         power(name,mill,"产线补电");
@@ -604,7 +618,8 @@ final class Watch {
         return Double.isFinite(bridge) && (bridge+6<fuel);
     }
 
-    private record FuelRoute(double distance,String why) {}
+    private record FuelRoute(double distance,String why,boolean stocked) {}
+    private record Feeder(String key,BlockPos at,FuelRoute route,java.util.function.Predicate<ItemStack> accepts) {}
     private FuelRoute surveyFuel(BlockPos at,java.util.function.Predicate<ItemStack> matches) {
         double best=Double.POSITIVE_INFINITY;
         String why="没人携带匹配燃料";
@@ -619,18 +634,18 @@ final class Watch {
             }
             best=Math.min(best,Math.sqrt(at.distToCenterSqr(m.position())));
         }
-        if (Double.isFinite(best)) return new FuelRoute(best,"有人携带匹配燃料，复核通道");
+        if (Double.isFinite(best)) return new FuelRoute(best,"有人携带匹配燃料，复核通道",true);
         if (blocked) why="有燃料但直送受限，尝试接力";
-        if (!colony.contains("应急箱")) return new FuelRoute(best,why+"，未登记应急箱");
+        if (!colony.contains("应急箱")) return new FuelRoute(best,why+"，未登记应急箱",blocked);
         var depot=location("应急箱");
         var box=depot==null?null:PlanetSupply.store(level,band,depot);
-        if (box==null) return new FuelRoute(best,why+"，应急箱不可读");
+        if (box==null) return new FuelRoute(best,why+"，应急箱不可读",blocked);
         boolean found=false;
         for (int i=0;i<box.getContainerSize();i++) {
             var stack=box.getItem(i);
             if (!stack.isEmpty() && matches.test(stack.copyWithCount(1))) { found=true; break; }
         }
-        if (!found) return new FuelRoute(best,why+"，应急箱无适配燃料");
+        if (!found) return new FuelRoute(best,why+"，应急箱无适配燃料",blocked);
         for (var m:available) {
             if (!at.closerToCenterThan(m.position(),32) || !depot.closerToCenterThan(m.position(),32)
                     || !canServe(m,at) || !canServe(m,depot)
@@ -638,57 +653,87 @@ final class Watch {
                     || WorkFault.waiting(kit(m),level,"领取应急物资",depot) || !circuitAir(m,depot,at)) continue;
             best=Math.min(best,Math.sqrt(depot.distToCenterSqr(m.position()))+Math.sqrt(depot.distSqr(at))+4);
         }
-        return new FuelRoute(best,why+(Double.isFinite(best)?"，可从应急箱补给":"，应急箱有货但需重查往返路线和氧气"));
+        return new FuelRoute(best,why+(Double.isFinite(best)?"，可从应急箱补给":"，应急箱有货但需重查往返路线和氧气"),true);
     }
 
-    private void generator(BlockPos mill,String name,long missing,double bridge) {
+    private void generator(BlockPos mill,String name,long missing,double bridge,PowerInquiry.Survey grid) {
         if (available.isEmpty() || !StationWatch.pause(band.workOrder,level,now).isEmpty()) return;
-        var at=location("发电机");
-        if (at==null || !mark("发电机").hasUUID("Issuer")) return;
-        var side=face("发电机");
-        var finding=GeneratorCare.diagnose(level,mill,at,side,band.commander);
-        var tank=finding.port();
-        String report="机器 "+mill.toShortString()+" 缺电 → 登记电源 "+at.toShortString()+" → "+finding.state().why;
-        if (tank==null && !report.equals(job.getString("SupplyChain"))) {
-            job.putString("SupplyChain",report);
-            if (tank==null) job.putString("PowerPlan","暂不领取燃料，检查能否用合规电池过渡");
-            changed();
-        }
-        if (tank==null) {
-            job.putLong("FuelProbe",now+40);
-            return;
-        }
-        var eligible=new java.util.function.Predicate<ItemStack>() {
-            // Many identical drums in a depot need only one GT recipe scan this decision.
-            ItemStack previous=ItemStack.EMPTY;
-            boolean result;
-            public boolean test(ItemStack stack) {
-                if (!stack.isEmpty() && ItemStack.isSameItemSameTags(previous,stack)) return result;
-                previous=stack.copy();
-                return result=GeneratorCare.matches(level,at,tank,stack);
+        var options=new ArrayList<Feeder>(3);
+        var reasons=new StringJoiner("；","机器 "+mill.toShortString()+" 缺电 → ","");
+        for (String key:StationWatch.GENERATORS) {
+            if (!book.contains(key)) continue;
+            var mark=mark(key);
+            var at=location(mark);
+            if (at==null || !mark.hasUUID("Issuer")) {
+                reasons.add(key+" 未加载、异地或授权失效");
+                continue;
             }
-        };
-        var route=surveyFuel(at,eligible);
-        String explanation=report+" → "+route.why;
+            if (fuelDispatches.contains(at)) {
+                reasons.add(key+" 已有人负责");
+                continue;
+            }
+            if (grid==null) grid=PowerInquiry.survey(level,band.commander,mill);
+            var finding=GeneratorCare.diagnose(level,mill,at,face(key),band.commander,grid);
+            var tank=finding.port();
+            String why=key+" "+at.toShortString()+" "+finding.state().why;
+            if (tank==null) {
+                reasons.add(why);
+                continue;
+            }
+            var eligible=new java.util.function.Predicate<ItemStack>() {
+                // Identical drums share a recipe check only within this survey.
+                ItemStack previous=ItemStack.EMPTY;
+                boolean result;
+                public boolean test(ItemStack stack) {
+                    if (!stack.isEmpty() && ItemStack.isSameItemSameTags(previous,stack)) return result;
+                    previous=stack.copy();
+                    return result=GeneratorCare.matches(level,at,tank,stack);
+                }
+            };
+            var route=surveyFuel(at,eligible);
+            reasons.add(why+" → "+route.why);
+            if (route.stocked) options.add(new Feeder(key,at,route,eligible));
+        }
+        String explanation=reasons.toString();
         if (!explanation.equals(job.getString("SupplyChain"))) {
             job.putString("SupplyChain",explanation);
             changed();
         }
-        if (preferCell(bridge,route.distance)) {
+        if (options.isEmpty()) {
+            job.putString("PowerPlan","暂不领取燃料，检查能否用合规电池过渡");
+            job.putLong("FuelProbe",now+40);
+            return;
+        }
+        // Stable ties keep the original registration order. A relay is still
+        // possible even when no direct route can be priced this tick.
+        options.sort(Comparator.comparingDouble(f->f.route.distance));
+        if (preferCell(bridge,options.get(0).route.distance)) {
             int free=available.size();
             job.putString("PowerPlan","燃料运输受阻或绕路，电池能补足 "+missing+" EU，先保本批");
             power(name,mill,"产线补电",missing);
             if (free!=available.size()) return;
         }
-        int count=available.size();
-        var actor=assign("Supply","补充燃料",at,eligible);
-        if (actor==null) {
-            if (count==available.size()) {
-                job.putLong("FuelProbe",now+40);
-                job.putString("FuelReport",route.why+"，保留原单，复查电池与接力点 "+at.toShortString());
-            }
+        for (var feeder:options) {
+            int count=available.size();
+            var actor=assign("Supply","补充燃料",feeder.at,feeder.accepts);
+            if (count==available.size()) continue;
+            fuelDispatches.add(mill);
+            fuelDispatches.add(feeder.at);
+            job.putString("PowerPlan","已选"+feeder.key+" "+feeder.at.toShortString()+"，"+feeder.route.why);
+            if (actor!=null) refuel(mill,feeder,actor);
             return;
         }
+        job.putLong("FuelProbe",now+40);
+        job.putString("FuelReport","仍未送达 "+options.get(0).at.toShortString()+"，保留原单，复查电池与接力点");
+    }
+
+    private void refuel(BlockPos mill,Feeder feeder,PathfinderMob actor) {
+        var at=feeder.at;
+        if (!at.equals(location(feeder.key)) || !mark(feeder.key).hasUUID("Issuer")) return;
+        // Re-read the physical path at handover. Neither a prior pickup nor a
+        // cached recipe ever authorizes a fill after a facing/owner change.
+        var tank=GeneratorCare.dry(level,mill,at,face(feeder.key),band.commander);
+        if (tank==null) return;
         var kit=kit(actor);
         var held=ItemStack.of(kit.getCompound("Supply"));
         var fuel=FluidUtil.getFluidContained(held.copy()).orElse(null);
@@ -703,7 +748,7 @@ final class Watch {
         job.putLong("FuelProbe",now+200);
         job.putLong("FuelCheck",mill.asLong());
         job.putLong("FuelGrace",now+40);
-        job.putString("PowerPlan","已确认上游缺燃料并补给 "+fuel.getAmount()+" mB，等待回电再决定是否补电");
+        job.putString("PowerPlan","已向"+feeder.key+" "+at.toShortString()+" 补给 "+fuel.getAmount()+" mB，等待回电再决定是否补电");
         job.putLong("FuelBefore",GridPlan.stored(level,mill));
         job.remove("PowerReturned");
         job.putString("FuelReport","已向 "+at.toShortString()+" 补充燃料，等待机器实际回电");

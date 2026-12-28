@@ -2,6 +2,7 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcLessons;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 
@@ -61,7 +62,60 @@ final class WorkLessons extends NpcLessons<HandEntity> {
         row.putString("Work",work.name());
     }
 
-    double method(String recipe) { return estimate("Plan",recipe)+FieldTeaching.adjustment(self,recipe); }
+    double method(String recipe) {
+        var report=read("TeamCraft",recipe);
+        double demonstration=FieldTeaching.adjustment(self,recipe);
+        if (report==null && demonstration==0) return estimate("Plan",recipe);
+        var own=read("Plan",recipe);
+        boolean recent=report!=null && world().equals(report.getString("World"))
+                && report.getLong("When")<=now() && now()-report.getLong("When")<HORIZON
+                && (own==null || report.getLong("When")>own.getLong("When"));
+        // Keep the authorized player's demonstration. A failed attempt can
+        // suspend its bonus while the bench is rechecked, never veto a recipe
+        // or erase a machine setup. A subsequent real success restores it.
+        if (demonstration<0 && own!=null && own.contains("LastOK") && !own.getBoolean("LastOK")
+                && now()>=own.getLong("When") && now()-own.getLong("When")<1200
+                && world().equals(own.getString("World"))
+                && self.level() instanceof net.minecraft.server.level.ServerLevel level) {
+            var id=net.minecraft.resources.ResourceLocation.tryParse(recipe);
+            if (id!=null && level.getRecipeManager().byKey(id).orElse(null)
+                    instanceof net.minecraft.world.item.crafting.CraftingRecipe) demonstration=0;
+        }
+        return (recent ? .8*estimate(report) : estimate("Plan",recipe))+demonstration;
+    }
+
+    // Order telemetry can change a supervisor's plan. It must never finish
+    // their lesson, certify a walk, or let them demonstrate another's work.
+    private boolean sameCrew(HandEntity worker) {
+        return self.commander()!=null && self.commander().equals(worker.commander()) && self.level()==worker.level();
+    }
+
+    void routeReport(HandEntity worker,BlockPos bench,BlockPos to,boolean ok,int ticks) {
+        if (ticks<=0 || !sameCrew(worker)) return;
+        var key=path(bench,to);
+        var last=read("TeamRoute",key);
+        if (!ok && last!=null && !last.getBoolean("Open") && now()-last.getLong("When")<100) return;
+        if (ok && last!=null && !last.getBoolean("Open")) last.putDouble("Cost",0);
+        double travel=Math.max(5,(Math.sqrt(bench.distSqr(to))-2)*5);
+        record("TeamRoute",16,key,to.toShortString(),ok,ticks,ok?Mth.clamp((ticks-travel)/5,-3,10):21);
+        var report=read("TeamRoute",key);
+        report.putBoolean("Open",ok);
+        report.putUUID("Worker",worker.getUUID());
+    }
+
+    @Override public void reconsider(BlockPos bench,BlockPos store) {
+        super.reconsider(bench,store);
+        var report=read("TeamRoute",path(bench,store));
+        if (report!=null && !report.getBoolean("Open")) report.putDouble("Cost",0);
+    }
+
+    void productionReport(HandEntity worker,String recipe,boolean ok,int ticks) {
+        if (worker==self || ticks<=0 || recipe.isEmpty() || !sameCrew(worker)) return;
+        record("TeamCraft",16,recipe,recipe,ok,ticks,ok?Mth.clamp((ticks-25)/10.0-1.2,-2,5):8);
+        var report=read("TeamCraft",recipe);
+        report.putUUID("Worker",worker.getUUID());
+        report.putString("World",world());
+    }
 
     void production(String recipe,boolean ok,int ticks) {
         if (ticks<=0 || recipe.isEmpty()) return;
@@ -101,6 +155,9 @@ final class WorkLessons extends NpcLessons<HandEntity> {
             out.append("\n").append(switch(key) { case "Peer" -> "分工"; case "Road" -> "路线"; default -> "工序"; })
                     .append("  ").append(d.getString(key+"Last"));
         }
+        for (var key:new String[]{"TeamRoute","TeamCraft"})
+            if (d.contains(key) && now()-d.getLong(key+"At")<(key.equals("TeamRoute")?6000:HORIZON))
+                out.append("\n同伴回执  ").append(d.getString(key+"Last"));
         return out.toString();
     }
 }

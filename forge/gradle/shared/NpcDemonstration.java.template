@@ -12,6 +12,8 @@ import net.minecraft.world.entity.PathfinderMob;
 final class NpcDemonstration {
     private NpcDemonstration() {}
     private static final String LEARN="WatchTeacher", TEACH="ShowPupil", EXAMPLE="VerifiedExample";
+    private static final String ARCHIVE="OtherExamples", REVIEW="Comparison";
+    private static final int LIMIT=3;
 
     private static boolean current(CompoundTag d,NpcSocial mind) {
         var self=mind.speaker();
@@ -108,7 +110,7 @@ final class NpcDemonstration {
     }
 
     // One previously agreed UUID, only on a matching completion. No spectator search.
-    static void finished(NpcLessons<?> source,CompoundTag journal,String task,int ticks,BlockPos from,BlockPos to) {
+    static void finished(NpcLessons<?> source,CompoundTag journal,String task,int ticks,BlockPos from,BlockPos to,boolean ok) {
         if (!journal.contains(TEACH) || !(source.self.level() instanceof ServerLevel level)) return;
         var plan=journal.getCompound(TEACH);
         if (!plan.hasUUID("Who") || !task.equals(plan.getString("Task")) || source.now()<=plan.getLong("At")) return;
@@ -118,6 +120,9 @@ final class NpcDemonstration {
             return;
         }
         if (!(level.getEntity(plan.getUUID("Who")) instanceof PathfinderMob peer)
+                || !matches(journal,TEACH,teacher,peer.getUUID())
+                || source.self.isOnFire() || peer.isOnFire() || source.self.getTicksFrozen()>0 || peer.getTicksFrozen()>0
+                || source.self.getAirSupply()<=0 || peer.getAirSupply()<=0
                 || source.self.distanceToSqr(peer)>9 || to!=null && source.self.blockPosition().distSqr(to)>9) return;
         var pupil=ResidentPose.resident(peer);
         if (pupil==null || pupil.lessons()==null || pupil.lessons().getClass()!=source.getClass()
@@ -131,6 +136,17 @@ final class NpcDemonstration {
                 || !tip.getBoolean("ExpectedOK") || !source.world().equals(tip.getString("World"))
                 || tip.getLong("When")>source.now() || source.now()-tip.getLong("When")>=(from==null?NpcLessons.HORIZON:6000))
             return;
+        // Seeing a *routine* attempt fail contradicts the hearsay, not the
+        // teacher's competence. We don't know the cause and never grade a rescue.
+        if (!ok) {
+            if (!routine(task) || wood(task) && NpcWoodPlan.technique(level,task.substring(5)).isEmpty()) return;
+            book.getCompound("Advice").remove(task);
+            book.remove(LEARN);
+            journal.remove(TEACH);
+            pupil.calling.withdrawn(source.self.getUUID(),task,tip.getLong("Heard"));
+            review(book,pupil,"看到示范受阻，先撤回原先的建议，不判断是谁的责任");
+            return;
+        }
         if (from!=null) {
             tip.putLong("Start",from.asLong());
             tip.putLong("Dest",to.asLong());
@@ -139,6 +155,9 @@ final class NpcDemonstration {
                     && walk.getLong("Start")==from.asLong() && walk.getLong("Dest")==to.asLong()
                     && source.self.getNavigation() instanceof NpcGroundNavigation ground
                     && ground.itinerary.showed(peer.getUUID(),walk)) tip.put("Walk",walk.copy());
+        } else if (wood(task)) {
+            String cut=NpcWoodPlan.technique(level,task.substring(5));
+            if (!cut.isEmpty()) tip.putString("Cut",cut);
         }
         tip.putLong("ObservedAt",source.now());
         tip.putInt("ObservedTicks",ticks);
@@ -155,7 +174,8 @@ final class NpcDemonstration {
                 || student.now()-tip.getLong("ObservedAt")>=6000 || !book.contains(LEARN)) return false;
         var d=book.getCompound(LEARN);
         var learner=ResidentPose.resident(student.self);
-        return learner!=null && task.equals(d.getString("Task")) && matches(book,LEARN,learner,tip.getUUID("Teacher"));
+        return learner!=null && tip.getLong("ObservedAt")>d.getLong("At") && task.equals(d.getString("Task"))
+                && matches(book,LEARN,learner,tip.getUUID("Teacher"));
     }
 
     // Only the learner's matching trial can turn an observed result into a transferable clue.
@@ -172,14 +192,67 @@ final class NpcDemonstration {
         var example=d.copy();
         example.putLong("At",student.now());
         example.putDouble("Cost",Math.signum(delta)*Math.min(.65,Math.abs(delta)*.15));
+        if (tip.contains("Cut") && wood(task) && student.self.level() instanceof ServerLevel level
+                && tip.getString("Cut").equals(NpcWoodPlan.technique(level,task.substring(5))))
+            example.putString("Cut",tip.getString("Cut"));
         if (tip.contains("Walk")) example.put("Walk",tip.getCompound("Walk").copy());
         if (tip.contains("Start") && tip.contains("Dest")) {
             example.putLong("Start",tip.getLong("Start"));
             example.putLong("Dest",tip.getLong("Dest"));
         }
-        book.put(EXAMPLE,example);
+        retain(book,learner,example);
         learner.family.record("VERIFIED",d.getUUID("Who"));
         learner.calling.decision("示范和实做结果一致，下次会比较相近的条件");
+    }
+
+    private static boolean wood(String task) {
+        return task.startsWith("Plan/minecraft:") || task.startsWith("Plan/wood/minecraft:");
+    }
+
+    private static boolean routine(String task) {
+        return wood(task) || task.equals("Plan/crew/协作补缺") || task.equals("Plan/crew/联产备料");
+    }
+
+    private static String domain(CompoundTag row) {
+        var task=row.getString("Task");
+        if (task.startsWith("Road/")) return "Road";
+        if (row.contains("Cut") && wood(task)) return "Cut/"+row.getString("Cut");
+        return routine(task) && !wood(task) ? "Haul":"";
+    }
+
+    private static void review(CompoundTag book,NpcSocial pupil,String why) {
+        book.putString(REVIEW,why);
+        book.putLong("ComparedAt",pupil.speaker().level().getGameTime());
+        pupil.calling.decision(why);
+    }
+
+    static String report(CompoundTag book,long now) {
+        if (book==null || !book.contains(REVIEW)) return "";
+        long age=now-book.getLong("ComparedAt");
+        return age>=0 && age<6000 ? "\n举一反三  "+book.getString(REVIEW) : "";
+    }
+
+    // The current slot is kept for pre-120 saves and the path recorder. Keep
+    // unrelated verified skills when a resident learns a different task.
+    private static void retain(CompoundTag book,NpcSocial learner,CompoundTag next) {
+        var old=book.getCompound(EXAMPLE);
+        var previous=book.getCompound(ARCHIVE);
+        var key=domain(old);
+        var replacement=domain(next);
+        previous.remove(replacement);
+        if (!key.isEmpty() && !key.equals(replacement) && current(old,learner)) {
+            if (previous.size()>=LIMIT && !previous.contains(key))
+                previous.getAllKeys().stream().min(java.util.Comparator.comparingLong(k->previous.getCompound(k).getLong("At")))
+                        .ifPresent(previous::remove);
+            previous.put(key,old);
+            book.put(ARCHIVE,previous);
+        }
+        if (previous.isEmpty()) book.remove(ARCHIVE);
+        book.put(EXAMPLE,next);
+    }
+
+    static boolean hasExample(CompoundTag book) {
+        return book.contains(EXAMPLE) || book.contains(ARCHIVE);
     }
 
     private static boolean comparable(NpcLessons<?> learner,CompoundTag example,BlockPos from,BlockPos to) {
@@ -206,25 +279,87 @@ final class NpcDemonstration {
                 || task.equals("Plan/crew/联产备料") && key.equals("crew/协作补缺");
     }
 
-    static double estimate(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to) {
-        if (book==null || !book.contains(EXAMPLE)) return 0;
-        var d=book.getCompound(EXAMPLE);
-        if (from==null?!similar(d.getString("Task"),key):!comparable(learner,d,from,to)) return 0;
+    private static CompoundTag find(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to) {
+        if (book==null || !hasExample(book)) return null;
+        var latest=book.getCompound(EXAMPLE);
+        String category;
+        if (from!=null) category="Road";
+        else if (key.equals("crew/协作补缺") || key.equals("crew/联产备料")) category="Haul";
+        else {
+            if (!(learner.self.level() instanceof ServerLevel level)
+                    || !key.startsWith("wood/minecraft:") && !key.startsWith("minecraft:")) return null;
+            if (!latest.contains("Cut") && !book.contains(ARCHIVE)) return null;
+            String cut=NpcWoodPlan.technique(level,key);
+            if (cut.isEmpty()) return null;
+            category="Cut/"+cut;
+        }
+        var row=category.equals(domain(latest)) ? latest : book.getCompound(ARCHIVE).getCompound(category);
+        if (!row.hasUUID("Who") || !Double.isFinite(row.getDouble("Cost"))) return null;
         var owner=ResidentPose.resident(learner.self);
-        if (owner==null || !current(d,owner)) return 0;
-        return d.getDouble("Cost")*(1-(learner.now()-d.getLong("At"))/6000.0);
+        if (owner==null || !current(row,owner)) return null;
+        String task=row.getString("Task");
+        if (from!=null) return comparable(learner,row,from,to)?row:null;
+        if ("Haul".equals(category)) return similar(task,key)?row:null;
+        // Do not mix the resident wood planner and crew recipe keys, or apply
+        // a pre-reload lesson after its demonstrated recipe stopped matching.
+        if (!wood(task) || task.startsWith("Plan/wood/")!=key.startsWith("wood/")
+                || task.equals("Plan/"+key) || !category.equals(domain(row))) return null;
+        return learner.self.level() instanceof ServerLevel level
+                && row.getString("Cut").equals(NpcWoodPlan.technique(level,task.substring(5)))?row:null;
+    }
+
+    static double estimate(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to) {
+        var row=find(learner,book,key,from,to);
+        if (row==null) return 0;
+        double strength=1+.15*Math.min(3,Math.max(0,row.getInt("ConfirmedCuts")));
+        return net.minecraft.util.Mth.clamp(row.getDouble("Cost")*strength,-.65,.65)
+                *(1-(learner.now()-row.getLong("At"))/6000.0);
+    }
+
+    private static void forget(CompoundTag book,CompoundTag row) {
+        if (book.getCompound(EXAMPLE)==row) book.remove(EXAMPLE);
+        else {
+            var archived=book.getCompound(ARCHIVE);
+            archived.remove(domain(row));
+            if (archived.isEmpty()) book.remove(ARCHIVE);
+        }
+    }
+
+    // A later failure on the original cut invalidates its transfer too. A
+    // stronger first-hand estimate for the exact recipe is kept independently.
+    static void repeated(NpcLessons<?> learner,CompoundTag book,String key,boolean ok,double delta) {
+        if (!hasExample(book) || !routine("Plan/"+key)) return;
+        var row=book.getCompound(EXAMPLE);
+        String task="Plan/"+key;
+        if (!task.equals(row.getString("Task"))) {
+            var saved=book.getCompound(ARCHIVE);
+            row=null;
+            for (var name:saved.getAllKeys()) {
+                var candidate=saved.getCompound(name);
+                if (task.equals(candidate.getString("Task"))) { row=candidate; break; }
+            }
+        }
+        if (row==null || ok && Math.signum(row.getDouble("Cost"))==Math.signum(delta)) return;
+        var owner=ResidentPose.resident(learner.self);
+        if (owner==null || !current(row,owner)) return;
+        forget(book,row);
+        review(book,owner,"原工序再次实做和之前不同，先停用这条类比");
     }
 
     static void checked(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to,boolean ok,double delta) {
-        if (!book.contains(EXAMPLE)) return;
-        var d=book.getCompound(EXAMPLE);
-        if (from==null?!similar(d.getString("Task"),key):!comparable(learner,d,from,to)) return;
-        book.remove(EXAMPLE);
+        var d=find(learner,book,key,from,to);
+        if (d==null) return;
         var owner=ResidentPose.resident(learner.self);
-        if (owner==null || !current(d,owner)) return;
+        if (owner==null) return;
         if (ok && Math.signum(delta)==Math.signum(d.getDouble("Cost"))) {
             owner.family.record("TRANSFER",d.getUUID("Who"));
-            owner.calling.decision("相似条件也试过了，今后按这一次的结果判断");
-        } else owner.calling.decision("这次的条件不同，停止套用以前的经验");
+            if (d.contains("Cut")) {
+                d.putInt("ConfirmedCuts",Math.min(3,d.getInt("ConfirmedCuts")+1));
+                review(book,owner,"换木料后亲手验证了同样的切法，仍要核对配方和产量");
+                return;
+            }
+            review(book,owner,"相似条件也试过了，今后按这一次的结果判断");
+        } else review(book,owner,"这次的条件不同，停止套用以前的经验");
+        forget(book,d);
     }
 }

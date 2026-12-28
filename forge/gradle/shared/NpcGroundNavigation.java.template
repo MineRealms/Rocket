@@ -22,6 +22,9 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     private double groundedY;
     private boolean roundTrip, multiFloor;
     private @Nullable Path stairRoute;
+    private @Nullable Path workRoute;
+    private int checkedStep = -1;
+    private long nextCheck, nextRepair;
     private final NpcSpatial spatial = new NpcSpatial();
     final NpcItinerary itinerary = new NpcItinerary();
 
@@ -58,8 +61,13 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         // A store may be directly above us even when the nearest staircase is far away.
         multiFloor = destinations.stream().anyMatch(p->Math.abs(p.getY()-mob.getBlockY())>=2);
         try {
-            return extended || multiFloor ? createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4)
+            var result = extended || multiFloor ? createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4)
                     : createPath(destinations, 0);
+            if (result != null && result.canReach() && result != path) {
+                workRoute = result;
+                checkedStep = -1;
+            }
+            return result;
         } finally {
             roundTrip = multiFloor = false;
         }
@@ -214,6 +222,74 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         control.setWantedPosition(x+(slideX?dx:0),mob.getY(),z+(slideZ?dz:0),(slideX || slideZ) ? .65 : 0);
     }
 
+    // A ServerLevel block notification can precede the next navigation tick.
+    // Vanilla recomputes from its last createPath target, which need not even
+    // be the current recorded trip. Recheck the active work step instead. This
+    // also avoids running a full search for every worker during a block edit.
+    @Override public void recomputePath() {
+        if (!isDone() && (path == workRoute || path instanceof NpcItinerary.Route)) {
+            if (path instanceof NpcItinerary.Route walk) walk.invalidateStep();
+            checkedStep = -1;
+            hasDelayedRecomputation = false;
+            return;
+        }
+        super.recomputePath();
+    }
+
+    // Vanilla's first work trip does not yet have a recorded itinerary. Catch
+    // obvious changes before moving onto the missing tread, not after a fall.
+    // Leave doors, water and partial shapes to vanilla's normal path handling.
+    private boolean blocked(int i) {
+        long now = level.getGameTime();
+        if (path.getNextNodeIndex() == checkedStep && now < nextCheck) return false;
+        checkedStep = path.getNextNodeIndex();
+        nextCheck = now + 4;
+        var next = path.getNodePos(i);
+        var from = path.getNodePos(i - 1);
+        if (!level.hasChunkAt(next) || !level.getWorldBorder().isWithinBounds(next)
+                || mob.isWithinRestriction(from) && !mob.isWithinRestriction(next)) return true;
+        var floor = level.getBlockState(next.below());
+        var lower = level.getBlockState(next);
+        var upper = level.getBlockState(next.above());
+        if (!lower.getFluidState().isEmpty() && !NpcSpatial.hazard(lower)) return false;
+        if (floor.isAir() || NpcSpatial.hazard(floor) || NpcSpatial.hazard(lower) || NpcSpatial.hazard(upper)
+                || lower.isCollisionShapeFullBlock(level, next)
+                || upper.isCollisionShapeFullBlock(level, next.above())) return true;
+        if (next.getY() != from.getY()) {
+            var lintel = (from.getY() < next.getY() ? from : next).above(2);
+            if (!level.hasChunkAt(lintel) || level.getBlockState(lintel).isCollisionShapeFullBlock(level, lintel))
+                return true;
+        }
+        return false;
+    }
+
+    // Rejoin this order's original landing, or brake and leave the order to
+    // its existing retry logic. Do not touch inventories, blocks or goals.
+    private boolean interrupted(BlockPos contact) {
+        if (path.getNodeCount() < 2) return false;
+        int index = Math.max(1, path.getNextNodeIndex());
+        if (path instanceof NpcItinerary.Route walk) {
+            if (walk.stillSafe(mob, avoid, spatial)) return false;
+        } else if (path != workRoute || !blocked(index)) return false;
+        var from = path.getNodePos(index - 1);
+        var next = path.getNodePos(index);
+        if (contact.closerThan(next, 2.5) && from.closerThan(next, 2.5))
+            spatial.avoid(level, from, next, 60);
+        Path replacement = null;
+        long now = level.getGameTime();
+        if (now >= nextRepair && mob.hurtTime == 0) {
+            nextRepair = now + 12 + (mob.getId() & 3);
+            replacement = NpcPassages.detour(mob, path, index, contact, avoid, spatial);
+        }
+        hasDelayedRecomputation = false;
+        stop();
+        mob.setDeltaMovement(0, mob.getDeltaMovement().y, 0);
+        mob.getMoveControl().setWantedPosition(mob.getX(), mob.getY(), mob.getZ(), 0);
+        if (replacement != null && moveTo(replacement, speedModifier)) return false;
+        itinerary.interrupt();
+        return true;
+    }
+
     @Override public void tick() {
         if (!isDone() && lastFooting != null && !mob.isInWater() && !mob.isPassenger() && mob.hurtTime == 0
                 && groundedY - mob.getY() > MAX_STEP_DOWN && (mob.onGround() || mob.getDeltaMovement().y < 0)) {
@@ -223,17 +299,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         }
         BlockPos contact = !isDone() && mob.onGround() && !mob.isInWater() && !mob.isPassenger() ? NpcSpatial.feet(mob) : null;
         if (mob.isPassenger() || mob.isInWater()) itinerary.interrupt();
-        if (contact != null && path instanceof NpcItinerary.Route walk && !walk.stillSafe(mob, avoid, spatial)) {
-            var next = walk.getNextNodePos();
-            if (contact.equals(next) && walk.getNextNodeIndex()+1 < walk.getNodeCount())
-                next = walk.getNodePos(walk.getNextNodeIndex()+1);
-            if (contact.closerThan(next, 2.5) && level.hasChunkAt(next)) spatial.avoid(level, contact, next, 60);
-            stop();
-            mob.setDeltaMovement(0, mob.getDeltaMovement().y, 0);
-            mob.getMoveControl().setWantedPosition(mob.getX(), mob.getY(), mob.getZ(), 0);
-            contact = null;
-            itinerary.interrupt();
-        }
+        if (contact != null && interrupted(contact)) contact = null;
         if (contact != null) {
             spatial.walked(level, contact);
             itinerary.walked(mob, contact);
@@ -241,6 +307,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         super.tick();
         checkFooting();
         if (stairRoute!=null && (path!=stairRoute || isDone())) stairRoute=null;
+        if (workRoute!=null && (path!=workRoute || isDone())) workRoute=null;
         if (isDone() || mob.isInWater() || mob.isPassenger()) {
             lastFooting = null;
             intended = null;

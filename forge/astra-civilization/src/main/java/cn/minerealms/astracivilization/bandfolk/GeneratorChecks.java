@@ -18,8 +18,12 @@ final class GeneratorChecks {
     static void run(GameTestHelper t) { run(t,false); }
     static void run(GameTestHelper t,boolean relay) { run(t,relay,false); }
     static void run(GameTestHelper t,boolean relay,boolean resupply) {
+        run(t,relay,resupply,false);
+    }
+
+    static void run(GameTestHelper t,boolean relay,boolean resupply,boolean failover) {
         var l=t.getLevel();
-        var at=t.absolutePos(new BlockPos(5,0,5)).atY(resupply?222:relay?192:207);
+        var at=t.absolutePos(new BlockPos(5,0,5)).atY(failover?237:resupply?222:relay?192:207);
         var data=BandData.get(l);
         var b=new BandData.Band(UUID.randomUUID());
         data.add(b);
@@ -49,6 +53,14 @@ final class GeneratorChecks {
         CrewOrders.bind(book,"机器",l,mill,Direction.UP);
         CrewOrders.bind(book,"发电机",l,source,Direction.UP);
         book.getCompound("发电机").putUUID("Issuer",b.commander);
+        var backup=mill.west();
+        if (failover) {
+            l.setBlockAndUpdate(backup,GTMachines.COMBUSTION[1].defaultBlockState());
+            var alternative=(SimpleGeneratorMachine)MetaMachine.getMachine(l,backup);
+            alternative.setFrontFacing(Direction.EAST);
+            CrewOrders.bind(book,"发电机2",l,backup,Direction.UP);
+            book.getCompound("发电机2").putUUID("Issuer",b.commander);
+        }
         var responders=new CompoundTag();
         responders.putUUID(aid.getStringUUID(),aid.getUUID());
         book.put("Responders",responders);
@@ -85,7 +97,7 @@ final class GeneratorChecks {
         job.putBoolean("Process",true);
         job.putInt("Batches",6);
         var id=job.getUUID("Id");
-        boolean[] observed=new boolean[4];
+        boolean[] observed=new boolean[5];
         BlockPos booth=at.west(4).south();
         var window=booth.east().above();
         int[] blocked={0};
@@ -118,7 +130,20 @@ final class GeneratorChecks {
                     observed[3]=true;
                 }
             }
-            if (gen.getRecipeLogic().isWorking()) observed[1]=true;
+            if (failover && !observed[4] && kit.contains("Supply")) {
+                t.assertTrue(ItemStack.of(kit.getCompound("Supply")).is(diesel.getBucket())
+                        && job.getString("PowerPlan").contains("已选发电机 "+source.toShortString())
+                        && book.getCompound("ResponseLog").getLong("FuelMB")==0,
+                        "Wrong first choice or took extra supply "+job.getString("PowerPlan"));
+                // After withdrawal the chosen feeder no longer serves this machine.
+                // The original bucket, not a second one, must reach the standby unit.
+                gen.setFrontFacing(Direction.EAST);
+                observed[4]=true;
+            }
+            if (failover) {
+                var alternative=(SimpleGeneratorMachine)MetaMachine.getMachine(l,backup);
+                if (alternative.getRecipeLogic().isWorking()) observed[1]=true;
+            } else if (gen.getRecipeLogic().isWorking()) observed[1]=true;
             if (machine.getRecipeLogic().isWorking()) observed[2]=true;
         });
         t.succeedWhen(()->{
@@ -132,6 +157,12 @@ final class GeneratorChecks {
                     && ItemStack.of((relay?helper.getPersistentData().getCompound(Response.KEY):kit).getCompound("Supply")).is(Items.BUCKET),"Fuel not conserved");
             if (resupply) t.assertTrue(observed[3] && depot.getItem(1).isEmpty() && depot.getItem(0).is(Items.WATER_BUCKET)
                     && book.getCompound("ResponseLog").getInt("Refills")==1,"Reserve not conserved");
+            if (failover) {
+                t.assertTrue(observed[4] && job.getString("PowerPlan").contains("已向发电机2 "+backup.toShortString())
+                                && gen.energyContainer.getEnergyStored()==0,
+                        "Original job did not switch to standby "+job.getString("PowerPlan"));
+                com.mojang.logging.LogUtils.getLogger().info("BAND120_FAILOVER_OK pickup=1 fuel=1000 wire=16 ticket=unchanged");
+            }
             if (relay) {
                 t.assertTrue(observed[3] && l.getBlockState(booth.east()).is(Blocks.GLASS) && aid.blockPosition().equals(booth)
                         && !kit.contains("Supply") && book.getCompound("ResponseLog").getInt("Relays")==1,
@@ -144,5 +175,161 @@ final class GeneratorChecks {
             data.removeEmptyBand(b);
             for (var chunk:chunks) l.setChunkForced(chunk.x,chunk.z,false);
         });
+    }
+
+    static void authority(GameTestHelper t) {
+        var l=t.getLevel();
+        var at=t.absolutePos(new BlockPos(4,0,4)).atY(246);
+        var data=BandData.get(l);
+        var b=new BandData.Band(UUID.randomUUID());
+        data.add(b);
+        var aid=hand(l,b,at.north().west(),BandData.Profession.WARDEN);
+        var lead=hand(l,b,at.north(2),BandData.Profession.TRADER);
+        try {
+            var book=b.workOrder;
+            var source=at.west();
+            var high=at.east();
+            l.setBlockAndUpdate(at,GTMachines.WIREMILL[1].defaultBlockState());
+            ((SimpleTieredMachine)MetaMachine.getMachine(l,at)).setFrontFacing(Direction.NORTH);
+            l.setBlockAndUpdate(source,GTMachines.COMBUSTION[1].defaultBlockState());
+            var gen=(SimpleGeneratorMachine)MetaMachine.getMachine(l,source);
+            gen.setFrontFacing(Direction.EAST);
+            l.setBlockAndUpdate(high,GTMachines.COMBUSTION[2].defaultBlockState());
+            ((SimpleGeneratorMachine)MetaMachine.getMachine(l,high)).setFrontFacing(Direction.WEST);
+            CrewOrders.bind(book,"机器",l,at,Direction.UP);
+            CrewOrders.bind(book,"发电机2",l,source,Direction.UP);
+            CrewOrders.bind(book,"发电机3",l,high,Direction.UP);
+            book.getCompound("发电机2").putUUID("Issuer",UUID.randomUUID());
+            book.getCompound("发电机3").putUUID("Issuer",b.commander);
+            var diesel=ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse("gtceu:diesel"));
+            var kit=new CompoundTag();
+            kit.putUUID("Team",b.commander);
+            kit.putUUID("Issuer",b.commander);
+            kit.put("Supply",new ItemStack(diesel.getBucket()).save(new CompoundTag()));
+            aid.getPersistentData().put(Response.KEY,kit);
+            CrewOrders.start(b,b.commander,lead,null,new ItemStack(Items.COPPER_INGOT),1);
+            var job=book.getCompound("Job");
+            job.putString("Inspecting","机器");
+            job.putInt("Need",1);
+            var log=new CompoundTag();
+            t.assertTrue(GeneratorCare.diagnose(l,at,source,Direction.UP,b.commander).state()==GeneratorCare.State.DRY
+                            && GeneratorCare.diagnose(l,at,high,Direction.UP,b.commander).state()==GeneratorCare.State.OVERLOAD,
+                    "Missed voltage mismatch or failed to recognise the LV feeder");
+            new Watch(l,b,log,new ArrayList<>(List.of(aid)),new StringJoiner(" ")).run();
+            t.assertTrue(job.getString("SupplyChain").contains("授权失效") && job.getString("SupplyChain").contains("电压")
+                            && log.getLong("FuelMB")==0 && ItemStack.of(kit.getCompound("Supply")).is(diesel.getBucket()),
+                    "Revoked or unsafe generator received stock "+job.getString("SupplyChain"));
+            gen.energyContainer.setEnergyStored(64);
+            t.assertTrue(GeneratorCare.diagnose(l,at,high,Direction.UP,b.commander).state()==GeneratorCare.State.SUPPLIED,
+                    "Did not check the live supply on another face");
+        } finally {
+            for (var h:List.of(aid,lead)) { h.discard(); data.removeHand(b,h.getUUID()); }
+            data.removeEmptyBand(b);
+            for (var p:List.of(at,at.east(),at.west())) l.setBlockAndUpdate(p,Blocks.AIR.defaultBlockState());
+        }
+        t.succeed();
+    }
+
+    static void sharedOutage(GameTestHelper t) {
+        var l=t.getLevel();
+        var at=t.absolutePos(new BlockPos(5,0,5)).atY(235);
+        var data=BandData.get(l);
+        var b=new BandData.Band(UUID.randomUUID());
+        data.add(b);
+        var owner=new net.minecraftforge.common.util.FakePlayer(l,new com.mojang.authlib.GameProfile(b.commander,"TeamOwner"));
+        var issuer=new net.minecraftforge.common.util.FakePlayer(l,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"DutyManager"));
+        b.playerMembers.add(issuer.getUUID());
+        b.administrators.add(issuer.getUUID());
+        var one=hand(l,b,at.north(3),BandData.Profession.WARDEN);
+        var two=hand(l,b,at.north(3).east(),BandData.Profession.TRADER);
+        var depot=at.north(2);
+        try {
+            var book=b.workOrder;
+            for (var dir:List.of(Direction.NORTH,Direction.SOUTH)) {
+                var machine=at.relative(dir);
+                l.setBlockAndUpdate(machine,GTMachines.WIREMILL[1].defaultBlockState());
+                ((SimpleTieredMachine)MetaMachine.getMachine(l,machine)).setFrontFacing(Direction.EAST);
+                CrewOrders.bind(book,dir==Direction.NORTH?"机器":"机器2",l,machine,Direction.UP);
+            }
+            for (var dir:List.of(Direction.WEST,Direction.EAST)) {
+                var pos=at.relative(dir);
+                l.setBlockAndUpdate(pos,GTMachines.COMBUSTION[1].defaultBlockState());
+                ((SimpleGeneratorMachine)MetaMachine.getMachine(l,pos)).setFrontFacing(dir.getOpposite());
+                String name=dir==Direction.WEST?"发电机":"发电机2";
+                CrewOrders.bind(book,name,l,pos,Direction.UP);
+                book.getCompound(name).putUUID("Issuer",issuer.getUUID());
+                if (dir==Direction.WEST) {
+                    var old=BandData.load(data.save(new CompoundTag())).owned(b.commander).workOrder;
+                    t.assertTrue(!old.contains("发电机2") && old.getCompound(name).equals(book.getCompound(name)),
+                            "Legacy single-generator binding changed on load");
+                }
+            }
+            var wire=new LinePlan.Cell(at,LinePlan.resolve("gtceu:tin_double_cable"),Direction.NORTH,Direction.SOUTH,false,-1,0);
+            l.setBlockAndUpdate(at,wire.state());
+            for (var dir:List.of(Direction.NORTH,Direction.SOUTH,Direction.WEST,Direction.EAST))
+                t.assertTrue(LineGT.connect(l,wire,dir),"Missing cable port "+dir);
+            var cable=(com.gregtechceu.gtceu.common.blockentity.CableBlockEntity)l.getBlockEntity(at);
+            cable.setConnection(Direction.EAST,false,false);
+            t.assertTrue(PowerInquiry.survey(l,b.commander,at.north()).dry().equals(Set.of(at.west())),
+                    "Disconnected feeder still counted");
+            t.assertTrue(LineGT.connect(l,wire,Direction.EAST)
+                            && PowerInquiry.survey(l,b.commander,at.south()).dry().equals(Set.of(at.west(),at.east())),
+                    "Reconnected feeder missing");
+            for (var actor:List.of(one,two)) {
+                issuer.moveTo(actor.position());
+                Response.enlist(issuer,b,actor,true);
+                t.assertTrue(actor.getPersistentData().contains(Response.KEY),"Mutual aid enrollment rejected");
+            }
+            var diesel=ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse("gtceu:diesel")).getBucket();
+            var stock=box(l,b,"应急箱",depot,new ItemStack(diesel));
+            stock.setItem(1,new ItemStack(diesel));
+            var local=new CompoundTag();
+            local.put("应急箱",book.getCompound("应急箱"));
+            local.getCompound("应急箱").putUUID("Issuer",b.commander);
+            book.remove("应急箱");
+            var bases=new CompoundTag();
+            bases.put(l.dimension().location().toString(),local);
+            var office=new CompoundTag();
+            office.put("Bases",bases);
+            book.put("Office",office);
+            var board=new CompoundTag();
+            var lanes=new net.minecraft.nbt.ListTag();
+            for (int i=0;i<2;i++) {
+                var lane=new CompoundTag();
+                lane.putUUID("Id",UUID.randomUUID());
+                lane.putUUID("Issuer",b.commander);
+                lane.putBoolean("Active",true);
+                lane.putString("Mill",i==0?"机器":"机器2");
+                lane.putString("Inspecting",lane.getString("Mill"));
+                lane.putInt("Need",1);
+                lanes.add(lane);
+            }
+            board.put("Lanes",lanes);
+            book.put("Job",board);
+            var log=new CompoundTag();
+            new Watch(l,b,log,new ArrayList<>(List.of(one,two)),new StringJoiner(" ")).run();
+            t.assertTrue(log.getInt("Refills")==1 && stock.countItem(diesel)==1
+                            && lanes.stream().filter(v->((CompoundTag)v).getString("PowerPlan").contains("同网")).count()==1,
+                    "Double booking or no reservation "+board+" "+log);
+            var carrier=Response.ready(one.getPersistentData().getCompound(Response.KEY),"Supply")?one:two;
+            b.administrators.remove(issuer.getUUID());
+            issuer.moveTo(carrier.position());
+            Response.enlist(issuer,b,carrier,false);
+            t.assertTrue(issuer.getInventory().countItem(diesel)==0 && Response.ready(
+                    carrier.saveWithoutId(new CompoundTag()).getCompound("ForgeData").getCompound(Response.KEY),"Supply"),
+                    "Former administrator withdrew cargo or cargo missing on save");
+            owner.moveTo(carrier.position());
+            Response.enlist(owner,b,carrier,false);
+            Response.enlist(owner,b,carrier,false);
+            t.assertTrue(owner.getInventory().countItem(diesel)==1 && !carrier.getPersistentData().contains(Response.KEY)
+                    && stock.countItem(diesel)==1 && log.getLong("FuelMB")==0,"Cargo lost or returned twice");
+            com.mojang.logging.LogUtils.getLogger().info("BAND120_SHARED_OK lanes=2 withdrawal=1 revoked=0 returned=1");
+        } finally {
+            for (var h:List.of(one,two)) { h.discard(); data.removeHand(b,h.getUUID()); }
+            data.removeEmptyBand(b);
+            if (l.getBlockEntity(depot) instanceof net.minecraft.world.Container box) box.clearContent();
+            for (var p:List.of(at,at.east(),at.west(),at.north(),at.south(),depot)) l.setBlockAndUpdate(p,Blocks.AIR.defaultBlockState());
+        }
+        t.succeed();
     }
 }

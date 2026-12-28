@@ -2,7 +2,10 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.common.blockentity.CableBlockEntity;
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.machine.SimpleGeneratorMachine;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.Direction;
 import java.util.*;
 
@@ -18,54 +21,73 @@ final class PowerInquiry {
     }
 
     static String trace(CrewOrder w,BlockPos start) {
-        return trace(w.level,w.band.commander,start,null);
+        return survey(w.level,w.band.commander,start).report();
     }
 
-    // A known endpoint is evidence only if its output actually faces this network.
-    static boolean linked(net.minecraft.server.level.ServerLevel level,UUID owner,BlockPos start,BlockPos wanted) {
-        return trace(level,owner,start,wanted).isEmpty();
-    }
+    /** A single bounded reading for all registered sources at this machine.
+     * It must not be retained between dispatches or used as a fuel permit. */
+    record Survey(Set<BlockPos> dry,Set<BlockPos> unsafe,boolean live,String report) {}
+    private record Segment(BlockPos at,long voltage,long amps) {}
 
-    private static String trace(net.minecraft.server.level.ServerLevel level,UUID owner,BlockPos start,BlockPos wanted) {
-        var queue=new ArrayDeque<BlockPos>();
+    static Survey survey(ServerLevel level,UUID owner,BlockPos start) {
+        if (!level.hasChunkAt(start) || !CrewSpace.mayUse(level,start,owner))
+            return new Survey(Set.of(),Set.of(),false,"用电端未加载或授权失效");
+        var queue=new ArrayDeque<Segment>();
         var seen=new HashSet<BlockPos>();
-        queue.add(start);
+        var dry=new HashSet<BlockPos>();
+        var unsafe=new HashSet<BlockPos>();
+        queue.add(new Segment(start,Long.MAX_VALUE,Long.MAX_VALUE));
         seen.add(start);
-        boolean unknown=false, found=false;
+        boolean unknown=false;
         int cables=0;
         String empty=null;
         while (!queue.isEmpty() && cables<24) {
-            var here=queue.removeFirst();
+            var segment=queue.removeFirst();
+            var here=segment.at();
             var tile=level.getBlockEntity(here);
             if (tile instanceof CableBlockEntity) cables++;
             for (var dir:Direction.values()) {
                 if (tile instanceof CableBlockEntity cable && !cable.isConnected(dir)) continue;
+                long voltage=segment.voltage();
                 if (here.equals(start)) {
                     var input=GTCapabilityHelper.getEnergyContainer(level,start,dir);
                     if (input==null || !input.inputsEnergy(dir)) continue;
+                    voltage=input.getInputVoltage();
                 }
                 var at=here.relative(dir);
                 if (seen.contains(at)) continue;
                 if (!level.hasChunkAt(at) || !CrewSpace.mayUse(level,at,owner)) { unknown=true;continue; }
                 var back=dir.getOpposite();
                 if (level.getBlockEntity(at) instanceof CableBlockEntity next) {
-                    if (next.isConnected(back) && seen.add(at)) queue.addLast(at);
+                    if (next.isConnected(back) && seen.add(at)) {
+                        var rating=next.getNodeData();
+                        queue.addLast(new Segment(at,Math.min(voltage,rating.getVoltage()),
+                                Math.min(segment.amps(),rating.getAmperage())));
+                    }
                     continue;
                 }
                 if (!level.getBlockState(at).hasBlockEntity()) continue;
                 if (!FactoryGT.allowed(level,at,owner)) { unknown=true; continue; }
                 var source=GTCapabilityHelper.getEnergyContainer(level,at,back);
                 if (source==null || !source.outputsEnergy(back) || source.getOutputVoltage()<=0) continue;
-                if (at.equals(wanted) && source.getEnergyStored()==0) found=true;
-                if (source.getEnergyStored()>0) return "上游 "+at.toShortString()+" 有储能，检查输出档位、线损和负载";
+                if (source.getEnergyStored()>0 || MetaMachine.getMachine(level,at) instanceof SimpleGeneratorMachine active
+                        && active.getRecipeLogic().isWorking())
+                    return new Survey(Set.of(),Set.of(),true,"上游 "+at.toShortString()+" 有储能或正在发电，检查输出档位、线损和负载");
+                // A matching fuel and connector are insufficient if energising this
+                // path could overload a wire or the consumer. Never rewire either.
+                if (source.getOutputVoltage()>voltage || source.getOutputAmperage()>segment.amps()) {
+                    unsafe.add(at);
+                    continue;
+                }
+                if (source.getEnergyStored()==0) dry.add(at);
                 empty="输出端 "+at.toShortString()+" 储能为零，请检查上游供能或燃料";
             }
         }
-        // Don't let direction order choose an empty generator ahead of a live one.
-        if (found && queue.isEmpty()) return "";
-        if (empty!=null) return empty;
-        if (unknown || !queue.isEmpty()) return "供电链未查全，检查区块和授权，保留原单";
-        return cables>0?"已连通 "+cables+" 段线缆，未找到可确认的供电端，检查接线和输出面":
-                "未找到接通的格雷电源或线缆，检查输入面";
+        if (!queue.isEmpty()) return new Survey(Set.of(),unsafe,false,"供电链未查全，检查区块和授权，保留原单");
+        String report=!unsafe.isEmpty() ? "供电路径超过电压或线缆额定值，请核对档位"
+                :empty!=null ? empty :unknown ? "供电链未查全，检查区块和授权，保留原单"
+                :cables>0?"已连通 "+cables+" 段线缆，未找到可确认的供电端，检查接线和输出面"
+                :"未找到接通的格雷电源或线缆，检查输入面";
+        return new Survey(dry,unsafe,false,report);
     }
 }

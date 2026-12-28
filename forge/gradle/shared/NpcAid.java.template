@@ -1,6 +1,11 @@
 package @PACKAGE@;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToIntFunction;
+import net.minecraft.world.Container;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -63,13 +68,16 @@ public final class NpcAid<T extends Mob> {
         double radius = canWalk ? WALKING_SEARCH_RADIUS : TREATMENT_REACH;
         if (patient != null) {
             T current = patient.carer;
-            if (carer.getUUID().equals(patient.reservedBy) && current.isAlive() && current.level() == level
+            if (carer.getUUID().equals(patient.reservedBy) && current.isAlive() && current.level() == level && patient.reservedUntil > now
                     && carer.distanceToSqr(current) <= radius * radius && eligible.test(current)
                     && stillLocated(level,current)) {
                 patient.reservedUntil = now + 45;
                 return current;
             }
+            // A caller revalidating an existing errand must not claim an unrelated
+            // patient behind the caller's back (the goal will immediately exit).
             stop();
+            return null;
         }
         if (now < nextSearch) return null;
         nextSearch = now + 30 + (carer.getId() & 15);
@@ -82,33 +90,54 @@ public final class NpcAid<T extends Mob> {
                 other -> other != carer && other.isAlive() && carer.distanceToSqr(other) <= radius * radius
                         && !other.isInvisible() && eligible.test(other) && aidOf.apply(other).reservedUntil <= now,
                 candidates,24);
-        var chosen = candidates.stream()
-                .filter(other -> sees(other) || hears(level,aidOf.apply(other)))
-                .filter(other -> inReach(other) || canPlan && !wasUnreachable(other))
-                .sorted(Comparator.comparingDouble((T other) -> other.getHealth() / other.getMaxHealth())
-                        .thenComparingDouble(tieBreak))
-                .limit(ROUTE_BUDGET)
-                .filter(other -> canReachPatient(level, other))
-                .findFirst().orElse(null);
-        if (chosen == null) return null;
-        responder=social;
-        boolean direct=sees(chosen);
-        // A trained or cautious carer surveys an unfamiliar approach before committing.
-        // A dose already in reach never waits on this inspection.
-        if (social!=null && !inReach(chosen)) {
-            var threat=threatAt(level,chosen);
-            if (threat!=null) {
-                social.holdAid(threat);
-                if (direct) signal(aidOf.apply(chosen));
-                return null;
-            }
-            if (social.surveyAid(chosen) && (!chosen.getUUID().equals(inspected) || now>=inspectedUntil)) {
-                inspected=chosen.getUUID();
-                inspectedUntil=now+180;
-                social.scanAid(chosen,direct);
-                return null;
-            }
+        if (candidates.isEmpty()) return null;
+        // Compare what the medic can actually do. No information from hidden patients
+        // without a fresh call, no long walk while a casualty is under direct fire.
+        record Case<U>(U target, float ratio, double cost, boolean direct, boolean close) {}
+        var known = new ArrayList<Case<T>>(candidates.size());
+        for (T other : candidates) {
+            boolean visible = sees(other);
+            if (!visible && !hears(level, aidOf.apply(other))) continue;
+            boolean close = visible && carer.distanceToSqr(other) <= REACH_SQUARED;
+            if (!close && (!canPlan || wasUnreachable(other))) continue;
+            known.add(new Case<>(other, other.getHealth() / other.getMaxHealth(),
+                    tieBreak.applyAsDouble(other), visible, close));
         }
+        known.sort(Comparator.comparingDouble((Case<T> c) -> c.ratio()).thenComparingDouble(Case::cost));
+        int probes = 0;
+        boolean exposed = false;
+        for (var suspect : known) {
+            var chosen = suspect.target();
+            boolean direct = suspect.direct();
+            if (!suspect.close()) {
+                if (probes++ >= ROUTE_BUDGET) continue; // still allow an immediate dose
+                if (social != null) {
+                    var threat = threatAt(level, chosen);
+                    if (threat != null) {
+                        if (!exposed) social.holdAid(threat);
+                        if (direct) signal(aidOf.apply(chosen));
+                        exposed = true;
+                        continue;
+                    }
+                }
+                if (!canReachPatient(level, chosen)) continue;
+                if (social != null && social.surveyAid(chosen)
+                        && (!chosen.getUUID().equals(inspected) || now >= inspectedUntil)) {
+                    inspected = chosen.getUUID();
+                    inspectedUntil = now + 180;
+                    social.scanAid(chosen, direct);
+                    return null;
+                }
+            }
+            if (exposed) NpcDeliberation.consider(carer, "分开救治",
+                    "有人还在交战，我先救能安全接近的伤员，再复查险处。", true);
+            return commit(now, chosen, social, direct);
+        }
+        return null;
+    }
+
+    private T commit(long now, T chosen, NpcSocial social, boolean direct) {
+        responder = social;
         if (social!=null) social.respondToAid(chosen,direct);
         lastSeen=chosen.blockPosition().immutable();
         knownUntil=now+160;
@@ -175,12 +204,66 @@ public final class NpcAid<T extends Mob> {
         return administer.getAsBoolean();
     }
 
+    /**
+     * Compare the whole delivery, not just the walk to the first barrel. Callers give
+     * only their local shortlist and resolve live access AND species-specific slots.
+     * No stack, container, grant or patient position is kept by this comparison.
+     */
+    public List<BlockPos> supplies(ServerLevel level, Iterable<BlockPos> shortlist,
+            Function<BlockPos, Container> allowed, ToIntFunction<Container> usable,
+            ToDoubleFunction<BlockPos> outward) {
+        if (patient == null || !owns(level)) return List.of();
+        record Stop(BlockPos at, double cost) {}
+        var choices = new ArrayList<Stop>(4);
+        int checked = 0;
+        var target = patient.carer;
+        for (BlockPos at : shortlist) {
+            if (++checked > 16) break;
+            if (!level.hasChunkAt(at)) continue;
+            var box = allowed.apply(at);
+            if (box == null) continue;
+            int slot = usable.applyAsInt(box);
+            if (slot < 0) continue;
+            var stack = box.getItem(slot);
+            if (stack.isEmpty()) continue;
+            double dose = NpcMedicine.treatmentScore(stack, target, false);
+            double urgency = target.getHealth() <= .4 * target.getMaxHealth() ? .8 : .3;
+            double elapsed = outward.applyAsDouble(at) + Math.sqrt(at.distToCenterSqr(target.position()))
+                    + .8 * Math.abs(at.getY() - target.getBlockY());
+            choices.add(new Stop(at.immutable(), elapsed + NpcReasoning.risk(carer, "取药", at)
+                    - Math.min(6, dose) * urgency));
+        }
+        if (choices.isEmpty()) return List.of();
+        choices.sort(Comparator.comparingDouble(Stop::cost));
+        return choices.stream().map(Stop::at).toList();
+    }
+
+    private boolean owns(ServerLevel level) {
+        return patient != null && patient.carer.isAlive() && patient.carer.level() == level
+                && carer.getUUID().equals(patient.reservedBy) && patient.reservedUntil > level.getGameTime();
+    }
+
+    public void collecting(BlockPos at, int options) {
+        NpcReasoning.plan(carer, "取药", at, "到 " + at.toShortString()
+                + " 取一份合用的补给，再回伤员身边复查", options);
+    }
+
+    public void collected(BlockPos at) {
+        NpcReasoning.verified(carer, "取药", at);
+        NpcDeliberation.consider(carer, "送去救治", "补给已拿到，先确认伤员仍需要它。", false);
+    }
+
+    public void missed(BlockPos at, boolean blocked) {
+        NpcReasoning.failed(carer, "取药", at,
+                blocked ? NpcReasoning.Cause.PATH : NpcReasoning.Cause.CHANGED);
+    }
+
     public boolean assigned() {
         return patient != null;
     }
 
     public boolean approach(ServerLevel level, T target, boolean canWalk) {
-        if (!canWalk) return false;
+        if (!canWalk || !owns(level) || target != patient.carer) return false;
         if (responder!=null && level.getGameTime()>=nextThreatCheck) {
             nextThreatCheck=level.getGameTime()+20;
             var danger=threatAt(level,target);
@@ -257,6 +340,7 @@ public final class NpcAid<T extends Mob> {
     }
 
     public void stop() {
+        responder = null;
         if (route != null && route == carer.getNavigation().getPath()) carer.getNavigation().stop();
         route = null;
         routedPatientPos = null;

@@ -844,7 +844,7 @@ public final class ResidentBehavior {
         @Nullable private Path route;
         private final NpcStoragePath.Progress progress = new NpcStoragePath.Progress();
         private int nextSearch, deadline;
-        private boolean done;
+        private boolean done, redirected;
 
         SuppliesRun() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
@@ -882,10 +882,7 @@ public final class ResidentBehavior {
                     var care = of(patient);
                     if (care.medicine(inventory()) >= 0) return true;
                     if (stores == null && allowed) stores = boxes(level);
-                    if (stores != null && findBox(level, stores, candidate -> {
-                        int slot = care.medicine(candidate);
-                        return slot >= 0 && inventory().canAddItem(candidate.getItem(slot).copyWithCount(1));
-                    })) return true;
+                    if (stores != null && findMedicine(level, stores, care)) return true;
                     aid.requestSupport();
                     aid.stop();
                     patient = null;
@@ -903,6 +900,33 @@ public final class ResidentBehavior {
                     drop = item;
                     return true;
                 }
+            }
+            return false;
+        }
+
+        private boolean findMedicine(ServerLevel level, List<BlockPos> stores, ResidentBehavior care) {
+            var choices = aid.supplies(level, stores, pos -> local(pos) ? storage(level, pos) : null,
+                    candidate -> {
+                        int i = care.medicine(candidate);
+                        return i >= 0 && inventory().canAddItem(candidate.getItem(i).copyWithCount(1)) ? i : -1;
+                    }, point -> learning.storeCost(point) + .23 * NpcStoragePath.delay(level, mob, point)
+                            + NpcSpatial.floorCost(mob.position(), point));
+            int attempts = 0;
+            for (var at : choices) {
+                if (!reaches(level, at)) {
+                    if (progress.deferred(level, mob, at) || attempts++ >= 3) continue;
+                    var approach = NpcStoragePath.approach(level, mob, at);
+                    if (approach == null || !approach.canReach() || approach.isDone()) {
+                        progress.failed(level, mob, at);
+                        learning.blocked(at);
+                        aid.missed(at, true);
+                        continue;
+                    }
+                    route = approach;
+                }
+                box = at;
+                aid.collecting(at, choices.size());
+                return true;
             }
             return false;
         }
@@ -956,6 +980,7 @@ public final class ResidentBehavior {
 
         @Override public void start() {
             done = false;
+            redirected = false;
             busy = true;
             if (drop != null) NpcLoot.reserve(drop, mob);
             deadline = mob.tickCount + 145;
@@ -994,8 +1019,9 @@ public final class ResidentBehavior {
                 }
                 progress.clear();
                 learning.arrive(true);
+                if (!ForgeEventFactory.getMobGriefingEvent(level, mob) || !local(box)) { done = true; return; }
                 var container = storage(level, box);
-                if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, mob)) { done = true; return; }
+                if (container == null) { replaceSource(level); return; }
                 if (!NpcStoragePath.turn(level,mob,box,patient!=null || mob.getHealth()<=.4f*mob.getMaxHealth())) return;
                 boolean used;
                 if (patient == null) {
@@ -1007,9 +1033,12 @@ public final class ResidentBehavior {
                     int slot = of(patient).medicine(container);
                     used = slot >= 0 && inventory().canAddItem(container.getItem(slot).copyWithCount(1));
                     if (used) {
-                        inventory().addItem(container.removeItem(slot, 1));
+                        var dose = container.removeItem(slot, 1);
+                        if (dose.isEmpty()) { replaceSource(level); return; }
+                        inventory().addItem(dose);
                         container.setChanged();
-                    } else done = true;
+                        aid.collected(box);
+                    } else { replaceSource(level); return; }
                 }
                 if (used) NpcStorageLids.open(level, box, mob);
                 releaseRoute();
@@ -1036,6 +1065,27 @@ public final class ResidentBehavior {
                     }
                     done = true;
                 } else if (mob.getNavigation().isDone()) done = true;
+            }
+        }
+
+        private void replaceSource(ServerLevel level) {
+            if (patient == null || redirected || deadline - mob.tickCount < 15) { done = true; return; }
+            redirected = true;
+            var previous = box;
+            aid.missed(previous, false);
+            releaseRoute();
+            box = null;
+            var alternatives = new ArrayList<>(boxes(level));
+            alternatives.remove(previous);
+            if (!findMedicine(level, alternatives, of(patient))) {
+                aid.requestSupport();
+                done = true;
+                return;
+            }
+            learning.depart(box);
+            if (route != null && !mob.getNavigation().moveTo(route, .85)) {
+                learning.arrive(false);
+                done = true;
             }
         }
 

@@ -46,7 +46,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         double old=freshness(row);
         if (old==0) row=new CompoundTag();
         int n=row.getInt("Count");
-        boolean novelPlan=group.equals("Plan") && n==0 && book.contains("VerifiedExample")
+        boolean novelPlan=group.equals("Plan") && n==0 && NpcDemonstration.hasExample(book)
                 && !book.getCompound("Advice").contains("Plan/"+key);
         double inertia=n==0 ? 0 : .52*old;
         row.putDouble("Cost",inertia*row.getDouble("Cost")+(1-inertia)*delta);
@@ -81,8 +81,9 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         rows.put(key,row);
         if (group.equals("Plan")) {
             if (novelPlan) NpcDemonstration.checked(this,book,key,null,null,ok,delta);
-            if (ok && book.contains("ShowPupil"))
-                NpcDemonstration.finished(this,book,"Plan/"+key,ticks,null,null);
+            else if (n>0) NpcDemonstration.repeated(this,book,key,ok,delta);
+            if (book.contains("ShowPupil"))
+                NpcDemonstration.finished(this,book,"Plan/"+key,ticks,null,null,ok);
         }
         book.putString(group+"Last",label+"  成功 "+row.getInt("Success")+"/"+row.getInt("Count")
                 +"  平均 "+row.getInt("Ticks")+" 刻"+(ok ? "" : "  上次受阻")
@@ -179,7 +180,10 @@ public abstract class NpcLessons<T extends PathfinderMob> {
     }
 
     // Read through the same team/dimension/age filters as the planner. Do not reveal destinations.
-    String mentorReport() {return NpcMentors.report(journal(false),now());}
+    String mentorReport() {
+        var book=journal(false);
+        return NpcMentors.report(book,now())+NpcDemonstration.report(book,now());
+    }
 
     public double mentorWeight(java.util.UUID teacher,String group,String key) {
         return NpcMentors.weight(journal(false),teacher,group,key,now());
@@ -210,7 +214,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         return row.getDouble("Cost")*confidence*freshness(row);
     }
 
-    private String path(BlockPos from,BlockPos to) {
+    protected final String path(BlockPos from,BlockPos to) {
         // Old rows lack the departure floor. Leave them for reports and normal eviction,
         // never guess which storey their time or a teacher's warning belongs to.
         return "floor/"+world()+"/"+(from.getX()>>3)+"/"+from.getY()+"/"+(from.getZ()>>3)+"/"+to.asLong();
@@ -361,9 +365,16 @@ public abstract class NpcLessons<T extends PathfinderMob> {
     public double routeCost(BlockPos from,BlockPos to) {
         var key=path(from,to);
         var row=read("Road",key);
+        var book=journal(false);
+        if (book!=null && book.contains("TeamRoute")) {
+            var report=read("TeamRoute",key);
+            if (report!=null && (row==null || report.getLong("When")>row.getLong("When"))) {
+                long age=now()-report.getLong("When");
+                if (age>=0 && age<ROAD_LIFE) return estimate(report)*.8*(1-age/(double)ROAD_LIFE);
+            }
+        }
         if (row==null) {
             double heard=advice("Road",key);
-            var book=journal(false);
             if (heard!=0 || book==null) return heard;
             if (book.contains("Approach")) {
                 var clue=book.getCompound("Approach");
@@ -382,7 +393,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         String key=path(from,to);
         var last=read("Road",key);
         var book=journal(false);
-        boolean novelRoad=last==null && book!=null && book.contains("VerifiedExample")
+        boolean novelRoad=last==null && book!=null && NpcDemonstration.hasExample(book)
                 && !book.getCompound("Advice").contains("Road/"+key)
                 && !(book.getCompound("Approach").getBoolean("Repeated") && comparable(book.getCompound("Approach"),from,to));
         if (!reached && last!=null && !last.getBoolean("Open") && now()-last.getLong("When")<100) return;
@@ -398,6 +409,6 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         passage(book,from,to,reached,delta);
         if (novelRoad) NpcDemonstration.checked(this,book,key,from,to,reached,delta);
         if (reached && book.contains("ShowPupil"))
-            NpcDemonstration.finished(this,book,"Road/"+key,ticks,from,to);
+            NpcDemonstration.finished(this,book,"Road/"+key,ticks,from,to,true);
     }
 }

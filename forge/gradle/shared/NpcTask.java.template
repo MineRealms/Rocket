@@ -126,7 +126,8 @@ public final class NpcTask {
         int count=0;
         for (int i=0;i<bag.getContainerSize();i++) {
             var stack=bag.getItem(i);
-            if (!stack.isEmpty() && row.getString("Item").equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()))
+            if (NpcWoodPlan.plain(stack, stack.getItem())
+                    && row.getString("Item").equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()))
                 count+=stack.getCount();
         }
         boolean same=count==row.getInt("Total");
@@ -161,7 +162,15 @@ public final class NpcTask {
         if (!d.getBoolean("Active")) return;
         if (outcome == Outcome.INTERRUPTED && reason == Reason.INTERRUPTED)
             NpcDeliberation.suspend(actor,d);
-        if (outcome == Outcome.FAILED) failure(reason, BlockPos.of(d.getLong("Site")));
+        if (outcome == Outcome.FAILED) {
+            failure(reason, BlockPos.of(d.getLong("Site")));
+            // A failed route or a full pack is not a cancellation. Preserve the
+            // receipt, never a claim. The original issuer must offer the job again.
+            if (d.contains("Milestone") && switch (reason) {
+                case FULL, UNREACHABLE, TIMEOUT, NO_PROGRESS, MISSING, UNLOADED, OFFLINE -> true;
+                default -> false;
+            }) NpcDeliberation.suspend(actor, d);
+        }
         if (outcome == Outcome.SUCCESS) {
             progress();
             NpcReasoning.verified(actor,d.getString("Goal"),BlockPos.of(d.getLong("Site")));

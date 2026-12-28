@@ -126,7 +126,12 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
     }
 
     public void rankStores(List<BlockPos> stores) {
-        if (stores.size() > 1) stores.sort(Comparator.comparingDouble(this::storeCost));
+        if (stores.size() <= 1) return;
+        // Sorting used to walk the same route and journal on every comparison.
+        // Snapshot only this shortlist. Never cache a decision across world ticks.
+        var costs = new java.util.HashMap<BlockPos, Double>(stores.size());
+        for (var pos : stores) costs.put(pos, storeCost(pos));
+        stores.sort(Comparator.comparingDouble(costs::get));
     }
 
     public void blocked(BlockPos pos) {

@@ -170,7 +170,7 @@ final class Workshop {
                 && (leader!=w.hand || !leader.mind.lessons.sameLeg(bench,from,to))) {
             // A helper already beside a remote store did not measure the whole trip.
             if (!arrived || from.closerThan(bench,5))
-                leader.mind.lessons.route(bench,to,arrived,ticks);
+                leader.mind.lessons.routeReport(w.hand,bench,to,arrived,ticks);
         }
         claim.remove("From");
         claim.remove("Leg");
@@ -188,7 +188,7 @@ final class Workshop {
             String id=claim.getCompound("Step").getString("Recipe");
             int duration=claim.getInt("Making");
             w.hand.mind.lessons.production(id,ok,duration);
-            if (leader!=null && leader!=w.hand) leader.mind.lessons.production(id,ok,duration);
+            if (leader!=null && leader!=w.hand) leader.mind.lessons.productionReport(w.hand,id,ok,duration);
         }
     }
 

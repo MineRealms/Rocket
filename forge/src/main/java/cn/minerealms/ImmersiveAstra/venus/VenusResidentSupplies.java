@@ -250,7 +250,7 @@ final class VenusResidentSupplies {
         private Path path;
         private int nextSearch;
         private int deadline;
-        private boolean finished;
+        private boolean finished, redirected;
 
         StoreRun() {
             setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
@@ -272,7 +272,7 @@ final class VenusResidentSupplies {
                 patient = aid.select(level, true, other -> eligiblePatient(level, other), learning::careCost,learning.social);
                 if (patient != null) {
                     if (patient.supplies().mealSlot(resident.getInventory()) >= 0
-                            || findStore(level, boxes, candidate -> medicineSlot(candidate) >= 0)) return true;
+                            || findMedicine(level, boxes)) return true;
                     aid.requestSupport();
                     clearCare();
                 }
@@ -312,11 +312,21 @@ final class VenusResidentSupplies {
             return slot >= 0 && resident.getInventory().canAddItem(candidate.getItem(slot).copyWithCount(1)) ? slot : -1;
         }
 
+        private boolean findMedicine(ServerLevel level, List<BlockPos> boxes) {
+            var choices = aid.supplies(level, boxes, pos -> availableStore(level, pos),
+                    this::medicineSlot, learning::storeCost);
+            if (!findStore(level, choices, null)) return false;
+            aid.collecting(store, choices.size());
+            return true;
+        }
+
         private boolean findStore(ServerLevel level, List<BlockPos> boxes, java.util.function.Predicate<Container> accepts) {
             int routeAttempts = 0;
             for (BlockPos candidate : boxes.stream().limit(16).toList()) {
-                var container = availableStore(level, candidate);
-                if (container == null || !accepts.test(container)) continue;
+                if (accepts != null) {
+                    var container = availableStore(level, candidate);
+                    if (container == null || !accepts.test(container)) continue;
+                }
                 if (canReach(resident, candidate, 2.75)) {
                     store = candidate;
                     return true;
@@ -335,6 +345,7 @@ final class VenusResidentSupplies {
 
         @Override public void start() {
             running = true;
+            redirected = false;
             finished = false;
             deadline = resident.tickCount + 145;
             if (drop != null) NpcLoot.reserve(drop, resident);
@@ -373,19 +384,20 @@ final class VenusResidentSupplies {
                 }
                 learning.arrive(true);
                 var container = availableStore(level, store);
-                if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, resident)) {
-                    finished = true;
-                    return;
-                }
+                if (!ForgeEventFactory.getMobGriefingEvent(level, resident)) { finished = true; return; }
+                if (container == null) { replaceSource(level); return; }
                 if (patient == null) {
                     accessStore(level, store, container);
                     finished = true;
                 } else {
                     int slot = medicineSlot(container);
-                    if (slot < 0) finished = true;
+                    if (slot < 0) { replaceSource(level); return; }
                     else {
-                        resident.getInventory().addItem(container.removeItem(slot, 1));
+                        var dose = container.removeItem(slot, 1);
+                        if (dose.isEmpty()) { replaceSource(level); return; }
+                        resident.getInventory().addItem(dose);
                         container.setChanged();
+                        aid.collected(store);
                         NpcStorageLids.open(level, store, resident);
                     }
                 }
@@ -416,6 +428,26 @@ final class VenusResidentSupplies {
             if (drop != null) NpcLoot.release(drop, resident);
             drop = null;
             clearCare();
+        }
+
+        private void replaceSource(ServerLevel level) {
+            if (patient == null || redirected || deadline - resident.tickCount < 15) { finished = true; return; }
+            redirected = true;
+            var previous = store;
+            aid.missed(previous, false);
+            stopStorePath();
+            var alternatives = stores(level);
+            alternatives.remove(previous);
+            if (!findMedicine(level, alternatives)) {
+                aid.requestSupport();
+                finished = true;
+                return;
+            }
+            learning.depart(store);
+            if (path != null && !resident.getNavigation().moveTo(path, 0.85)) {
+                learning.arrive(false);
+                finished = true;
+            }
         }
 
         private void stopStorePath() {

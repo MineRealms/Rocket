@@ -69,13 +69,25 @@ public final class NpcSpatial {
     }
 
     private static int scene(Level level, BlockPos at) {
-        return 31 * (31 * level.getBlockState(at.below()).hashCode() + level.getBlockState(at).hashCode())
-                + level.getBlockState(at.above()).hashCode();
+        int h = 31 * level.getBlockState(at.below()).hashCode() + level.getBlockState(at).hashCode();
+        return 31 * (31 * h + level.getBlockState(at.above()).hashCode()) + level.getBlockState(at.above(2)).hashCode();
+    }
+
+    // A rising step can fail at the lintel above the lower tread. Diagonals
+    // also depend on both inside corners. A real repair may clear the veto
+    // before its timer, without forgetting unrelated failed edges.
+    private static int crossing(Level level, BlockPos from, BlockPos to) {
+        int h = 31 * scene(level, from) + scene(level, to);
+        if (from.getX() != to.getX() && from.getZ() != to.getZ()) {
+            h = 31 * h + scene(level, new BlockPos(from.getX(), from.getY(), to.getZ()));
+            h = 31 * h + scene(level, new BlockPos(to.getX(), from.getY(), from.getZ()));
+        }
+        return h;
     }
 
     void avoid(Level level, BlockPos from, BlockPos to, int ticks) {
         if (from.equals(to) || !loaded(level, from, to)) return;
-        int signature = 31 * scene(level, from) + scene(level, to);
+        int signature = crossing(level, from, to);
         int count = 1;
         long now = level.getGameTime();
         for (int i = failures.size() - 1; i >= 0; i--) {
@@ -94,7 +106,7 @@ public final class NpcSpatial {
             var bad = failures.get(i);
             if (!bad.to.equals(to) || !bad.from.equals(from)) continue;
             if (level.getGameTime() >= bad.until) return false;
-            if (!loaded(level, from, to) || 31 * scene(level, from) + scene(level, to) == bad.signature) return true;
+            if (!loaded(level, from, to) || crossing(level, from, to) == bad.signature) return true;
             failures.remove(i);
         }
         return false;

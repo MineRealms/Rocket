@@ -298,7 +298,7 @@ public final class AlienLoad {
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
-            int resumed=0, reconciled=0;
+            int resumed=0, reconciled=0, failedPickups=0;
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0, corrected = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
@@ -341,6 +341,23 @@ public final class AlienLoad {
                                     throw new AssertionError("Replay instead of verification "+mob.getUUID());
                                 holder.remove("TrialReceipt110");
                                 reconciled++;
+                            }
+                            if (holder.getBoolean("TrialFailedPickup120")) {
+                                work.end(NpcTask.Outcome.INTERVENED, NpcTask.Reason.PLAYER);
+                                work.begin("HAUL", site.east(), "trial120");
+                                var slip = state.getCompound("Receipt");
+                                if (slip.getInt("Total") != 6 || !mob.getUUID().equals(slip.getUUID("Carrier")))
+                                    throw new AssertionError("Failed task lost custody " + mob.getUUID());
+                                var reserved = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_PLANKS, 6);
+                                reserved.setHoverName(net.minecraft.network.chat.Component.literal("Reserved"));
+                                var bag = new net.minecraft.world.SimpleContainer(reserved);
+                                work.recount(bag);
+                                if (state.contains("Receipt") || state.contains("Milestone")
+                                        || !net.minecraft.world.item.ItemStack.matches(reserved, bag.getItem(0))
+                                        || bag.countItem(net.minecraft.world.item.Items.OAK_PLANKS) != 6)
+                                    throw new AssertionError("Substituted or replayed inventory " + mob.getUUID());
+                                holder.remove("TrialFailedPickup120");
+                                failedPickups++;
                             }
                             holder.remove("TrialArchive");
                             holder.remove(NpcTask.KEY);
@@ -390,6 +407,8 @@ public final class AlienLoad {
             LogUtils.getLogger().info("DECISION90_RELOAD corrected={}",corrected);
             LogUtils.getLogger().info("DECISION100_RELOAD archived={}",resumed);
             LogUtils.getLogger().info("DECISION110_RELOAD recounted={}",reconciled);
+            if (failedPickups != 0 && failedPickups != restored) throw new AssertionError("Missing failed pickups");
+            LogUtils.getLogger().info("DECISION120_RELOAD revalidated={}",failedPickups);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -531,6 +550,10 @@ public final class AlienLoad {
                 work.missing(net.minecraft.world.item.Items.IRON_INGOT,7);
                 work.begin("MAKE",site,"trial110");
                 work.received(net.minecraft.world.item.Items.OAK_PLANKS,12,site.south());
+                work.begin("HAUL", site.east(), "trial120");
+                work.received(net.minecraft.world.item.Items.OAK_PLANKS, 6, site.west());
+                work.end(NpcTask.Outcome.FAILED, NpcTask.Reason.UNREACHABLE);
+                holder.putBoolean("TrialFailedPickup120", true);
                 for (int j=1;j<=7;j++) work.begin("REPAIR",site.above(j),"trial100");
                 work.end(NpcTask.Outcome.INTERVENED,NpcTask.Reason.PLAYER);
                 holder.remove(NpcTask.KEY);
@@ -538,7 +561,11 @@ public final class AlienLoad {
                 holder.putBoolean("TrialArchive",true);
                 var kept=holder.getCompound("AstraDeliberation").getList("Obligations",10);
                 if (kept.isEmpty() || kept.size()>6) throw new AssertionError("Unbounded or missing receipts");
-                kept.getCompound(kept.size()-1).putLong("When",level.getGameTime()-75L*24000);
+                for (var e : kept) {
+                    var ticket = (net.minecraft.nbt.CompoundTag)e;
+                    if (ticket.getString("Origin").equals("trial110") || ticket.getString("Origin").equals("trial120"))
+                        ticket.putLong("When",level.getGameTime()-75L*24000);
+                }
                 holder.putBoolean("TrialReceipt110",true);
                 if (mob.getPersistentData().getCompound("AstraDeliberation").getList("Evidence",10).size()>10)
                     throw new AssertionError("Evidence cap exceeded");

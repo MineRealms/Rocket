@@ -42,6 +42,8 @@ final class NpcItinerary {
 
         Route(ArrayList<Node> nodes, BlockPos target) { super(nodes, target, true); }
 
+        void invalidateStep() { previous = -1; }
+
         boolean stillSafe(Mob mob, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
             long now = mob.level().getGameTime();
             int index = getNextNodeIndex();

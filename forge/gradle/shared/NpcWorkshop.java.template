@@ -216,21 +216,25 @@ final class NpcWorkshop {
             nextPlan = now;
         }
         if (now < nextPlan) return Result.WORKING;
-        if (!fits(bag, new Need(commitment.item(), missing))) return blocked(Reason.FULL);
+        boolean room = fits(bag, new Need(commitment.item(), missing));
         unreachable.values().removeIf(until -> until <= now);
 
         // A builder checks for finished goods first. Give another resident time to take
         // the joinery order before working alone in a small or busy settlement.
         if (order.input != null && now - order.input.posted >= 40) solo = true;
-        boolean manufacture = assisting() || solo;
+        boolean manufacture = assisting() || solo || !room;
         var destination = recipient == null ? site : recipient.blockPosition();
         long started = System.nanoTime();
         var state = memory.observe(level, mob, order.settlement, order.posted, site, destination,
                 commitment.item(), bag, boundary,
                 pos -> box(level, pos, boundary), unreachable::containsKey);
         var plan = new NpcWoodPlan(level, state, commitment, manufacture, experience);
-        var step = plan.choose();
+        var step = plan.choose(bag);
         task.decision(started);
+        if (step == null || step instanceof Request request && !fits(bag, request.need())) {
+            NpcDeliberation.consider(mob, "检查背包", "算上加工能腾出的格子，仍然没有空位。先保留材料。", true);
+            return blocked(Reason.FULL);
+        }
         // Preserve the initial joinery request. Before requesting missing raw stock,
         // walk around obstructions instead of waiting at the same blind spot.
         if (step instanceof Request && manufacture && state.unseenStore() != null && inspections < MAX_INSPECTIONS) {
@@ -284,7 +288,8 @@ final class NpcWorkshop {
         }
         if (step instanceof Make make) {
             NpcReasoning.plan(mob,"加工",site,"制作"+make.output().item().getDescription().getString()+"，再清点实物",plan.options());
-            if (!fits(bag, make.output())) return blocked(Reason.FULL);
+            if (!roomAfterCraft(bag, make)) return blocked(Reason.FULL);
+            if (!room) NpcDeliberation.consider(mob, "先加工随身材料", "先消耗原料就能腾出格子，不用去取成品。", true);
             var before = new HashMap<Item, Integer>();
             for (var input : make.inputs()) {
                 int have = count(bag, input.item());
@@ -444,7 +449,31 @@ final class NpcWorkshop {
         nextSourceCheck = 0;
     }
 
-    private static boolean fits(SimpleContainer bag, Need need) {
+    // Simulate the same slot order as take(). A full bag with exactly six
+    // planks can still make stairs, a stack of seven occupying its last slot cannot.
+    // Never mutate a specimen or count named/tagged materials as expendable.
+    static boolean roomAfterCraft(SimpleContainer bag, Make make) {
+        var output = make.output();
+        if (fits(bag, output)) return true;
+        int left = output.count();
+        int limit = Math.min(bag.getMaxStackSize(), output.item().getDefaultInstance().getMaxStackSize());
+        for (int i = 0; i < bag.getContainerSize(); i++) {
+            var slot = bag.getItem(i);
+            if (slot.isEmpty() || plain(slot, output.item())) left -= limit - slot.getCount();
+        }
+        for (var input : make.inputs()) {
+            int consume = input.count();
+            for (int i = 0; i < bag.getContainerSize() && consume > 0; i++) {
+                var slot = bag.getItem(i);
+                if (!plain(slot, input.item())) continue;
+                consume -= slot.getCount();
+                if (consume >= 0) left -= limit;
+            }
+        }
+        return left <= 0;
+    }
+
+    static boolean fits(SimpleContainer bag, Need need) {
         int left = need.count();
         int limit = Math.min(bag.getMaxStackSize(), need.item().getDefaultInstance().getMaxStackSize());
         for (int i = 0; i < bag.getContainerSize(); i++) {

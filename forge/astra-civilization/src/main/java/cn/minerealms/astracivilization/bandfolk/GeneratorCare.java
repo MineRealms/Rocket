@@ -33,6 +33,8 @@ final class GeneratorCare {
         WORKING("发电机仍在运转"), BUFFERED("发电端有余电，检查传输和负载"),
         LOADED("仓内仍有流体，检查燃料种类和启动条件"),
         UNPROVEN("无法确认空仓电源是本线供电端，检查接线、朝向和其他电源"),
+        OVERLOAD("电压超过机器或线路额定值，或电流超出线缆承载"),
+        SUPPLIED("上游另有余电或仍在发电，先检查传输和负载"),
         DRY("接线已确认，发电机空仓且无余电");
         final String why;
         State(String why) { this.why=why; }
@@ -43,6 +45,10 @@ final class GeneratorCare {
     }
 
     static Finding diagnose(ServerLevel level,BlockPos mill,BlockPos at,Direction side,UUID owner) {
+        return diagnose(level,mill,at,side,owner,null);
+    }
+
+    static Finding diagnose(ServerLevel level,BlockPos mill,BlockPos at,Direction side,UUID owner,PowerInquiry.Survey grid) {
         if (!level.hasChunkAt(mill) || !allowed(level,at,side,owner) || !FactoryGT.allowed(level,mill,owner)
                 || !GridPlan.enabled(level,mill) || !(MetaMachine.getMachine(level,at) instanceof SimpleGeneratorMachine gen))
             return new Finding(State.UNKNOWN);
@@ -52,7 +58,10 @@ final class GeneratorCare {
         var tank=port(level,at,side);
         if (tank==null || tank.getTanks()==0) return new Finding(State.UNKNOWN);
         for (int i=0;i<tank.getTanks();i++) if (!tank.getFluidInTank(i).isEmpty()) return new Finding(State.LOADED);
-        return PowerInquiry.linked(level,owner,mill,at)?new Finding(State.DRY,tank):new Finding(State.UNPROVEN);
+        if (grid==null) grid=PowerInquiry.survey(level,owner,mill);
+        if (grid.live()) return new Finding(State.SUPPLIED);
+        if (grid.unsafe().contains(at)) return new Finding(State.OVERLOAD);
+        return grid.dry().contains(at)?new Finding(State.DRY,tank):new Finding(State.UNPROVEN);
     }
 
     static IFluidHandler dry(ServerLevel level,BlockPos mill,BlockPos at,Direction side,UUID owner) {

@@ -73,6 +73,21 @@ final class NpcWoodPlan {
     static boolean craftable(Item item) { return PATTERNS.containsKey(item); }
     static boolean reserveEligible(Item item) { return JOINERY.contains(item); }
 
+    // A lesson is about a cut, never about a substitute material. Use the same live
+    // grid, yield and remainder checks as the planner. Planks and buttons both
+    // fit a single grid cell, so distinguish the ingredient's role as well.
+    static String technique(ServerLevel level, String key) {
+        String id = key.startsWith("wood/") ? key.substring(5) : key;
+        if (!id.startsWith("minecraft:") || id.length() > 96) return "";
+        var name = ResourceLocation.tryParse(id);
+        if (name == null) return "";
+        var item = BuiltInRegistries.ITEM.get(name);
+        var pattern = PATTERNS.get(item);
+        if (pattern == null || !TIMBER.containsKey(pattern.ingredient)) return "";
+        var step = recipe(level, item, pattern);
+        return step == null ? "" : pattern.grid + "/" + step.output.count;
+    }
+
     static boolean relevant(Item product, ItemStack stack) {
         if (stack.isEmpty()) return false;
         var item = stack.getItem();
@@ -295,7 +310,9 @@ final class NpcWoodPlan {
 
     // Uniform-cost forward search. A source may be spent only once in a hypothetical plan.
     // At most four ingredient types, with eight sources each.
-    Step choose() {
+    // The inventory snapshot is valid for the current decision only. Later steps
+    // are always replanned from the bag before execution, never from this forecast.
+    @Nullable Step choose(net.minecraft.world.SimpleContainer bag) {
         int[] held = new int[chain.size()];
         for (var entry : state.inventory().entrySet())
             for (int i = 0; i < chain.size(); i++)
@@ -330,7 +347,10 @@ final class NpcWoodPlan {
             for (int i = 0; i < chain.size(); i++) {
                 var action = recipes.get(chain.get(i));
                 if (needed[i] == 0 || !canMake(action, node.held)) continue;
-                if (node.first==null) options++;
+                if (node.first == null) {
+                    if (!NpcWorkshop.roomAfterCraft(bag, action)) continue;
+                    options++;
+                }
                 int[] next = node.held.clone();
                 for (var input : action.inputs) next[chain.indexOf(input.item)] -= input.count;
                 next[i] += action.output.count;
@@ -343,7 +363,10 @@ final class NpcWoodPlan {
                 var source = entry.source;
                 int amount = Math.min(needed[entry.index], source.count);
                 if (amount == 0) continue;
-                if (node.first==null) options++;
+                if (node.first == null) {
+                    if (!NpcWorkshop.fits(bag, new Need(source.item, amount))) continue;
+                    options++;
+                }
                 var action = new Fetch(source, amount);
                 int[] next = node.held.clone();
                 next[entry.index] += amount;
@@ -357,13 +380,13 @@ final class NpcWoodPlan {
         var needed = required(held);
         for (int i = 0; i < chain.size(); i++) {
             var action = recipes.get(chain.get(i));
-            if (needed[i] > 0 && canMake(action, held)) return action;
+            if (needed[i] > 0 && canMake(action, held) && NpcWorkshop.roomAfterCraft(bag, action)) return action;
         }
         for (var entry : stock) {
             int amount = Math.min(needed[entry.index], entry.source.count);
-            if (amount > 0) return new Fetch(entry.source, amount);
+            if (amount > 0 && NpcWorkshop.fits(bag, new Need(entry.source.item, amount))) return new Fetch(entry.source, amount);
         }
-        throw new IllegalStateException("Inconsistent workshop inventory");
+        return null; // all productive first steps exceeded current capacity
     }
 
     // held[] belongs to a search node and is never mutated after enqueue.

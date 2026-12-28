@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 
 /** Separate histories for each registered controller. Never load a remote chunk to sample it. */
 final class StationWatch {
+    static final List<String> GENERATORS=List.of("发电机","发电机2","发电机3");
     static final List<String> STATIONS = names("值守站"), SHELTERS = names("避难点");
     private static List<String> names(String prefix) {
         var result = new ArrayList<String>();
@@ -16,6 +17,7 @@ final class StationWatch {
     }
     static Set<String> sites(Set<String> base) {
         var all=new LinkedHashSet<>(base);
+        all.addAll(GENERATORS);
         all.addAll(STATIONS);
         all.addAll(SHELTERS);
         return Set.copyOf(all);
