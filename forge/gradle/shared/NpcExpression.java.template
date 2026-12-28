@@ -102,6 +102,14 @@ final class NpcExpression {
         if (self.getHealth()<self.getMaxHealth()*.5f || book.getInt("Stress")>=65
                 && now-book.getLong("HurtAt")<400 || social.life.resting()) return "TIRED";
         int mood=social.mood();
+        // Use the actual achievement clock. Tracking, rereading a biography
+        // and loading a save must never award or replay a success.
+        if (mood>=0 && root.contains("AstraFeelings")) {
+            var feelings=root.getCompound("AstraFeelings");
+            long at=feelings.getLong("PrideAt");
+            if (feelings.contains("PrideAt") && feelings.getInt("Pride")>0
+                    && at>=0 && now>=at && now-at<80) return "PRIDE";
+        }
         return mood>=14?"JOY":mood<=-12?"DELAY":"CALM";
     }
 
@@ -158,6 +166,7 @@ final class NpcExpression {
 
     static long onset(PathfinderMob self,CompoundTag d,String key,long now) {
         switch (key) {
+            case "PRIDE": return self.getPersistentData().getCompound("AstraFeelings").getLong("PrideAt");
             case "WATCHFUL": return d.getCompound("SawAssault").getLong("At");
             case "DOUBT": return self.getPersistentData().getCompound("AstraDeliberation").getLong("DoubtUntil")-55;
             case "THINKING": return self.getPersistentData().getCompound("AstraDeliberation").getLong("ThinkUntil")-28;
@@ -179,7 +188,7 @@ final class NpcExpression {
             if (elapsed>r.duration*3/4) strength-=4;
             else if (elapsed>r.duration/2) strength-=2;
         } else if (!urgent) strength=switch(key) {
-            case "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED" -> strength;
+            case "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED","PRIDE" -> strength;
             case "LOSS" -> now-d.getLong("Mourning")<2400?8:5;
             case "JOY" -> style==0?8:11;
             default -> 7;

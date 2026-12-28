@@ -40,6 +40,7 @@ public final class WorldCheckpoint {
     public static void tick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
         if (event.phase!=net.minecraftforge.event.TickEvent.Phase.END) return;
         var server=event.getServer();
+        CheckpointFiles.collect(false);
         int tick=server.getTickCount();
         if (Boolean.getBoolean("bandfolk.syncLevelSave")) return;
         // Drain dirty dimension data one loaded dimension at a time in the last
@@ -50,7 +51,9 @@ public final class WorldCheckpoint {
             for (var level:server.getAllLevels()) if (index--==0) {
                 if (!level.noSave) {
                     long start=System.nanoTime();
-                    level.getDataStorage().save();
+                    CheckpointFiles.begin();
+                    try { level.getDataStorage().save(); }
+                    finally { CheckpointFiles.end(); }
                     long us=(System.nanoTime()-start)/1000;
                     if (us>1000) LOG.debug("Bandfolk dimension={} dirtyUs={}",level.dimension().location(),us);
                 }
@@ -61,7 +64,13 @@ public final class WorldCheckpoint {
     }
 
     @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void stopping(net.minecraftforge.event.server.ServerStoppingEvent event) {
+        CheckpointFiles.collect(true);
+    }
+
+    @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event) {
+        CheckpointFiles.collect(true);
         ACTIVE.remove();
         FRAME.remove();
     }
@@ -98,22 +107,32 @@ public final class WorldCheckpoint {
     }
 
     public static void enter(boolean periodic) {
-        if (periodic) ACTIVE.set(new Sample());
+        CheckpointFiles.collect(true);
+        if (periodic && !Boolean.getBoolean("bandfolk.syncLevelSave")) ACTIVE.set(new Sample());
         else ACTIVE.remove();
     }
 
+    static boolean periodic() { return ACTIVE.get()!=null; }
+
     public static void worlds() {
         Sample s=ACTIVE.get();
-        if (s!=null) s.worlds=System.nanoTime();
+        if (s!=null) {
+            s.worlds=System.nanoTime();
+            CheckpointFiles.begin();
+        } else CheckpointFiles.collect(true);
     }
 
     public static void metadata() {
         Sample s=ACTIVE.get();
-        if (s!=null) s.metadata=System.nanoTime();
+        if (s!=null) {
+            CheckpointFiles.end();
+            s.metadata=System.nanoTime();
+        }
     }
 
     public static void leave() {
         Sample s=ACTIVE.get();
+        if (s!=null && s.metadata==0) CheckpointFiles.end();
         ACTIVE.remove();
         if (s!=null && s.metadata!=0) {
             LOG.debug("Bandfolk autosave playersUs={} worldsUs={} metadataUs={} queued={}",
@@ -141,7 +160,7 @@ public final class WorldCheckpoint {
             snapshot.put(key,key.equals("fml")?value:value.copy());
         }
         try {
-            write=CompletableFuture.runAsync(()->store(directory,snapshot),Util.ioPool());
+            write=CheckpointFiles.barrier().thenRunAsync(()->store(directory,snapshot),Util.ioPool());
             s.submitted=true;
             return true;
         } catch (java.util.concurrent.RejectedExecutionException e) {

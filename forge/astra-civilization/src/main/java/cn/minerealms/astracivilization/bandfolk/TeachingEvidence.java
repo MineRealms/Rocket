@@ -73,6 +73,19 @@ final class TeachingEvidence {
         w.hand.getPersistentData().put(ROOT,data);
     }
 
+    private static String progress(CompoundTag skills,CompoundTag row) {
+        if (row.hasUUID("Ticket")) return "，实收 "+row.getInt("Received")+"，用时 "+row.getLong("Elapsed")+" 刻";
+        String id=row.getString("Example");
+        var result=skills.getCompound("Practice").getCompound(row.getUUID("Teacher")+"/"+id);
+        if (id.equals(result.getString("Example")) && result.getLong("Updated")>=row.getLong("Taught")
+                && row.getString("Setup").equals(result.getString("Setup"))
+                && java.util.Objects.equals(row.getCompound("Workflow").get("Course"),result.get("Course"))) {
+            if (result.getInt("Clean")>0) return "，已亲手验证，连续成功 "+result.getInt("Clean")+" 次";
+            if (result.getInt("Faults")>0) return "，试做未通过，待复核";
+        }
+        return "，示范待验证";
+    }
+
     static String report(HandEntity hand,BandData.Band band) {
         var result=new StringJoiner("\n");
         var ledger=ledger(hand,band);
@@ -98,7 +111,7 @@ final class TeachingEvidence {
                     .filter(r->r.hasUUID("Teacher") && band.canManage(r.getUUID("Teacher")))
                     .sorted(Comparator.comparingLong((CompoundTag r)->r.getLong("Taught")).reversed()).limit(3).forEach(row->
                             result.add(row.getString("Example")+" → "+row.getString("Expected")+"，"+row.getString("Setup")
-                                    +(row.hasUUID("Ticket")?"，实收 "+row.getInt("Received")+"，用时 "+row.getLong("Elapsed")+" 刻":"，示范待验证")));
+                                    +progress(skills,row)));
         }
         return result.length()==0?"暂无可用的师承复盘":result.toString();
     }

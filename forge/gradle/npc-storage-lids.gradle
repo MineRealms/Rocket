@@ -31,6 +31,7 @@ def lidsSources = tasks.register('generateNpcStorageLids', Copy) {
         from(rootProject.file('gradle/shared/NpcSocial.java.template'))
         from(rootProject.file('gradle/shared/NpcDeliberation.java.template'))
         from(rootProject.file('gradle/shared/NpcReasoning.java.template'))
+        from(rootProject.file('gradle/shared/NpcCasebook.java.template'))
         from(rootProject.file('gradle/shared/NpcAmbition.java.template'))
         from(rootProject.file('gradle/shared/NpcPassages.java.template'))
         from(rootProject.file('gradle/shared/NpcNuance.java.template'))

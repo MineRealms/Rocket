@@ -85,7 +85,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public static final ResidentPose CALM = new ResidentPose("CALM",0,200,1,"NONE",200,false);
     private static final String[] MOODS = { "CALM","HURT","WITNESS","LOSS","RESCUE","COMFORT","FRIEND",
             "DELAY","KEPT","AMENDS","DELIVERY","LEARNED","HELP","FEAR","TIRED","ANGER","JOY",
-            "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED" };
+            "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED","PRIDE" };
     private static final String[] GESTURES = {"NONE","NOD","SHAKE","POINT","COMFORT","WAVE","FLINCH","LOOK"};
     private static SimpleChannel channel;
     private static Function<PathfinderMob,NpcSocial> residents;
@@ -147,12 +147,17 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             owner=old==null?new WeakReference<>(actor):old.owner;
             tick=actor.tickCount;
             if (old!=null) lastNear=old.lastNear;
-            boolean changed=old!=null && ((old.value.bits^value.bits)&FEATURES)!=0;
-            this.prior=old==null?value.bits:changed?old.value.bits:old.prior;
+            // The existing wire flags also tell us when a line was interrupted.
+            // Ignore the facing sector and gesture epoch when blending.
+            boolean changed=old!=null && ((old.value.bits^value.bits)
+                    &(FEATURES|15<<11|(TALK|ANSWER)<<15))!=0;
+            boolean sameBoundary=changed && old.changed==tick;
+            this.prior=old==null?value.bits:changed && !sameBoundary?old.value.bits:old.prior;
             this.changed=old==null?tick-32:changed?tick:old.changed;
             // Hold the outgoing clock at the interruption. A cue update must neither
             // replay a flinch nor substitute the new mood's age for the old one.
-            this.priorAge=old==null?value.elapsed:changed?old.value.elapsed+Math.max(0,tick-old.tick):old.priorAge;
+            this.priorAge=old==null?value.elapsed:changed && !sameBoundary
+                    ?old.value.elapsed+Math.max(0,tick-old.tick):old.priorAge;
             // Preserve the actual interpolated landmarks through rapid changes,
             // not an unsampled destination. Nothing is derived for distant or
             // newly tracked actors. Two packets in one tick share the boundary.

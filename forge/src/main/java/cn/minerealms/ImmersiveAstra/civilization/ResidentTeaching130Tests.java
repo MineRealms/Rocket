@@ -30,8 +30,12 @@ public final class ResidentTeaching130Tests {
 
     @GameTest(template="drift_empty",batch="resident130_player",timeoutTicks=400)
     public static void watchPlayerCraft(GameTestHelper t) {
+        run(t,false);
+    }
+
+    static void run(GameTestHelper t,boolean sequence) {
         var level=t.getLevel();
-        var center=t.absolutePos(new BlockPos(18,3,15)).atY(268);
+        var center=t.absolutePos(new BlockPos(18,3,15)).atY(sequence?259:268);
         var site=center.offset(6-Math.floorMod(center.getX(),16),0,7-Math.floorMod(center.getZ(),16));
         var chunk=new ChunkPos(site);
         boolean forced=level.setChunkForced(chunk.x,chunk.z,true);
@@ -43,14 +47,14 @@ public final class ResidentTeaching130Tests {
                         level.setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());
                         for (int h=1;h<=4;h++) level.setBlockAndUpdate(p.above(h),Blocks.AIR.defaultBlockState());
                     }
-                    verify(t,site);
+                    verify(t,site,sequence);
                 } finally {
                     if (forced) level.setChunkForced(chunk.x,chunk.z,false);
                 }
             }).thenSucceed();
     }
 
-    private static void verify(GameTestHelper t,BlockPos site) {
+    private static void verify(GameTestHelper t,BlockPos site,boolean sequence) {
         var l=t.getLevel();
         var p=new net.minecraftforge.common.util.FakePlayer(l,new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"Carpenter"));
         p.moveTo(site,-90,0);
@@ -79,6 +83,7 @@ public final class ResidentTeaching130Tests {
                 learner.setYHeadRot(90);
                 NpcDemonstration.crafted(new PlayerEvent.ItemCraftedEvent(p,result.copyWithCount(37),grid));
                 t.assertTrue(!notes(learner).contains("PlayerCut"),"Accepted impossible yield "+id);
+                if (sequence) ResidentTeaching140Tests.saw(t,p,site,learner);
                 NpcDemonstration.crafted(craft);
                 var book=notes(learner);
                 var clue=book.getCompound("PlayerCut");
@@ -90,6 +95,12 @@ public final class ResidentTeaching130Tests {
                 t.assertTrue(weight<student.workCost(stairs,site) && unrelated==student.workCost(other,site),
                         "Observation did not influence only the seen cut "+id);
                 book.put("PlayerCut",clue);
+                if (sequence) {
+                    t.assertTrue(clue.getInt("Needed")==6 && clue.getInt("SeenUnits")==8,"Wrong board observations "+clue);
+                    student.result("wood/minecraft:oak_planks",true,8);
+                    student.result("wood/minecraft:oak_planks",true,8);
+                    t.assertTrue(!book.contains("VerifiedExample"),"Learned before trying final cut "+id);
+                }
                 student.result(stairs,true,8);
                 t.assertTrue(book.getCompound("VerifiedExample").getBoolean("FromPlayer")
                         && !book.contains("PlayerCut"),"Trial did not confirm cut "+id);
@@ -98,6 +109,7 @@ public final class ResidentTeaching130Tests {
                 copy.load(learner.saveWithoutId(new CompoundTag()));
                 var restored=new ResidentMind(copy);
                 t.assertTrue(preferred==restored.workCost(other,site),"Lost transfer after reload "+id);
+                if (sequence) ResidentTeaching140Tests.check(t,restored,notes(copy),site);
                 notes(copy).remove("VerifiedExample");
                 t.assertTrue(preferred<restored.workCost(other,site),"No verified transfer "+id);
                 student.result(other,false,6);
@@ -109,6 +121,7 @@ public final class ResidentTeaching130Tests {
             }
         }
         t.assertTrue(seen.size()>=33 && seen.contains("interstellar_banker"),"Missing profiles "+seen);
-        com.mojang.logging.LogUtils.getLogger().info("RESIDENT130_PLAYER count={} witnessed=true reload=true correction=true",seen.size());
+        com.mojang.logging.LogUtils.getLogger().info("RESIDENT{}_PLAYER count={} witnessed=true reload=true correction=true",
+                sequence?140:130,seen.size());
     }
 }

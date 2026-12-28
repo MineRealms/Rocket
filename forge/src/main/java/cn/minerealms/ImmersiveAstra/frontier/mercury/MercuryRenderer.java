@@ -128,8 +128,9 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
             if (form == Form.DRILL) {
                 tool.zRot = age * (mob.winding() ? .85f : mob.serviced() ? 0 : .055f);
                 acting.apply(mob, age, head, null, null, null, true);
-                root.getChild("fin1").zRot = .24f * acting.spread();
-                root.getChild("fin-1").zRot = -.24f * acting.spread();
+                float bias = .12f * acting.orient();
+                root.getChild("fin1").zRot = .24f * acting.spread()+bias;
+                root.getChild("fin-1").zRot = -.24f * acting.spread()+bias;
             } else {
                 tool.zRot = .08f * Mth.sin(age * .16f);
                 if (form == Form.CLERK) {
@@ -140,8 +141,9 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
                     (mob.getMainArm() == HumanoidArm.RIGHT ? right : left).xRot = -attackTime * 1.8f;
                     acting.apply(mob, age, head, body, right, left, attackTime > 0 || AlienFace.busy(mob));
                     tool.zRot += .42f * acting.spread();
-                    root.getChild("panel-1").yRot = -.28f * acting.tension();
-                    root.getChild("panel1").yRot = .28f * acting.tension();
+                    float signal = .28f * acting.tension()+.09f*acting.accent();
+                    root.getChild("panel-1").yRot = -signal;
+                    root.getChild("panel1").yRot = signal;
                 }
             }
             for (int i = 0; i < legs.length; i++) {

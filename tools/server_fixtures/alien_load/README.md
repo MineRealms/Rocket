@@ -84,3 +84,10 @@
 - 验证跨星球联运时，在同一条压测命令及重启命令追加 `-PresponseDrill=true -PplanetTrial=true -PresidentPlayers=true -PresidentTicks=1180`。首次启动会额外布置地球轨道模板站、已登记的货船、满电压缩机、供电中的重力装置、月面收货点和测试队伍。仅测试脚本会准备这些资源、保持试验区块加载并模拟玩家清理障碍。货船建造过程不在测试范围内。
 - 首轮检查 `PLANET14_DEBIT`、`PLANET14_BASE_OK`、`PLANET14_FLIGHT_OK`。先消耗 9 锭，保留源仓 1 块及发货口 1 块。货船实际签收 10 块，月球居民入库 9 块，施工遇到黑曜石退料，障碍清除后平台完成，收货口余 1 块。返航后应进入 stocked，不能重复开工。重启确认 `PLANET14_RELOAD_OK` 与一趟货运记录。普通 `-PflightOnly=true` 首轮仅限新测试目录，第十六阶段航行重启按上方单独参数操作。
 - 压测完毕后去掉 `-I` 和压测参数再构建发行包，检查包里没有 `audit/AlienLoad`。两次对照需使用相同配置、人数、堆大小和模组。
+
+### 第 140 阶段复测
+
+在新试验目录使用 100 名模拟观察者和 300 名居民。保留事故演练、生产、殖民地和决策回归参数，设置 `-PresidentTicks=1180 -PresidentScale=300 -PresidentPlayers=true -PresidentPlayerCount=100 -PresidentSoakSeconds=390`。到达 `ALIEN_TRIAL_END` 后执行 `save-all flush` 和 `stop`。保留首次的 debug.log，再用相同目录和 `-PverifyResidents=true` 重开。
+
+- 负载按 0、20、80、100、300 名居民递增。观察者没有独立网络连接。每个 300 人窗口有 1,180 个采样刻。用 `CHECKPOINT110 phase=0 tier=4` 对齐每次自然保存的 `Bandfolk checkpoint files`、`Bandfolk autosave` 和 `Bandfolk committed level.dat`。记录整刻、序列化、复制、世界保存与后台 I/O 的耗时，异步时间和主线程时间不能相加。
+- 采样后为每个居民准备两次同类故障及恢复证据。重启改用不同地点的同类任务，确认能够提前考虑第二处故障，抵达后又能撤销错误推测。要求看到 `DECISION130_RELOAD learnedRoads=300` 和 `DECISION140_RELOAD patterns=300`，并复核跨星球签收和撤权测试。

@@ -1,0 +1,175 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+
+/** A resident may suspect a second problem. Only an observation can establish it.
+ * No coordinates, orders, receipts, permissions or items pass between residents. */
+final class NpcCasebook {
+    private NpcCasebook() {}
+    private static final String CASES="ResolvedPatterns", HINT="SecondCheck";
+    private static final long LIFE=60L*24000;
+    private static final int LIMIT=12;
+
+    private static String field(String task) {
+        var key=NpcCharacter.Field.of(task);
+        return key==null?"":key.name();
+    }
+    private static boolean eligible(String cause) {
+        return switch(cause) {
+            case "STOCK","INPUT","SPACE","PATH","BUSY","AIR" -> true;
+            default -> false;
+        };
+    }
+    private static String key(String task,String cause) { return field(task)+"/"+cause; }
+    private static boolean fresh(CompoundTag row,long now,long life) {
+        long elapsed=now-row.getLong("Time");
+        return row.contains("Time") && elapsed>=0 && elapsed<life;
+    }
+    private static boolean same(CompoundTag a,CompoundTag b) {
+        return a.getLong("Site")==b.getLong("Site") && a.getString("Task").equals(b.getString("Task"))
+                && a.getString("World").equals(b.getString("World"));
+    }
+
+    // Learn an ordered pair only after the original job actually recovers.
+    static void resolve(CompoundTag memory,CompoundTag observation,long now) {
+        var hint=memory.getCompound(HINT);
+        if (same(hint,observation)) {
+            // Direct success after the first condition was repaired disproves a necessary second stop.
+            if (fresh(hint,now,1200)) grade(memory,hint,false,now);
+            memory.remove(HINT);
+        }
+        String first=observation.getString("Before"), second=observation.getString("Cause");
+        if (field(observation.getString("Task")).isEmpty() || !eligible(first) || !eligible(second)
+                || first.equals(second) || !fresh(observation,now,6000)) return;
+        var cases=memory.getCompound(CASES);
+        String id=key(observation.getString("Task"),first);
+        var row=cases.getCompound(id);
+        if (!fresh(row,now,LIFE)) row=new CompoundTag();
+        if (fresh(row,now,600) && row.getLong("Example")==observation.getLong("Site")
+                && row.getString("World").equals(observation.getString("World"))) return;
+        if (!cases.contains(id) && cases.size()>=LIMIT)
+            cases.getAllKeys().stream().min(java.util.Comparator.comparingLong(k->cases.getCompound(k).getLong("Time")))
+                    .ifPresent(cases::remove);
+        int count=Mth.clamp(row.getInt("Weight"),0,5);
+        if (count>0 && !second.equals(row.getString("Next"))) count--;
+        else { row.putString("Next",second); count=Math.min(5,count+1); }
+        row.putInt("Weight",count);
+        row.putLong("Time",now);
+        row.putLong("Example",observation.getLong("Site"));
+        row.putString("World",observation.getString("World"));
+        cases.put(id,row);
+        memory.put(CASES,cases);
+    }
+
+    private static void grade(CompoundTag d,CompoundTag hint,boolean hit,long now) {
+        if (hint.hasUUID("Tutor")) {
+            var record=d.getCompound("Consulted");
+            String id=hint.getUUID("Tutor").toString();
+            if (record.size()>=6 && !record.contains(id))
+                record.getAllKeys().stream().min(java.util.Comparator.comparingLong(k->record.getCompound(k).getLong("Time")))
+                        .ifPresent(record::remove);
+            var r=record.getCompound(id);
+            int score=fresh(r,now,14*24000)?r.getInt("Grade"):0;
+            r.putInt("Grade",Mth.clamp(score+(hit?1:-1),-3,3));
+            r.putLong("Time",now);
+            record.put(id,r);
+            d.put("Consulted",record);
+        } else if (!hit) {
+            var known=d.getCompound(CASES).getCompound(hint.getString("Rule"));
+            if (known.getString("Next").equals(hint.getString("Next")))
+                known.putInt("Weight",Math.max(0,known.getInt("Weight")-1));
+        }
+        d.putString("Reviewed",hit?"已现场证实后续问题":"复查推翻了上次推测");
+        d.putLong("ReviewedAt",now);
+    }
+
+    static void observe(CompoundTag d,CompoundTag row,String prior,long now) {
+        String cause=row.getString("Cause");
+        var hint=d.getCompound(HINT);
+        if (same(hint,row) && !cause.equals(hint.getString("First"))) {
+            if (fresh(hint,now,1200) && eligible(cause)) grade(d,hint,cause.equals(hint.getString("Next")),now);
+            d.remove(HINT);
+        }
+        if (!prior.equals(cause) && eligible(prior)) row.putString("Before",prior);
+        if (d.contains(CASES) && !cause.equals(prior)) propose(d,d,row,now,null);
+    }
+
+    private static boolean propose(CompoundTag from,CompoundTag to,CompoundTag latest,long now,UUID teacher) {
+        String first=latest.getString("Cause");
+        if (!eligible(first) || !fresh(latest,now,1200)) return false;
+        String rule=key(latest.getString("Task"),first);
+        var record=from.getCompound(CASES).getCompound(rule);
+        if (!fresh(record,now,LIFE) || record.getInt("Weight")<2 || !eligible(record.getString("Next"))) return false;
+        var hint=latest.copy();
+        hint.putString("First",first);
+        hint.putString("Rule",rule);
+        hint.putString("Next",record.getString("Next"));
+        if (teacher!=null) hint.putUUID("Tutor",teacher);
+        to.put(HINT,hint);
+        return true;
+    }
+
+    private static CompoundTag memory(Entity resident) {
+        return resident.getPersistentData().getCompound("AstraDeliberation");
+    }
+
+    static double trust(Entity resident,UUID teacher) {
+        var d=memory(resident);
+        if (!d.contains("Consulted")) return 0;
+        var mark=d.getCompound("Consulted").getCompound(teacher.toString());
+        return fresh(mark,resident.level().getGameTime(),14*24000)?Mth.clamp(mark.getInt("Grade"),-3,3):0;
+    }
+
+    // Called after the existing local friendship and community filters. Hearsay cannot be taught.
+    static String consult(NpcSocial tutor,NpcSocial pupil) {
+        if (tutor.lessons()==null || pupil.lessons()==null
+                || tutor.lessons().getClass()!=pupil.lessons().getClass()) return null;
+        var source=tutor.lessons().journal(false);
+        var target=pupil.lessons().journal(false);
+        boolean member=source!=null && source.hasUUID("Team");
+        if (member!=(target!=null && target.hasUUID("Team"))
+                || member && !source.getUUID("Team").equals(target.getUUID("Team"))) return null;
+        var a=tutor.speaker();
+        var b=pupil.speaker();
+        var to=memory(b);
+        if (!to.contains("Evidence") || a.level()!=b.level() || !a.hasLineOfSight(b) || !b.hasLineOfSight(a)
+                || a.isInvisible() || b.isInvisible() || a.isSilent() || b.isSilent()
+                || a.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                || b.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                || trust(b,a.getUUID())<=-2 || pupil.waryOf(a.getUUID()) || tutor.waryOf(b.getUUID())) return null;
+        long now=b.level().getGameTime();
+        if (fresh(to.getCompound(HINT),now,1200)) return null;
+        var notes=to.getList("Evidence",10);
+        for (int i=notes.size()-1;i>=0;i--) {
+            var item=notes.getCompound(i);
+            if (item.getInt("Strikes")<2 || !item.getString("World").equals(b.level().dimension().location().toString())) continue;
+            if (propose(memory(a),to,item,now,a.getUUID()))
+                return "排查"+NpcReasoning.evidence(item.getString("Cause"));
+        }
+        return null;
+    }
+
+    static double cost(Entity actor,CompoundTag d,String task,BlockPos site,long now) {
+        if (!d.contains(HINT)) return 0;
+        var h=d.getCompound(HINT);
+        if (!fresh(h,now,1200) || !task.equals(h.getString("Task")) || h.getLong("Site")!=site.asLong()
+                || !actor.level().dimension().location().toString().equals(h.getString("World"))) return 0;
+        // A suspected second obstacle can break a tie, never veto a job.
+        return h.hasUUID("Tutor") ? .45+.1*trust(actor,h.getUUID("Tutor")) : 1.25;
+    }
+
+    static String report(CompoundTag d,long now) {
+        String text="";
+        if (d.contains("ReviewedAt") && now>=d.getLong("ReviewedAt") && now-d.getLong("ReviewedAt")<1200)
+            text+=" "+d.getString("Reviewed")+"。";
+        if (!d.contains(HINT)) return text;
+        var h=d.getCompound(HINT);
+        if (!fresh(h,now,1200)) return text;
+        return text+(h.hasUUID("Tutor")?" 同伴提醒":" 根据之前的经历")+"，排除"+NpcReasoning.evidence(h.getString("First"))
+                +"后还要查是否"+NpcReasoning.evidence(h.getString("Next"))+"，尚未证实。";
+    }
+}

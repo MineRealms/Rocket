@@ -67,7 +67,8 @@ public final class NpcSocial {
     }
     public String biography() {
         return calling.tradition()+"　"+character.summary()+"\n"+ambition.summary()+"\n"+circle.summary()+NpcDemonstration.status(this)
-                +"　经历 "+family.brief()+feelings.summary()+relations.summary();
+                +"　经历 "+family.brief()+feelings.summary()+relations.summary()
+                +(lessons==null?"":NpcItinerary.landmarks(self,lessons.journal(false)));
     }
 
     String reflect(String topic) {
@@ -701,7 +702,8 @@ public final class NpcSocial {
                 || !calling.nativeTeaching(pupil.calling)
                 || self.distanceToSqr(pupil.self) > 9 || !friend(pupil.self.getUUID())
                 || !pupil.friend(self.getUUID())) return null;
-        String topic = lessons.teach(pupil.lessons,this,pupil);
+        String topic=NpcCasebook.consult(this,pupil);
+        if (topic==null) topic=lessons.teach(pupil.lessons,this,pupil);
         if (topic != null) {
             pupil.calling.studied(self.getUUID(),topic);
             practiced("TEACH",true);
@@ -797,6 +799,7 @@ public final class NpcSocial {
             if (kin(peer.getUUID())) score+=1.5;
             if (visits.due(other)) score+=12;
             score+=character.consult(other);
+            if (friend(other.self.getUUID())) score+=NpcCasebook.trust(self,other.self.getUUID());
 
             if (score > best) {
                 choice = other;

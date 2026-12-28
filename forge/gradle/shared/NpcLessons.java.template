@@ -80,6 +80,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         }
         rows.put(key,row);
         if (group.equals("Plan")) {
+            NpcDemonstration.boardsMade(this,book,key,ok,delta);
             if (novelPlan && !NpcDemonstration.triedPlayerCut(this,book,key,ok,delta)
                     && NpcDemonstration.hasExample(book)) NpcDemonstration.checked(this,book,key,null,null,ok,delta);
             else if (n>0) NpcDemonstration.repeated(this,book,key,ok,delta);
@@ -284,6 +285,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         if (!(self.getNavigation() instanceof NpcGroundNavigation ground)) return;
         var old=book.getCompound(PASSAGE);
         if (!reached) {
+            NpcItinerary.forget(book,to,world());
             if (old.isEmpty() && !book.contains(PREVIOUS)) return;
             for (var key:new String[]{PASSAGE,PREVIOUS}) {
                 var row=book.getCompound(key);
@@ -295,9 +297,12 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         var form=ground.example(from,to);
         if (form==null) return;
         // Keep one intervening leg, e.g. a trip back to the bench between pickups.
-        if (old.getLong("Dest")!=to.asLong() || old.getLong("Start")!=from.asLong()) {
+        if (!sameWalk(old,form)) {
             var previous=book.getCompound(PREVIOUS);
-            if (freshPassage(old)) book.put(PREVIOUS,old);
+            if (freshPassage(old)) {
+                NpcItinerary.archive(book,previous,old,form,self);
+                book.put(PREVIOUS,old);
+            }
             else book.remove(PREVIOUS);
             old=previous;
         }

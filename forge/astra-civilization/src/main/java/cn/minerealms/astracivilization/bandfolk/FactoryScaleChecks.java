@@ -136,6 +136,41 @@ public final class FactoryScaleChecks {
                 +" "+FactoryFleet.summary(book.getCompound("Job"))+" bags="+a.jobs.freight+"/"+b.jobs.freight;
     }
 
+    // The same player may only sign off the worker who completed this lane.
+    private void verifyTeaching(CompoundTag job,boolean fluid) {
+        var actor=CrewOrder.matches(job,"A",a.getUUID())?a:b;
+        var w=new CrewOrder(level,actor,band);
+        var prior=book.getUUID("First");
+        book.putUUID("First",actor.getUUID());
+        try {
+            var logs=job.getList("SignedProcesses",10);
+            var record=logs.getCompound(0);
+            if (logs.size()!=1 || record.getBoolean("Fluid")!=fluid || record.getInt("Actual")!=(fluid?1000:1))
+                throw new IllegalStateException("Missing actual production observation "+job);
+            var key=record.getString("Key");
+            var id=record.getString("Recipe");
+            var p=IndustryPort.open(w,key);
+            String[] cmd={"教学","签收"};
+            if (!"完成".equals(job.getString("Stage"))) throw new IllegalStateException("Not delivered "+job);
+            job.putString("Stage","取消");
+            if (FieldTeaching.command(player,band,cmd).startsWith("已学会"))
+                throw new IllegalStateException("Accepted cancelled production");
+            job.putString("Stage","完成");
+            String result=FieldTeaching.command(player,band,cmd);
+            if (!result.startsWith("已学会") || MethodTrial.preference(w,p,id)>=0
+                    || FieldTeaching.command(player,band,cmd).startsWith("已学会"))
+                throw new IllegalStateException("Missing or duplicate teaching "+result+" "+record);
+            var mark=w.book.getCompound("仓库");
+            var saved=mark.copy();
+            mark.putUUID("Issuer",UUID.randomUUID());
+            if (MethodTrial.preference(w,p,id)!=0) throw new IllegalStateException("Revoked warehouse reused");
+            w.book.put("仓库",saved);
+            com.mojang.logging.LogUtils.getLogger().info("SIGNED140 fluid={} {}",fluid,result);
+        } finally {
+            book.putUUID("First",prior);
+        }
+    }
+
     public boolean finished() {
         for (var m:line) m.energyContainer.changeEnergy(32);
         for (var h:feeds) h.energyContainer.changeEnergy(128);
@@ -173,6 +208,7 @@ public final class FactoryScaleChecks {
                     || tank.getFluidInTank(0).getAmount()!=1250 || other.getInt("DeliveredMB")!=1000
                     || !a.jobs.freight.isEmpty() || !b.jobs.freight.isEmpty()) throw new IllegalStateException(status());
             com.mojang.logging.LogUtils.getLogger().info("FACTORY12_LINES_OK depth=4 concurrent=2 reloaded=1 foil=3 surplus=1 water=250+1000 emptyBucket=1");
+            verifyTeaching(other,true);
             var view=IndustryPort.open(new CrewOrder(level,a,band),"机器6");
             if (view==null || !view.error.startsWith("共享仓口需登记")) throw new IllegalStateException("unapproved ports usable");
             book.putBoolean("SharePorts",true);
@@ -203,6 +239,7 @@ public final class FactoryScaleChecks {
                     || main.getInt("Cycles")!=1 || other.getInt("Cycles")!=1 || !a.jobs.freight.isEmpty() || !b.jobs.freight.isEmpty())
                 throw new IllegalStateException(status());
             com.mojang.logging.LogUtils.getLogger().info("FACTORY12_SHARED_OK controllers=2 sharedInput=1 outputsPerController=2 unauthorizedBlocked=1 delivered=2 released=1 lunarSupplier=1");
+            verifyTeaching(main,false);
             return true;
         }
         return false;

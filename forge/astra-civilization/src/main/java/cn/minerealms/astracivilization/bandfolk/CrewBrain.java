@@ -5,9 +5,11 @@ import cn.minerealms.astracivilization.storage.NpcReasoning;
 import cn.minerealms.astracivilization.storage.NpcDeliberation;
 import cn.minerealms.astracivilization.storage.ResidentMind;
 import java.util.*;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.item.ItemStack;
 
 /** One bounded decision round per team and dimension. Candidates have already
  * passed consent checks. Scores rank them; only the executor can spend a resource. */
@@ -22,22 +24,83 @@ final class CrewBrain {
     // the pool. Execution always re-reads the kit and the live machine interface.
     private final Map<String,Set<UUID>> readyBySlot=new HashMap<>();
     private int paths=4;
-    private final Set<BlockPos> lowStations=new HashSet<>();
+    // A spare is only a spare when the remaining carriers can still cover
+    // the same number of live stations. Counting cells misses incompatible
+    // inputs and two stations both relying on a single local volunteer.
+    private final Map<BlockPos,Predicate<ItemStack>> lowStations=new LinkedHashMap<>();
+    private int lastPool=-1;
+    private final Set<UUID> protectedCells=new HashSet<>();
+    private boolean shortReserve;
 
-    void reserveCell(BlockPos station) { lowStations.add(station); }
-    boolean keepCell(List<PathfinderMob> pool) {
+    void reserveCell(BlockPos station,Predicate<ItemStack> usable) {
+        lowStations.put(station,usable);
+        lastPool=-1;
+    }
+
+    boolean reserved(PathfinderMob actor,List<PathfinderMob> pool) {
         if (lowStations.isEmpty()) return false;
-        int cells=0;
-        for (var member:pool) {
-            if (!Response.ready(member.getPersistentData().getCompound(Response.KEY),"Cell")) continue;
-            for (var station:lowStations) {
-                if (station.closerToCenterThan(member.position(),32) && Watch.canServe(member,station)) {
-                    cells++;
-                    break;
-                }
+        cellCover(pool);
+        return protectedCells.contains(actor.getUUID());
+    }
+
+    boolean saveSpare(List<PathfinderMob> pool) {
+        if (lowStations.isEmpty()) return false;
+        cellCover(pool);
+        return shortReserve;
+    }
+
+    // The pool only shrinks during a decision. No cross-tick cache or path search.
+    private void cellCover(List<PathfinderMob> pool) {
+        if (lastPool==pool.size()) return;
+        lastPool=pool.size();
+        protectedCells.clear();
+        if (pool.size()>32) {
+            for (var member:pool) protectedCells.add(member.getUUID());
+            shortReserve=true;
+            return;
+        }
+        int[] reach=new int[lowStations.size()];
+        for (int i=0;i<pool.size();i++) {
+            var actor=pool.get(i);
+            var kit=actor.getPersistentData().getCompound(Response.KEY);
+            if (!Response.ready(kit,"Cell")) continue;
+            var stack=ItemStack.of(kit.getCompound("Cell"));
+            int j=0;
+            for (var entry:lowStations.entrySet()) {
+                var site=entry.getKey();
+                if (site.closerToCenterThan(actor.position(),32) && Watch.canServe(actor,site)
+                        && entry.getValue().test(stack)) reach[j]|=1<<i;
+                j++;
             }
         }
-        return cells<=lowStations.size();
+        int all=cover(reach,0);
+        shortReserve=all<reach.length;
+        if (all>0) for (int i=0;i<pool.size();i++)
+            if (cover(reach,1<<i)<all) protectedCells.add(pool.get(i).getUUID());
+    }
+
+    static int cover(int[] reach,int skip) {
+        int[] assigned=new int[32];
+        int total=0;
+        int[] seen=new int[1];
+        for (int station=0;station<reach.length;station++) {
+            seen[0]=skip;
+            if (place(station,reach,assigned,seen)) total++;
+        }
+        return total;
+    }
+    private static boolean place(int station,int[] reach,int[] assigned,int[] seen) {
+        for (int ids=reach[station];ids!=0;ids&=ids-1) {
+            int bit=Integer.lowestOneBit(ids);
+            if ((seen[0]&bit)!=0) continue;
+            seen[0]|=bit;
+            int carrier=Integer.numberOfTrailingZeros(bit);
+            if (assigned[carrier]==0 || place(assigned[carrier]-1,reach,assigned,seen)) {
+                assigned[carrier]=station+1;
+                return true;
+            }
+        }
+        return false;
     }
 
     // A fresh decision round shares its path budget across concurrent lanes. Evacuation

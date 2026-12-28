@@ -73,6 +73,39 @@ final class NpcWoodPlan {
     static boolean craftable(Item item) { return PATTERNS.containsKey(item); }
     static boolean reserveEligible(Item item) { return JOINERY.contains(item); }
 
+    record StockCut(String key,int yield,int needed) {}
+
+    // Derive the real dependency from the same vanilla grids used for work.
+    // A material is only analogous if both the log yield and downstream cut fit.
+    static StockCut stockCut(ServerLevel level,String key) {
+        if (!key.startsWith("wood/minecraft:") || key.length()>96) return null;
+        var id=ResourceLocation.tryParse(key.substring(5));
+        if (id==null) return null;
+        var item=BuiltInRegistries.ITEM.get(id);
+        var pattern=PATTERNS.get(item);
+        if (pattern==null) return null;
+        var boards=TIMBER.containsKey(item)?item:pattern.ingredient;
+        if (!TIMBER.containsKey(boards)) return null;
+        var step=recipe(level,boards,PATTERNS.get(boards));
+        if (step==null) return null;
+        int needed=item==boards?0:(int)pattern.grid.chars().filter(c->c=='P').count();
+        return new StockCut("wood/"+BuiltInRegistries.ITEM.getKey(boards),step.output.count,needed);
+    }
+
+    static boolean hasCut(ServerLevel level,String boards,String cut) {
+        if (!boards.startsWith("wood/minecraft:") || boards.length()>96) return false;
+        var id=ResourceLocation.tryParse(boards.substring(5));
+        if (id==null) return false;
+        var planks=BuiltInRegistries.ITEM.get(id);
+        if (!TIMBER.containsKey(planks)) return false;
+        for (var e:PATTERNS.entrySet()) {
+            var p=e.getValue();
+            if (p.ingredient!=planks || !cut.startsWith(p.grid+"/")) continue;
+            if (cut.equals(technique(level,"wood/"+BuiltInRegistries.ITEM.getKey(e.getKey())))) return true;
+        }
+        return false;
+    }
+
     // A lesson is about a cut, never about a substitute material. Use the same live
     // grid, yield and remainder checks as the planner. Planks and buttons both
     // fit a single grid cell, so distinguish the ingredient's role as well.

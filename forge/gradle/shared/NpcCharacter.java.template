@@ -56,6 +56,7 @@ final class NpcCharacter {
         var fields=book.getCompound(KEY);
         var row=fields.getCompound(f.name());
         if (row.contains("At") && now>=row.getLong("At") && now-row.getLong("At")<600) return;
+        learnConfidence(f,success,row,now);
         reflect(f,skill,success,row,now);
         if (success) social.relations.practiced(f);
         row.putLong("At",now);
@@ -101,6 +102,42 @@ final class NpcCharacter {
         }
     }
 
+    // Recovery requires an independent attempt. Keep a decaying summary rather than an event log.
+    private static int confidence(CompoundTag row,long now) {
+        long age=now-row.getLong("ConfidenceAt");
+        if (age<0 || age>=60L*24000) return 0;
+        int score=Mth.clamp(row.getInt("Confidence"),-4,4);
+        return Integer.signum(score)*Math.max(0,Math.abs(score)-(int)(age/(15L*24000)));
+    }
+
+    private void learnConfidence(Field f,boolean success,CompoundTag row,long now) {
+        if (f==Field.STUDY || f==Field.SOCIAL || f==Field.AID || f==Field.POWER || f==Field.GUARD) return;
+        int misses=row.getInt("Stalled");
+        long age=now-row.getLong("At");
+        if (!row.contains("At") || age<0 || age>7L*24000 || misses<1) return;
+        int old=confidence(row,now);
+        int delta=success?(misses>=2?2:1):(misses==1?-1:0);
+        if (delta==0) return;
+        row.putInt("Confidence",Mth.clamp(old+delta,-4,4));
+        row.putLong("ConfidenceAt",now);
+        social.expressionBook().putString("LastChallenge",f.name());
+    }
+
+    private int confidence(Field field) {
+        var fields=social.expressionBook().getCompound(KEY);
+        if (!fields.contains(field.name())) return 0;
+        return confidence(fields.getCompound(field.name()),social.speaker().level().getGameTime());
+    }
+
+    private String outlook() {
+        var field=Field.of(social.expressionBook().getString("LastChallenge"));
+        if (field==null) return "";
+        int n=confidence(field);
+        if (n>0) return "，碰到"+field.label+"难题更愿意先自己试";
+        if (n<0) return "，做"+field.label+"前更愿意先听取建议";
+        return "";
+    }
+
     private Field question() {
         var book=social.expressionBook();
         if (!book.contains("SeekingAdvice")) return null;
@@ -114,7 +151,10 @@ final class NpcCharacter {
         // Only the learner's own grades, never an unseen peer's inventory or skills.
         double weight=social.lessons().mentorWeight(peer.speaker().getUUID(),"Plan",
                 social.expressionBook().getString("SeekingAdvice"));
-        return weight>1?Math.min(6,2+6*(weight-1)):0;
+        double verified=NpcCasebook.trust(social.speaker(),peer.speaker().getUUID());
+        double ask=weight>1?2+6*(weight-1):0;
+        if (verified>0) ask+=Math.min(2,verified)+.25*Math.max(0,-confidence(question()));
+        return Mth.clamp(ask,0,6);
     }
 
     private boolean overcame(Field field) {
@@ -165,7 +205,8 @@ final class NpcCharacter {
         };
         double learned=strength(f)*.31+social.relations.incentive(f);
         if (f.hobby.equals(social.life.hobby())) learned+=.25;
-        if (f==Field.STUDY && question()!=null) learned+=1;
+        if (f==Field.STUDY && question()!=null) learned+=1+.18*Math.max(0,-confidence(question()));
+        if (f!=Field.AID && f!=Field.POWER && f!=Field.GUARD) learned+=confidence(f)*.18;
         if (f!=Field.AID && f!=Field.POWER && overcame(f)) learned+=.35;
         if (f==Field.AID) learned+=.16*social.family.level("获救");
         if (f==Field.STUDY) learned+=.12*social.family.level("授业");
@@ -182,6 +223,6 @@ final class NpcCharacter {
         String style=social.reserved()?"内向":sociable()>=65?"外向":"随和";
         String quality=care()>=70?"热心":patience()>=70?"耐心":book.getInt("Caution")+book.getInt("Guarded")>=60?"谨慎":"好奇";
         return style+"、"+quality+"，喜欢"+social.life.hobby()
-                +(favorite==null?"":"，"+(strength(favorite)>0?"偏爱":"暂缓")+favorite.label)+resolve();
+                +(favorite==null?"":"，"+(strength(favorite)>0?"偏爱":"暂缓")+favorite.label)+resolve()+outlook();
     }
 }

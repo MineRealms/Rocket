@@ -211,12 +211,12 @@ final class NpcPassages {
         }
     }
 
-    static @Nullable Path connect(Mob mob, BlockPos[] a, BlockPos[] b, Set<BlockPos> sites,
+    static @Nullable Path connect(Mob mob, java.util.List<BlockPos[]> trips, Set<BlockPos> sites,
                                   @Nullable Predicate<Block> avoid, NpcSpatial memory) {
         var level = mob.level();
         var here = NpcSpatial.feet(mob);
         boolean start = false, end = false;
-        for (var trip : new BlockPos[][] {a, b}) {
+        for (var trip : trips) {
             for (var cell : trip) {
                 if (cell.equals(here)) start = true;
                 if (sites.contains(cell)) end = true;
@@ -228,9 +228,7 @@ final class NpcPassages {
         budget.joins++;
         var network = new NpcPassages();
         network.contact = level.getGameTime();
-        network.addTrip(a, network.contact);
-        if (Collections.disjoint(network.map.keySet(), java.util.Arrays.asList(b))) return null;
-        network.addTrip(b, network.contact);
+        for (var trip:trips) network.addTrip(trip,network.contact);
         return network.find(mob, sites, avoid, memory, true);
     }
 
@@ -337,12 +335,14 @@ final class NpcPassages {
         }
         if (!clear(mob, start, avoid)) return null;
         start.cost = 0;
-        while (true) {
-            Landing at = null;
-            for (var node : map.values()) {
-                if (!node.closed && node.cost < (at == null ? Integer.MAX_VALUE : at.cost)) at = node;
-            }
-            if (at == null) return null;
+        record Visit(Landing node,int cost,int order) {}
+        var open=new java.util.PriorityQueue<Visit>(java.util.Comparator.comparingInt(Visit::cost).thenComparingInt(Visit::order));
+        int order=0;
+        open.add(new Visit(start,0,order++));
+        while (!open.isEmpty()) {
+            var visit=open.remove();
+            Landing at=visit.node();
+            if (at.closed || at.cost!=visit.cost()) continue;
             if (sites.contains(at.pos)) {
                 var nodes = new ArrayList<Node>();
                 for (var step = at; step != null; step = step.previous)
@@ -361,8 +361,10 @@ final class NpcPassages {
                 if (rank < next.cost) {
                     next.cost = rank;
                     next.previous = at;
+                    open.add(new Visit(next,rank,order++));
                 }
             }
         }
+        return null;
     }
 }

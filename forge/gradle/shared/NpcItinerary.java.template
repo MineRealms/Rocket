@@ -199,6 +199,64 @@ final class NpcItinerary {
                 ? cells : null;
     }
 
+    private static final String MAP="WalkedFloors";
+    private static final int ARCHIVE=6;
+    private static boolean same(CompoundTag a,CompoundTag b) {
+        return a.getLong("Start")==b.getLong("Start") && a.getLong("Landing")==b.getLong("Landing")
+                && java.util.Arrays.equals(a.getByteArray("Steps"),b.getByteArray("Steps"));
+    }
+
+    // Keep distinct travelled corridors, including different ways to the same site.
+    // Never store an inventory, a key, permissions or an unvisited gap.
+    static void archive(CompoundTag book,CompoundTag prior,CompoundTag old,CompoundTag next,Mob mob) {
+        if (!(mob.level() instanceof ServerLevel l) || !current(l,prior,null)
+                || trail(prior)==null || same(prior,old) || same(prior,next)) return;
+        var list=book.getList(MAP,10);
+        for (int i=list.size()-1;i>=0;i--) {
+            var row=list.getCompound(i);
+            if (same(row,prior) || same(row,old) || same(row,next) || !remembered(l,row,null)) list.remove(i);
+        }
+        while (list.size()>=ARCHIVE) list.remove(0);
+        list.add(prior.copy());
+        book.put(MAP,list);
+    }
+
+    static void forget(CompoundTag book,BlockPos target,String world) {
+        if (!book.contains(MAP)) return;
+        var list=book.getList(MAP,10);
+        for (int i=list.size()-1;i>=0;i--) {
+            var row=list.getCompound(i);
+            if (row.getLong("Dest")==target.asLong() && world.equals(row.getString("World"))) list.remove(i);
+        }
+        if (list.isEmpty()) book.remove(MAP);
+    }
+
+    private static boolean remembered(ServerLevel level,CompoundTag form,@Nullable BlockPos target) {
+        if (!form.contains("When",4) || form.getLong("When")<0 || level.getGameTime()<form.getLong("When")
+                || level.getGameTime()-form.getLong("When")>=3L*24000
+                || !level.dimension().location().toString().equals(form.getString("World"))) return false;
+        if (target==null || target.asLong()!=form.getLong("Dest")) return true;
+        return level.hasChunkAt(target) && form.getString("Fixture")
+                .equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(target).getBlock()).toString());
+    }
+
+    static String landmarks(Mob mob,CompoundTag book) {
+        if (book==null || !(mob.level() instanceof ServerLevel level) || !book.contains(MAP)) return "";
+        var list=book.getList(MAP,10);
+        var seen=new java.util.LinkedHashSet<String>();
+        for (int i=list.size()-1;i>=0 && i>=list.size()-ARCHIVE;i--) {
+            var form=list.getCompound(i);
+            if (!remembered(level,form,null) || !form.contains("Dest",4)) continue;
+            var id=form.getString("Fixture");
+            String use=id.contains("chest")||id.contains("barrel")?"仓储":
+                    id.contains("bed")&&!id.contains("bedrock")?"休息":
+                    id.startsWith("gtceu:")||id.contains("crafting_table")||id.contains("furnace")?"工位":
+                    id.contains("door")?"出入口":"落脚点";
+            seen.add(use+" Y="+BlockPos.of(form.getLong("Dest")).getY());
+        }
+        return seen.isEmpty()?"":"，另记得"+String.join("、",seen);
+    }
+
     private static boolean current(ServerLevel level, CompoundTag form, @Nullable BlockPos target) {
         long now = level.getGameTime(), then = form.getLong("When");
         if (!form.contains("When", 4) || then < 0 || then > now || now - then >= 6000
@@ -210,16 +268,27 @@ final class NpcItinerary {
 
     static @Nullable Path connect(PathfinderMob mob, @Nullable CompoundTag book, @Nullable BlockPos destination,
                                   Set<BlockPos> sites, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
-        if (book == null || !book.contains("PassageExample", 10) || !book.contains("PreviousPassage", 10)
+        if (book == null || !book.contains(MAP) && (!book.contains("PassageExample", 10) || !book.contains("PreviousPassage", 10))
                 || !(mob.level() instanceof ServerLevel level) || sites.contains(NpcSpatial.feet(mob))
                 || !NpcPassages.walker(mob)) return null;
         var latest = book.getCompound("PassageExample");
         var earlier = book.getCompound("PreviousPassage");
-        if (!current(level, latest, destination) || !current(level, earlier, destination)) return null;
-        var a = trail(latest);
-        var b = trail(earlier);
-        if (a == null || b == null) return null;
-        var path = NpcPassages.connect(mob, a, b, sites, avoid, memory);
+        var trips=new ArrayList<BlockPos[]>(ARCHIVE+2);
+        int cells=0;
+        for (var form:new CompoundTag[]{latest,earlier}) {
+            if (!current(level,form,destination)) continue;
+            var leg=trail(form);
+            if (leg!=null) {trips.add(leg);cells+=leg.length;}
+        }
+        var history=book.getList(MAP,10);
+        for (int i=history.size()-1;i>=0 && i>=history.size()-ARCHIVE && cells<192;i--) {
+            var row=history.getCompound(i);
+            if (!remembered(level,row,destination)) continue;
+            var leg=trail(row);
+            if (leg!=null && cells+leg.length<=192) {trips.add(leg);cells+=leg.length;}
+        }
+        if (trips.size()<2) return null;
+        var path = NpcPassages.connect(mob, trips, sites, avoid, memory);
         if (path == null || destination == null) return path;
         var end = path.getTarget();
         var stand = Vec3.atBottomCenterOf(end).with(Direction.Axis.Y,

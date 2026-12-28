@@ -27,15 +27,19 @@ import static cn.minerealms.astracivilization.bandfolk.CrewOrderTests.*;
 public final class Teaching130Tests {
     @GameTest(template="hand_meadow",batch="teaching130_gt",timeoutTicks=800)
     public static void playerWiremillDemonstration(GameTestHelper t) {
+        run(t,false);
+    }
+
+    static void run(GameTestHelper t,boolean cascade) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         var l=t.getLevel();
-        var center=t.absolutePos(new BlockPos(2,0,2)).atY(277);
+        var center=t.absolutePos(new BlockPos(2,0,2)).atY(cascade?285:277);
         var site=center.offset(7-Math.floorMod(center.getX(),16),0,7-Math.floorMod(center.getZ(),16));
         var chunk=new ChunkPos(site);
         boolean forced=l.setChunkForced(chunk.x,chunk.z,true);
         t.startSequence().thenWaitUntil(()->t.assertTrue(l.isPositionEntityTicking(site)
                 && l.areEntitiesLoaded(chunk.toLong()),"Teaching section not ticking"))
-            .thenExecute(()->TeachingGT130.check(t,site,()->{
+            .thenExecute(()->TeachingGT130.check(t,site,cascade,()->{
                 if (forced) l.setChunkForced(chunk.x,chunk.z,false);
             }));
     }
@@ -52,7 +56,7 @@ final class TeachingGT130 {
 
     // Menu changes are performed by a fake player. GT executes an actual cycle
     // including the normal mixin, metered power, its circuit and actual output.
-    static void check(GameTestHelper t,BlockPos at,Runnable release) {
+    static void check(GameTestHelper t,BlockPos at,boolean cascade,Runnable release) {
         var l=t.getLevel();
         for (var pos:BlockPos.betweenClosed(at.offset(-3,-1,-1),at.offset(3,-1,3))) {
             l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
@@ -68,30 +72,80 @@ final class TeachingGT130 {
         var sample=wire("copper");
         p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,sample.copy());
         l.setBlockAndUpdate(at,GTMachines.WIREMILL[1].defaultBlockState());
-        CrewOrders.bind(b.workOrder,"机器",l,at,Direction.UP);
+        String millKey=cascade?"机器2":"机器";
+        CrewOrders.bind(b.workOrder,millKey,l,at,Direction.UP);
         var mill=(SimpleTieredMachine)MetaMachine.getMachine(l,at);
         mill.getCircuitInventory().setStackInSlot(0,IntCircuitIngredient.of(1).getItems()[0].copy());
         mill.energyContainer.setEnergyStored(30000);
         var line=FactoryGT.line(l,at,Direction.UP,sample);
         var batch=line.batch();
         t.assertTrue(batch!=null,"No recipe "+line.problem());
-        var input=batch.input().getItems()[0].copyWithCount(batch.amount());
+        var mid=batch.input().getItems()[0].copyWithCount(batch.amount());
+        if (cascade) {
+            l.setBlockAndUpdate(at.west(),GTMachines.COMPRESSOR[1].defaultBlockState());
+            var press=(SimpleTieredMachine)MetaMachine.getMachine(l,at.west());
+            CrewOrders.bind(b.workOrder,"机器",l,at.west(),Direction.UP);
+            press.energyContainer.setEnergyStored(30000);
+        }
+        var first=cascade?FactoryGT.line(l,at.west(),Direction.UP,mid).batch():batch;
+        t.assertTrue(first!=null,"No compressor recipe for "+mid);
+        var input=first.input().getItems()[0].copyWithCount(first.amount());
         var stock=box(l,b,"仓库",at.west(2),input);
         var sink=box(l,b,"交付箱",at.east(2),ItemStack.EMPTY);
         var bag=p.getInventory();
-        String start=tell(p,b,"流程");
-        t.assertTrue(start.startsWith("从登记"),start);
+        if (cascade) {
+            String reversed=FieldTeaching.command(p,b,new String[]{"教学","连续","机器2","机器"});
+            t.assertTrue(!reversed.startsWith("按顺序"),"Accepted reverse order");
+            // From this diagonal the compressor hides the barrel's centre.
+            // Verify the blind observation fails, then step into a clear aisle.
+            FieldTeaching.command(p,b,new String[]{"教学","连续","机器","机器2"});
+            var hidden=ChestMenu.threeRows(29,bag,stock);
+            p.containerMenu=hidden;
+            FieldTeaching.opened(new PlayerContainerEvent.Open(p,hidden));
+            String obscured=tell(p,b,"预览");
+            t.assertTrue(obscured.contains("没看清箱子"),"Expected obstructed sightline "+obscured);
+            FieldTeaching.closed(new PlayerContainerEvent.Close(p,hidden));
+            h.moveTo(at.south(3),180,0);
+            FieldTeaching.command(p,b,new String[]{"教学","连续","机器","机器2"});
+            tell(p,b,"取消");
+            t.assertTrue(!tell(p,b,"预览").startsWith("按顺序"),"Cancelled course still active");
+        }
+        String start=cascade?FieldTeaching.command(p,b,new String[]{"教学","连续","机器","机器2"}):tell(p,b,"流程");
+        t.assertTrue(start.startsWith(cascade?"按顺序":"从登记"),start);
         var take=ChestMenu.threeRows(31,bag,stock);
         p.containerMenu=take;
         FieldTeaching.opened(new PlayerContainerEvent.Open(p,take));
-        bag.setItem(1,stock.removeItem(0,batch.amount()));
+        bag.setItem(1,stock.removeItem(0,first.amount()));
         FieldTeaching.closed(new PlayerContainerEvent.Close(p,take));
         String next=tell(p,b,"预览");
         t.assertTrue(next.startsWith("打开"),next);
+        if (cascade) {
+            var press=(SimpleTieredMachine)MetaMachine.getMachine(l,at.west());
+            var pressing=new ModularUIContainer(new ModularUI(176,166,press,p),30);
+            p.containerMenu=pressing;
+            FieldTeaching.opened(new PlayerContainerEvent.Open(p,pressing));
+            t.assertTrue(press.importItems.insertItem(0,bag.removeItem(1,first.amount()),false).isEmpty(),"Press refused input");
+            t.startSequence().thenWaitUntil(()->t.assertTrue(!press.exportItems.getStackInSlot(0).isEmpty(),"Press incomplete"))
+                .thenExecute(()->{
+                    bag.setItem(1,press.exportItems.extractItem(0,first.produced(),false));
+                    FieldTeaching.closed(new PlayerContainerEvent.Close(p,pressing));
+                    String state=tell(p,b,"确认");
+                    t.assertTrue(state.startsWith("打开机器2") && !h.getPersistentData().contains(FieldTeaching.SKILLS),
+                            "Premature learning "+state);
+                    finish(t,p,b,h,at,stock,sink,first,batch,mid,sample,millKey,mill,release);
+                });
+        } else finish(t,p,b,h,at,stock,sink,first,batch,mid,sample,millKey,mill,release);
+    }
+
+    private static void finish(GameTestHelper t,FakePlayer p,BandData.Band b,HandEntity h,BlockPos at,
+                net.minecraft.world.Container stock,net.minecraft.world.Container sink,FactoryGT.Batch first,
+                FactoryGT.Batch batch,ItemStack mid,ItemStack sample,String millKey,SimpleTieredMachine mill,Runnable release) {
+        var bag=p.getInventory();
+        var l=t.getLevel();
         var menu=new ModularUIContainer(new ModularUI(176,166,mill,p),32);
         p.containerMenu=menu;
         FieldTeaching.opened(new PlayerContainerEvent.Open(p,menu));
-        next=tell(p,b,"确认");
+        String next=tell(p,b,"确认");
         t.assertTrue(next.startsWith("等待") && !h.getPersistentData().contains(FieldTeaching.SKILLS),next);
         t.assertTrue(mill.importItems.insertItem(0,bag.removeItem(1,batch.amount()),false).isEmpty(),"Input refused");
         t.startSequence().thenWaitUntil(()-> t.assertTrue(!mill.exportItems.getStackInSlot(0).isEmpty(),"GT did not finish"))
@@ -111,10 +165,14 @@ final class TeachingGT130 {
                     t.assertTrue(stock.isEmpty() && CrewOrder.count(bag,sample)==1
                             && CrewOrder.count(sink,sample)==batch.produced(),"Inventory discrepancy");
                     var w=new CrewOrder(l,h,b);
-                    var port=IndustryPort.open(w,"机器");
+                    var port=IndustryPort.open(w,millKey);
                     t.assertTrue(port!=null && MethodTrial.preference(w,port,batch.id())<0,"No proof of workflow");
                     t.assertTrue(ProcessPlanner.candidates(l,mill.getRecipeType(),wire("gold")).stream()
                             .anyMatch(r->MethodTrial.preference(w,port,r.id.toString())<0),"No transfer to gold");
+                    if (first!=batch) {
+                        TeachingGT140.check(t,w,first,batch,mid,port);
+                        com.mojang.logging.LogUtils.getLogger().info("TEACHING140 {} {}",result,tell(p,b,"复盘"));
+                    }
                     t.assertTrue(!ProductionLesson.sameTechnique(new ItemStack(net.minecraft.world.item.Items.COPPER_INGOT),
                             sample,new ItemStack(net.minecraft.world.item.Items.GOLD_INGOT),sample),
                             "Accepted gold ingot to copper wire by counts alone");

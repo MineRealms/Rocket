@@ -161,7 +161,7 @@ final class MethodTrial {
                 +"，总用时 "+(trial.getLong("End")-trial.getLong("Start"))+" 刻。仍须复查实机";
     }
 
-    private static String guard(ServerLevel level,String id) {
+    static String guard(ServerLevel level,String id) {
         var key=net.minecraft.resources.ResourceLocation.tryParse(id);
         if (key==null || !(level.getRecipeManager().byKey(key).orElse(null) instanceof com.gregtechceu.gtceu.api.recipe.GTRecipe r))
             return "";
@@ -199,7 +199,8 @@ final class MethodTrial {
                     || !exact && !shape.equals(ProcedureMemory.signature(w.level,example))
                     || row.contains("Guard") && !row.getString("Guard").equals(guard(w.level,example))) continue;
             boolean witnessed=row.contains("Workflow");
-            if (witnessed && !ProductionLesson.compatible(w.level,w.band,mill,row,id)) continue;
+            if (witnessed && (!ProductionLesson.compatible(w.level,w.band,mill,row,id)
+                    || !ProductionLesson.intact(w,port,skills,row))) continue;
             var past=skills.getCompound("Practice").getCompound(teacher+"/"+id);
             double cost=(exact?-3:-1)+(turned?.75:0)+TeachingEvidence.cost(w,teacher,TeachingEvidence.MACHINE)*.5;
             if (witnessed) cost-=exact?6:2;
@@ -215,11 +216,12 @@ final class MethodTrial {
 
     static double preference(CrewOrder w,IndustryPort port,String id) {
         if (!w.hand.getPersistentData().contains(FieldTeaching.SKILLS)) return 0;
+        double signed=SignedProcess.cost(w,port,id);
         var lesson=select(w,port,id);
-        if (lesson!=null) return lesson.cost;
+        if (lesson!=null) return lesson.cost>0?lesson.cost:Math.min(lesson.cost,signed);
         // Saves before setup recording used a very small preference and no procedure trace.
         var skills=w.hand.getPersistentData().getCompound(FieldTeaching.SKILLS);
-        return skills.contains("Steps")?0:FieldTeaching.adjustment(w.hand,id);
+        return skills.contains("Steps")?signed:Math.min(signed,FieldTeaching.adjustment(w.hand,id));
     }
 
     static double benchCost(CrewOrder w,String key,String id) {
@@ -245,15 +247,32 @@ final class MethodTrial {
         var teacher=tail.getUUID("Coach");
         var skills=w.hand.getPersistentData().getCompound(FieldTeaching.SKILLS);
         var recipe=tail.getString("Recipe");
-        var prior=skills.getCompound("Instructors").getCompound(teacher+"/"+recipe);
-        if (!skills.getCompound("Methods").hasUUID(recipe) || !prior.hasUUID("Teacher")
+        var example=tail.contains("Example")?tail.getString("Example"):recipe;
+        var prior=skills.getCompound("Instructors").getCompound(teacher+"/"+example);
+        if (!skills.getCompound("Methods").hasUUID(example) || !prior.hasUUID("Teacher")
                 || !teacher.equals(prior.getUUID("Teacher")) || prior.getLong("Taught")>tail.getLong("At")
                 || !tail.getString("Setup").equals(prior.getString("Setup"))
-                || !prior.getString("Guard").equals(guard(w.level,recipe))
+                || !prior.getString("Guard").equals(guard(w.level,example))
                 || prior.hasUUID("Ticket") && !unchanged(w.level,recipe,prior)) return 0;
         var next=select(w,port,id);
-        return next!=null && next.example.equals(id) && next.teacher.equals(teacher) && next.cost<0
-                ? -Math.min(5,1+tail.getInt("Length")) : 0;
+        if (next==null || !next.teacher.equals(teacher) || next.cost>=0) return 0;
+        var first=prior.getCompound("Workflow");
+        var second=skills.getCompound("Instructors").getCompound(teacher+"/"+next.example).getCompound("Workflow");
+        if (first.hasUUID("Course") || second.hasUUID("Course")) {
+            // A transferred pass must be signed off at the previous real machine,
+            // not inferred from the matching recipe family or the order's target.
+            if (!first.hasUUID("Course") || !second.hasUUID("Course") || !tail.hasUUID("Course")
+                    || !first.getUUID("Course").equals(second.getUUID("Course"))
+                    || !tail.getUUID("Course").equals(first.getUUID("Course"))
+                    || first.getInt("Index")+1!=second.getInt("Index")
+                    || !tail.getString("Guard").equals(guard(w.level,recipe))
+                    || !tail.getString("Key").equals(first.getString("Key"))) return 0;
+            var station=IndustryPort.open(w,tail.getString("Key"));
+            var before=station==null?null:select(w,station,recipe);
+            if (before==null || before.cost>=0 || !example.equals(before.example) || !teacher.equals(before.teacher)) return 0;
+            return -Math.min(8,3+tail.getInt("Length"));
+        }
+        return example.equals(recipe) && next.example.equals(id)?-Math.min(5,1+tail.getInt("Length")):0;
     }
 
     static boolean links(CompoundTag tail,String id,net.minecraft.nbt.ListTag inputs,long now) {
@@ -276,10 +295,17 @@ final class MethodTrial {
 
     private static void retain(CrewOrder w,CompoundTag lot,String id,UUID teacher) {
         if (!lot.getBoolean("Checked") || !lot.hasUUID("Ticket") || lot.getInt("Actual")<=0
-                || lot.contains("Reagent") || !id.equals(lot.getString("Example")) || !w.job.hasUUID("Id")) return;
+                || lot.contains("Reagent") || !w.job.hasUUID("Id")) return;
         var item=material(ItemStack.of(lot.getCompound("Goal")));
         if (item.isEmpty()) return;
         var row=new CompoundTag();
+        String example=lot.getString("Example");
+        if (lot.hasUUID("Course")) {
+            row.putUUID("Course",lot.getUUID("Course"));
+            row.putString("Example",example);
+            row.putString("Key",lot.getString("Key"));
+            row.putString("Guard",guard(w.level,id));
+        } else if (!id.equals(example)) return;
         row.putString("Recipe",id);
         row.putString("Setup",lot.getString("Practiced"));
         row.putInt("Actual",lot.getInt("Actual"));
@@ -301,6 +327,7 @@ final class MethodTrial {
 
     static void start(CrewOrder w,CompoundTag lot) {
         String id=lot.getString("Recipe");
+        if (!id.isEmpty()) SignedProcess.begin(w,lot);
         if (id.isEmpty() || !w.hand.getPersistentData().contains(FieldTeaching.SKILLS)) return;
         var port=IndustryPort.open(w,lot.getString("Key"));
         if (port==null || !port.error.isEmpty() || port.at.asLong()!=lot.getLong("At")) return;
@@ -315,6 +342,9 @@ final class MethodTrial {
         if (port.machine instanceof SimpleTieredMachine mill)
             lot.putString("PracticeLayout",geometry(mill,w.book.getCompound(port.key).getInt("Face")));
         lot.putString("Example",lesson.example);
+        var trace=w.hand.getPersistentData().getCompound(FieldTeaching.SKILLS).getCompound("Instructors")
+                .getCompound(lesson.teacher+"/"+lesson.example).getCompound("Workflow");
+        if (trace.hasUUID("Course")) lot.putUUID("Course",trace.getUUID("Course"));
         lot.putUUID("Instructor",lesson.teacher);
         lot.putLong("PracticeAt",w.now);
     }
@@ -324,6 +354,7 @@ final class MethodTrial {
     }
 
     static void result(CrewOrder w,CompoundTag lot,TeachingEvidence.Cause cause) {
+        SignedProcess.collected(w,lot,cause);
         if (!lot.hasUUID("Instructor") || lot.getBoolean("ReviewedPractice")) return;
         lot.putBoolean("ReviewedPractice",true);
         var teacher=lot.getUUID("Instructor");
@@ -346,7 +377,9 @@ final class MethodTrial {
         if (!history.contains(key) && history.size()>=24)
             history.getAllKeys().stream().min(Comparator.comparingLong(k->history.getCompound(k).getLong("Updated"))).ifPresent(history::remove);
         var row=history.getCompound(key);
-        if (!lot.getString("Practiced").equals(row.getString("Setup")) || !example.equals(row.getString("Example"))) row=new CompoundTag();
+        if (!lot.getString("Practiced").equals(row.getString("Setup")) || !example.equals(row.getString("Example"))
+                || !java.util.Objects.equals(lot.get("Course"),row.get("Course"))) row=new CompoundTag();
+        if (lot.hasUUID("Course")) row.putUUID("Course",lot.getUUID("Course"));
         row.putString("Setup",lot.getString("Practiced"));
         row.putString("Example",example);
         row.putLong("Updated",w.now);

@@ -22,7 +22,7 @@ public final class Social110Tests {
         return mind(h).getCompound("Bonds").getCompound(other.getUUID().toString());
     }
 
-    private static Site setup(GameTestHelper t,int height) {
+    static Site setup(GameTestHelper t,int height) {
         var s=new Site(t,height);
         int offset=0;
         for (var h:List.of(s.lead,s.one,s.two)) {
@@ -41,7 +41,7 @@ public final class Social110Tests {
         return s;
     }
 
-    private static void talk(Site s) {
+    static void talk(Site s) {
         for (var h:List.of(s.lead,s.one)) {
             mind(h).remove("NextTalk");
             tie(h,h==s.lead?s.one:s.lead).remove("Talked");

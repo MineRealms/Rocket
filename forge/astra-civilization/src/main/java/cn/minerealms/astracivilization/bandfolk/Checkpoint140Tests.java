@@ -1,0 +1,65 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(Bandfolk.ID)
+@PrefixGameTestTemplate(false)
+public final class Checkpoint140Tests {
+    @GameTest(template="hand_meadow",batch="checkpoint140")
+    public static void manualSaveCannotBeOvertaken(GameTestHelper t) {
+        try { exercise(t); }
+        catch (IOException io) { throw new AssertionError(io); }
+    }
+    private static void exercise(GameTestHelper t) throws IOException {
+        var dir=Files.createTempDirectory("bandfolk-checkpoint-");
+        var target=dir.resolve("test.dat").toFile();
+        var live=new CompoundTag();
+        var data=new SavedData() {
+            @Override public CompoundTag save(CompoundTag ignored) {return live;}
+        };
+        try {
+            CheckpointFiles.collect(true);
+            CheckpointFiles.begin();
+            live.putInt("Count",1);
+            data.setDirty();
+            data.save(target);
+            t.assertTrue(CheckpointFiles.submitted()==1 && !data.isDirty(),"No asynchronous snapshot");
+            // Same-file resubmission before end() must drain the earlier batch.
+            live.putInt("Count",9);
+            data.setDirty();
+            data.save(target);
+            t.assertTrue(CheckpointFiles.submitted()==2 &&
+                    NbtIo.readCompressed(target).getCompound("data").getInt("Count")==1,
+                    "Same-file staging reordered earlier save");
+            live.putInt("Count",2);
+            CheckpointFiles.end();
+            data.setDirty();
+            CheckpointFiles.collect(true);
+            t.assertTrue(data.isDirty() && NbtIo.readCompressed(target).getCompound("data").getInt("Count")==9,
+                    "Writer followed live storage or cleared a later edit");
+            CheckpointFiles.begin();
+            data.save(target);
+            CheckpointFiles.end();
+            live.putInt("Count",3);
+            data.setDirty();
+            data.save(target);
+            CheckpointFiles.collect(true);
+            var saved=NbtIo.readCompressed(target);
+            t.assertTrue(saved.contains("DataVersion") && !data.isDirty() &&
+                    saved.getCompound("data").getInt("Count")==3,"Manual flush lost newest value");
+        } finally {
+            CheckpointFiles.collect(true);
+            Files.deleteIfExists(target.toPath());
+            Files.deleteIfExists(dir);
+        }
+        t.succeed();
+    }
+}

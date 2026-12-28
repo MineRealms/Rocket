@@ -22,13 +22,14 @@ final class GeneratorChecks {
     }
 
     static void run(GameTestHelper t,boolean relay,boolean resupply,boolean failover) {
-        run(t,relay,resupply,failover,false);
+        run(t,relay,resupply,failover,false,false);
     }
-    static void drumOrder(GameTestHelper t) { run(t,false,true,true,true); }
+    static void drumOrder(GameTestHelper t) { run(t,false,true,true,true,false); }
+    static void powerLoad(GameTestHelper t) { run(t,false,false,false,false,true); }
 
-    private static void run(GameTestHelper t,boolean relay,boolean resupply,boolean failover,boolean drums) {
+    private static void run(GameTestHelper t,boolean relay,boolean resupply,boolean failover,boolean drums,boolean load) {
         var l=t.getLevel();
-        var at=t.absolutePos(new BlockPos(5,0,5)).atY(drums?251:failover?237:resupply?222:relay?192:207);
+        var at=t.absolutePos(new BlockPos(5,0,5)).atY(load?264:drums?251:failover?237:resupply?222:relay?192:207);
         var data=BandData.get(l);
         var b=new BandData.Band(UUID.randomUUID());
         data.add(b);
@@ -103,7 +104,8 @@ final class GeneratorChecks {
         job.putBoolean("Process",true);
         job.putInt("Batches",6);
         var id=job.getUUID("Id");
-        boolean[] observed=new boolean[6];
+        boolean[] observed=new boolean[7];
+        long[] removed={0};
         BlockPos booth=at.west(4).south();
         var window=booth.east().above();
         int[] blocked={0};
@@ -118,8 +120,19 @@ final class GeneratorChecks {
                     aid.moveTo(booth,0,0);
                     helper.moveTo(at.east(3).south(),0,0);
                 }
+                if (load) kit.put("Cell",ResponseChecks.cell().save(new CompoundTag()));
                 gen.setFrontFacing(Direction.WEST);
                 observed[0]=true;
+            }
+            if (load && observed[0] && book.getCompound("ResponseLog").getLong("FuelMB")==0) {
+                // A load draws every accepted packet. Keep the machine and its
+                // port intact and let the responder discover this at the meter.
+                long stored=machine.energyContainer.getEnergyStored();
+                if (stored>0) {
+                    observed[6]=true;
+                    removed[0]+=stored;
+                    machine.energyContainer.setEnergyStored(0);
+                }
             }
             if (resupply && observed[0] && !observed[3] && job.getString("SupplyChain").contains(drums?"缺可用空桶":"无适配燃料")) {
                 t.assertTrue(depot.getItem(0).is(Items.WATER_BUCKET) && !kit.contains("Supply")
@@ -169,15 +182,25 @@ final class GeneratorChecks {
                     && ItemStack.of((relay?helper.getPersistentData().getCompound(Response.KEY):kit).getCompound("Supply")).is(Items.BUCKET),"Fuel not conserved");
             if (resupply) t.assertTrue(observed[3] && depot.getItem(1).isEmpty() && depot.getItem(0).is(Items.WATER_BUCKET)
                     && book.getCompound("ResponseLog").getInt(drums?"Buckets":"Refills")==1,"Reserve not conserved");
+            if (load) {
+                long eu=book.getCompound("ResponseLog").getLong("EU");
+                long left=GridPower.available(ItemStack.of(kit.getCompound("Cell")));
+                var proof=job.getCompound("PowerProof");
+                t.assertTrue(observed[6] && removed[0]>0 && removed[0]<=eu && eu+left==40000 && eu<=32*10
+                                && proof.getInt("Changes")>0 && proof.contains("Estimate") && proof.contains("Correction")
+                                && FactoryReview.report(book).contains("供电核对"),
+                        "Battery continued draining or evidence lost "+proof+" EU="+eu+" removed="+removed[0]);
+                com.mojang.logging.LogUtils.getLogger().info("BAND140_LOAD_OK accepted={} removed={} reserve={} fuel=1000 wire=16",eu,removed[0],left);
+            }
             if (drums) {
                 t.assertTrue(observed[5] && reservoirs.kept() && book.getCompound("ResponseLog").getLong("DrumMB")==1000,
                         "Lost reserve or duplicate fill "+book.getCompound("ResponseLog"));
-                com.mojang.logging.LogUtils.getLogger().info("BAND130_DRUM_OK empty=1 draw=1000 reserve=2000 backup=true wire=16");
             }
             if (failover) {
                 t.assertTrue(observed[4] && job.getString("PowerPlan").contains("已向发电机2 "+backup.toShortString())
                                 && gen.energyContainer.getEnergyStored()==0,
                         "Original job did not switch to standby "+job.getString("PowerPlan"));
+                if (drums) com.mojang.logging.LogUtils.getLogger().info("BAND130_DRUM_OK empty=1 draw=1000 reserve=2000 backup=true wire=16");
                 com.mojang.logging.LogUtils.getLogger().info("BAND120_FAILOVER_OK pickup=1 fuel=1000 wire=16 ticket=unchanged");
             }
             if (relay) {

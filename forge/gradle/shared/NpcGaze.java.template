@@ -12,16 +12,49 @@ import net.minecraft.util.Mth;
 public record NpcGaze(float x, float y, float follow, float convergence,
                       float rightLid, float leftLid, float brow, float arch,
                       float lift, float curl, float jaw, float tension, float warmth,
-                      NpcNuance.Motion motion) {
+                      NpcNuance.Motion motion, Voice voice) {
+    public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
+                   float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
+                   NpcNuance.Motion motion) {
+        this(x,y,follow,convergence,rightLid,leftLid,brow,arch,lift,curl,jaw,tension,warmth,motion,Voice.SILENT);
+    }
     public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
                    float brow,float arch,float lift,float curl,float jaw,float tension,float warmth) {
-        this(x,y,follow,convergence,rightLid,leftLid,brow,arch,lift,curl,jaw,tension,warmth,NpcNuance.Motion.STILL);
+        this(x,y,follow,convergence,rightLid,leftLid,brow,arch,lift,curl,jaw,tension,warmth,
+                NpcNuance.Motion.STILL,Voice.SILENT);
     }
     public static final NpcGaze STILL = new NpcGaze(0,0,0,0,0,0,0,0,0,0,0,0,0);
 
     public float lid(int side) { return side < 0 ? rightLid : side > 0 ? leftLid : (leftLid+rightLid)*.5f; }
     public float brow(int side) { return brow + side*arch; }
     public float corner(int side) { return lift + side*curl; }
+
+    /** Articulation, not audio. Positive roundness purses the lips, negative
+     * values stretch them. Accents carry between syllables into the shoulders. */
+    public record Voice(float open,float round,float emphasis) {
+        public static final Voice SILENT = new Voice(0,0,0);
+
+        private static Voice at(ResidentPose p,int seed,float beat) {
+            if (!p.speaking() || p.inConversation() && p.scanning() || beat>=30) return SILENT;
+            boolean quiet = p.style()==0;
+            // Everyone yields before the next turn. Vary the middle pause
+            // rather than the endpoint, so two residents never speak over it.
+            float offset = ((seed>>>12)&7)*.21f;
+            float a = pulse(beat,0,1.75f,3.25f,5.75f);
+            float b = pulse(beat-offset,5,6.75f,8.25f,10.5f);
+            float c = pulse(beat+offset,14,15.75f,17.5f,20);
+            float d = pulse(beat,20,21.5f,23,25);
+            float tail = pulse(beat,25,26.5f,27,29);
+            float stress = pulse(beat,1,6,10,14) + .76f*pulse(beat+offset,14,18,21,28);
+            float gain = quiet ? .74f : p.style()==2 ? 1 : .91f;
+            if (p.grieving() || p.reassuring()) gain *= .79f;
+            if (quiet) { d=0; tail=0; stress*=1-ease(beat,16,22); }
+            float open = gain*(a+.57f*b+.84f*c+.93f*d+.52f*tail);
+            float shape = -.55f*a+.86f*b+.72f*c-.79f*d+.37f*tail;
+            if (open==0 && stress==0) return SILENT;
+            return new Voice(open,shape,gain*stress);
+        }
+    }
 
     // The three intervals are intentionally unequal. Never advance a random
     // generator or a timer just because the same head was drawn in two passes.
@@ -58,6 +91,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         boolean talking = p.inConversation() || p.speaking();
         float tension = p.tense() ? 1 : 0;
         float warmth = alarm ? 0 : p.grateful() ? 1 : p.reassuring() ? .83f : 0;
+        var voice = Voice.at(p,seed,beat);
         float x=0, y=0, follow=0, depth=0, brow=0, arch=0, lift=0, curl=0, jaw=0;
         float first=0, second=0;
         if (talking && !alarm) {
@@ -82,13 +116,22 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         // Old danger is a brief second look, not a perpetual flinch. Company
         // can soften this response without cancelling the memory itself.
         if (!alarm && !p.fatigued() && !p.thinking() && (p.tense() || shy || warmth>0)) {
-            float t = (clock + seed%137) % (121+((seed>>>11)&31));
+            float t = NpcNuance.uneasyBeat(seed,clock);
             if (p.tense()) tension = (.28f+.42f*pulse(t,1,4,15,30))*(1-.38f*warmth);
             if (!talking && (p.mood().equals("CALM") || p.mood().equals("DELAY"))) {
                 float check = pulse(t,2,4,11,14) - .53f*pulse(t,15,17,20,24);
                 x += side*tension*check;
                 follow += side*tension*.64f*pulse(t,5,10,13,24);
                 arch += .47f*side*tension*check;
+                if (p.tense()) {
+                    float press = tension*pulse(t,6,9,16,27);
+                    float blink = pulse(t,16,17.25f,18,20.5f);
+                    first = .83f*blink;
+                    second = .66f*pulse(t-delay,16,17.25f,18,20.5f);
+                    lift -= .46f*press;
+                    curl += side*.41f*press;
+                    brow += .36f*press;
+                }
                 if (shy) y += .58f*pulse(t,41,46,60,68);
                 lift += .41f*warmth*pulse(t,20,29,40,58);
             }
@@ -127,7 +170,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                     second = .6f*pulse(phase-delay,12,13.5f,14,17);
                 }
             }
-            case "DOUBT","THINKING","LEARNED" -> {
+            case "DOUBT","THINKING" -> {
                 float compare = pulse(phase,14,16,26,29);
                 float inspect = pulse(phase,0,3,33,46);
                 depth = .34f*inspect;
@@ -149,6 +192,52 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                     depth = .12f*recall+.43f*verify;
                     first = pulse(phase,10,11,11.5f,14);
                     second = pulse(phase-delay,10,11,11.5f,14);
+                }
+            }
+            case "LEARNED" -> {
+                float trace = pulse(phase,0,3,7,12);
+                float spark = pulse(phase,9,12,17,25);
+                float confirm = pulse(phase,21,26,30,40);
+                brow += .98f*spark-.21f*confirm;
+                arch += side*(.61f*trace-.38f*confirm);
+                depth = .42f*trace+.21f*confirm;
+                lift += .55f*confirm;
+                if (!talking) {
+                    x = side*(.68f*trace-.53f*confirm);
+                    y = .73f*trace-.83f*spark+.41f*confirm;
+                    follow = side*(.54f*pulse(phase,4,7,10,15)-.38f*pulse(phase,25,30,33,41));
+                    first = pulse(phase,6,7.5f,8,10);
+                    second = pulse(phase-delay,6,7.5f,8,10);
+                    jaw = .85f*spark;
+                }
+            }
+            case "HELP" -> {
+                float check = pulse(phase,0,3,10,16);
+                float contact = pulse(phase,13,17,26,36);
+                depth = .36f*check+.24f*contact;
+                brow += .68f*check+.32f*contact;
+                arch += side*.36f*check;
+                lift += .47f*contact;
+                if (!talking) {
+                    y = .81f*check-.58f*contact;
+                    x = side*.38f*check;
+                    jaw = .34f*pulse(phase,6,9,13,18);
+                }
+            }
+            case "PRIDE" -> {
+                float smile = pulse(phase,3,9,26,49);
+                float glance = pulse(phase,13,18,22,32);
+                float modest = p.style()==0 ? pulse(phase,16,21,29,41) : 0;
+                brow += .44f*pulse(phase,1,5,11,19);
+                arch += side*(.59f*smile-.29f*modest);
+                lift += .4f*smile;
+                curl += side*.53f*pulse(phase,6,10,21,33);
+                if (!talking) {
+                    x = side*(.69f*glance-.86f*modest);
+                    y = -.33f*smile+.94f*modest;
+                    follow = side*(.41f*pulse(phase,16,21,27,42)-.66f*modest);
+                    first = .42f*smile+.36f*modest;
+                    second = .23f*smile+.45f*modest;
                 }
             }
             case "LOSS","DELAY" -> {
@@ -212,7 +301,11 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 if (!talking) jaw = joy*(.36f*pulse(phase,4,8,10,15)+.25f*pulse(phase,15,19,20,25));
             }
         }
-        var motion = NpcNuance.motion(p,seed,partial);
+        if (voice!=Voice.SILENT) {
+            brow += .21f*voice.emphasis();
+            curl -= side*.12f*voice.round();
+        }
+        var motion = NpcNuance.motion(p,seed,partial,clock,voice);
         if (motion.exhale()>0 && !alarm && !talking) {
             first = Math.max(first,.86f*motion.exhale());
             second = Math.max(second,.73f*motion.exhale());
@@ -245,12 +338,15 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             brow = Mth.lerp(face,last.brow,brow);
             arch = Mth.lerp(face,last.arch,arch);
             follow = Mth.lerp(lips,last.follow,follow);
-            jaw = Mth.lerp(lips,last.jaw,jaw);
+            // An interrupted vowel closes on the outgoing jaw clock. The
+            // listener has no new syllable, and an alarm shortens the release.
+            float outgoing = last.voice.open>0 && !p.speaking() ? Math.max(last.jaw,last.voice.open) : last.jaw;
+            jaw = Mth.lerp(lips,outgoing,jaw);
             lift = Mth.lerp(lips,last.lift,lift);
             curl = Mth.lerp(lips,last.curl,curl);
             tension = Mth.lerp(ease(dt,0,tension<last.tension?36:3),last.tension,tension);
             warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
         }
-        return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,motion);
+        return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,motion,voice);
     }
 }

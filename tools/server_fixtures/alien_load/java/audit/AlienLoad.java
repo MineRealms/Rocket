@@ -298,7 +298,7 @@ public final class AlienLoad {
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
-            int resumed=0, reconciled=0, failedPickups=0, learnedRoads=0;
+            int resumed=0, reconciled=0, failedPickups=0, learnedRoads=0, patterns=0;
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0, corrected = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
@@ -341,6 +341,18 @@ public final class AlienLoad {
                                     throw new AssertionError("Replay instead of verification "+mob.getUUID());
                                 holder.remove("TrialReceipt110");
                                 reconciled++;
+                            }
+                            if (holder.getBoolean("TrialPattern140")) {
+                                var delivery=site.south(18);
+                                NpcReasoning.failed(mob,"SUPPLY",delivery,NpcReasoning.Cause.STOCK);
+                                if (NpcReasoning.risk(mob,"SUPPLY",delivery)<=4
+                                        || NpcReasoning.risk(mob,"HAUL",delivery)!=0)
+                                    throw new AssertionError("Failed to transfer or conflated orders "+mob.getUUID());
+                                NpcReasoning.verified(mob,"SUPPLY",delivery);
+                                if (NpcReasoning.risk(mob,"SUPPLY",delivery)!=0)
+                                    throw new AssertionError("Prediction survived proof "+mob.getUUID());
+                                holder.remove("TrialPattern140");
+                                patterns++;
                             }
                             if (holder.getBoolean("TrialRoad130")) {
                                 var distant=site.above(15);
@@ -418,6 +430,7 @@ public final class AlienLoad {
             if (failedPickups != 0 && failedPickups != restored) throw new AssertionError("Missing failed pickups");
             LogUtils.getLogger().info("DECISION120_RELOAD revalidated={}",failedPickups);
             LogUtils.getLogger().info("DECISION130_RELOAD learnedRoads={}",learnedRoads);
+            LogUtils.getLogger().info("DECISION140_RELOAD patterns={}",patterns);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -572,6 +585,13 @@ public final class AlienLoad {
                 NpcReasoning.failed(mob,"trial130",distant,NpcReasoning.Cause.PATH);
                 events.remove(events.size()-1);
                 holder.putBoolean("TrialRoad130",true);
+                for (int j=1;j<=2;j++) {
+                    var location=site.south(j+8);
+                    NpcReasoning.failed(mob,"HAUL",location,NpcReasoning.Cause.STOCK);
+                    NpcReasoning.failed(mob,"HAUL",location,NpcReasoning.Cause.SPACE);
+                    NpcReasoning.verified(mob,"HAUL",location);
+                }
+                holder.putBoolean("TrialPattern140",true);
                 for (int j=1;j<=7;j++) work.begin("REPAIR",site.above(j),"trial100");
                 work.end(NpcTask.Outcome.INTERVENED,NpcTask.Reason.PLAYER);
                 holder.remove(NpcTask.KEY);

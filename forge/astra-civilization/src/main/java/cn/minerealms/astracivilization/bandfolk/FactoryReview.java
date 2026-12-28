@@ -136,6 +136,10 @@ final class FactoryReview {
             if (task.contains("Alternatives")) text.add(task.getString("Alternatives"));
             if (task.contains("SupplyChain")) text.add("最近核查 "+task.getString("SupplyChain"));
             if (task.contains("PowerPlan")) text.add("供电决策 "+task.getString("PowerPlan"));
+            if (task.contains("PowerProof") && Response.gt()) {
+                String reading=PowerProof.report(task);
+                if (!reading.isEmpty()) text.add(reading);
+            }
             if (task.contains("FuelReport")) text.add(task.getString("FuelReport"));
             for (String role:CrewOrder.ROLES) {
                 var actor=task.getCompound(role);

@@ -31,8 +31,12 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
      * or an aperture on a resident without arms. No references to older frames.
      */
     public record Motion(float pitch, float roll, float lean, float lift,
-                         float right, float left, float open, float exhale) {
-        public static final Motion STILL = new Motion(0,0,0,0,0,0,0,0);
+                         float right, float left, float open, float exhale,
+                         float turn, float fold) {
+        public Motion(float pitch,float roll,float lean,float lift,float right,float left,float open,float exhale) {
+            this(pitch,roll,lean,lift,right,left,open,exhale,0,0);
+        }
+        public static final Motion STILL = new Motion(0,0,0,0,0,0,0,0,0,0);
         public boolean usesArms() { return right>.12f || left>.12f; }
     }
 
@@ -48,7 +52,11 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         return (seed&1)==0 ? -sweep : sweep;
     }
 
-    static Motion motion(ResidentPose p, int seed, float partial) {
+    static float uneasyBeat(int seed,float clock) {
+        return (clock + seed%137) % (121+((seed>>>11)&31));
+    }
+
+    static Motion motion(ResidentPose p, int seed, float partial, float clock, NpcGaze.Voice voice) {
         float dt = p.transitionAge()+partial;
         var last = p.previousGaze();
         if (last!=null && dt==0) return last.motion();
@@ -56,6 +64,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         int side = (seed&1)==0 ? -1 : 1;
         boolean paired = p.inConversation();
         float pitch=0, roll=0, lean=0, lift=0, near=0, far=0, open=0, exhale=0;
+        float turn=0, fold=0;
         // Large gestures yield to urgent work and addressed conversation.
         // Keep the gaze, chin and shoulders staggered instead of moving as one.
         if (p.scanning()) {
@@ -72,6 +81,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 float brace = pulse(t,2,6,11,21);
                 roll = -.064f*check;
                 lean = .054f*Math.abs(check);
+                turn = -.106f*check;
                 lift = .25f*brace + .17f*Math.abs(check);
                 near = .65f*brace;
                 far = .35f*pulse(t,4,9,12,23);
@@ -86,15 +96,36 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 lean = .105f*attend;
                 pitch = -.085f*pulse(beat,18,23,25,31);
                 open = .14f*attend;
+                turn = side*.056f*attend;
+                if (p.grieving() || p.grateful()) {
+                    float acknowledge = pulse(beat,12,19,21,30);
+                    near = .53f*acknowledge;
+                    fold = .42f*acknowledge;
+                }
             } else {
-                float stress = pulse(beat,2,7,10,15) + .66f*pulse(beat,14,18,21,28);
+                float stress = voice.emphasis();
                 lift = .22f*stress;
                 lean = .06f*stress;
                 roll = -side*.067f*stress;
                 near = p.reassuring() ? 0 : .64f*stress;
+                far = p.reassuring() ? .47f*stress : 0;
+                turn = side*.095f*stress;
+                fold = p.reassuring() ? .28f*stress : 0;
                 open = .19f*stress;
             }
         } else switch (p.mood()) {
+            case "CALM" -> {
+                if (!p.tense() || p.thinking() || p.fatigued() || p.speaking()) break;
+                float u = uneasyBeat(seed,clock);
+                float check = (p.grateful()?.48f:1)*pulse(u,5,12,19,35);
+                float fidget = check*(pulse(u,10,12,13,17)+.68f*pulse(u,17,19,20,25));
+                pitch = .088f*check;
+                lean = .054f*check;
+                lift = .31f*check+.13f*fidget;
+                near = .61f*check+.19f*fidget;
+                fold = .52f*check;
+                turn = -side*.088f*check;
+            }
             case "DOUBT" -> {
                 // Weigh the first option, hesitate, then offer the alternative.
                 float a = pulse(t,5,11,15,27), b = pulse(t,19,25,31,43);
@@ -104,8 +135,9 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 lift = .47f*(a+b);
                 roll = side*(.1f*a-.17f*b);
                 pitch = .09f*b-.068f*a;
+                turn = side*.112f*(a-b);
             }
-            case "THINKING","LEARNED" -> {
+            case "THINKING" -> {
                 float pause = pulse(t,4,9,13,20);
                 float nod = pulse(t,15,20,21,26);
                 pitch = -.095f*pause + .19f*nod;
@@ -113,6 +145,70 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 lean = .074f*nod;
                 lift = .21f*pause-.12f*nod;
                 open = .21f*nod;
+                near = 1.64f*pause;
+                fold = .56f*pause;
+                turn = side*.075f*pause;
+            }
+            case "LEARNED" -> {
+                // Follow the demonstration, open up at the insight, confirm it.
+                float inspect = pulse(t,2,6,9,14);
+                float spark = pulse(t,10,14,19,30);
+                float show = pulse(t,14,21,27,41);
+                pitch = .15f*inspect-.22f*spark+.17f*pulse(t,23,28,30,37);
+                lift = .47f*spark;
+                roll = side*(.12f*inspect-.072f*spark);
+                lean = .11f*inspect + .067f*show;
+                near = 1.19f*show;
+                far = .41f*spark;
+                turn = side*.13f*show;
+                open = .23f*spark;
+            }
+            case "PRIDE" -> {
+                float rise = pulse(t,4,13,28,51);
+                float present = pulse(t,9,17,24,39);
+                float modest = p.style()==0 ? pulse(t,19,28,34,49) : 0;
+                pitch = -.15f*rise+.26f*modest;
+                roll = side*(.083f*rise-.13f*modest);
+                lean = -.096f*rise;
+                lift = .29f*rise;
+                near = 1.06f*present;
+                far = .32f*rise;
+                fold = .49f*present;
+                turn = side*.126f*rise;
+                open = .17f*rise;
+            }
+            case "EMBARRASSED" -> {
+                float duck = pulse(t,3,10,21,39);
+                float rub = pulse(t,9,19,30,43);
+                float hesitate = pulse(t,20,23,24,28)+.65f*pulse(t,27,30,31,35);
+                roll = side*(.16f*duck-.085f*pulse(t,34,40,43,51));
+                turn = -side*.14f*duck;
+                lift = .22f*duck+.13f*hesitate;
+                near = (2.29f+.14f*hesitate)*rub;
+                fold = .21f*rub;
+                far = .42f*duck;
+                open = -.1f*duck;
+            }
+            case "HELP" -> {
+                float attend = pulse(t,4,12,23,41);
+                float support = pulse(t,13,22,30,47);
+                lean = .12f*attend;
+                pitch = .18f*attend-.08f*support;
+                roll = side*.097f*attend;
+                near = .91f*attend;
+                far = .65f*support;
+                fold = .18f*support;
+                open = .11f*attend;
+            }
+            case "RELIEVED","RESCUE","AMENDS","COMFORT" -> {
+                float breathe = pulse(t,6,13,18,32);
+                float easeBack = pulse(t,19,28,34,52);
+                lift = -.25f*breathe;
+                lean = -.07f*easeBack;
+                roll = side*.083f*easeBack;
+                near = .74f*breathe;
+                fold = .48f*breathe;
+                open = .19f*easeBack;
             }
             case "LOSS","DELAY" -> {
                 float catchBreath = pulse(t,9,15,18,27);
@@ -123,6 +219,9 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 roll = side*.098f*bow*mourn;
                 lift = (.52f*catchBreath - .24f*bow)*mourn;
                 open = -.19f*bow*mourn;
+                near = .71f*bow*mourn;
+                fold = .62f*bow*mourn;
+                turn = side*.073f*bow*mourn;
             }
             case "FRIEND","JOY","DELIVERY" -> {
                 if (p.grieving()) break;
@@ -145,6 +244,11 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 lean = .068f*drop;
                 lift = -.22f*drop+.16f*catchUp;
                 open = -.26f*drop;
+                turn = side*.084f*drop;
+                float stretch = pulse(beat,31,39,45,59);
+                near = .51f*stretch;
+                open += .27f*stretch;
+                lift += .31f*stretch;
             }
         }
         if (last!=null && !p.scanning() && !paired && (p.prior()&(ResidentPose.SCAN<<15))!=0) {
@@ -157,14 +261,15 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         }
         var old = last==null ? Motion.STILL : last.motion();
         if ((old==Motion.STILL || dt>=9) && pitch==0 && roll==0 && lean==0 && lift==0 && near==0 && far==0
-                && open==0 && exhale==0) return Motion.STILL;
+                && open==0 && exhale==0 && turn==0 && fold==0) return Motion.STILL;
         float gain = p.style()==0 ? .68f : p.style()==2 ? 1.08f : 1;
         float head = last==null ? 1 : ease(dt,0,p.scanning()?2:5);
         float body = last==null ? 1 : ease(dt,0,p.scanning()?4:9);
         return new Motion(Mth.lerp(head,old.pitch,gain*pitch),Mth.lerp(head,old.roll,gain*roll),
                 Mth.lerp(body,old.lean,gain*lean),Mth.lerp(body,old.lift,gain*lift),
                 Mth.lerp(body,old.right,gain*(side<0?near:far)),Mth.lerp(body,old.left,gain*(side<0?far:near)),
-                Mth.lerp(body,old.open,gain*open),Mth.lerp(head,old.exhale,exhale));
+                Mth.lerp(body,old.open,gain*open),Mth.lerp(head,old.exhale,exhale),
+                Mth.lerp(body,old.turn,gain*turn),Mth.lerp(body,old.fold,gain*fold));
     }
 
     static float fatigueBeat(ResidentPose p,int seed,float partial) {

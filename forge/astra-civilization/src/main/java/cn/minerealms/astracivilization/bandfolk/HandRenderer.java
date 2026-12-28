@@ -93,6 +93,7 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HandRender
             // The vanilla swimming lerp otherwise starts from the previous resident's head pose.
             head.xRot = pitch * Mth.DEG_TO_RAD;
             head.zRot = 0;
+            body.yRot = rightArm.z = leftArm.z = 0;
             super.setupAnim(entity, stride, amount, age, yaw, pitch);
             if (frame == null || frame.detail() == 0 || !(entity instanceof HandEntity hand)
                     || hand.combatReady() || attackTime > 0 || swimAmount > 0 || hand.isUsingItem()) return;
