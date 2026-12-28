@@ -4,10 +4,14 @@ import com.gregtechceu.gtceu.api.addon.GTAddon;
 import com.gregtechceu.gtceu.api.addon.IGTAddon;
 import com.gregtechceu.gtceu.api.registry.registrate.GTRegistrate;
 import net.minecraft.data.recipes.RecipeOutput;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.CreativeModeTab;
 
 @GTAddon(Astra.MOD_ID)
 public final class AstraGTAddon implements IGTAddon {
-    public static final GTRegistrate REGISTRATE = GTRegistrate.create(Astra.MOD_ID);
+    // IA's catalog adds the machines to their category and to the search results.
+    public static final GTRegistrate REGISTRATE = GTRegistrate.create(Astra.MOD_ID)
+            .defaultCreativeTab((ResourceKey<CreativeModeTab>) null);
 
     @Override
     public GTRegistrate getRegistrate() {

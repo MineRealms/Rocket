@@ -4,6 +4,7 @@
   "plugin": "cn.minerealms.ImmersiveAstra.space.mixin.SpaceMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AddonSearchTabMixin",
     "PlanetDetectorMixin",
     "PlanetLevelTimeMixin",
     "ArmoredDriverInputMixin",
