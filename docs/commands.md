@@ -9,6 +9,9 @@
 | 打开站点目录 | `/ia station directory` |
 | 给站点改中文名 | 输入 `/ia station `，按 Tab 选站点，再输入 ` rename 广寒 货运港` |
 | 查当地灾害与预警 | `/ia expedition weather` |
+| 查选址天气和最低透光率 | `/ia environment forecast` |
+| 查本人的[厂区负荷、磨损和前哨威胁](industrial-environment.md) | `/ia environment` |
+| 向当前威胁本厂的前哨交涉 | 在厂区附近主手持 4 个金锭，执行 `/ia diplomacy truce` |
 | 查看船体损伤 | `/ia vessel hull` |
 | 查看管理指令 | OP 输入 `/ia op`，再用 `/ia help op celestial` 等逐级查看 |
 
