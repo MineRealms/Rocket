@@ -57,6 +57,7 @@ public final class NpcSocial {
     public double partnerGoalCost(UUID colleague,String task) {
         return ambition.partnerCost(colleague,NpcCharacter.Field.of(task));
     }
+    public double referralCost(NpcSocial worker,String task) {return NpcReferral.cost(this,worker,task);}
     public boolean preferredPartner(UUID who) {return circle.partner(who);}
     // A workshop may open a temporary view to acknowledge a delivery. Read only
     // identity from the registered owner of that exact journal, never job permissions.
@@ -67,7 +68,7 @@ public final class NpcSocial {
     }
     public String biography() {
         return calling.tradition()+"　"+character.summary()+"\n"+ambition.summary()+"\n"+circle.summary()+NpcDemonstration.status(this)
-                +"　经历 "+family.brief()+feelings.summary()+relations.summary()
+                +"　经历 "+family.brief()+feelings.summary()+relations.summary()+NpcReferral.summary(this)
                 +(lessons==null?"":NpcItinerary.landmarks(self,lessons.journal(false)));
     }
 
@@ -133,17 +134,30 @@ public final class NpcSocial {
 
     public void airIncident(BlockPos site,String task) {
         memory.incident("AIR",site,task,null);
+        NpcRecollection.exposed(this,site);
         family.record("AIR",null);
         feelings.danger(false,true);
         data().remove("AirReady");
         plan("这段路失过压，先核对供氧再走。",1200);
     }
-    public boolean checkAir(BlockPos destination) {return memory.routeRisk(destination,"",true)>0;}
+    // Pair a measurement with its caller's exact proposed trip. Asking the
+    // question alone does not modify persistent memory or certify any site.
+    private BlockPos airQuestion;
+    private long askedAt;
+    public boolean checkAir(BlockPos destination) {
+        boolean extra=NpcRecollection.abroad(this);
+        airQuestion=extra?destination.immutable():null;
+        askedAt=now();
+        return extra || memory.routeRisk(destination,"",true)>0;
+    }
     public void airCheck(boolean ready) {
+        NpcRecollection.reading(this,askedAt==now()?airQuestion:null,ready);
+        airQuestion=null;
         memory.airCheck(ready);
         plan(ready?"供氧核实过了，可以继续。":"供氧还不够，先等补给。",200);
     }
     public void safePassage(BlockPos destination) {
+        NpcRecollection.arrived(this,destination);
         if (!memory.safePassage(destination)) return;
         feelings.recover("亲自安全通过");
         feelings.custom("PASS");
@@ -447,9 +461,16 @@ public final class NpcSocial {
         visits.arrange(patient,true);
     }
 
+    // A workshop already records this task's feedback. A witnessed hand-off
+    // can confirm a reference without awarding work or friendship twice.
+    public void witnessDelivery(NpcSocial worker) {
+        if (worker.self!=self && worker.self.level()==self.level()) NpcReferral.receipt(this,worker,true);
+    }
+
     public void receipt(NpcSocial worker, boolean delivered) {
         if (worker.self == self || worker.self.level() != self.level()) return;
         adjust(worker.self, delivered ? "DELIVERY" : "DELAY", delivered ? 1 : -1, delivered ? 6 : -4, delivered);
+        NpcReferral.receipt(this,worker,delivered);
         worker.practiced("DELIVER",delivered);
         if (delivered) {
             if (self.distanceToSqr(worker.self)<=16 && self.hasLineOfSight(worker.self)) {
@@ -656,6 +677,7 @@ public final class NpcSocial {
         }
         if (role==Visit.CHAT && self.distanceToSqr(other.self)<=9 && friend(other.self.getUUID())) {
             ambition.hear(other,tie);
+            NpcReferral.hear(this,other);
             ambition.practice(NpcCharacter.Field.SOCIAL,true);
         }
         memory.together(tie,comfort?"COMFORT":"VISIT");
@@ -703,9 +725,11 @@ public final class NpcSocial {
                 || self.distanceToSqr(pupil.self) > 9 || !friend(pupil.self.getUUID())
                 || !pupil.friend(self.getUUID())) return null;
         String topic=NpcCasebook.consult(this,pupil);
-        if (topic==null) topic=lessons.teach(pupil.lessons,this,pupil);
+        if (topic==null) {
+            topic=lessons.teach(pupil.lessons,this,pupil);
+            if (topic!=null) pupil.calling.studied(self.getUUID(),topic);
+        }
         if (topic != null) {
-            pupil.calling.studied(self.getUUID(),topic);
             practiced("TEACH",true);
             pupil.practiced("LEARN",true);
             remember("TAUGHT", pupil.self, 2, true);
@@ -799,7 +823,8 @@ public final class NpcSocial {
             if (kin(peer.getUUID())) score+=1.5;
             if (visits.due(other)) score+=12;
             score+=character.consult(other);
-            if (friend(other.self.getUUID())) score+=NpcCasebook.trust(self,other.self.getUUID());
+            if (friend(other.self.getUUID())) score+=NpcCasebook.trust(self,other.self.getUUID(),null);
+            if (d.contains("DeliveryReferral")) score-=referralCost(other,"DELIVER");
 
             if (score > best) {
                 choice = other;

@@ -122,9 +122,86 @@ final class LineAccess {
         return waiting;
     }
 
+    // Only a relative working face survives the job. A rotated plan has the
+    // same key when its block and local connection pattern rotate together.
+    private static final String FACES="AstraBuildFaces";
+    private static final int HISTORY=8;
+
+    private static int relative(LinePlan.Cell cell,BlockPos feet) {
+        if (!cell.front().getAxis().isHorizontal()) return -1;
+        var facing=cell.front();
+        for (int i=0;i<4;i++,facing=facing.getClockWise())
+            if (cell.pos().relative(facing).equals(feet)) return i;
+        return -1;
+    }
+
+    private static String shape(LinePlan.Cell cell) {
+        int mask=(cell.links(Direction.UP)?16:0)|(cell.links(Direction.DOWN)?32:0);
+        var facing=cell.front();
+        for (int i=0;i<4;i++,facing=facing.getClockWise()) if (cell.links(facing)) mask|=1<<i;
+        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(cell.block())+"/"+mask;
+    }
+
+    // A placement rejected by protection or a colleague blocking the work
+    // tells us nothing about the working side. Only our own egress matters.
+    static void learnSide(HandEntity hand,LinePlan.Cell cell,boolean placed) {
+        int side=relative(cell,hand.blockPosition());
+        if (side<0 || !hand.onGround() || !hand.level().hasChunkAt(cell.pos())
+                || placed && !hand.level().getBlockState(cell.pos()).is(cell.block())) return;
+        var data=hand.getPersistentData();
+        var rows=data.getList(FACES,10);
+        if (rows.size()>HISTORY) rows=new net.minecraft.nbt.ListTag();
+        var key=shape(cell);
+        var scores=new byte[4];
+        for (int i=rows.size()-1;i>=0;i--) {
+            var old=rows.getCompound(i);
+            if (!key.equals(old.getString("Shape"))) continue;
+            var values=old.getByteArray("Scores");
+            if (values.length==4) scores=values;
+            rows.remove(i);
+            break;
+        }
+        scores[side]=(byte)Math.max(-3,Math.min(3,scores[side]+(placed?1:-2)));
+        var row=new net.minecraft.nbt.CompoundTag();
+        row.putString("Shape",key);
+        row.putByteArray("Scores",scores);
+        while (rows.size()>=HISTORY) rows.remove(0);
+        rows.add(row);
+        data.put(FACES,rows);
+    }
+
+    private static BlockPos preferred(CrewOrder w,LinePlan.Cell cell,List<BlockPos> nearby,BlockPos nearest) {
+        if (nearby.size()<2 || !cell.front().getAxis().isHorizontal()) return nearest;
+        var rows=w.hand.getPersistentData().getList(FACES,10);
+        if (rows.isEmpty() || rows.size()>HISTORY) return nearest;
+        var key=shape(cell);
+        for (int i=rows.size()-1;i>=0;i--) {
+            var row=rows.getCompound(i);
+            if (!key.equals(row.getString("Shape"))) continue;
+            var scores=row.getByteArray("Scores");
+            if (scores.length!=4) return nearest;
+            var feet=w.hand.position();
+            var best=nearest;
+            for (var p:nearby) {
+                if (p.distToCenterSqr(feet)>nearest.distToCenterSqr(feet)+.25) continue;
+                if (scores[relative(cell,p)]>scores[relative(cell,best)]) best=p;
+            }
+            if (best.equals(nearest)) break;
+            // One extra bounded test only for a tie that would actually
+            // change the decision. The ordinary placement checks still run.
+            var depot=w.site(LineOrders.BOX);
+            if (depot!=null && CrewSpace.mayUse(w.level,best,w.band.commander)
+                    && Response.safe(w.level,best,w.hand) && Response.safe(w.level,best.above(),w.hand)
+                    && route(w.level,best,depot,cell.pos())) return best;
+            break;
+        }
+        return nearest;
+    }
+
     // Reaching a placement from inside its own cell is not a route failure.
     // Finish the half-step onto supported ground before rechecking reach.
-    static boolean leaveCell(CrewOrder w,BlockPos cell) {
+    static boolean leaveCell(CrewOrder w,LinePlan.Cell target) {
+        var cell=target.pos();
         var hand=w.hand;
         var feet=hand.position();
         var nearby=new ArrayList<BlockPos>(4);
@@ -136,6 +213,7 @@ final class LineAccess {
         }
         var side=nearby.stream().min(Comparator.comparingDouble(p->p.distToCenterSqr(feet))).orElse(null);
         if (side==null) return false;
+        side=preferred(w,target,nearby,side);
         hand.getNavigation().stop();
         hand.brain.arrived(cell);
         hand.getMoveControl().setWantedPosition(side.getX()+.5,side.getY(),side.getZ()+.5,.9);
@@ -231,7 +309,8 @@ final class LineAccess {
         return true;
     }
 
-    static boolean clear(CrewOrder w,BlockPos gate) {
+    static boolean clear(CrewOrder w,LinePlan.Cell target) {
+        var gate=target.pos();
         var depot=w.site(LineOrders.BOX);
         if (depot==null || !w.level.hasChunkAt(depot)) {
             w.pause("建材箱未加载，暂缓封口"); return false;
@@ -250,6 +329,7 @@ final class LineAccess {
         }
         var passage=new Passage();
         if (!route(w.level,w.hand.blockPosition(),depot,gate,passage)) {
+            learnSide(w.hand,target,false);
             w.actor.putLong(EXIT,gate.asLong());
             retreat(w);
             return false;

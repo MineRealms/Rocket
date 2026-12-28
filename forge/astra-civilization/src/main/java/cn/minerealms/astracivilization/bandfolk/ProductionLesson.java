@@ -27,7 +27,7 @@ import net.minecraftforge.items.IItemHandler;
 import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 
 /**
- * Server-only, one real batch per station. Registration, menu identity,
+ * Server-only, one real completion per batch. Registration, menu identity,
  * both inventory deltas and the GT completion callback must all agree. The
  * observer never inserts, removes, powers, locks or starts a machine.
  */
@@ -46,7 +46,11 @@ final class ProductionLesson {
     private String reason;
     private Step step=Step.SOURCE;
     private ProductionLesson head=this,next;
-    private int handoff;
+    private int handoff,cycles=1,completed;
+    private static final int MAX_RUNS=16, MAX_TOTAL=32;
+
+    private int used() { return batch.amount()*cycles; }
+    private int made() { return batch.produced()*cycles; }
 
     private ProductionLesson(ServerPlayer p,Band b,String key,SimpleTieredMachine mill,FactoryGT.Batch batch,ItemStack goal) {
         teacher=new WeakReference<>(p);
@@ -62,49 +66,114 @@ final class ProductionLesson {
     }
 
     static ProductionLesson begin(ServerPlayer p,Band b,String key) {
-        return stage(p,b,key,p.getMainHandItem());
+        var choices=stages(p,b,key,p.getMainHandItem());
+        return choices.isEmpty()?null:choices.get(0);
     }
 
-    // Work backwards from the actual held sample. Do not guess among alternative
-    // intermediate products, accept another input, or silently discard a surplus.
+    // Several recipes can share an output and a circuit (e.g. folding plates
+    // or ingots). Use the preceding machine to resolve that ambiguity. Never
+    // accept the first match when there is more than one complete material path.
     static ProductionLesson chain(ServerPlayer p,Band b,String[] keys) {
         if (keys.length<2 || keys.length>6) return null;
         var seen=new java.util.HashSet<BlockPos>();
-        var ids=new java.util.HashSet<String>();
-        var entry=begin(p,b,keys[keys.length-1]);
-        for (int i=keys.length-1;i>=0;i--) {
-            if (entry==null || !seen.add(at(entry.station)) || !ids.add(entry.batch.id())) return null;
-            if (i==0) break;
-            var choices=entry.batch.input().getItems();
-            if (choices.length>16) return null;
-            ProductionLesson prev=null;
-            for (var sample:choices) {
-                if (!entry.batch.input().test(sample.copyWithCount(entry.batch.amount()))) continue;
-                var candidate=stage(p,b,keys[i-1],sample);
-                if (candidate==null || candidate.batch.produced()!=entry.batch.amount()) continue;
-                if (prev!=null && !CrewOrder.same(prev.product,candidate.product)) return null;
-                prev=candidate;
-            }
-            if (prev==null) return null;
-            prev.next=entry;
-            entry=prev;
-        }
-        for (var node=entry;node!=null;node=node.next) node.head=entry;
-        return entry;
+        for (var key:keys) if (!seen.add(at(b.workOrder.getCompound(key)))) return null;
+        var search=new Search();
+        search.extend(p,b,keys,keys.length-1,p.getMainHandItem(),null);
+        return search.ambiguous?null:search.answer;
     }
 
-    private static ProductionLesson stage(ServerPlayer p,Band b,String key,ItemStack sample) {
+    private static final class Search {
+        private int budget=96;
+        private boolean ambiguous;
+        private ProductionLesson answer;
+
+        void extend(ServerPlayer p,Band b,String[] keys,int i,ItemStack sample,ProductionLesson after) {
+            if (--budget<0) { ambiguous=true; return; }
+            for (var entry:stages(p,b,keys[i],sample)) {
+                if (ambiguous) return;
+                entry.next=after;
+                if (i>0) {
+                    var choices=entry.batch.input().getItems();
+                    if (choices.length>16) { ambiguous=true; return; }
+                    for (var part:choices) {
+                        if (ambiguous) return;
+                        if (entry.batch.input().test(part.copyWithCount(entry.batch.amount())))
+                            extend(p,b,keys,i-1,part,entry);
+                    }
+                    continue;
+                }
+                var steps=new java.util.ArrayList<ProductionLesson>();
+                for (var node=entry;node!=null;node=node.next) steps.add(node);
+                if (steps.stream().map(node->node.batch.id()).distinct().count()!=steps.size()) continue;
+                var runs=balance(steps.stream().map(node->node.batch).toList());
+                if (runs==null) continue;
+                if (answer!=null) { ambiguous=true; return; }
+                for (int n=0;n<runs.length;n++) {
+                    steps.get(n).cycles=runs[n];
+                    steps.get(n).head=entry;
+                }
+                answer=entry;
+            }
+        }
+    }
+
+    // Find the smallest integer solution. A partial batch or a surplus would
+    // leave an ambiguous source for the next station, so neither is rounded.
+    static int[] balance(java.util.List<FactoryGT.Batch> steps) {
+        if (steps.size()<2 || steps.size()>6) return null;
+        for (var batch:steps) if (batch.amount()<1 || batch.amount()>64 || batch.produced()<1 || batch.produced()>64) return null;
+        int[] runs=new int[steps.size()];
+        for (int last=1;last<=MAX_RUNS;last++) {
+            int required=0,total=0;
+            for (int i=runs.length-1;i>=0;i--) {
+                var batch=steps.get(i);
+                if (required%batch.produced()!=0) break;
+                int n=i==runs.length-1?last:required/batch.produced();
+                if (n>MAX_RUNS || (total+=n)>MAX_TOTAL) break;
+                runs[i]=n;
+                required=n*batch.amount();
+                if (i==0) return runs;
+            }
+        }
+        return null;
+    }
+
+    private static java.util.List<ProductionLesson> stages(ServerPlayer p,Band b,String key,ItemStack sample) {
         var l=p.serverLevel();
         var mark=b.workOrder.getCompound(key);
         var pos=at(mark);
         if (!WorkshopRecipes.plain(sample) || !FactoryFleet.machines(b.workOrder).contains(key)
                 || !site(l,b,key,mark) || !l.mayInteract(p,pos) || !FactoryGT.allowed(l,pos,b.commander)
-                || !(MetaMachine.getMachine(l,pos) instanceof SimpleTieredMachine mill)) return null;
-        var line=FactoryGT.line(l,pos,Direction.from3DDataValue(mark.getInt("Face")),sample);
-        if (line.busy() || !line.problem().isEmpty() || line.batch()==null || line.input()==null || line.output()==null
-                || !empty(mill.exportItems) || mill.isAutoOutputItems()) return null;
-        var result=new ProductionLesson(p,b,key,mill,line.batch(),sample);
-        return result.valid(l,b) ? result : null;
+                || !(MetaMachine.getMachine(l,pos) instanceof SimpleTieredMachine mill)) return java.util.List.of();
+        var choices=new java.util.ArrayList<ProductionLesson>();
+        for (var batch:ready(l,mill,mark,sample)) {
+            var result=new ProductionLesson(p,b,key,mill,batch,sample);
+            if (result.valid(l,b)) choices.add(result);
+        }
+        return choices;
+    }
+
+    // The advanced planner can also use single-input recipes on other simple
+    // machines. Filter those by the same deterministic batch contract and
+    // require an idle, accessible machine. Do not expand the legacy executor.
+    private static java.util.List<FactoryGT.Batch> ready(ServerLevel l,SimpleTieredMachine mill,CompoundTag mark,ItemStack sample) {
+        var side=Direction.from3DDataValue(mark.getInt("Face"));
+        var logic=mill.getRecipeLogic();
+        if (mill.isAutoOutputItems() || !empty(mill.exportItems) || !empty(mill.importItems)
+                || !logic.isWorkingEnabled() || logic.isWorking() || logic.isWaiting() || logic.getProgress()>0
+                || mill.energyContainer.getEnergyStored()<=0
+                || side==mill.getOutputFacingItems() && !mill.isAllowInputFromOutputSideItems()
+                || FactoryGT.port(l,at(mark),side)==null || FactoryGT.port(l,at(mark),mill.getOutputFacingItems())==null) return java.util.List.of();
+        var choices=new java.util.ArrayList<FactoryGT.Batch>();
+        var inv=mill.getCircuitInventory();
+        var circuit=inv==null || inv.getSlots()==0?ItemStack.EMPTY:inv.getStackInSlot(0);
+        for (var r:ProcessPlanner.candidates(l,mill.getRecipeType(),sample)) {
+            var batch=FactoryGT.batch(r,sample,circuit);
+            if (batch!=null && batch.produced()>0 && batch.produced()<=sample.getMaxStackSize()
+                    && batch.voltage()<=mill.getOverclockVoltage()) choices.add(batch);
+            if (choices.size()>16) return java.util.List.of();
+        }
+        return choices;
     }
 
     private static BlockPos at(CompoundTag mark) {return BlockPos.of(mark.getLong("At"));}
@@ -188,35 +257,37 @@ final class ProductionLesson {
         if (opened instanceof ModularUIContainer ui && ui.getModularUI().holder==mill) {
             if (!sees(p,h,at(station))) {stop("主办没看清设备"); return;}
             if (open && step==Step.MACHINE) {
-                var line=FactoryGT.line(p.serverLevel(),at(station),Direction.from3DDataValue(station.getInt("Face")),product);
+                var live=ready(p.serverLevel(),mill,station,product).stream()
+                        .filter(candidate->batch.id().equals(candidate.id())).findFirst().orElse(null);
                 var other=ACTIVE.get(mill);
-                if (line.busy() || line.batch()==null || !batch.id().equals(line.batch().id())
-                        || !line.problem().isEmpty() || line.input()==null || line.output()==null || !empty(mill.exportItems)
+                if (live==null || batch.amount()!=live.amount() || batch.produced()!=live.produced()
+                        || !live.input().test(raw.copyWithCount(live.amount()))
                         || other!=null && other.get()!=null && other.get().active()) {
                     stop("机台已占用或工艺发生了变化"); return;
                 }
                 held=CrewOrder.count(p.getInventory(),raw);
                 before=CrewOrder.count(p.getInventory(),product);
-                if (held<batch.amount() || head!=this && held!=handoff) {stop("实收中间料数量已变化"); return;}
+                if (held<used() || held!=handoff || CrewOrder.same(raw,product)) {stop("实收原料或中间料数量已变化"); return;}
                 menu=opened.containerId;
                 started=p.level().getGameTime();
                 step=Step.WORKING;
                 ACTIVE.put(mill,new WeakReference<>(this));
-            } else if (!open && step==Step.PRODUCT && empty(mill.exportItems)
-                    && held-CrewOrder.count(p.getInventory(),raw)==batch.amount()
-                    && CrewOrder.count(p.getInventory(),product)-before==batch.produced()) {
+            } else if (!open && step==Step.PRODUCT && completed==cycles && empty(mill.exportItems) && empty(mill.importItems)
+                    && held-CrewOrder.count(p.getInventory(),raw)==used()
+                    && CrewOrder.count(p.getInventory(),product)-before==made()) {
                 menu=-1;
                 if (next!=null) {
                     next.raw=product.copy();
                     next.handoff=CrewOrder.count(p.getInventory(),product);
                     next.step=Step.MACHINE;
                     step=Step.COMPLETE;
-                    say("中间料实收 "+batch.produced()+" 件。"+next.preview());
+                    say("中间料实收 "+made()+" 件。"+next.preview());
                 } else {
+                    handoff=CrewOrder.count(p.getInventory(),product);
                     step=Step.SINK;
                     say(preview());
                 }
-            } else stop("请在同一次打开机器期间投入一批，等实际产出后取走全部成品再关机台界面");
+            } else stop("请保持机台界面打开，逐批投料并取净产出，全部完成后再关闭");
             return;
         }
         if (open && head.next!=null && step!=Step.SOURCE && step!=Step.SINK) {
@@ -241,19 +312,24 @@ final class ProductionLesson {
         }
         var sample=take?raw:product;
         int count=CrewOrder.count(box,sample),bag=CrewOrder.count(p.getInventory(),sample);
-        if (open) { stock=count; held=bag; menu=opened.containerId; return; }
+        if (open) {
+            if (!take && bag!=handoff) {stop("实收成品数量已变化");return;}
+            stock=count; held=bag; menu=opened.containerId; return;
+        }
         menu=-1;
         int delta=stock-count;
         if (delta==0 && held==bag) return;
-        if (bag-held!=delta || delta!=(take?batch.amount():-batch.produced())
+        if (bag-held!=delta || delta!=(take?used():-made())
                 || take && count<CrewOrder.reserve(b.workOrder,"仓库",raw)) {stop("物品增减、保留量或批量不符");return;}
+        if (take) handoff=bag;
         step=take?Step.MACHINE:Step.COMPLETE;
         say(preview());
     }
 
     private boolean active() {
         var p=teacher.get();
-        return p!=null && step==Step.WORKING && FieldTeaching.attendee(p,head)!=null;
+        return p!=null && (step==Step.WORKING || step==Step.FINISHING || step==Step.PRODUCT)
+                && FieldTeaching.attendee(p,head)!=null;
     }
 
     static void cycle(RecipeLogic logic,boolean done) {
@@ -261,7 +337,7 @@ final class ProductionLesson {
         var ref=ACTIVE.get(mill);
         var flow=ref==null?null:ref.get();
         if (flow==null) return;
-        if (done) ACTIVE.remove(mill);
+        if (done && flow.completed+1>=flow.cycles) ACTIVE.remove(mill);
         var p=flow.teacher.get();
         if (p==null || !FieldTeaching.recording(p,flow.head)) {
             ACTIVE.remove(mill);
@@ -275,8 +351,10 @@ final class ProductionLesson {
         if (!done) {
             var recipe=logic.getLastOriginRecipe();
             if (recipe==null) recipe=logic.getLastRecipe();
-            if (flow.step!=Step.WORKING || recipe==null || !flow.batch.id().equals(recipe.id.toString())
-                    || flow.held-CrewOrder.count(p.getInventory(),flow.raw)!=flow.batch.amount()
+            if (flow.step!=(flow.completed==0?Step.WORKING:Step.PRODUCT) || flow.completed>=flow.cycles
+                    || recipe==null || !flow.batch.id().equals(recipe.id.toString())
+                    || flow.held-CrewOrder.count(p.getInventory(),flow.raw)!=(flow.completed+1)*flow.batch.amount()
+                    || CrewOrder.count(p.getInventory(),flow.product)-flow.before!=flow.completed*flow.batch.produced()
                     || !empty(mill.importItems) || !empty(mill.exportItems)) {flow.stop("示范的原料或运行配方不符");return;}
             flow.step=Step.FINISHING;
         } else {
@@ -284,6 +362,7 @@ final class ProductionLesson {
                 flow.stop("未核实本批产量"); return;
             }
             flow.step=Step.PRODUCT;
+            flow.completed++;
             flow.finished=p.level().getGameTime();
             flow.say(flow.preview());
         }
@@ -294,13 +373,13 @@ final class ProductionLesson {
             return next.preview();
         }
         if (step==Step.COMPLETE && head!=this) return head.path()+" → 已交付，/ia crew 教学 确认";
-        if (step==Step.SOURCE && next!=null) return "按顺序 "+path()+"。从登记仓库取 "+batch.amount()+" 件，关箱。主办六格内见证，五分钟内完成";
+        if (step==Step.SOURCE && next!=null) return "按顺序 "+path()+"。从登记仓库取 "+used()+" 件，关箱。主办六格内见证，五分钟内完成";
         return switch(step) {
             case SOURCE -> "从登记仓库取一批 "+batch.amount()+" 件，关箱。让主办在六格内看到每一步，五分钟内完成";
-            case MACHINE -> "打开"+key+"投入 "+batch.amount()+" 件原料，保持界面打开直到加工完成，取走 "+batch.produced()+" 件成品";
+            case MACHINE -> "打开"+key+"，共 "+cycles+" 批。保持界面打开，每批投入 "+batch.amount()+" 件，取净 "+batch.produced()+" 件再投下一批";
             case WORKING, FINISHING -> "等待本批实际产出，请保持机器界面打开";
-            case PRODUCT -> "取出 "+batch.produced()+" 件成品再关界面";
-            case SINK -> "将 "+batch.produced()+" 件成品放入交付箱并关箱";
+            case PRODUCT -> "取出 "+batch.produced()+" 件成品"+(completed==cycles?"再关界面":"，保持界面打开，再投 "+batch.amount()+" 件，开始第 "+(completed+1)+"/"+cycles+" 批");
+            case SINK -> "将 "+made()+" 件成品放入交付箱并关箱";
             case COMPLETE -> "仓库取 "+raw.getHoverName().getString()+" ×"+batch.amount()+" → "+key+" "+batch.id()
                     +" → 实收并交付 "+product.getHoverName().getString()+" ×"+batch.produced()+"，/ia crew 教学 确认";
             case INVALID -> reason;
@@ -313,10 +392,10 @@ final class ProductionLesson {
             if (node==this) {
                 var choices=node.batch.input().getItems();
                 var rawItem=node.raw.isEmpty() && choices.length>0?choices[0]:node.raw;
-                text.append(rawItem.getHoverName().getString()).append(" ×").append(node.batch.amount());
+                text.append(rawItem.getHoverName().getString()).append(" ×").append(node.used());
             }
-            text.append(" → ").append(node.key).append(" ").append(node.product.getHoverName().getString())
-                    .append(" ×").append(node.batch.produced());
+            text.append(" → ").append(node.key).append(" ").append(node.cycles).append(" 批 ")
+                    .append(node.product.getHoverName().getString()).append(" ×").append(node.made());
         }
         return text.toString();
     }
@@ -357,17 +436,19 @@ final class ProductionLesson {
         proof.put("From",source.copy());
         proof.put("To",sink.copy());
         proof.put("Input",raw.save(new CompoundTag()));
-        proof.putInt("Used",batch.amount());
+        proof.putInt("Runs",completed);
+        proof.putInt("Used",used());
         proof.put("Product",product.save(new CompoundTag()));
-        proof.putInt("Actual",batch.produced());
+        proof.putInt("Actual",made());
         proof.putLong("Elapsed",Math.max(1,finished-started));
         proof.putLong("Machine",at(station).asLong());
+        proof.putString("Arrangement",MethodTrial.arrangement(machine.get(),station.getInt("Face"),false));
+        proof.putString("Key",key);
+        proof.put("Station",station.copy());
         if (order.size()>1) {
             proof.putUUID("Course",course);
             proof.putInt("Index",index);
             proof.put("Order",order.copy());
-            proof.putString("Key",key);
-            proof.put("Station",station.copy());
             if (index==0) proof.putString("Path",path());
         }
         row.put("Workflow",proof);
@@ -378,11 +459,14 @@ final class ProductionLesson {
 
     static boolean intact(CrewOrder w,IndustryPort proposed,CompoundTag skills,CompoundTag row) {
         var flow=row.getCompound("Workflow");
-        if (!flow.hasUUID("Course")) return true;
+        if (!proposed.error.isEmpty() || proposed.inputs.isEmpty() || proposed.outputs.isEmpty()
+                || !FactoryFleet.machines(w.book).contains(proposed.key)
+                || proposed.at.asLong()!=w.book.getCompound(proposed.key).getLong("At")) return false;
+        if (!flow.hasUUID("Course")) return !flow.contains("Station") || original(w,proposed,row);
         var order=flow.getList("Order",8);
         int index=flow.getInt("Index");
         if (order.size()<2 || order.size()>6 || index<0 || index>=order.size()
-                || !order.getString(index).equals(row.getString("Example")) || !proposed.key.equals(flow.getString("Key"))
+                || !order.getString(index).equals(row.getString("Example"))
                 || !row.hasUUID("Teacher")) return false;
         var owner=row.getUUID("Teacher");
         var instructors=skills.getCompound("Instructors");
@@ -395,19 +479,25 @@ final class ProductionLesson {
             if (!methods.hasUUID(id) || !step.hasUUID("Teacher") || !step.getUUID("Teacher").equals(owner)
                     || !id.equals(step.getString("Example")) || !proof.hasUUID("Course") || proof.getInt("Index")!=i
                     || !flow.getUUID("Course").equals(proof.getUUID("Course")) || !order.equals(proof.getList("Order",8))
-                    || !proof.getCompound("Station").equals(w.book.getCompound(proof.getString("Key")))
-                    || !step.getString("Guard").equals(MethodTrial.guard(w.level,id))) return false;
-            var port=i==index?proposed:IndustryPort.open(w,proof.getString("Key"));
-            if (port==null || !port.error.isEmpty() || !(port.machine instanceof SimpleTieredMachine mill)
-                    || port.at.asLong()!=proof.getLong("Machine")
-                    || !step.getString("Geometry").equals(MethodTrial.geometry(mill,proof.getCompound("Station").getInt("Face")))
-                    || i!=index && !compatible(w.level,w.band,mill,step,id)) return false;
+                    || !step.getString("Guard").equals(MethodTrial.guard(w.level,id))
+                    || !original(w,proposed,step)) return false;
             if (previous!=null && (previous.getInt("Actual")!=proof.getInt("Used")
                     || !CrewOrder.same(ItemStack.of(previous.getCompound("Product")),ItemStack.of(proof.getCompound("Input")))))
                 return false;
             previous=proof;
         }
         return true;
+    }
+
+    private static boolean original(CrewOrder w,IndustryPort proposed,CompoundTag step) {
+        var proof=step.getCompound("Workflow");
+        var key=proof.getString("Key");
+        if (!proof.getCompound("Station").equals(w.book.getCompound(key))) return false;
+        var port=key.equals(proposed.key)?proposed:IndustryPort.open(w,key);
+        return port!=null && port.error.isEmpty() && port.machine instanceof SimpleTieredMachine mill
+                && port.at.asLong()==proof.getLong("Machine")
+                && step.getString("Geometry").equals(MethodTrial.geometry(mill,proof.getCompound("Station").getInt("Face")))
+                && compatible(w.level,w.band,mill,step,step.getString("Example"));
     }
 
     // "1 in, 2 out" is not a technique. Carry over a material substitution
@@ -441,8 +531,9 @@ final class ProductionLesson {
                     || ingredient.getItems().length!=1) return false;
             var product=ingredient.getItems()[0];
             var batch=FactoryGT.batch(r,product,circuit);
-            if (batch==null || batch.voltage()>mill.getOverclockVoltage() || batch.amount()!=proof.getInt("Used")
-                    || batch.produced()!=proof.getInt("Actual")) return false;
+            int runs=proof.contains("Runs")?proof.getInt("Runs"):1;
+            if (batch==null || runs<1 || runs>MAX_RUNS || batch.voltage()>mill.getOverclockVoltage()
+                    || batch.amount()*runs!=proof.getInt("Used") || batch.produced()*runs!=proof.getInt("Actual")) return false;
             if (recipeId.equals(original)) {
                 if (!CrewOrder.same(product,priorOutput) || !batch.input().test(priorInput.copyWithCount(batch.amount()))) return false;
             } else {

@@ -84,6 +84,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
             if (novelPlan && !NpcDemonstration.triedPlayerCut(this,book,key,ok,delta)
                     && NpcDemonstration.hasExample(book)) NpcDemonstration.checked(this,book,key,null,null,ok,delta);
             else if (n>0) NpcDemonstration.repeated(this,book,key,ok,delta);
+            NpcDemonstration.finishPreparation(book,key);
             if (book.contains("ShowPupil"))
                 NpcDemonstration.finished(this,book,"Plan/"+key,ticks,null,null,ok);
         }

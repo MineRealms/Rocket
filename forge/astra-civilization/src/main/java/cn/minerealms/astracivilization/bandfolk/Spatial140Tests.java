@@ -86,6 +86,12 @@ public final class Spatial140Tests {
     // Switchbacks fit inside the 18 x 10 meadow footprint. Every other flight
     // repeats X/Z four blocks higher, with room to stand under the next stair.
     private static List<BlockPos> tower(GameTestHelper t,HandEntity actor,BlockPos start,int flights,int steps) {
+        // The tower is above the meadow template. Each test needs a clear
+        // shaft even if a previous batch left blocks in this column.
+        var level=t.getLevel();
+        for (var p:BlockPos.betweenClosed(start.west(),start.offset(steps-2,2*flights+2,3))) {
+            if (!level.isEmptyBlock(p)) level.setBlock(p,Blocks.AIR.defaultBlockState(),2);
+        }
         var all=new ArrayList<BlockPos>();
         all.add(start);
         for (int i=0;i<flights;i++) {
@@ -98,6 +104,12 @@ public final class Spatial140Tests {
             start=leg.get(steps);
             walk(t,actor,leg,start.relative(hall));
             all.addAll(leg.subList(1,leg.size()));
+        }
+        for (var p:all) {
+            t.assertTrue(level.hasChunkAt(p) && actor.isWithinRestriction(p)
+                    && level.getBlockState(p.below()).is(Blocks.STONE)
+                    && level.isEmptyBlock(p) && level.isEmptyBlock(p.above()),
+                    "Stair missing or obstructed at "+p);
         }
         return all;
     }

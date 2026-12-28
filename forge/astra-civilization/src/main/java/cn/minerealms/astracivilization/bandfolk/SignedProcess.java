@@ -7,8 +7,8 @@ import net.minecraft.server.level.ServerPlayer;
 
 /**
  * A checked delivery is evidence for that exact recipe at those exact ports.
- * This is not a replay of GUI actions. No recipe, lock or safety checks are
- * skipped and no probability, quantity or adjacent controller is inferred.
+ * A second, independently authorized station may receive a smaller preference.
+ * No lock, probability or quantity is inferred from another controller.
  */
 final class SignedProcess {
     private static final String JOURNAL="SignedProcesses", BATCH="SignedObservation", SKILL="SignedMethod";
@@ -18,6 +18,16 @@ final class SignedProcess {
         var face=w.book.getCompound(p.key).getInt("Face");
         return p.machine instanceof SimpleTieredMachine mill?MethodTrial.setup(mill,face):
                 p.machine.getRecipeType()+"/"+p.voltage+"/"+face;
+    }
+
+    private static String arrangement(CrewOrder w,IndustryPort port) {
+        int face=w.book.getCompound(port.key).getInt("Face");
+        if (face<0 || face>5) return "";
+        if (port.machine instanceof SimpleTieredMachine mill) return MethodTrial.arrangement(mill,face,false);
+        if (!(port.machine instanceof WorkableElectricMultiblockMachine multi) || !multi.isFormed()) return "";
+        return w.level.getBlockState(port.at).getBlock()+"/"+multi.getRecipeType()+"/"+face
+                +"/"+port.circuit.save(new CompoundTag())+"/"+port.inputs.size()+"/"+port.outputs.size()
+                +"/"+port.sources.size()+"/"+port.drains.size()+"/"+port.peers.size();
     }
 
     private static String definition(CrewOrder w,String recipe) {
@@ -58,6 +68,8 @@ final class SignedProcess {
         note.putString("Definition",definition);
         note.putString("Ports",port.fingerprint());
         note.putString("Setup",setup(w,port));
+        String form=arrangement(w,port);
+        if (!form.isEmpty() && form.length()<=1024) note.putString("Arrangement",form);
         note.putBoolean("Fluid",lot.contains("CarryMB"));
         note.putLong("Start",w.now);
         lot.put(BATCH,note);
@@ -72,7 +84,8 @@ final class SignedProcess {
         if (!scopes.contains(p.key) || !scopes.contains("仓库")) return false;
         for (String key:scopes.getAllKeys())
             if (!ProductionChain.permitted(w,key) || !w.book.getCompound(key).equals(scopes.getCompound(key))) return false;
-        return !note.getString("Definition").isEmpty() && note.getString("Definition").equals(definition(w,id));
+        return (!note.contains("Arrangement") || note.getString("Arrangement").equals(arrangement(w,p)))
+                && !note.getString("Definition").isEmpty() && note.getString("Definition").equals(definition(w,id));
     }
 
     // Called by FactoryProcess after checking the GT completion callback, moving
@@ -133,7 +146,7 @@ final class SignedProcess {
         h.getPersistentData().put(FieldTeaching.SKILLS,skills);
         job.putBoolean("SignedTaught",true);
         BandData.get(w.level).setDirty();
-        return "已学会签收工艺 "+summary+"。仅用于原设备原配方，实收不是保底产量";
+        return "已学会签收工艺 "+summary+"。原工位仍有效时可在同类授权设备复核同一配方，概率产物按实收结算";
     }
 
     private static String describe(CompoundTag note) {
@@ -148,7 +161,10 @@ final class SignedProcess {
         var result=new StringBuilder();
         for (var key:saved.getAllKeys()) {
             var note=saved.getCompound(key);
-            if (note.hasUUID("Teacher") && b.canManage(note.getUUID("Teacher"))) result.append("\n正式签收  ").append(describe(note));
+            if (note.hasUUID("Teacher") && b.canManage(note.getUUID("Teacher"))) {
+                result.append("\n正式签收  ").append(describe(note));
+                if (note.contains("Arrangement")) result.append("，可比较同配方的其他授权设备");
+            }
             if (result.length()>540) break;
         }
         return result.toString();
@@ -159,8 +175,31 @@ final class SignedProcess {
         if (!data.contains(SKILL) || !data.hasUUID("Team") || !w.band.commander.equals(data.getUUID("Team"))) return 0;
         var book=data.getCompound(SKILL);
         var key=p.key+"/"+recipe;
-        if (!book.contains(key)) return 0;
-        var note=book.getCompound(key);
-        return valid(w,p,recipe,note)?-Math.max(.5,4.0/(1+Math.max(0,note.getLong("End")-note.getLong("Start"))/600.0)):0;
+        if (book.contains(key)) {
+            var note=book.getCompound(key);
+            return valid(w,p,recipe,note)?-Math.max(.5,4.0/(1+Math.max(0,note.getLong("End")-note.getLong("Start"))/600.0)):0;
+        }
+        // A signed order is already first-hand practice. Retain the original
+        // permission scope and compare only a live, independently opened port.
+        for (String index:book.getAllKeys()) {
+            var note=book.getCompound(index);
+            if (!recipe.equals(note.getString("Recipe")) || note.getString("Arrangement").isEmpty()
+                    || !note.hasUUID("Ticket") || note.getInt("Actual")<=0 || !FactoryFleet.machine(p.key)
+                    || !ProductionChain.permitted(w,p.key) || !p.error.isEmpty()
+                    || !note.getString("Arrangement").equals(arrangement(w,p))) continue;
+            var source=IndustryPort.open(w,note.getString("Key"));
+            if (source==null || p.at.equals(source.at) || !valid(w,source,recipe,note)) continue;
+            var dest=IndustryPort.open(w,p.key);
+            if (dest==null || dest.machine!=p.machine || !dest.fingerprint().equals(p.fingerprint())
+                    || !dest.blocked().isEmpty() || !CycleReceipt.read(dest).isEmpty()) continue;
+            var live=WetDesignGT.byId(w.level,recipe);
+            if (live.getType()!=dest.machine.getRecipeType() || live.getInputEUt().voltage()>dest.voltage
+                    || live.getInputEUt().getTotalEU()>dest.energy) continue;
+            var sheet=WetDesignGT.describe(live);
+            if (!sheet.solids().isEmpty() && dest.inputs.isEmpty() || !sheet.feeds().isEmpty() && dest.sources.isEmpty()
+                    || sheet.products().size()>dest.itemOutputs() || !sheet.drains().isEmpty() && dest.drains.isEmpty()) continue;
+            return -.4;
+        }
+        return 0;
     }
 }

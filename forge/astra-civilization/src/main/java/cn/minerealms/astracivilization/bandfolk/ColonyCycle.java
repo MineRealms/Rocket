@@ -67,11 +67,14 @@ final class ColonyCycle {
         if (missing.isEmpty() || !w.job.contains("Depot")) return;
         for (var raw:w.book.getCompound("Office").getList("Rules",10)) {
             var r=(CompoundTag)raw;
-            if (!r.getBoolean("Cycle") || !r.getCompound("Depot").equals(w.job.getCompound("Depot"))
+            if (!r.getBoolean("Cycle") || !r.hasUUID("Id") || r.getBoolean("Hold") || r.getBoolean("Done")
+                    || !r.hasUUID("Issuer") || !w.band.canManage(r.getUUID("Issuer"))
+                    || r.getLong("ReconsiderAfter")>w.now || ColonyGrowth.paused(r) || !r.getCompound("Depot").equals(w.job.getCompound("Depot"))
                     || r.getUUID("Id").equals(w.job.getUUID("Rule")) || r.getLong("AskedUntil")>w.now) continue;
             var item=ItemStack.of(r.getCompound("Sample"));
             if (missing.stream().noneMatch(i->i.test(item.copyWithCount(64)))) continue;
             r.putLong("AskedUntil",w.now+400);
+            r.putLong("ReconsiderAfter",w.now+800);
             r.putLong("After",w.now);
             r.putString("Note","收到产线补料请求");
             return;

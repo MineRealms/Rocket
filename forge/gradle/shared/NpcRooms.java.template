@@ -1,0 +1,310 @@
+package @PACKAGE@;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * Small, personally visited interiors. A survey ends at a threshold. The
+ * outside of a door is not evidence of a connection to another building.
+ * Never copied into teaching examples and never reads a block entity.
+ */
+final class NpcRooms {
+    private NpcRooms() {}
+    private static final String KEY="AstraRooms";
+    private static final int ROOMS=6, AREA=42, DOORS=6, RADIUS=6;
+    private static final int STORE=1, SHOP=2, HOME=4, CLINIC=8;
+    private static final long AGE=3L*24000;
+
+    private static String scope(PathfinderMob mob) {
+        var resident=ResidentPose.resident(mob);
+        return resident==null ? null : resident.civic.scope();
+    }
+
+    private static boolean fresh(ServerLevel level,CompoundTag room,String group) {
+        long when=room.getLong("At");
+        return when>=0 && room.contains("At",4) && level.getGameTime()>=when && level.getGameTime()-when<AGE
+                && level.dimension().location().toString().equals(room.getString("World"))
+                && room.getString("Group").equals(group);
+    }
+
+    private static boolean wall(ServerLevel level,BlockPos pos) {
+        return level.hasChunkAt(pos) && level.getBlockState(pos).isCollisionShapeFullBlock(level,pos)
+                && level.getBlockState(pos.above()).isCollisionShapeFullBlock(level,pos.above());
+    }
+
+    static boolean corridor(ServerLevel level,BlockPos pos) {
+        return wall(level,pos.west()) && wall(level,pos.east()) || wall(level,pos.north()) && wall(level,pos.south());
+    }
+
+    private static boolean neck(ServerLevel level,BlockPos pos,Direction heading) {
+        return level.getBlockState(pos).is(BlockTags.DOORS)
+                || wall(level,pos.relative(heading.getClockWise())) && wall(level,pos.relative(heading.getCounterClockWise()));
+    }
+
+    private static int use(BlockState state,boolean used) {
+        if (state.is(BlockTags.BEDS)) return HOME;
+        if (state.is(Blocks.BARREL) || state.getBlock() instanceof ChestBlock) return STORE;
+        if (state.is(Blocks.CRAFTING_TABLE) || state.is(Blocks.STONECUTTER) || state.is(Blocks.SMITHING_TABLE)
+                || state.getBlock() instanceof AbstractFurnaceBlock || used
+                && BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("gtceu")) return SHOP;
+        return 0;
+    }
+
+    private static boolean within(BlockPos a,BlockPos b) {
+        return a.getY()==b.getY() && Math.abs(a.getX()-b.getX())<=RADIUS && Math.abs(a.getZ()-b.getZ())<=RADIUS;
+    }
+
+    private static boolean contains(CompoundTag room,BlockPos pos) {
+        if (pos.getY()!=room.getInt("Floor")) return false;
+        var cells=room.getLongArray("Cells");
+        if (cells.length>AREA) return false;
+        for (long value:cells) if (value==pos.asLong()) return true;
+        return false;
+    }
+
+    // Probe four short rays before any flood. A yard, a long tunnel or an
+    // unloaded edge is not a room. Probes stop at the first solid obstacle.
+    private static boolean bounded(ServerLevel level,BlockPos start) {
+        int sides=0;
+        for (var dir:Direction.Plane.HORIZONTAL) {
+            for (int i=1;i<=RADIUS+1;i++) {
+                var pos=start.relative(dir,i);
+                if (!level.hasChunkAt(pos)) return false;
+                if (!level.getBlockState(pos).getCollisionShape(level,pos).isEmpty()
+                        || !level.getBlockState(pos.above()).getCollisionShape(level,pos.above()).isEmpty()
+                        || neck(level,pos,dir)) { sides++; break; }
+                if (!NpcSpatial.footing(level,pos)) break;
+            }
+        }
+        return sides>=3;
+    }
+
+    /** Called on arrival, a real threshold crossing or an actual medicine receipt. */
+    static boolean survey(PathfinderMob mob,@Nullable BlockPos used,boolean medical) {
+        if (!(mob.level() instanceof ServerLevel level) || !NpcPassages.walker(mob)
+                || !(mob.getNavigation() instanceof NpcGroundNavigation) || !NpcPassages.surveyBudget(level)) return false;
+        var start=NpcSpatial.feet(mob);
+        var group=scope(mob);
+        if (group==null || !mob.isWithinRestriction(start) || !NpcSpatial.footing(level,start)
+                || !bounded(level,start)) return false;
+        int uses=0;
+        boolean acquired=false;
+        if (used!=null && mob.isWithinRestriction(used) && used.closerToCenterThan(mob.position(),2.75) && level.hasChunkAt(used)
+                && NpcStoragePath.canReachFrom(level,mob,used,mob.getEyePosition())) {
+            uses=use(level.getBlockState(used),true);
+            acquired=medical && (uses&STORE)!=0;
+            if (acquired) uses|=CLINIC;
+        }
+        var cells=new LinkedHashSet<BlockPos>();
+        var edges=new LinkedHashSet<BlockPos>();
+        var outside=new ArrayList<BlockPos>();
+        var frontier=new ArrayDeque<BlockPos>();
+        cells.add(start);
+        frontier.add(start);
+        int walls=0, rays=0;
+        boolean openArea=false;
+        while (!frontier.isEmpty()) {
+            var at=frontier.remove();
+            for (var dir:Direction.Plane.HORIZONTAL) {
+                var p=at.relative(dir);
+                if (cells.contains(p) || edges.contains(p)) continue;
+                if (!level.hasChunkAt(p) || !level.getWorldBorder().isWithinBounds(p)) return false;
+                var state=level.getBlockState(p);
+                int kind=use(state,false);
+                if (kind!=0 && (uses&kind)==0 && rays++<6 && mob.isWithinRestriction(p)
+                        && NpcStoragePath.canReachFrom(level,mob,p,mob.getEyePosition())) uses|=kind;
+                if (wall(level,p)) { walls|=1<<dir.get2DDataValue(); continue; }
+                boolean threshold=neck(level,p,dir);
+                if (!state.is(BlockTags.DOORS) && (!state.getCollisionShape(level,p).isEmpty()
+                        || !level.getBlockState(p.above()).getCollisionShape(level,p.above()).isEmpty())) continue;
+                if (!mob.isWithinRestriction(p) || !NpcSpatial.footing(level,p)) continue;
+                if (threshold) {
+                    var out=p.relative(dir);
+                    if (level.hasChunkAt(out) && !wall(level,out) && mob.isWithinRestriction(out)) {
+                        if (edges.size()==DOORS) return false;
+                        edges.add(p);
+                        outside.add(out);
+                    }
+                    continue;
+                }
+                if (!within(start,p) || cells.size()>=AREA) return false;
+                cells.add(p);
+                frontier.add(p);
+            }
+        }
+        if (cells.size()<4 || edges.isEmpty() || Integer.bitCount(walls)<3) return false;
+        for (var p:cells) {
+            if (cells.contains(p.east()) && cells.contains(p.south()) && cells.contains(p.east().south())) {
+                openArea=true;
+                break;
+            }
+        }
+        if (!openArea) return false;
+        var data=mob.getPersistentData();
+        var rows=data.getList(KEY,10);
+        if (rows.size()>ROOMS) rows=new net.minecraft.nbt.ListTag();
+        var row=new CompoundTag();
+        for (int i=rows.size()-1;i>=0;i--) {
+            var prior=rows.getCompound(i);
+            if (!fresh(level,prior,group)) { rows.remove(i); continue; }
+            if (!contains(prior,start)) continue;
+            var supply=BlockPos.of(prior.getLong("Medicine"));
+            if (prior.contains("Medicine",4) && prior.contains("Treated",4)
+                    && prior.getLong("Treated")>=0 && prior.getLong("Treated")<=level.getGameTime()
+                    && level.getGameTime()-prior.getLong("Treated")<AGE
+                    && within(start,supply) && mob.isWithinRestriction(supply) && level.hasChunkAt(supply)
+                    && use(level.getBlockState(supply),false)==STORE
+                    && NpcStoragePath.canReachFrom(level,mob,supply,mob.getEyePosition())) {
+                row.putLong("Medicine",prior.getLong("Medicine"));
+                row.putLong("Treated",prior.getLong("Treated"));
+                uses|=CLINIC;
+            }
+            rows.remove(i);
+        }
+        if (acquired) {
+            row.putLong("Medicine",used.asLong());
+            row.putLong("Treated",level.getGameTime());
+        }
+        row.putLong("At",level.getGameTime());
+        row.putString("Group",group);
+        row.putString("World",level.dimension().location().toString());
+        row.putInt("Floor",start.getY());
+        row.putLong("Origin",start.asLong());
+        row.putInt("Use",uses);
+        row.putLongArray("Cells",cells.stream().mapToLong(BlockPos::asLong).toArray());
+        row.putLongArray("Exits",edges.stream().mapToLong(BlockPos::asLong).toArray());
+        row.putLongArray("Outside",outside.stream().mapToLong(BlockPos::asLong).toArray());
+        while (rows.size()>=ROOMS) rows.remove(0);
+        rows.add(row);
+        data.put(KEY,rows);
+        return true;
+    }
+
+    static boolean known(Mob mob) { return mob.getPersistentData().contains(KEY,9); }
+
+    // Called only after eligibility, stock and treatment suitability checks.
+    static boolean medicine(PathfinderMob actor,BlockPos at) {
+        if (!known(actor) || !(actor.level() instanceof ServerLevel level)) return false;
+        String group=scope(actor);
+        var rows=actor.getPersistentData().getList(KEY,10);
+        for (int i=rows.size()-1;i>=0 && i>=rows.size()-ROOMS;i--) {
+            var row=rows.getCompound(i);
+            if (row.contains("Medicine",4) && row.getLong("Medicine")==at.asLong() && fresh(level,row,group)
+                    && level.getGameTime()>=row.getLong("Treated") && level.getGameTime()-row.getLong("Treated")<AGE)
+                return true;
+        }
+        return false;
+    }
+
+    // No positions, container names, contents or identities leave the server.
+    static String summary(Mob mob) {
+        if (!known(mob) || !(mob instanceof PathfinderMob actor) || !(mob.level() instanceof ServerLevel level)) return "";
+        var rows=mob.getPersistentData().getList(KEY,10);
+        var group=scope(actor);
+        var floors=new HashSet<Integer>();
+        int uses=0, count=0, exits=0;
+        for (int i=rows.size()-1;i>=0 && i>=rows.size()-ROOMS;i--) {
+            var row=rows.getCompound(i);
+            if (!fresh(level,row,group)) continue;
+            floors.add(row.getInt("Floor"));
+            count++;
+            uses|=row.getInt("Use");
+            exits+=Math.min(DOORS,row.getLongArray("Exits").length);
+        }
+        if (count==0) return "";
+        var names=new ArrayList<String>();
+        if ((uses&STORE)!=0) names.add("仓库");
+        if ((uses&SHOP)!=0) names.add("车间");
+        if ((uses&HOME)!=0) names.add("住宅");
+        if ((uses&CLINIC)!=0) names.add("医疗补给点");
+        return "，记得"+floors.size()+"层的"+count+"间房、"+exits+"处出入口"
+                +(names.isEmpty()?"":"，见过"+String.join("、",names));
+    }
+
+    static final class Plan {
+        final Set<BlockPos> interior=new LinkedHashSet<>(), exits=new HashSet<>(), outside=new HashSet<>();
+        final @Nullable BlockPos task;
+        final @Nullable LivingEntity danger;
+        final Predicate<BlockPos> allowed;
+        final double minimum;
+        Plan(@Nullable BlockPos task,@Nullable LivingEntity danger,Predicate<BlockPos> allowed,Mob mob) {
+            this.task=task;
+            this.danger=danger;
+            this.allowed=allowed;
+            minimum=danger==null?0:Math.max(0,mob.distanceTo(danger)-1.25);
+        }
+
+        boolean permits(BlockPos at) {
+            return allowed.test(at) && (danger==null || danger.distanceToSqr(at.getX()+.5,at.getY(),at.getZ()+.5)>=minimum*minimum);
+        }
+
+        int finish(BlockPos at) {
+            if (danger!=null) return 100-(int)Math.min(100,Math.sqrt(at.distToCenterSqr(danger.position()))*10);
+            if (task==null) return 0;
+            int score=Math.abs(at.getY()-task.getY())*14;
+            if (exits.contains(at)) score+=32;
+            for (var dir:Direction.Plane.HORIZONTAL)
+                if (exits.contains(at.relative(dir))) {score+=14;break;}
+            return score;
+        }
+    }
+
+    static @Nullable Plan plan(PathfinderMob mob,@Nullable BlockPos task,Set<BlockPos> sites,
+                               @Nullable LivingEntity danger,Predicate<BlockPos> allowed) {
+        if (!known(mob) || !(mob.level() instanceof ServerLevel level)) return null;
+        var rows=mob.getPersistentData().getList(KEY,10);
+        var here=NpcSpatial.feet(mob);
+        var group=scope(mob);
+        var plan=new Plan(task,danger,allowed,mob);
+        int count=0;
+        for (int i=rows.size()-1;i>=0 && i>=rows.size()-ROOMS && count<2;i--) {
+            var room=rows.getCompound(i);
+            if (!fresh(level,room,group) || !room.contains("Origin",4)) continue;
+            var anchor=BlockPos.of(room.getLong("Origin"));
+            var cells=room.getLongArray("Cells");
+            var doors=room.getLongArray("Exits");
+            var outside=room.getLongArray("Outside");
+            if (cells.length<4 || cells.length>AREA || doors.length==0 || doors.length>DOORS || outside.length!=doors.length)
+                continue;
+            boolean relevant=contains(room,here);
+            if (!relevant && danger==null) {
+                for (long cell:cells) if (sites.contains(BlockPos.of(cell))) { relevant=true; break; }
+            }
+            if (!relevant) continue;
+            for (long value:cells) {
+                var cell=BlockPos.of(value);
+                if (within(anchor,cell)) plan.interior.add(cell);
+            }
+            for (int j=0;j<doors.length;j++) {
+                var door=BlockPos.of(doors[j]);
+                var out=BlockPos.of(outside[j]);
+                if (door.getY()!=anchor.getY() || door.distSqr(anchor)>100 || !door.closerThan(out,1.1)
+                        || door.getY()!=out.getY() || door.equals(out)) continue;
+                plan.exits.add(door);
+                plan.outside.add(out);
+                if (danger!=null && out.distToCenterSqr(danger.position())>mob.distanceToSqr(danger)+9) sites.add(out);
+            }
+            count++;
+            if (danger!=null) break;
+        }
+        return count==0?null:plan;
+    }
+}

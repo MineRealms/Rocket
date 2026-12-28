@@ -39,6 +39,7 @@ final class NpcItinerary {
     static final class Route extends Path {
         private int previous = -1;
         private long check;
+        @Nullable Predicate<BlockPos> escape;
 
         Route(ArrayList<Node> nodes, BlockPos target) { super(nodes, target, true); }
 
@@ -60,7 +61,8 @@ final class NpcItinerary {
             if (index == 0) index++;
             var a = new NpcPassages.Cell(getNodePos(index - 1));
             var b = new NpcPassages.Cell(getNodePos(index));
-            return NpcPassages.clear(mob, a, avoid) && NpcPassages.safe(mob, a, b, avoid, memory);
+            return NpcPassages.clear(mob, a, avoid) && NpcPassages.safe(mob, a, b, avoid, memory)
+                    && (escape==null || escape.test(b.pos));
         }
     }
 
@@ -130,13 +132,20 @@ final class NpcItinerary {
         while (count < length && !recent[(cursor + SIZE - count) % SIZE].equals(from)) count++;
         if (count < 3 || count == length) return null;
         byte[] codes = new byte[count];
-        boolean distinct = false;
+        boolean distinct = false, hall=false;
+        int narrow=0;
         for (int i = 0; i < count; i++) {
             int index = (cursor + SIZE - count + i + 1) % SIZE;
             codes[i] = step[index];
+            // Only check the final dozen actual contacts, never probe ahead.
+            if (!hall && i>=count-12 && level instanceof ServerLevel server) {
+                narrow=NpcRooms.corridor(server,recent[index])?narrow+1:0;
+                hall=narrow>=3;
+            }
             if (codes[i] % 5 != 0 || i > 0 && codes[i] != codes[i - 1]) distinct = true;
         }
-        if (!distinct) return null;
+        boolean room=mob instanceof PathfinderMob actor && NpcRooms.survey(actor,to,false);
+        if (!distinct && !room && !hall) return null;
         recorded = true;
         var form = new CompoundTag();
         form.putLong("Start", from.asLong());
@@ -144,6 +153,7 @@ final class NpcItinerary {
         form.putLong("Landing", recent[cursor].asLong());
         form.putString("Fixture", BuiltInRegistries.BLOCK.getKey(level.getBlockState(to).getBlock()).toString());
         form.putByteArray("Steps", codes);
+        if (hall) form.putBoolean("Hall",true);
         return form;
     }
 
@@ -241,7 +251,8 @@ final class NpcItinerary {
     }
 
     static String landmarks(Mob mob,CompoundTag book) {
-        if (book==null || !(mob.level() instanceof ServerLevel level) || !book.contains(MAP)) return "";
+        String rooms=NpcRooms.summary(mob);
+        if (book==null || !(mob.level() instanceof ServerLevel level) || !book.contains(MAP)) return rooms;
         var list=book.getList(MAP,10);
         var seen=new java.util.LinkedHashSet<String>();
         for (int i=list.size()-1;i>=0 && i>=list.size()-ARCHIVE;i--) {
@@ -252,9 +263,16 @@ final class NpcItinerary {
                     id.contains("bed")&&!id.contains("bedrock")?"休息":
                     id.startsWith("gtceu:")||id.contains("crafting_table")||id.contains("furnace")?"工位":
                     id.contains("door")?"出入口":"落脚点";
-            seen.add(use+" Y="+BlockPos.of(form.getLong("Dest")).getY());
+            seen.add(use);
+            if (form.getBoolean("Hall")) seen.add("连廊");
+            var steps=form.getByteArray("Steps");
+            if (steps.length<=LIMIT) for (byte code:steps) {
+                if (code%5==4) seen.add("楼梯");
+                if (code%5==3) seen.add("门道");
+                if (code%5==2) seen.add("桥面");
+            }
         }
-        return seen.isEmpty()?"":"，另记得"+String.join("、",seen);
+        return rooms+(seen.isEmpty()?"":"，另记得"+String.join("、",seen));
     }
 
     private static boolean current(ServerLevel level, CompoundTag form, @Nullable BlockPos target) {
@@ -268,9 +286,12 @@ final class NpcItinerary {
 
     static @Nullable Path connect(PathfinderMob mob, @Nullable CompoundTag book, @Nullable BlockPos destination,
                                   Set<BlockPos> sites, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
-        if (book == null || !book.contains(MAP) && (!book.contains("PassageExample", 10) || !book.contains("PreviousPassage", 10))
-                || !(mob.level() instanceof ServerLevel level) || sites.contains(NpcSpatial.feet(mob))
+        if (!(mob.level() instanceof ServerLevel level) || sites.contains(NpcSpatial.feet(mob))
                 || !NpcPassages.walker(mob)) return null;
+        var rooms=NpcRooms.plan(mob,destination,sites,null,p->true);
+        if (rooms==null && (book==null || !book.contains(MAP)
+                && (!book.contains("PassageExample",10) || !book.contains("PreviousPassage",10)))) return null;
+        if (book==null) book=new CompoundTag();
         var latest = book.getCompound("PassageExample");
         var earlier = book.getCompound("PreviousPassage");
         var trips=new ArrayList<BlockPos[]>(ARCHIVE+2);
@@ -287,8 +308,8 @@ final class NpcItinerary {
             var leg=trail(row);
             if (leg!=null && cells+leg.length<=192) {trips.add(leg);cells+=leg.length;}
         }
-        if (trips.size()<2) return null;
-        var path = NpcPassages.connect(mob, trips, sites, avoid, memory);
+        if (trips.size()<2 && rooms==null) return null;
+        var path = NpcPassages.connect(mob, trips, sites, avoid, memory, rooms);
         if (path == null || destination == null) return path;
         var end = path.getTarget();
         var stand = Vec3.atBottomCenterOf(end).with(Direction.Axis.Y,

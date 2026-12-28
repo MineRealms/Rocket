@@ -113,6 +113,20 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 fold = p.reassuring() ? .28f*stress : 0;
                 open = .19f*stress;
             }
+        } else if (p.proposing()) {
+            float beat = p.gestureAge()+partial;
+            float weigh = pulse(beat,4,8,11,17);
+            float offer = pulse(beat,15,21,25,35);
+            float nod = pulse(beat,23,27,28,34);
+            pitch = .11f*weigh-.12f*offer+.19f*nod;
+            roll = side*(.095f*weigh-.087f*offer);
+            lean = .074f*offer;
+            turn = side*(.11f*offer-.068f*weigh);
+            lift = .29f*weigh + .34f*offer - .13f*nod;
+            near = .72f*weigh;
+            far = 1.09f*offer;
+            fold = .47f*weigh;
+            open = .31f*offer;
         } else switch (p.mood()) {
             case "CALM" -> {
                 if (!p.tense() || p.thinking() || p.fatigued() || p.speaking()) break;
@@ -204,6 +218,12 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 float breathe = pulse(t,6,13,18,32);
                 float easeBack = pulse(t,19,28,34,52);
                 lift = -.25f*breathe;
+                if (p.rechecking()) {
+                    float hold = 1-ease(p.age()+partial,6,15);
+                    lift += last.motion().lift*hold;
+                    turn = last.motion().turn*hold;
+                    pitch = .13f*pulse(t,8,14,16,25);
+                }
                 lean = -.07f*easeBack;
                 roll = side*.083f*easeBack;
                 near = .74f*breathe;
@@ -263,8 +283,11 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         if ((old==Motion.STILL || dt>=9) && pitch==0 && roll==0 && lean==0 && lift==0 && near==0 && far==0
                 && open==0 && exhale==0 && turn==0 && fold==0) return Motion.STILL;
         float gain = p.style()==0 ? .68f : p.style()==2 ? 1.08f : 1;
-        float head = last==null ? 1 : ease(dt,0,p.scanning()?2:5);
-        float body = last==null ? 1 : ease(dt,0,p.scanning()?4:9);
+        if (last==null || dt>=(p.scanning()?4:9))
+            return new Motion(gain*pitch,gain*roll,gain*lean,gain*lift,gain*(side<0?near:far),
+                    gain*(side<0?far:near),gain*open,exhale,gain*turn,gain*fold);
+        float head = ease(dt,0,p.scanning()?2:5);
+        float body = ease(dt,0,p.scanning()?4:9);
         return new Motion(Mth.lerp(head,old.pitch,gain*pitch),Mth.lerp(head,old.roll,gain*roll),
                 Mth.lerp(body,old.lean,gain*lean),Mth.lerp(body,old.lift,gain*lift),
                 Mth.lerp(body,old.right,gain*(side<0?near:far)),Mth.lerp(body,old.left,gain*(side<0?far:near)),

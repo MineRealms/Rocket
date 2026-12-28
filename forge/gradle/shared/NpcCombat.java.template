@@ -476,6 +476,10 @@ public final class NpcCombat {
     public boolean retreatToSafety(ServerLevel level, LivingEntity danger, Predicate<BlockPos> allowed,
                                    @Nullable BlockPos cover) {
         if (cover != null && allowed.test(cover) && escapeAlongPath(danger, Vec3.atBottomCenterOf(cover))) return true;
+        if (mob.getNavigation() instanceof NpcGroundNavigation ground) {
+            var exit=ground.escapeRoom(danger,allowed);
+            if (exit!=null && ground.moveTo(exit,1.2)) return true;
+        }
         Vec3 coveredGround = null;
         Vec3 openGround = null;
         double coverDistance = 0;

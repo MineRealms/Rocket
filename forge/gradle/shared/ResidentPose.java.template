@@ -51,9 +51,14 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public boolean reassuring() { return (cues & SOOTHE)!=0; }
     public boolean inConversation() { return (cues & TALK)!=0; }
     public boolean listening() { return inConversation() && !speaking; }
+    public boolean proposing() { return gesture.equals("PROPOSE") && !scanning() && !inConversation() && !speaking; }
     public boolean doubtful() { return mood.equals("DOUBT"); }
     public boolean embarrassed() { return mood.equals("EMBARRASSED"); }
     public boolean relieved() { return mood.equals("RELIEVED"); }
+    boolean rechecking() {
+        return previousGaze!=null && age<28 && relieved() && priorMood().equals("DOUBT")
+                && !scanning() && !speaking && !inConversation() && (prior&(SCAN<<15))==0;
+    }
     public boolean watchful() { return mood.equals("WATCHFUL"); }
     public int conversationAge() {
         return !inConversation() ? -1 : gestureAge + (speaking==((cues&ANSWER)!=0) ? TURN_TICKS : 0);
@@ -150,7 +155,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             // The existing wire flags also tell us when a line was interrupted.
             // Ignore the facing sector and gesture epoch when blending.
             boolean changed=old!=null && ((old.value.bits^value.bits)
-                    &(FEATURES|15<<11|(TALK|ANSWER)<<15))!=0;
+                    &(FEATURES|15<<11|(TALK|ANSWER)<<15|(proposal(value.bits)?63<<25:0)))!=0;
             boolean sameBoundary=changed && old.changed==tick;
             this.prior=old==null?value.bits:changed && !sameBoundary?old.value.bits:old.prior;
             this.changed=old==null?tick-32:changed?tick:old.changed;
@@ -194,7 +199,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             int bits=state(actor,mind);
             long now=actor.level().getGameTime();
             long start=NpcExpression.onset(actor,mind.expressionBook(),key(bits),now);
-            return unpack(bits,start<0 ? elapsed(actor,mind) : (int)Math.min(32000,now-start),motionAge(actor,mind));
+            return unpack(bits,start<0 ? elapsed(actor,mind) : (int)Math.min(32000,now-start),publicMotion(actor,mind,bits));
         }
         var entry=Client.states.get(who);
         if (entry==null || entry.owner.get()!=who) return CALM;
@@ -220,6 +225,10 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             cues&=~(TALK|ANSWER|SOOTHE);
             spoken=false;
             gesture="NONE";
+        } else if (!paired && (cues&ANSWER)!=0) {
+            // ANSWER is otherwise unused outside a paired exchange. Older clients
+            // see a silent NONE; no plan, destination or new packet field is sent.
+            gesture="PROPOSE";
         } else if (paired) {
             // Paired turns share a clock, so the solo gesture's six epoch bits can carry
             // a public facing instead. Keep the real beat for both sides of the exchange.
@@ -231,6 +240,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 gesture="NOD";
             }
         }
+        if (!paired) cues&=~ANSWER;
         return new ResidentPose(key(bits),((bits>>>5)&15)/15f,Math.max(age,0),Math.min(2,(bits>>>9)&3),
                 gesture,Math.min(motion,255),spoken,cues,prior,transition,priorAge,previousGaze);
     }
@@ -265,6 +275,27 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         var now=self.level().getGameTime();
         return s.gestureAt<0 || now<s.gestureAt ? 255 : (int)Math.min(255,now-s.gestureAt);
     }
+    private static int proposalAge(PathfinderMob actor,long now) {
+        var root=actor.getPersistentData();
+        if (!root.contains("AstraDeliberation")) return 255;
+        var d=root.getCompound("AstraDeliberation");
+        if (!d.contains("Proposal")) return 255;
+        var plan=d.getCompound("Proposal");
+        long at=plan.getLong("Time");
+        if (!plan.contains("Time") || at>now || now-at>=36 || plan.getInt("Options")<2
+                || d.contains("ReflectionAt") && d.getLong("ReflectionAt")>at
+                || !plan.getString("World").equals(actor.level().dimension().location().toString())) return 255;
+        return (int)(now-at);
+    }
+
+    private static boolean proposal(int bits) {
+        return (bits&((TALK|ANSWER)<<15))==(ANSWER<<15);
+    }
+    private static int publicMotion(PathfinderMob self,NpcSocial s,int bits) {
+        // A solo gesture has six epoch bits. The validated age is under 36
+        // ticks, so subtraction modulo 64 also works at the wrap boundary.
+        return proposal(bits)?((int)self.level().getGameTime()-(bits>>>25))&63:motionAge(self,s);
+    }
     private static int elapsed(PathfinderMob self,NpcSocial s) {
         return (int)Math.max(0,Math.min(32000,self.level().getGameTime()-s.visibleSince));
     }
@@ -298,6 +329,10 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                     (turn&ANSWER)!=0 || style<2?"NOD":"WAVE";
             bits |= index(GESTURES,action)<<11 | (s.voiced?1<<14:0);
             if (turn==0) bits |= ((int)s.gestureAt&63)<<25;
+        } else if (turn==0 && (cues&(SCAN|GRIEF))==0 && !self.isSleeping()
+                && (mood.equals("CALM") || mood.equals("DOUBT") || mood.equals("THINKING"))) {
+            int proposal=proposalAge(self,now);
+            if (proposal<36) bits |= (ANSWER<<15) | ((int)(now-proposal)&63)<<25;
         }
         return bits;
     }
@@ -325,7 +360,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         long since=s.visibleSince;
         if (restart || ((bits^s.visibleState)&31)!=0 || s.visibleState==0)
             since=onset>=0 ? onset : now-(s.visibleState==0?100:0);
-        int motion=motionAge(m,s);
+        int motion=publicMotion(m,s,bits);
         // Clients already expire a solo gesture locally. Only an early interruption or a change
         // to a persistent cue requires another transmission.
         if (initial==null && !restart && motion>=36 && s.gestureAt>=0 && (bits&(TALK<<15))==0

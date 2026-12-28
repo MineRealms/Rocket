@@ -56,6 +56,7 @@ final class NpcCharacter {
         var fields=book.getCompound(KEY);
         var row=fields.getCompound(f.name());
         if (row.contains("At") && now>=row.getLong("At") && now-row.getLong("At")<600) return;
+        NpcRecollection.practice(book,f,row,success,now);
         learnConfidence(f,success,row,now);
         reflect(f,skill,success,row,now);
         if (success) social.relations.practiced(f);
@@ -151,9 +152,10 @@ final class NpcCharacter {
         // Only the learner's own grades, never an unseen peer's inventory or skills.
         double weight=social.lessons().mentorWeight(peer.speaker().getUUID(),"Plan",
                 social.expressionBook().getString("SeekingAdvice"));
-        double verified=NpcCasebook.trust(social.speaker(),peer.speaker().getUUID());
+        double verified=NpcCasebook.trust(social.speaker(),peer.speaker().getUUID(),question());
         double ask=weight>1?2+6*(weight-1):0;
         if (verified>0) ask+=Math.min(2,verified)+.25*Math.max(0,-confidence(question()));
+        if (ask>0) ask-=.25*NpcRecollection.tenacity(social.expressionBook(),social.speaker().level().getGameTime());
         return Mth.clamp(ask,0,6);
     }
 
@@ -203,7 +205,8 @@ final class NpcCharacter {
             case FARM -> (care()+patience()-100)/125.0;
             case EXPLORE,GATHER -> (curiosity-caution)/90.0;
         };
-        double learned=strength(f)*.31+social.relations.incentive(f);
+        double learned=strength(f)*.31+social.relations.incentive(f)
+                +NpcRecollection.inclination(d,f,social.speaker().level().getGameTime());
         if (f.hobby.equals(social.life.hobby())) learned+=.25;
         if (f==Field.STUDY && question()!=null) learned+=1+.18*Math.max(0,-confidence(question()));
         if (f!=Field.AID && f!=Field.POWER && f!=Field.GUARD) learned+=confidence(f)*.18;
@@ -211,7 +214,7 @@ final class NpcCharacter {
         if (f==Field.AID) learned+=.16*social.family.level("获救");
         if (f==Field.STUDY) learned+=.12*social.family.level("授业");
         if (f==Field.GUARD) learned+=.12*social.family.level("负伤");
-        if (f==Field.EXPLORE) learned-=.18*social.family.level("失压");
+        if (f==Field.EXPLORE) learned-=.18*social.family.level("失压")+.2*NpcRecollection.hesitation(social);
         if (f==Field.DELIVER && social.promises.preparing()) learned+=.5;
         return Mth.clamp(initial+learned+social.calling.inclination(f)-social.ambition.cost(f),-5,5);
     }
@@ -223,6 +226,7 @@ final class NpcCharacter {
         String style=social.reserved()?"内向":sociable()>=65?"外向":"随和";
         String quality=care()>=70?"热心":patience()>=70?"耐心":book.getInt("Caution")+book.getInt("Guarded")>=60?"谨慎":"好奇";
         return style+"、"+quality+"，喜欢"+social.life.hobby()
-                +(favorite==null?"":"，"+(strength(favorite)>0?"偏爱":"暂缓")+favorite.label)+resolve()+outlook();
+                +(favorite==null?"":"，"+(strength(favorite)>0?"偏爱":"暂缓")+favorite.label)+resolve()+outlook()
+                +NpcRecollection.summary(book,social.speaker().level().getGameTime())+NpcRecollection.precaution(social);
     }
 }

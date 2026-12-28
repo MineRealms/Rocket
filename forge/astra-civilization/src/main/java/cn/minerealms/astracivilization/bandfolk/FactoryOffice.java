@@ -202,6 +202,7 @@ final class FactoryOffice {
         PlanetNetwork.tick(world,band,o,now);
         var board=book.getCompound("Job");
         var jobs=FactoryFleet.jobs(board);
+        OfficeRelief.check(world,band,jobs,now);
         if (board.getBoolean("Active") && (jobs.stream().anyMatch(j->j.getBoolean("Active") && !FactoryFleet.parallel(j))
                 || jobs.stream().filter(j->j.getBoolean("Active")).count()>=FactoryFleet.LANES)) return;
         if (board.contains("Line") && !board.getBoolean("MunicipalInstalled") && !board.getBoolean("PowerDone") && "完成".equals(board.getString("Stage"))) return;
@@ -254,6 +255,10 @@ final class FactoryOffice {
             return;
         }
         var job=CrewOrders.build(band,r.getUUID("Issuer"),worker,null,ItemStack.of(r.getCompound("Sample")),r.getInt("Target"));
+        if (r.hasUUID("DeferredOrder")) {
+            job.putUUID("Id",r.getUUID("DeferredOrder"));
+            r.remove("DeferredOrder");
+        }
         job.putUUID("Rule",r.getUUID("Id"));
         job.putInt("Rank",r.getInt("Rank"));
         job.putBoolean("Process",true);
@@ -277,6 +282,7 @@ final class FactoryOffice {
         for (String key:List.of("Cycles","Misses","Spent","MaxDepth","ProcessMade","DeliveredMB","LiquidIn","LiquidOut"))
             if (w.job.contains(key)) r.put(key,w.job.get(key).copy());
         int failures=Math.min(4,r.getInt("Retries")+1);
+        if (w.job.hasUUID("Id")) r.putUUID("DeferredOrder",w.job.getUUID("Id"));
         r.putInt("Retries",failures);
         r.putLong("After",w.now+(100L<<failures));
         r.putString("Note","待复查 "+w.actor.getString("LastAlert"));
@@ -306,12 +312,13 @@ final class FactoryOffice {
         var r=rule(w.book,w.job);
         if (r.isEmpty()) return;
         if (r.contains("Blueprint")) { ColonyWorks.finish(w,r);return; }
+        if (w.job.hasUUID("Id")) r.putUUID("LastCompletedOrder",w.job.getUUID("Id"));
         if (!w.job.contains("Freight")) {
             observe(r,w.job.getInt("Count"),w.now);
             if (w.job.contains("LeadStart") && w.job.getInt("Count")>=r.getInt("Target"))
                 FactoryReview.delivered(r,w.now-w.job.getLong("LeadStart"));
         }
-        for (String key:List.of("Retries","Cycles","Misses","Spent","MaxDepth","ProcessMade","DeliveredMB","LiquidIn","LiquidOut"))
+        for (String key:List.of("DeferredOrder","Retries","Cycles","Misses","Spent","MaxDepth","ProcessMade","DeliveredMB","LiquidIn","LiquidOut"))
             r.remove(key);
         r.putString("Note",w.job.contains("Freight")?"已交发货口，等待航线签收":"完成");
         r.putLong("After",w.now+200);

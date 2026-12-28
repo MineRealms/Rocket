@@ -29,10 +29,15 @@ final class ColonyTrial {
     private Container reserve;
 
     ColonyTrial(BandData.Band band,ServerLevel moon,BlockPos b) {
+        this(band,moon,b,false);
+    }
+
+    ColonyTrial(BandData.Band band,ServerLevel moon,BlockPos b,boolean airOnly) {
         this.band=band;
         this.moon=moon;
         this.b=b;
         earth=moon.getServer().overworld();
+        if (airOnly) { local=null; outage(); return; }
         earth.setChunkForced(at.getX()>>4,at.getZ()>>4,true);
         for(var p:BlockPos.betweenClosed(at.offset(-5,-1,-4),at.offset(5,-1,4)))
             earth.setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());

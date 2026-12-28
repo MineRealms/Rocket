@@ -1,5 +1,20 @@
 # 外星居民专用服压测
 
+## 第 140 阶段的月球连续中断
+
+使用全新且只监听回环地址的开发服实例。在 `forge` 下运行，按项目的整合环境准备依赖和服务器许可。不要指向玩家的世界。第二次在同一目录运行，仅把最后一项改成 `-PverifyResidents=true`。
+
+```powershell
+.\gradlew.bat --no-configuration-cache :runServer -I ../tools/server_fixtures/alien_load/forge.gradle -PdevThief=false -PdevShaders=false -PdevBundledMods=true -PresidentTrial=LunarRun -PresidentScale=100 -PresidentTicks=1180 -PresidentPlayers=true -PresidentPlayerCount=2 -PflightOnly=true -PlunarDrill=true -PplanetTrial=true -PcolonyTrial=true -PverifyResidents=false
+```
+
+1. 测试工具创建地球维修箱、轨道工厂、飞船航线、月球基地和队伍。地面留一个泵。轨道库存有 11 根铜线，保留 1 根。目标为月球入库 16 根。月球供氧站停机。
+2. 系统生成外运订单后，工具移走 3 个铜锭，封住直路，清空拉丝机储能，让负责人受伤，电路从 1 改到 2。核对 `LUNAR_FAILURE` 和 `LUNAR_HANDOVER`。接班后才给月球应急箱放水和电池。必须经真实设备用水和恢复供氧，且 10 根现货到发货口，才能暂停航线。
+3. 看到 `LUNAR_UNLOADED` 和 `ALIEN_TRIAL_END` 后执行 `save-all flush` 和 `stop`。等进程退出。第二次启动核对 `LUNAR_RESTART`。工具先还原铜锭，再通航，最后更换同型已充电、正确配置的拉丝机。上述干预由测试工具完成。工人无权拆机、拆墙或重写电路。
+4. 核对 `LUNAR_BALANCE` 与初始订单编号、入库 16、余铜锭 0、当地留 1 线、地球留 1 泵、耗水 1,000 mB、供氧可用。必须有载货飞行、燃料消耗、签收、返航和仅一趟的 `LUNAR_COMPLETE`，且出现 `ALIEN_TRIAL_END`。出现异常、超时或缺少任一标志均为失败。正常保存并停止。
+
+这个场景用真实世界刻和模拟队员，分开验证客户端界面、长期供需和高负载。带开发夹具的构建产物不可发布。
+
 ## 第 130 阶段的跨任务通行记忆
 
 沿用第 110 阶段的五档采样和第 120 阶段的重启检查。保持 `decisionTrial=true`。性能采样结束后，测试工具为每个样本注入同一处的连续受阻经历。保存和正常停服，再用 `verifyResidents=true` 打开同一世界，查找 `DECISION130_RELOAD learnedRoads=300`。重启后换搬运任务复核原位置的额外代价，正上方三格不得误判。此项验证存档与楼层隔离，独立于居民实际行走和服务器耗时统计。

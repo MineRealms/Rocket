@@ -92,7 +92,7 @@ public final class NpcActing {
         }
         public float eyeBlink(int side) { return Math.max(blink,attention.lid(side)); }
         public float eyeX(int side) {
-            return Mth.clamp(gazeX-side*attention.convergence()*(1-Math.abs(gazeX)),-1,1);
+            return attention.eyeX(gazeX,side);
         }
         public float care() {
             if (!pose.reassuring()) return 0;
@@ -140,7 +140,7 @@ public final class NpcActing {
         float yawn = 0, bearing = 0, sigh = 0, startle = 0, laugh = 0, ponder = 0;
         float shy = 0, scan = 0, breath = 0;
         float gesture = switch (pose.gesture()) {
-            case "NONE" -> 0;
+            case "NONE","PROPOSE" -> 0;
             case "FLINCH" -> pulse(beat, 1, 3, 5, 12);
             case "NOD", "SHAKE" -> pulse(beat, 2, 6, 12, 18);
             case "LOOK" -> pulse(beat, 2, 8, 16, 24);
@@ -179,7 +179,7 @@ public final class NpcActing {
                 }
             }
             if (pose.gesture().equals("LOOK") && !insight) gazeX += side * pulse(beat, 0, 1, 6, 12);
-            else if (!pose.inConversation() && !pose.speaking() && pose.mood().equals("CALM") && focus == 0
+            else if (!pose.proposing() && !pose.inConversation() && !pose.speaking() && pose.mood().equals("CALM") && focus == 0
                     && watch==0 && !pose.tense() && attention.motion().exhale()==0 && handsFree) {
                 float phase = (time + seed % 153) % 189;
                 gazeX += side * (pulse(phase, 0, 2, 13, 17) - pulse(phase, 91, 94, 99, 103));
@@ -197,7 +197,7 @@ public final class NpcActing {
             }
             // Ambient inspection only. A real decision, discovery or doubt has
             // its own clock, including the hand moving away from the chin.
-            if (focus > 0 && !insight && !pose.doubtful() && !pose.mood().equals("THINKING")
+            if (focus > 0 && !pose.proposing() && !insight && !pose.doubtful() && !pose.mood().equals("THINKING")
                     && !pose.inConversation() && handsFree && !attention.motion().usesArms()) {
                 float study = pulse(cycle % 72, 1, 6, 25, 31);
                 gazeX += side * focus * (.75f - 1.5f * study);
@@ -273,7 +273,7 @@ public final class NpcActing {
         // Retain the partner bearing and active tool aim. A momentary visual
         // check leads the head, then looks back up as the shoulders release.
         if (nuance != NpcNuance.STILL && !actor.isUsingItem() && !actor.swinging) {
-            if (!pose.inConversation() && !insight && !pose.doubtful() && !pose.mood().equals("THINKING"))
+            if (!pose.inConversation() && !insight && !pose.doubtful() && !pose.rechecking() && !pose.mood().equals("THINKING"))
                 gazeX += .65f*nuance.study();
             gazeY += .38f*nuance.wince() - .93f*nuance.gratitude() - .45f*nuance.release();
         }
@@ -357,7 +357,7 @@ public final class NpcActing {
         var n = f.nuance;
         pitch += n.pitch();
         glance += .082f*n.side()*n.wince();
-        if (!f.pose.doubtful() && !f.pose.mood().equals("THINKING") && !f.pose.mood().equals("LEARNED"))
+        if (!f.pose.doubtful() && !f.pose.rechecking() && !f.pose.mood().equals("THINKING") && !f.pose.mood().equals("LEARNED"))
             glance -= .117f*n.study();
         pitch += .048f*f.attention.tension() - .055f*f.attention.warmth();
         lean += .036f*f.attention.warmth();

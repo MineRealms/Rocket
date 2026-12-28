@@ -1,0 +1,200 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+
+/** Per-field practice and task transfer use separate evidence. Receiving a tip
+ * cannot add a sample to either record. No inventory, location or owner is copied. */
+final class NpcRecollection {
+    private NpcRecollection() {}
+    private static final long DAY=24000L;
+
+    private static boolean recent(CompoundTag row,long now,long span) {
+        long age=now-row.getLong("At");
+        return row.contains("At") && age>=0 && age<span;
+    }
+
+    // Keep just the last four outcomes in order. Older outcomes become two
+    // counters with bounded weight. A run of failures later reversed matters
+    // more for perseverance than success on the first try.
+    static void practice(CompoundTag book,NpcCharacter.Field field,CompoundTag row,boolean ok,long now) {
+        switch (field) {
+            case AID,POWER,GUARD,STUDY,SOCIAL -> {return;}
+            default -> {}
+        }
+        var history=recent(row,now,60*DAY)?row.getCompound("Practice"):new CompoundTag();
+        int recent=history.getInt("Recent")&15, size=Mth.clamp(history.getInt("Size"),0,4);
+        if (size==4) {
+            int wins=history.getInt("Wins"),losses=history.getInt("Losses");
+            if (wins+losses>=24) {wins/=2; losses/=2; history.putBoolean("Compressed",true);}
+            if ((recent&8)!=0) wins++; else losses++;
+            history.putInt("Wins",wins);
+            history.putInt("Losses",losses);
+        }
+        history.putInt("Recent",((recent<<1)|(ok?1:0))&15);
+        history.putInt("Size",Math.min(4,size+1));
+        row.put("Practice",history);
+        book.putString("LastPractice",field.name());
+        if (size<2 || (recent&3)!=0 || !recent(row,now,7*DAY)) return;
+        var style=book.getCompound("Tenacity");
+        int old=tenacity(book,now);
+        style.putInt("Value",Mth.clamp(old+(ok?2:-1),-4,4));
+        style.putString("From",field.name());
+        style.putLong("At",now);
+        book.put("Tenacity",style);
+    }
+
+    static int tenacity(CompoundTag book,long now) {
+        if (!book.contains("Tenacity")) return 0;
+        var style=book.getCompound("Tenacity");
+        if (!recent(style,now,60*DAY)) return 0;
+        int n=Mth.clamp(style.getInt("Value"),-4,4);
+        return Integer.signum(n)*Math.max(0,Math.abs(n)-(int)((now-style.getLong("At"))/(15*DAY)));
+    }
+
+    static double inclination(CompoundTag book,NpcCharacter.Field field,long now) {
+        if (field==NpcCharacter.Field.STUDY) return -tenacity(book,now)*.16;
+        if (field==NpcCharacter.Field.SOCIAL || field==NpcCharacter.Field.AID
+                || field==NpcCharacter.Field.POWER || field==NpcCharacter.Field.GUARD) return 0;
+        var row=book.getCompound("Interests").getCompound(field.name());
+        if (!recent(row,now,60*DAY)) return 0;
+        var history=row.getCompound("Practice");
+        int wins=history.getInt("Wins"),losses=history.getInt("Losses");
+        double longView=(wins-losses)/(4.+wins+losses);
+        boolean retries=recent(row,now,7*DAY) && row.getInt("Stalled")>0;
+        return longView*.55*(1-(now-row.getLong("At"))/(60.*DAY))+(retries?tenacity(book,now)*.12:0);
+    }
+
+    static String summary(CompoundTag book,long now) {
+        var field=NpcCharacter.Field.of(book.getString("LastPractice"));
+        if (field==null) return "";
+        var row=book.getCompound("Interests").getCompound(field.name());
+        var history=row.getCompound("Practice");
+        int wins=history.getInt("Wins"),losses=history.getInt("Losses");
+        String before=history.getBoolean("Compressed")
+                ?wins>losses?"更早以成功为主":wins<losses?"更早多有挫折":"更早成败参半"
+                :"此前做成"+wins+"次、受阻"+losses+"次";
+        String line=recent(row,now,60*DAY) && wins+losses>0?"，"+field.label+"近四次做成"
+                +Integer.bitCount(history.getInt("Recent")&15)+"次，"+before:"";
+        int n=tenacity(book,now);
+        var source=NpcCharacter.Field.of(book.getCompound("Tenacity").getString("From"));
+        return n==0 || source==null?line:line+(n>0?"，克服"+source.label+"难关后，遇阻愿意多试一次"
+                :"，几次"+source.label+"受阻后，遇到难题更愿意请教");
+    }
+
+    // A real exposure teaches a precaution, not a map or an atmosphere type.
+    // Keep one origin and the latest destination world. A later incident replaces
+    // the lesson. No success, visit or oxygen reading extends its lifetime.
+    private static final String AIR="AirPrecaution";
+    private static String world(NpcSocial s) {
+        return s.speaker().level().dimension().location().toString();
+    }
+
+    static void exposed(NpcSocial s,BlockPos site) {
+        var mob=s.speaker();
+        if (mob.level().isClientSide || site.distSqr(mob.blockPosition())>9) return;
+        var row=new CompoundTag();
+        row.putLong("At",mob.level().getGameTime());
+        row.putString("Origin",world(s));
+        s.expressionBook().put(AIR,row);
+    }
+
+    static boolean abroad(NpcSocial s) {
+        var d=s.expressionBook();
+        if (!d.contains(AIR)) return false;
+        var row=d.getCompound(AIR);
+        return recent(row,s.speaker().level().getGameTime(),14*DAY)
+                && !row.getString("Origin").isEmpty() && !world(s).equals(row.getString("Origin"));
+    }
+
+    static int hesitation(NpcSocial s) {
+        if (!abroad(s)) return 0;
+        var row=s.expressionBook().getCompound(AIR);
+        return world(s).equals(row.getString("Local"))?2-Mth.clamp(row.getInt("Trips"),0,2):2;
+    }
+
+    static void reading(NpcSocial s,BlockPos goal,boolean ready) {
+        if (!abroad(s)) return;
+        var mob=s.speaker();
+        var row=s.expressionBook().getCompound(AIR);
+        if (!world(s).equals(row.getString("Local"))) {
+            row.putString("Local",world(s));
+            row.remove("Trips");
+            row.remove("Probe");
+        }
+        if (!ready || goal==null) {
+            row.remove("Probe");
+            if (!ready) row.remove("Trips");
+            return;
+        }
+        var probe=row.getCompound("Probe");
+        long now=mob.level().getGameTime();
+        if (recent(probe,now,1200) && probe.getLong("Goal")==goal.asLong()) return;
+        probe.putLong("At",now);
+        probe.putLong("From",mob.blockPosition().asLong());
+        probe.putLong("Goal",goal.asLong());
+        row.put("Probe",probe);
+    }
+
+    static void arrived(NpcSocial s,BlockPos site) {
+        if (!abroad(s)) return;
+        var mob=s.speaker();
+        var row=s.expressionBook().getCompound(AIR);
+        var probe=row.getCompound("Probe");
+        if (!world(s).equals(row.getString("Local")) || !recent(probe,mob.level().getGameTime(),1200)
+                || probe.getLong("Goal")!=site.asLong() || site.distSqr(mob.blockPosition())>16) return;
+        row.remove("Probe");
+        if (!mob.isAlive() || mob.hurtTime>0 || mob.isOnFire() || mob.getAirSupply()<=0 || mob.getTarget()!=null
+                || mob.blockPosition().distSqr(BlockPos.of(probe.getLong("From")))<16) return;
+        row.putInt("Trips",Math.min(2,row.getInt("Trips")+1));
+    }
+
+    static String precaution(NpcSocial s) {
+        return abroad(s)?"，曾在别处缺氧，出发前先核对往返供氧，本地已安全走过"+(2-hesitation(s))+"趟":"";
+    }
+
+    // Only explicitly related ordinary activities share a durable analogy.
+    // One entry per action, retaining the most recently practiced dimension.
+    private static final String[] DELIVERY={"HAUL","SUPPLY","DELIVER","协作补缺","联产备料"};
+    private static final String[] GATHER={"MINE","FELL","GATHER"};
+    private static String[] peers(String skill) {
+        return switch(skill) {
+            case "HAUL","SUPPLY","DELIVER","协作补缺","联产备料" -> DELIVERY;
+            case "MINE","FELL","GATHER" -> GATHER;
+            default -> null;
+        };
+    }
+
+    static void trial(CompoundTag d,String skill,String world,boolean ok,long now) {
+        if (peers(skill)==null) return;
+        var ledger=d.getCompound("PracticeByTask");
+        var row=ledger.getCompound(skill);
+        if (!recent(row,now,30*DAY) || !world.equals(row.getString("World"))) row=new CompoundTag();
+        if (ok && row.getInt("Runs")>0 && recent(row,now,600)) return;
+        row.putInt("Runs",ok?Math.min(6,row.getInt("Runs")+1):0);
+        row.putString("World",world);
+        row.putLong("At",now);
+        ledger.put(skill,row);
+        d.put("PracticeByTask",ledger);
+    }
+
+    static double transfer(CompoundTag d,String skill,String world,long now,double quick) {
+        var peers=peers(skill);
+        if (peers==null || !d.contains("PracticeByTask")) return quick;
+        var ledger=d.getCompound("PracticeByTask");
+        var target=ledger.getCompound(skill);
+        if (recent(target,now,30*DAY) && world.equals(target.getString("World")) && target.getInt("Runs")==0)
+            return 0;
+        double best=quick;
+        for (String other:peers) {
+            if (other.equals(skill) || !ledger.contains(other)) continue;
+            var row=ledger.getCompound(other);
+            int runs=row.getInt("Runs");
+            if (runs<3 || !recent(row,now,30*DAY) || !world.equals(row.getString("World"))) continue;
+            double faith=(1-(now-row.getLong("At"))/(30.*DAY))*Math.min(6,runs)*.18;
+            best=Math.max(best,faith);
+        }
+        return best;
+    }
+}

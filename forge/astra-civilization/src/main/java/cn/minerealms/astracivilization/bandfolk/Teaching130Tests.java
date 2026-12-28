@@ -31,15 +31,19 @@ public final class Teaching130Tests {
     }
 
     static void run(GameTestHelper t,boolean cascade) {
+        run(t,cascade,false);
+    }
+
+    static void run(GameTestHelper t,boolean cascade,boolean combine) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         var l=t.getLevel();
-        var center=t.absolutePos(new BlockPos(2,0,2)).atY(cascade?285:277);
+        var center=t.absolutePos(new BlockPos(2,0,2)).atY(combine?295:cascade?285:277);
         var site=center.offset(7-Math.floorMod(center.getX(),16),0,7-Math.floorMod(center.getZ(),16));
         var chunk=new ChunkPos(site);
         boolean forced=l.setChunkForced(chunk.x,chunk.z,true);
         t.startSequence().thenWaitUntil(()->t.assertTrue(l.isPositionEntityTicking(site)
                 && l.areEntitiesLoaded(chunk.toLong()),"Teaching section not ticking"))
-            .thenExecute(()->TeachingGT130.check(t,site,cascade,()->{
+            .thenExecute(()->TeachingGT130.check(t,site,cascade,combine,()->{
                 if (forced) l.setChunkForced(chunk.x,chunk.z,false);
             }));
     }
@@ -56,7 +60,7 @@ final class TeachingGT130 {
 
     // Menu changes are performed by a fake player. GT executes an actual cycle
     // including the normal mixin, metered power, its circuit and actual output.
-    static void check(GameTestHelper t,BlockPos at,boolean cascade,Runnable release) {
+    static void check(GameTestHelper t,BlockPos at,boolean cascade,boolean combine,Runnable release) {
         var l=t.getLevel();
         for (var pos:BlockPos.betweenClosed(at.offset(-3,-1,-1),at.offset(3,-1,3))) {
             l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
@@ -69,16 +73,29 @@ final class TeachingGT130 {
         var h=hand(l,b,at.south(2).east(),BandData.Profession.FARMHAND);
         h.setNoAi(true);
         b.workOrder.putUUID("First",h.getUUID());
-        var sample=wire("copper");
+        var sample=combine?com.gregtechceu.gtceu.api.data.chemical.ChemicalHelper.get(
+                com.gregtechceu.gtceu.api.data.tag.TagPrefix.plateDouble,
+                com.gregtechceu.gtceu.common.data.GTMaterials.Copper):wire("copper");
         p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,sample.copy());
-        l.setBlockAndUpdate(at,GTMachines.WIREMILL[1].defaultBlockState());
+        l.setBlockAndUpdate(at,(combine?GTMachines.BENDER[2]:GTMachines.WIREMILL[1]).defaultBlockState());
         String millKey=cascade?"机器2":"机器";
         CrewOrders.bind(b.workOrder,millKey,l,at,Direction.UP);
         var mill=(SimpleTieredMachine)MetaMachine.getMachine(l,at);
-        mill.getCircuitInventory().setStackInSlot(0,IntCircuitIngredient.of(1).getItems()[0].copy());
-        mill.energyContainer.setEnergyStored(30000);
+        mill.getCircuitInventory().setStackInSlot(0,IntCircuitIngredient.of(combine?2:1).getItems()[0].copy());
+        mill.energyContainer.setEnergyStored(mill.energyContainer.getEnergyCapacity());
+        if (combine) {
+            // The MV overclock draws more than one internal buffer for this recipe.
+            // Supply at most one amp per tick from a finite test source.
+            long[] battery={128000};
+            t.onEachTick(()->{
+                if (battery[0]>0) battery[0]-=mill.energyContainer.changeEnergy(Math.min(128,battery[0]));
+            });
+        }
         var line=FactoryGT.line(l,at,Direction.UP,sample);
-        var batch=line.batch();
+        var batch=combine?ProcessPlanner.candidates(l,mill.getRecipeType(),sample).stream()
+                .map(r->FactoryGT.batch(r,sample,mill.getCircuitInventory().getStackInSlot(0)))
+                .filter(r->r!=null && r.amount()==2 && r.input().test(new ItemStack(net.minecraft.world.item.Items.COPPER_INGOT,2)))
+                .findFirst().orElse(null):line.batch();
         t.assertTrue(batch!=null,"No recipe "+line.problem());
         var mid=batch.input().getItems()[0].copyWithCount(batch.amount());
         if (cascade) {
@@ -89,7 +106,7 @@ final class TeachingGT130 {
         }
         var first=cascade?FactoryGT.line(l,at.west(),Direction.UP,mid).batch():batch;
         t.assertTrue(first!=null,"No compressor recipe for "+mid);
-        var input=first.input().getItems()[0].copyWithCount(first.amount());
+        var input=first.input().getItems()[0].copyWithCount(first.amount()*(combine?2:1));
         var stock=box(l,b,"仓库",at.west(2),input);
         var sink=box(l,b,"交付箱",at.east(2),ItemStack.EMPTY);
         var bag=p.getInventory();
@@ -115,7 +132,7 @@ final class TeachingGT130 {
         var take=ChestMenu.threeRows(31,bag,stock);
         p.containerMenu=take;
         FieldTeaching.opened(new PlayerContainerEvent.Open(p,take));
-        bag.setItem(1,stock.removeItem(0,first.amount()));
+        bag.setItem(1,stock.removeItem(0,input.getCount()));
         FieldTeaching.closed(new PlayerContainerEvent.Close(p,take));
         String next=tell(p,b,"预览");
         t.assertTrue(next.startsWith("打开"),next);
@@ -125,9 +142,18 @@ final class TeachingGT130 {
             p.containerMenu=pressing;
             FieldTeaching.opened(new PlayerContainerEvent.Open(p,pressing));
             t.assertTrue(press.importItems.insertItem(0,bag.removeItem(1,first.amount()),false).isEmpty(),"Press refused input");
-            t.startSequence().thenWaitUntil(()->t.assertTrue(!press.exportItems.getStackInSlot(0).isEmpty(),"Press incomplete"))
+            var sequence=t.startSequence();
+            if (combine) sequence.thenWaitUntil(()->t.assertTrue(!press.exportItems.getStackInSlot(0).isEmpty(),"First press incomplete"))
+                .thenExecute(()->{
+                    String midway=tell(p,b,"确认");
+                    t.assertTrue(midway.contains("2/2") && !h.getPersistentData().contains(FieldTeaching.SKILLS),midway);
+                    bag.setItem(2,press.exportItems.extractItem(0,first.produced(),false));
+                    t.assertTrue(press.importItems.insertItem(0,bag.removeItem(1,first.amount()),false).isEmpty(),"Second press refused");
+                });
+            sequence.thenWaitUntil(()->t.assertTrue(!press.exportItems.getStackInSlot(0).isEmpty(),"Press incomplete"))
                 .thenExecute(()->{
                     bag.setItem(1,press.exportItems.extractItem(0,first.produced(),false));
+                    if (combine) bag.getItem(1).grow(bag.removeItem(2,first.produced()).getCount());
                     FieldTeaching.closed(new PlayerContainerEvent.Close(p,pressing));
                     String state=tell(p,b,"确认");
                     t.assertTrue(state.startsWith("打开机器2") && !h.getPersistentData().contains(FieldTeaching.SKILLS),
@@ -147,8 +173,15 @@ final class TeachingGT130 {
         FieldTeaching.opened(new PlayerContainerEvent.Open(p,menu));
         String next=tell(p,b,"确认");
         t.assertTrue(next.startsWith("等待") && !h.getPersistentData().contains(FieldTeaching.SKILLS),next);
-        t.assertTrue(mill.importItems.insertItem(0,bag.removeItem(1,batch.amount()),false).isEmpty(),"Input refused");
-        t.startSequence().thenWaitUntil(()-> t.assertTrue(!mill.exportItems.getStackInSlot(0).isEmpty(),"GT did not finish"))
+        var in=bag.removeItem(1,batch.amount());
+        t.assertTrue(in.getCount()==batch.amount() && batch.input().test(in),"Bad handoff "+in+" for "+batch.id());
+        t.assertTrue(mill.importItems.insertItem(0,in,false).isEmpty(),"Input refused");
+        t.startSequence().thenWaitUntil(()-> {
+            if (mill.exportItems.getStackInSlot(0).isEmpty())
+                t.assertTrue(false,"GT did not finish "+batch.id()+" input="+mill.importItems.getStackInSlot(0)
+                        +" EU="+mill.energyContainer.getEnergyStored()+" progress="+mill.getRecipeLogic().getProgress()
+                        +" circuit="+mill.getCircuitInventory().getStackInSlot(0).getTag());
+        })
             .thenExecute(()->{
                 try {
                     String report=tell(p,b,"预览");
@@ -167,7 +200,8 @@ final class TeachingGT130 {
                     var w=new CrewOrder(l,h,b);
                     var port=IndustryPort.open(w,millKey);
                     t.assertTrue(port!=null && MethodTrial.preference(w,port,batch.id())<0,"No proof of workflow");
-                    t.assertTrue(ProcessPlanner.candidates(l,mill.getRecipeType(),wire("gold")).stream()
+                    boolean combined=first!=batch && batch.amount()==2;
+                    t.assertTrue(combined || ProcessPlanner.candidates(l,mill.getRecipeType(),wire("gold")).stream()
                             .anyMatch(r->MethodTrial.preference(w,port,r.id.toString())<0),"No transfer to gold");
                     if (first!=batch) {
                         TeachingGT140.check(t,w,first,batch,mid,port);
@@ -180,7 +214,7 @@ final class TeachingGT130 {
                     mark.putUUID("Issuer",UUID.randomUUID());
                     t.assertTrue(MethodTrial.preference(w,port,batch.id())==0,"Used revoked source");
                     mark.remove("Issuer");
-                    mill.getCircuitInventory().setStackInSlot(0,IntCircuitIngredient.of(2).getItems()[0].copy());
+                    mill.getCircuitInventory().setStackInSlot(0,IntCircuitIngredient.of(combined?1:2).getItems()[0].copy());
                     t.assertTrue(MethodTrial.preference(w,port,batch.id())==0,"Used wrong circuit");
                 } finally {
                     h.discard();

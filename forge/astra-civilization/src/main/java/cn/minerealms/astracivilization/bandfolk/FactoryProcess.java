@@ -157,7 +157,8 @@ final class FactoryProcess {
         var plan=w.job.contains("Trial")?CommissionGT.plan(w,seen):new ProcessPlanner(w,seen).choose();
         state.remove("Next");
         state.remove("Seen");
-        if (plan==null) {
+        if (plan==null || plan.lot().hasUUID("RestockRule")) {
+            if (plan!=null) SupplyAlternatives.activate(w,plan);
             w.job.remove("Industrial");
             w.job.putString("Stage",w.job.contains("Trial")?"看机":"清点");
             if (w.job.hasUUID("Rule")) FactoryOffice.defer(w);
@@ -277,6 +278,7 @@ final class FactoryProcess {
         }
         lot.putBoolean("Sent",true);
         lot.putLong("Started",w.now);
+        ShopWitness.feed(w,p,lot);
         w.stage("联产加工");
     }
 
@@ -306,6 +308,7 @@ final class FactoryProcess {
             if (!lot.contains("Reagent") && CrewOrder.same(goal,w.product)) job.putInt("ProcessMade",job.getInt("ProcessMade")+lot.getInt("Actual"));
             job.putLong("LiquidOut",job.getLong("LiquidOut")+produced);
             lot.putBoolean("Checked",true);
+            ShopWitness.collect(w,p,lot);
             w.stage("联产归库");
         }
         unload(w,lot,false);

@@ -49,6 +49,7 @@ final class ProcessPlanner {
     private int budget=192;
     private final String unknown;
     private final AdaptiveMethods workshop;
+    private SupplyAlternatives supply;
     private boolean exhausted;
     private final FluidStack liquid;
     private record Shortfall(Ingredient input,int amount) {}
@@ -139,7 +140,7 @@ final class ProcessPlanner {
         var result=find(w.product,liquid,new ArrayList<>(),w.job.getInt("Need"));
         if (result==null) {
             if (exhausted) faults.add("本轮规划预算已用完，请缩小范围或直接提供中间件");
-            if (starved==null && unknown.isEmpty()) ColonyCycle.request(w,shortages);
+            if (starved==null && unknown.isEmpty() && !exhausted) ColonyCycle.request(w,shortages);
             if (starved!=null) { inspect(w,starved.key,FactoryOffice.minimum(w,starved,128)); w.job.putBoolean("Blackout",true); }
             String detail=faults.stream().limit(4).collect(java.util.stream.Collectors.joining("，"));
             String why=!unknown.isEmpty()?unknown+" → 库存未查清，暂停采购和跨星调货":
@@ -283,6 +284,7 @@ final class ProcessPlanner {
         double base=eu*(double)r.duration;
         double risk=FactoryReview.risk(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),r.id.toString(),w.now,r.duration);
         double learned=MethodTrial.preference(w,p,r.id.toString());
+        if (learned==0) learned=ShopWitness.preference(w,p,r.id.toString());
         if (learned<0 && missing.isEmpty() && reagents.isEmpty() && w.job.contains("LastLesson"))
             learned+=MethodTrial.sequence(w,p,r.id.toString(),rows);
         String layout=p.machine.getRecipeType()+"/"+p.voltage+"/"+eu+"/"+p.inputs.size()+"/"+p.outputs.size()+"/"+p.sources.size()+"/"+p.drains.size()
@@ -316,6 +318,10 @@ final class ProcessPlanner {
                     if (alternative!=null && (plan==null || alternative.cost()<plan.cost())) plan=alternative;
                     var buy=unknown.isEmpty()?FactoryOffice.purchase(w,variants[i],part.amount()):null;
                     if (buy!=null && (plan==null || buy.cost()<plan.cost())) plan=buy;
+                    if (unknown.isEmpty() && w.job.contains("Depot") && w.job.hasUUID("Rule")) {
+                        if (supply==null) supply=new SupplyAlternatives(w);
+                        plan=supply.quote(variants[i],part.amount(),plan);
+                    }
                     if (plan!=null && (leaf==null || leaf.cost()>plan.cost())) leaf=plan;
                 }
                 if (leaf==null) {

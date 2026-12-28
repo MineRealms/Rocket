@@ -29,6 +29,15 @@ public record NpcGaze(float x, float y, float follow, float convergence,
     public float brow(int side) { return brow + side*arch; }
     public float corner(int side) { return lift + side*curl; }
 
+    /** Both eyes share a target. Ease their excursion as the head catches up,
+     * preserving the full lead on a reversal. Limit near focus by the space
+     * still available in the eye, including when looking through spectacles. */
+    public float eyeX(float horizontal,int side) {
+        float track = horizontal;
+        if (track*follow>0) track *= 1-.43f*Math.abs(follow);
+        return Mth.clamp(track-side*convergence*(1-Math.abs(track)),-1,1);
+    }
+
     /** Articulation, not audio. Positive roundness purses the lips, negative
      * values stretch them. Accents carry between syllables into the shoulders. */
     public record Voice(float open,float round,float emphasis) {
@@ -80,7 +89,8 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         float delay = .34f + ((seed>>>3)&7)*.068f;
         // Most quiet frames have no landmarks to move. Keep the individual
         // blink schedule, without allocating a pose for every draw pass.
-        if (p.mood().equals("CALM") && p.cues()==0 && !p.speaking() && p.previousGaze()==null) {
+        boolean proposing = p.proposing();
+        if (p.mood().equals("CALM") && p.cues()==0 && !p.speaking() && !proposing && p.previousGaze()==null) {
             float a = blink(clock,seed,0), b = blink(clock,seed,delay);
             if (a==0 && b==0) return STILL;
             return new NpcGaze(0,0,0,0,side<0?a:b,side<0?b:a,0,0,0,0,0,0,0);
@@ -115,7 +125,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         }
         // Old danger is a brief second look, not a perpetual flinch. Company
         // can soften this response without cancelling the memory itself.
-        if (!alarm && !p.fatigued() && !p.thinking() && (p.tense() || shy || warmth>0)) {
+        if (!alarm && !proposing && !p.fatigued() && !p.thinking() && (p.tense() || shy || warmth>0)) {
             float t = NpcNuance.uneasyBeat(seed,clock);
             if (p.tense()) tension = (.28f+.42f*pulse(t,1,4,15,30))*(1-.38f*warmth);
             if (!talking && (p.mood().equals("CALM") || p.mood().equals("DELAY"))) {
@@ -138,7 +148,25 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         }
 
         float startle = 0;
-        switch (p.mood()) {
+        if (proposing) {
+            // Compare two details, break fixation, then meet the listener's
+            // eyes before the hand lowers. The work clock survives mood changes.
+            float firstLook = pulse(beat,0,2,7,11);
+            float choice = pulse(beat,10,12,18,22);
+            float back = pulse(beat,20,23,26,34);
+            float pause = pulse(beat,5,8,10,15);
+            x = side*(.76f*firstLook-.88f*choice);
+            y = .55f*firstLook+.37f*choice-.49f*back;
+            follow = side*(.48f*pulse(beat,3,7,10,15)-.59f*pulse(beat,14,18,21,27));
+            depth = .32f*firstLook + .41f*choice + .17f*back;
+            first = .76f*pulse(beat,8,9,10,12);
+            second = .68f*pulse(beat-delay,8,9,10,12);
+            arch = side*(.53f*firstLook-.43f*choice);
+            brow = -.29f*pause+.62f*back;
+            curl = side*(.33f*pause-.27f*back);
+            lift = -.23f*pause + (p.tense()?.11f:.37f)*back;
+            jaw = -.26f*pause;
+        } else switch (p.mood()) {
             case "HURT","FEAR","WITNESS","WATCHFUL","ANGER" -> {
                 // Locate the disturbance before recoiling. The brow returns
                 // past neutral while the jaw remains held for a few more ticks.
@@ -283,6 +311,17 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             case "RELIEVED","AMENDS","COMFORT","RESCUE","KEPT" -> {
                 // Relax the nearer lid, let the other catch up, then look up
                 // again. The two corners recover later than the inner brow.
+                if (p.rechecking()) {
+                    // Keep the last inspected detail in sight until the
+                    // confirmation blink. A late arrival has no such target.
+                    var fixed = p.previousGaze();
+                    float hold = 1-ease(age,5,11);
+                    x = fixed.x*hold;
+                    y = fixed.y*hold;
+                    depth = fixed.convergence*hold;
+                    follow = fixed.follow*(1-ease(age,7,16));
+                    arch += .47f*fixed.arch*hold;
+                }
                 first = Math.max(first,pulse(phase,4,8,15,24));
                 second = Math.max(second,pulse(phase-delay,5,10,17,27));
                 brow += .82f*pulse(phase,0,4,8,15)-.29f*pulse(phase,14,19,21,32);
@@ -326,7 +365,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         // The stored sample has no links to an older pose or to the entity.
         var last = p.previousGaze();
         float dt = p.transitionAge()+partial;
-        if (last!=null && dt<36) {
+        if (last!=null && dt<(alarm?4:9)) {
             float eyes = ease(dt,0,alarm?1.5f:3);
             float face = ease(dt,0,alarm?3:6);
             float lips = ease(dt,0,alarm?4:9);
@@ -344,6 +383,8 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             jaw = Mth.lerp(lips,outgoing,jaw);
             lift = Mth.lerp(lips,last.lift,lift);
             curl = Mth.lerp(lips,last.curl,curl);
+        }
+        if (last!=null && dt<36) {
             tension = Mth.lerp(ease(dt,0,tension<last.tension?36:3),last.tension,tension);
             warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
         }

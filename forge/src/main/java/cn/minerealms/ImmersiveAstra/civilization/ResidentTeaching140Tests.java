@@ -50,6 +50,24 @@ public final class ResidentTeaching140Tests {
         t.assertTrue(boards<mind.workCost(spruce,site) && foreign==mind.workCost(bamboo,site),
                 "Expected same yield only, no bamboo transfer");
         verified.putBoolean("Sequence",true);
+        String birch="wood/minecraft:birch_planks",slab="wood/minecraft:birch_slab";
+        String door="wood/minecraft:birch_door",fence="wood/minecraft:birch_fence";
+        mind.result(birch,true,8);
+        t.assertTrue(!book.contains("RecentlySawn"),"Generalized to another cut before verifying a second wood");
+        mind.result("wood/minecraft:jungle_stairs",true,8);
+        mind.result(birch,true,8);
+        double prepared=mind.workCost(slab,site), shortOfBoards=mind.workCost(door,site), needsSticks=mind.workCost(fence,site);
+        var run=book.getCompound("RecentlySawn");
+        book.remove("RecentlySawn");
+        t.assertTrue(run.getInt("Units")==4 && prepared<mind.workCost(slab,site)
+                && shortOfBoards==mind.workCost(door,site) && needsSticks==mind.workCost(fence,site),
+                "Transferred an unobserved yield, a shortage or a missing stick operation");
+        book.put("RecentlySawn",run);
+        mind.result(birch,true,8);
+        t.assertTrue(book.getCompound("RecentlySawn").getInt("Units")==8,"Lost the second board batch");
+        mind.result(door,false,8);
+        t.assertTrue(verified.getBoolean("StopPrep") && verified.getBoolean("Sequence") && !book.contains("RecentlySawn"),
+                "Failed new cut should withdraw only the new analogy");
         mind.result(spruce,false,8);
         t.assertTrue(!verified.getBoolean("Sequence") && book.contains("VerifiedExample"),
                 "A stock failure should retire just the inferred sequence");

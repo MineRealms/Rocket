@@ -65,7 +65,7 @@ public final class NpcReasoning {
             var row=(CompoundTag)entry;
             if (matches(row,actor,task,at) && fresh(row,"Time",now,1200))
                 return row.getInt("Strikes")*4*(1-(now-row.getLong("Time"))/1200.)
-                        +NpcCasebook.cost(actor,d,task,at,now);
+                        +NpcCasebook.cost(actor,d,row,task,at,now);
         }
         return 0;
     }
@@ -155,11 +155,15 @@ public final class NpcReasoning {
         var rows=d.getList("Evidence",Tag.TAG_COMPOUND);
         int strikes=1;
         String previous="",before="";
+        CompoundTag forecast=null;
         for (int i=rows.size()-1;i>=0;i--) {
             var prior=rows.getCompound(i);
             if (!fresh(prior,"Time",now,LIFETIME)) { rows.remove(i); continue; }
             if (!matches(prior,actor,task,at)) continue;
-            if (fresh(prior,"Time",now,1200)) previous=prior.getString("Cause");
+            if (fresh(prior,"Time",now,1200)) {
+                previous=prior.getString("Cause");
+                if (prior.contains("Forecast")) forecast=prior.getCompound("Forecast");
+            }
             if (cause.name().equals(prior.getString("Cause"))) {
                 if (fresh(prior,"Time",now,20)) return; // one failed attempt, many callbacks
                 if (fresh(prior,"Time",now,1200)) before=prior.getString("Before");
@@ -172,6 +176,7 @@ public final class NpcReasoning {
         row.putString("Cause",cause.name());
         row.putInt("Strikes",strikes);
         if (!before.isEmpty()) row.putString("Before",before);
+        if (forecast!=null) row.put("Forecast",forecast);
         NpcCasebook.observe(d,row,previous,now);
         if (cause==Cause.PATH) roadFailure(actor,d,at,task,now,strikes);
         String history="";

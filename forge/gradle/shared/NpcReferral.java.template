@@ -1,0 +1,132 @@
+package @PACKAGE@;
+
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
+
+/** A first-hand reference, given in person. There is no global reputation or
+ * remote lookup. Advisory information never makes a worker eligible. */
+final class NpcReferral {
+    private NpcReferral() {}
+    private static final String DIRECT="DeliveryWitness",TIP="DeliveryReferral";
+    private static final long DAY=24000L;
+
+    private static String scope(NpcSocial member) {return member.identity().civic.scope();}
+    private static String world(NpcSocial member) {return member.speaker().level().dimension().location().toString();}
+    private static boolean current(CompoundTag mark,NpcSocial owner,long now,long life) {
+        long elapsed=now-mark.getLong("When");
+        return mark.hasUUID("Worker") && elapsed>=0 && elapsed<life && !mark.getString("Group").isEmpty()
+                && mark.getString("Group").equals(scope(owner)) && mark.getString("World").equals(world(owner));
+    }
+    private static boolean willing(NpcSocial who,UUID peer) {
+        return !who.waryOf(peer) && !who.promises.unreliable(peer);
+    }
+    private static CompoundTag bond(NpcSocial member,UUID peer) {
+        return member.expressionBook().getCompound("Bonds").getCompound(peer.toString());
+    }
+
+    private static int grade(NpcSocial learner,UUID adviser,long now) {
+        var tie=bond(learner,adviser);
+        long age=now-tie.getLong("ReferralAt");
+        return age>=0 && age<14*DAY?Mth.clamp(tie.getInt("ReferralGrade"),-3,3):0;
+    }
+
+    static void receipt(NpcSocial client,NpcSocial courier,boolean ok) {
+        var a=client.speaker();
+        var b=courier.speaker();
+        if (a.level().isClientSide || a.isBaby() || b.isBaby() || a.distanceToSqr(b)>16
+                || a.hasEffect(MobEffects.BLINDNESS) || b.isInvisible() || !a.hasLineOfSight(b)) return;
+        String group=scope(client);
+        if (group.isEmpty() || !group.equals(scope(courier))) return;
+        review(client,courier,ok);
+        var journal=client.expressionBook();
+        long now=a.level().getGameTime();
+        var mark=bond(client,b.getUUID());
+        if (mark.isEmpty()) return;
+        var witness=mark.getCompound(DIRECT);
+        boolean old=current(witness,client,now,14*DAY);
+        if (ok && old && now-witness.getLong("When")<600) return;
+        int count=old?witness.getInt("Count"):0;
+        witness.putUUID("Worker",b.getUUID());
+        witness.putString("World",world(client));
+        witness.putString("Group",group);
+        witness.putLong("When",now);
+        witness.putInt("Count",ok?Math.min(5,count+1):0);
+        mark.put(DIRECT,witness);
+        if (ok && count>0) journal.putUUID("LastCourier",b.getUUID());
+    }
+
+    // A workshop may explicitly report a failed hand-off, even without a
+    // successful receipt. This grades the reference, never creates a witness.
+    static void review(NpcSocial client,NpcSocial courier,boolean ok) {
+        var journal=client.expressionBook();
+        var b=courier.speaker();
+        long now=client.speaker().level().getGameTime();
+        var tip=journal.getCompound(TIP);
+        if (tip.hasUUID("Adviser") && current(tip,client,now,3*DAY) && current(tip,courier,now,3*DAY)
+                && tip.getUUID("Worker").equals(b.getUUID())) {
+            UUID adviser=tip.getUUID("Adviser");
+            var tie=bond(client,adviser);
+            if (!tie.isEmpty()) {
+                tie.putInt("ReferralGrade",Mth.clamp(grade(client,adviser,now)+(ok?1:-1),-3,3));
+                tie.putLong("ReferralAt",now);
+            }
+            journal.remove(TIP);
+            journal.putLong("ReferralReviewed",now);
+            journal.putBoolean("ReferralWorked",ok);
+        }
+    }
+
+    static void hear(NpcSocial listener,NpcSocial adviser) {
+        var notes=adviser.expressionBook();
+        if (!notes.hasUUID("LastCourier")) return;
+        var a=listener.speaker();
+        var b=adviser.speaker();
+        UUID id=notes.getUUID("LastCourier");
+        if (id.equals(a.getUUID()) || a.isBaby() || b.isBaby() || a.isSilent() || b.isSilent()
+                || a.isInvisible() || b.isInvisible() || a.level()!=b.level() || a.distanceToSqr(b)>9
+                || !adviser.friend(a.getUUID()) || !adviser.friend(id) || !listener.friend(b.getUUID())
+                || !willing(adviser,id) || !willing(listener,id)
+                || !willing(listener,b.getUUID()) || !willing(adviser,a.getUUID())
+                || a.hasEffect(MobEffects.BLINDNESS) || b.hasEffect(MobEffects.BLINDNESS)
+                || !listener.calling.nativeTeaching(adviser.calling) || !a.hasLineOfSight(b) || !b.hasLineOfSight(a)) return;
+        var witness=bond(adviser,id).getCompound(DIRECT);
+        var journal=listener.expressionBook();
+        long now=a.level().getGameTime();
+        if (witness.getInt("Count")<2 || !current(witness,adviser,now,14*DAY)
+                || !current(witness,listener,now,14*DAY) || grade(listener,b.getUUID(),now)<=-2
+                || current(journal.getCompound(TIP),listener,now,3*DAY)
+                || current(bond(listener,id).getCompound(DIRECT),listener,now,14*DAY)) return;
+        var tip=new CompoundTag();
+        tip.putUUID("Worker",id);
+        tip.putUUID("Adviser",b.getUUID());
+        tip.putString("World",world(listener));
+        tip.putString("Group",scope(listener));
+        tip.putLong("When",now);
+        journal.put(TIP,tip);
+    }
+
+    static double cost(NpcSocial client,NpcSocial courier,String task) {
+        if (!client.expressionBook().contains(TIP) || client==courier || !(task.equals("联产备料")
+                || task.equals("协作补缺") || task.equals("HAUL") || task.equals("SUPPLY")
+                || task.equals("DELIVER"))) return 0;
+        var tip=client.expressionBook().getCompound(TIP);
+        long now=client.speaker().level().getGameTime();
+        if (!tip.hasUUID("Adviser") || !current(tip,client,now,3*DAY)
+                || !tip.getUUID("Worker").equals(courier.speaker().getUUID())
+                || !current(tip,courier,now,3*DAY) || !willing(client,courier.speaker().getUUID())) return 0;
+        UUID adviser=tip.getUUID("Adviser");
+        if (!client.friend(adviser) || !willing(client,adviser)) return 0;
+        return -.45-.1*grade(client,adviser,now);
+    }
+
+    static String summary(NpcSocial client) {
+        var d=client.expressionBook();
+        long now=client.speaker().level().getGameTime();
+        if (current(d.getCompound(TIP),client,now,3*DAY)) return "，有朋友推荐了搬运搭档，等亲自合作确认";
+        if (!d.contains("ReferralReviewed") || now<d.getLong("ReferralReviewed")
+                || now-d.getLong("ReferralReviewed")>=3*DAY) return "";
+        return d.getBoolean("ReferralWorked")?"，朋友推荐的搬运搭档如约交付":"，推荐的搭档没能交付，下次会谨慎些";
+    }
+}

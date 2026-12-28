@@ -247,7 +247,7 @@ final class LineWork {
         if (slot<0) { w.pause("携带的物资与蓝图不符，暂停核对"); return; }
         if (!pos.equals(tools.routeTarget)) { tools.routeTarget=pos; tools.routeTicks=0; }
         if (!HandStorage.inReach(w.level,w.hand,pos) || new AABB(pos).intersects(w.hand.getBoundingBox())) {
-            if (w.hand.blockPosition().equals(pos) && w.hand.onGround() && LineAccess.leaveCell(w,pos)) return;
+            if (w.hand.blockPosition().equals(pos) && w.hand.onGround() && LineAccess.leaveCell(w,cell)) return;
             if (++tools.routeTicks>45 || w.hand.brain.routeDeferred(pos)) {
                 tools.routeTicks=0;
                 w.pause("施工点无安全通路，请清障或搭脚手架 "+pos.toShortString()); return;
@@ -277,7 +277,7 @@ final class LineWork {
             }
             return;
         }
-        if (!LineAccess.clear(w,pos)) return;
+        if (!LineAccess.clear(w,cell)) return;
         if (!place(w,cell)) { w.pause("放置被拒绝，建材仍在伙计身上 "+pos.toShortString()); return; }
         w.hand.brain.arrived(pos);
         w.bag.removeItem(slot,1);
@@ -289,6 +289,7 @@ final class LineWork {
         w.hand.getLookControl().setLookAt(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5);
         w.hand.swing(InteractionHand.MAIN_HAND);
         LineGT.configure(w.level,w.band.commander,cell);
+        LineAccess.learnSide(w.hand,cell,true);
     }
 
     private static boolean place(CrewOrder w,LinePlan.Cell cell) {

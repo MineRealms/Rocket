@@ -17,6 +17,7 @@ public final class NpcDemonstration {
     private static final int LIMIT=3;
     private static final String PLAYER="PlayerCut";
     private static final String PREP="PlayerBoards";
+    private static final String SAWN="RecentlySawn";
 
     // Only committed player crafts can create an observation. Nothing polls player
     // inventories. Hired workers have a separate, explicitly confirmed training order.
@@ -125,11 +126,65 @@ public final class NpcDemonstration {
             } else book.getCompound(PLAYER).remove("Feed");
         }
         if (!ok || !(delta<=-.2)) {
+            book.remove(SAWN);
             var old=boardsExample(student,book,key);
             if (old!=null) {
                 old.remove("Sequence");
                 review(book,ResidentPose.resident(student.self),"备板效果不佳，撤回备料顺序，保留已验证的切法");
             }
+            return;
+        }
+        var lesson=boardsExample(student,book,key);
+        if (lesson==null || lesson.getInt("ConfirmedCuts")<1 || lesson.getBoolean("StopPrep")) {
+            book.remove(SAWN);
+            return;
+        }
+        // These are observed MAKE outcomes, never available stock. Only one
+        // short, uninterrupted run may inform the next unfamiliar operation.
+        var log=book.getCompound(SAWN);
+        int prior=sameRun(student,log,lesson,key)?log.getInt("Units"):0;
+        log.putString("Boards",key);
+        log.putString("Task",lesson.getString("Task"));
+        log.putUUID("Who",lesson.getUUID("Who"));
+        log.putLong("LessonAt",lesson.getLong("At"));
+        log.putLong("When",student.now());
+        log.putInt("Units",Math.min(64,prior+lesson.getInt("Yield")));
+        book.put(SAWN,log);
+    }
+
+    private static boolean sameRun(NpcLessons<?> student,CompoundTag log,CompoundTag source,String key) {
+        long age=student.now()-log.getLong("When");
+        return age>=0 && age<=600 && key.equals(log.getString("Boards")) && log.hasUUID("Who")
+                && log.getUUID("Who").equals(source.getUUID("Who")) && source.getLong("At")==log.getLong("LessonAt")
+                && source.getString("Task").equals(log.getString("Task"));
+    }
+
+    // A carpenter who has verified the sequence on a second kind of wood can
+    // recognize the preparation for a different cut. Recompute the new demand
+    // and never infer work with a stick subrecipe from plank-only preparation.
+    private static CompoundTag prepared(NpcLessons<?> student,CompoundTag book,String key) {
+        if (book==null || !book.contains(SAWN) || !key.startsWith("wood/minecraft:")
+                || !(student.self.level() instanceof ServerLevel level)) return null;
+        var log=book.getCompound(SAWN);
+        var route=NpcWoodPlan.stockCut(level,key);
+        if (route==null || route.needed()<1 || route.needed()>log.getInt("Units")
+                || !route.key().equals(log.getString("Boards"))) return null;
+        String cut=NpcWoodPlan.technique(level,key);
+        if (cut.isEmpty() || cut.contains("S")) return null;
+        var source=boardsExample(student,book,route.key());
+        if (source==null || source.getInt("ConfirmedCuts")<1 || source.getBoolean("StopPrep")
+                || source.getString("Cut").contains("S") || cut.equals(source.getString("Cut"))
+                || !sameRun(student,log,source,route.key())) return null;
+        return source;
+    }
+
+    static void finishPreparation(CompoundTag book,String key) {
+        if (key.startsWith("wood/minecraft:") && key.endsWith("_planks")) return;
+        book.remove(SAWN);
+        var watch=book.getCompound(PLAYER);
+        if (watch.contains("TriedUnits")) {
+            watch.remove("TriedUnits");
+            watch.remove("SawingAt");
         }
     }
 
@@ -470,7 +525,10 @@ public final class NpcDemonstration {
         if (from==null && playerCut(learner,book,key)!=null) return -.22;
         if (from==null && boardsExample(learner,book,key)!=null) return -.32;
         var row=find(learner,book,key,from,to);
-        if (row==null) return 0;
+        if (row==null) {
+            var prep=from==null?prepared(learner,book,key):null;
+            return prep==null?0:prep.getBoolean("OtherCutOK")?-.18:-.12;
+        }
         double strength=1+.15*Math.min(3,Math.max(0,row.getInt("ConfirmedCuts")));
         return net.minecraft.util.Mth.clamp(row.getDouble("Cost")*strength,-.65,.65)
                 *(1-(learner.now()-row.getLong("At"))/6000.0);
@@ -508,7 +566,16 @@ public final class NpcDemonstration {
 
     static void checked(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to,boolean ok,double delta) {
         var d=find(learner,book,key,from,to);
-        if (d==null) return;
+        if (d==null) {
+            var prep=from==null?prepared(learner,book,key):null;
+            if (prep==null) return;
+            boolean confirmed=ok && Double.isFinite(delta) && delta<=-.2;
+            prep.putBoolean("OtherCutOK",confirmed);
+            prep.putBoolean("StopPrep",!confirmed);
+            review(book,ResidentPose.resident(learner.self),confirmed?"换了木件，按新配方核对用量后，先备板的做法仍然管用"
+                    :"换木件后备料效果不佳，先只沿用验证过的切法");
+            return;
+        }
         var owner=ResidentPose.resident(learner.self);
         if (owner==null) return;
         if (ok && Math.signum(delta)==Math.signum(d.getDouble("Cost"))) {

@@ -160,10 +160,24 @@ public final class FactoryScaleChecks {
             if (!result.startsWith("已学会") || MethodTrial.preference(w,p,id)>=0
                     || FieldTeaching.command(player,band,cmd).startsWith("已学会"))
                 throw new IllegalStateException("Missing or duplicate teaching "+result+" "+record);
+            // The second freezer shares a bus, but still needs its own registration
+            // and the complete controller checks. The extractor uses distinct tanks.
+            if (fluid) station(8,pad.west(2).south(4),GTMachines.EXTRACTOR,0);
+            String alternate=fluid?"机器8":key.equals("机器6")?"机器7":"机器6";
+            var candidate=IndustryPort.open(w,alternate);
+            double migrated=candidate==null?0:MethodTrial.preference(w,candidate,id);
+            if (migrated>=0 || migrated<=MethodTrial.preference(w,p,id))
+                throw new IllegalStateException("Expected weaker signed migration to "+alternate+" "+migrated+" "+record);
+            var mark2=w.book.getCompound(alternate);
+            var saved2=mark2.copy();
+            mark2.putUUID("Issuer",UUID.randomUUID());
+            if (MethodTrial.preference(w,candidate,id)!=0) throw new IllegalStateException("Revoked destination reused");
+            w.book.put(alternate,saved2);
             var mark=w.book.getCompound("仓库");
             var saved=mark.copy();
             mark.putUUID("Issuer",UUID.randomUUID());
-            if (MethodTrial.preference(w,p,id)!=0) throw new IllegalStateException("Revoked warehouse reused");
+            if (MethodTrial.preference(w,p,id)!=0 || MethodTrial.preference(w,candidate,id)!=0)
+                throw new IllegalStateException("Revoked warehouse reused");
             w.book.put("仓库",saved);
             com.mojang.logging.LogUtils.getLogger().info("SIGNED140 fluid={} {}",fluid,result);
         } finally {

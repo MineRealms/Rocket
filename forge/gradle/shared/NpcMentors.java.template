@@ -18,12 +18,17 @@ final class NpcMentors {
             case "AID" -> "急救";
             case "FARM" -> "耕作";
             case "REPAIR" -> "修缮";
-            case "HAUL","DELIVER","crew/协作补缺","crew/联产备料" -> "搬运";
+            case "HAUL","DELIVER","SUPPLY","协作补缺","联产备料","crew/协作补缺","crew/联产备料" -> "搬运";
+            case "MINE","FELL","GATHER" -> "采集";
             default -> "工序";
         };
     }
 
     private static String slot(UUID tutor,String subject) {return tutor+"/"+subject;}
+
+    private static long gradedAt(CompoundTag row) {
+        return row.contains("GradedAt")?Math.min(row.getLong("At"),row.getLong("GradedAt")):row.getLong("At");
+    }
 
     static double weight(CompoundTag book,UUID tutor,String group,String key,long now) {
         if (book==null || !book.contains("Mentors")) return 1;
@@ -31,7 +36,7 @@ final class NpcMentors {
         var id=slot(tutor,subject(group,key));
         if (!grades.contains(id)) return 1;
         var row=grades.getCompound(id);
-        long age=now-row.getLong("At");
+        long age=now-gradedAt(row);
         if (age<0 || age>=FADE) return 1;
         return 1+Mth.clamp(row.getInt("Score"),-4,4)*.16*(1-age/(double)FADE);
     }
@@ -49,7 +54,8 @@ final class NpcMentors {
             grades.getAllKeys().stream().min(Comparator.comparingLong(k->grades.getCompound(k).getLong("At")))
                     .ifPresent(grades::remove);
         var row=grades.getCompound(id);
-        if (now-row.getLong("At")>=FADE) row=new CompoundTag();
+        long graded=gradedAt(row);
+        if (now<graded || now-graded>=FADE) {row=new CompoundTag(); graded=now;}
         int expected=Math.max(1,tip.getInt(tip.contains("ObservedAt")?"ObservedTicks":"Ticks"));
         int vote;
         String reason;
@@ -71,6 +77,8 @@ final class NpcMentors {
             vote=opposite?-1:1;
             reason=opposite?"实做耗时与预期相反":"工序完成，耗时没有明显相反";
         }
+        // An inconclusive trial is worth recording, but cannot renew old trust.
+        row.putLong("GradedAt",vote==0?graded:now);
         row.putInt("Score",Mth.clamp(row.getInt("Score")+vote,-4,4));
         String counter=vote>0?"Confirmed":vote<0?"Conflict":"Unknown";
         row.putInt(counter,Math.min(1000000,row.getInt(counter)+1));
@@ -92,6 +100,6 @@ final class NpcMentors {
         return "\n老师经验  "+row.getString("Topic")+"  "+row.getString("Why")
                 +"  原 "+row.getInt("Expected")+" 刻，亲试 "+row.getInt("Observed")+" 刻"
                 +"  吻合 "+row.getInt("Confirmed")+"  反例 "+row.getInt("Conflict")
-                +(now-row.getLong("At")>=FADE?"  已过期":"");
+                +(now<gradedAt(row) || now-gradedAt(row)>=FADE?"  已过期":"");
     }
 }

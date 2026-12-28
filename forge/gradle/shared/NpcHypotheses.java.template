@@ -1,0 +1,87 @@
+package @PACKAGE@;
+
+import java.util.Comparator;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+
+/** Alternatives are conditional on an observed first fault. Keep the original
+ * Next/Weight pair as an index, including when reading a pre-branch save. */
+final class NpcHypotheses {
+    private NpcHypotheses() {}
+    static final long LIFE=60L*24000;
+
+    private static boolean live(CompoundTag mark,long now) {
+        long age=now-mark.getLong("Time");
+        return mark.contains("Time") && age>=0 && age<LIFE;
+    }
+
+    private static CompoundTag branches(CompoundTag rule) {
+        var all=rule.getCompound("Choices");
+        String old=rule.getString("Next");
+        if (!rule.contains("Choices") && NpcCasebook.eligible(old)) {
+            var first=new CompoundTag();
+            first.putLong("Time",rule.getLong("Time"));
+            first.putInt("Weight",Mth.clamp(rule.getInt("Weight"),0,5));
+            all.put(old,first);
+        }
+        return all;
+    }
+
+    private static void rank(CompoundTag rule,CompoundTag all,long now) {
+        var names=all.getAllKeys().stream().filter(n->live(all.getCompound(n),now))
+                .sorted(Comparator.<String>comparingInt(n->all.getCompound(n).getInt("Weight")).reversed()
+                        .thenComparing(Comparator.<String>comparingLong(n->all.getCompound(n).getLong("Time")).reversed())
+                        .thenComparing(Comparator.naturalOrder())).toList();
+        var keep=new CompoundTag();
+        for(int i=0;i<Math.min(3,names.size());i++) keep.put(names.get(i),all.getCompound(names.get(i)));
+        rule.put("Choices",keep);
+        String first=names.isEmpty()?"":names.get(0);
+        rule.putString("Next",first);
+        rule.putInt("Weight",keep.getCompound(first).getInt("Weight"));
+        rule.remove("Alternative");
+        if (names.size()>1 && keep.getCompound(names.get(1)).getInt("Weight")>=2)
+            rule.putString("Alternative",names.get(1));
+    }
+
+    static void learned(CompoundTag rule,String next,long now) {
+        var all=branches(rule);
+        var mark=all.getCompound(next);
+        if (!live(mark,now)) mark=new CompoundTag();
+        mark.putLong("Time",now);
+        mark.putInt("Weight",Mth.clamp(mark.getInt("Weight")+1,1,5));
+        mark.remove("Misses");
+        all.put(next,mark);
+        rank(rule,all,now);
+    }
+
+    // A different second fault weakens the prediction gradually. Direct success
+    // contradicts every predicted stop. Neither outcome extends the lifetime.
+    static void review(CompoundTag rule,CompoundTag hint,String observed,long now) {
+        var all=branches(rule);
+        for (String key:new String[]{"Next","Alternative"}) {
+            String guess=hint.getString(key);
+            if (!all.contains(guess) || guess.equals(observed)) continue;
+            var mark=all.getCompound(guess);
+            int misses=mark.getInt("Misses")+1;
+            if (observed.isEmpty() || misses>=3) {
+                mark.putInt("Weight",Math.max(0,mark.getInt("Weight")-1));
+                misses=0;
+            }
+            mark.putInt("Misses",misses);
+            mark.putInt("Contradictions",Math.min(255,mark.getInt("Contradictions")+1));
+        }
+        rank(rule,all,now);
+    }
+
+    static boolean propose(CompoundTag rule,CompoundTag hint,long now,boolean taught) {
+        // Filter expired branches locally without mutating anyone else's journal.
+        if (rule.getInt("Weight")<2 || !live(rule,now)) return false;
+        var recent=new CompoundTag();
+        rank(recent,branches(rule),now);
+        if (recent.getInt("Weight")<2 || !NpcCasebook.eligible(recent.getString("Next"))) return false;
+        hint.putString("Next",recent.getString("Next"));
+        if (!taught && NpcCasebook.eligible(recent.getString("Alternative")))
+            hint.putString("Alternative",recent.getString("Alternative"));
+        return true;
+    }
+}

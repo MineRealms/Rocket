@@ -73,6 +73,10 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
         String key = helper.getUUID() + "/" + job;
         record("Peer", 36, key, job, ok, Math.max(1, ticks), ok ? Mth.clamp(ticks / 30.0 - 5, -5, 2) : 7);
         read("Peer", key).putUUID("Worker", helper.getUUID());
+        if (job.equals("HAUL") && journal(false).contains("DeliveryReferral")) {
+            var courier=ResidentPose.resident(helper);
+            if (courier!=null) NpcReferral.review(social,courier,ok);
+        }
     }
 
     public double colleague(UUID id, String job) {
@@ -82,11 +86,28 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
     // Bounded personal history, no roster scan and no tickets for unloaded friends.
     UUID preferred(String job, java.util.function.Predicate<PathfinderMob> eligible) {
         var book = journal(false);
-        if (book == null || !book.contains("Peer") || !(self.level() instanceof net.minecraft.server.level.ServerLevel level))
+        if (book == null || !(self.level() instanceof net.minecraft.server.level.ServerLevel level))
             return null;
         UUID best = null;
         double cost = -.4;
         var peers = book.getCompound("Peer");
+        // An untried suggestion competes with personal experience at a small
+        // discount. Probe only the one named, loaded worker, with the same
+        // availability and inventory checks as every first-hand candidate.
+        if (job.equals("HAUL") && book.contains("DeliveryReferral")) {
+            var tip=book.getCompound("DeliveryReferral");
+            if (tip.hasUUID("Worker") && !peers.contains(tip.getUUID("Worker")+"/"+job)
+                    && level.getEntity(tip.getUUID("Worker")) instanceof PathfinderMob worker && worker!=self
+                    && worker.isAlive() && !worker.isNoAi() && !worker.isSleeping() && !worker.isBaby()
+                    && worker.getTarget()==null && self.distanceToSqr(worker)<=256) {
+                var candidate=ResidentPose.resident(worker);
+                double score=candidate==null?0:social.referralCost(candidate,job);
+                if (score<cost && eligible.test(worker)) {
+                    cost=score;
+                    best=worker.getUUID();
+                }
+            }
+        }
         for (var key : peers.getAllKeys()) {
             if (!key.endsWith("/" + job)) continue;
             var row = peers.getCompound(key);

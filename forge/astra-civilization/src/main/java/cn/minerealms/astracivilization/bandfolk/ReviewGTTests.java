@@ -15,16 +15,21 @@ import static cn.minerealms.astracivilization.bandfolk.CrewOrderTests.*;
 
 final class ReviewGTTests {
     static void teach(GameTestHelper t) {
+        var at=t.absolutePos(new BlockPos(2,0,2)).atY(203);
+        SocialNinetyTests.whenIndexed(t,at.west(3).north(2),at.east(3).south(2),()->teachOnSite(t,at));
+    }
+
+    private static void teachOnSite(GameTestHelper t,BlockPos at) {
         var l=t.getLevel();
         var data=BandData.get(l);
         var b=new BandData.Band(UUID.randomUUID());
         data.add(b);
         var p=new net.minecraftforge.common.util.FakePlayer(l,new com.mojang.authlib.GameProfile(b.commander,"Foreman"));
-        var at=t.absolutePos(new BlockPos(2,0,2)).atY(203);
         for (var pos:BlockPos.betweenClosed(at.offset(-3,-1,-2),at.offset(3,-1,2)))
             l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         p.moveTo(at.above(),0,90);
         var h=hand(l,b,at.east(2),BandData.Profession.FARMHAND);
+        t.assertTrue(l.getEntity(h.getUUID())==h,"Demonstration worker is not loaded");
         b.workOrder.putUUID("First",h.getUUID());
         String start=FieldTeaching.command(p,b,new String[]{"教学","建造"});
         // The teacher remains visible above the wall, the placement does not.
@@ -80,7 +85,6 @@ final class ReviewGTTests {
         b.workOrder.getCompound("机器").putInt("Face",Direction.DOWN.get3DDataValue());
         t.assertTrue(MethodTrial.preference(w,port,id)==0,"Changed face inherited stale demonstration");
         h.discard();data.removeHand(b,h.getUUID());data.removeEmptyBand(b);
-        t.succeed();
     }
 
     static void run(GameTestHelper t) {

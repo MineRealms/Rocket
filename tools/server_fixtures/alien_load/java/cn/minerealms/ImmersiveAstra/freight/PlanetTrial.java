@@ -10,6 +10,9 @@ import java.util.UUID;
 import com.mojang.logging.LogUtils;
 
 public final class PlanetTrial {
+    private static final boolean LUNAR=Boolean.getBoolean("astra.lunarDrill");
+    private static final String DRILL="cn.minerealms.astracivilization.bandfolk.LunarDisruption";
+    private static final BlockPos RECEIVER=new BlockPos(820,208,820);
     private final UUID owner=UUID.randomUUID(), ship=UUID.randomUUID();
     private final ServerLevel space,moon;
     private final FreightPort origin,target,backup;
@@ -42,8 +45,8 @@ public final class PlanetTrial {
         target=bus(moon,b,false);
         TrialShip.install(space,ship,a.west(8),station.id,owner);
         var data=FreightData.get(server);
-        origin.filter=FreightFilter.parse("minecraft:iron_block");
-        origin.keep=1;
+        origin.filter=FreightFilter.parse(LUNAR?"gtceu:copper_single_wire":"minecraft:iron_block");
+        origin.keep=LUNAR?0:1; // Lunar keeps one wire in the depot, not a second wire in the bus.
         backup=expand?bus(space,a.south(),true):null;
         if (expand) {
             backup.filter=origin.filter;
@@ -53,10 +56,11 @@ public final class PlanetTrial {
         if(!data.linkFreighter(server,origin,target,owner,ship))throw new IllegalStateException("link failed "+a+" "+b);
         route=data.route(target.id);
         route.low=1;route.target=10;route.minimum=10;route.waitSeconds=300;route.enabled=true;
+        if (LUNAR) route.target=route.minimum=16;
         }
         data.setDirty();
         // One block retained at origin, ten from local stock, one manufactured before departure.
-        crew=Class.forName("cn.minerealms.astracivilization.bandfolk.BaseTrial")
+        crew=Class.forName(LUNAR?DRILL:"cn.minerealms.astracivilization.bandfolk.BaseTrial")
                 .getConstructor(ServerLevel.class,ServerLevel.class,UUID.class,BlockPos.class,BlockPos.class)
                 .newInstance(space,moon,owner,a,b);
         var floor=a.west(2).below();
@@ -105,6 +109,7 @@ public final class PlanetTrial {
 
     // Second JVM, same save. No respawning crew, restoring stock, issuing orders or topping up the ship.
     public static boolean resume(ServerLevel level,int tick) {
+        if (LUNAR) return secondVisit(level,tick);
         var server=level.getServer();
         var lunar=server.getLevel(StationService.moon(server));
         var b=new BlockPos(820,208,820);
@@ -152,6 +157,25 @@ public final class PlanetTrial {
     public boolean step() throws ReflectiveOperationException {
         ticks++;
         gravity.changeEnergy(2048);
+        if (LUNAR) {
+            boolean close=(boolean)crew.getClass().getMethod("interrupted",int.class,int.class).invoke(crew,ticks,origin.count(route.filter));
+            if (close && !origin.sealed) {
+                origin.sealed=true;
+                // Pausing the route also stops its ordinary 80-tick destination lease.
+                route.enabled=false;
+                FreightData.get(space.getServer()).setDirty();
+                LogUtils.getLogger().info("LUNAR_INTERRUPT sealed=true staged={}",origin.count(route.filter));
+                for (int x=-1;x<=1;x++) for (int z=-1;z<=1;z++)
+                    moon.setChunkForced((RECEIVER.getX()>>4)+x,(RECEIVER.getZ()>>4)+z,false);
+            }
+            if (origin.sealed && !moon.hasChunkAt(RECEIVER)) {
+                if (route.delivered!=0 || route.trips!=0) throw new AssertionError("departed during outage");
+                LogUtils.getLogger().info("LUNAR_UNLOADED moon=false staged={} signed=0",origin.count(route.filter));
+                return true;
+            }
+            if (ticks>2400) throw new AssertionError("no safe checkpoint "+route.status);
+            return false;
+        }
         int charge=OrbitalVessels.bank(space,ship);
         if (expand) {
             route=FreightData.get(space.getServer()).route(target.id);
@@ -206,5 +230,49 @@ public final class PlanetTrial {
         LogUtils.getLogger().info("PLANET14_FLIGHT_OK duration={} signed={} stock={} drive={} fuel={} oxidizer={}",
                 ticks,route.delivered,source,charge,station.fuel,station.oxidizer);
         return true;
+    }
+
+    private static boolean returningAfterReceipt;
+
+    private static boolean secondVisit(ServerLevel earth,int tick) {
+        var server=earth.getServer();
+        var moon=server.getLevel(StationService.moon(server));
+        var space=server.getLevel(StationService.host(server));
+        var station=StationData.get(server).all().stream().filter(s->s.name.equals("Freight QA")).findFirst().orElseThrow();
+        var a=station.anchor().offset(45,18,0);
+        var data=FreightData.get(server);
+        var receiver=data.port(new FreightAddress(moon,RECEIVER));
+        var sender=data.port(new FreightAddress(space,a));
+        var route=data.route(receiver.id);
+        if (tick==35) {
+            returningAfterReceipt=false;
+            if (!sender.sealed || route.delivered!=0 || route.enabled) throw new AssertionError("port state lost");
+            for (int x=-1;x<=1;x++) for (int z=-1;z<=1;z++)
+                moon.setChunkForced((RECEIVER.getX()>>4)+x,(RECEIVER.getZ()>>4)+z,true);
+            LogUtils.getLogger().info("LUNAR_RESTART sealed=true staged={}",sender.count(route.filter));
+        }
+        if (tick<110) return false;
+        space.getBlockEntity(a.west(2).below()).getCapability(com.gregtechceu.gtceu.api.capability.forge.GTCapability.CAPABILITY_ENERGY_CONTAINER)
+                .orElseThrow(IllegalStateException::new).changeEnergy(2048);
+        if (tick==160) {
+            sender.sealed=false;
+            route.enabled=true;
+            data.setDirty();
+        }
+        if (tick%200==0) LogUtils.getLogger().info("LUNAR_ROUTE tick={} source={} state={} signed={} trips={}",
+                tick,sender.count(route.filter),route.status,route.delivered,route.trips);
+        if (route.trips>1 || route.delivered>16 || tick>3600) throw new AssertionError("flight or receipt "+route.status);
+        if (route.delivered==16 && "freighter_returning".equals(route.status)) returningAfterReceipt=true;
+        try {
+            var complete=(boolean)Class.forName(DRILL).getMethod("resume",ServerLevel.class,ServerLevel.class,
+                    UUID.class,BlockPos.class,BlockPos.class,int.class).invoke(null,space,moon,receiver.owner,a,RECEIVER,tick);
+            // A permanent ship assignment survives docking. Check the actual trip instead.
+            if (!complete || !returningAfterReceipt || !"waiting_supply".equals(route.status)
+                    && !"stocked".equals(route.status)) return false;
+            if (route.trips!=1 || route.delivered!=16 || sender.count(route.filter)!=0 || !receiver.empty()
+                    || station.fuel>=8000 || station.oxidizer>=16000) throw new AssertionError("incorrect inventory");
+            LogUtils.getLogger().info("LUNAR_COMPLETE signed=16 retained=1 trips=1 fuel={} oxidizer={}",station.fuel,station.oxidizer);
+            return true;
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 }

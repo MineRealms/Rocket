@@ -116,7 +116,7 @@ final class FieldTeaching {
         if (Set.of("取消","开始","忘记","合成","流程","连续","建造","调机","试车","签收","清除工艺").contains(mode))
             watching.remove(p);
         var lesson=watching.get(p);
-        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库取一批关箱 → 在各台依次放料、等出件取净再关界面 → 最后存交付箱关箱 → 教学 预览、教学 确认。每台一批，中间不进箱。主办须能看清全程，教学 取消 可退出。已完成的多方块或流体订单可在换单前用 教学 签收";
+        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库按提示取足关箱 → 每台保持界面打开，逐批投入、取净，做完该机全部批次再关界面 → 存交付箱关箱 → 教学 预览、教学 确认。中间不进箱。主办须能看清全程，教学 取消 可退出。已完成的多方块或流体订单可在换单前用 教学 签收";
         boolean novel=Set.of("流程","连续","合成","建造","调机","试车","签收","技能","复盘","清除工艺").contains(mode);
         if (!novel && !(lesson!=null && (mode.equals("确认") || mode.equals("预览")))) return HaulLesson.command(p,b,args);
         var book=b.workOrder;
@@ -140,11 +140,11 @@ final class FieldTeaching {
             if (mode.equals("连续")) {
                 if (args.length<4 || args.length>8) return "手持最终成品，教学 连续 机器 机器2 [机器3 …]，按加工顺序指定 2 至 6 台";
                 lesson.flow=ProductionLesson.chain(p,b,Arrays.copyOfRange(args,2,args.length));
-                if (lesson.flow==null) return "未找到首尾相接的一批。核对样品、授权、设备顺序、电路、电压和仓口。每台须通电、空闲，关闭自动输出，上一步产量恰好等于下一步用量";
+                if (lesson.flow==null) return "未找到整批衔接方案。请核对样品、授权、设备顺序、电路、电压和仓口。每台须通电、空闲，关闭自动输出，只用单原料、单确定产物配方。每台至多16批，合计至多32批";
             } else if (mode.equals("流程")) {
                 if (args.length>3) return "用法  教学 流程 [机器名]";
                 lesson.flow=ProductionLesson.begin(p,b,args.length==3?args[2]:"机器");
-                if (lesson.flow==null) return "请手持目标样品，登记本地普通仓库、交付箱和通电的拉丝机、卷板机或压缩机。核对权限、输入面、电路和电压，清空机台并关闭自动输出";
+                if (lesson.flow==null) return "请手持目标样品，登记本地普通仓库、交付箱和通电的单方块机器。核对单原料、单确定产物配方、权限、输入面、电路和电压，清空机台并关闭自动输出";
             }
             HaulLesson.command(p,b,new String[]{"教学","取消"});
             watching.put(p,lesson);

@@ -61,9 +61,17 @@ public final class HandFormationTests {
         return zombie;
     }
 
+    private static void onCourt(GameTestHelper test, java.util.function.Consumer<BlockPos> check) {
+        var center = court(test);
+        SocialNinetyTests.whenIndexed(test, center.offset(-1, 0, -3), center.offset(11, 0, 3), () -> check.accept(center));
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_front")
     public static void hiredFrontAndFlankReleaseTheirRoutesOnStandDown(GameTestHelper test) {
-        var center = court(test);
+        onCourt(test, center -> standDown(test, center));
+    }
+
+    private static void standDown(GameTestHelper test, BlockPos center) {
         var band = band(test);
         var front = defender(test, center, band);
         var flank = defender(test, center.north(), band);
@@ -82,12 +90,14 @@ public final class HandFormationTests {
                         && flank.getNavigation().isDone() && band.order == BandData.Order.PATROL
                         && front.getPersistentData().getCompound("AstraAfterAction").getInt("Present") == 1,
                 "Standing down left a combat path, lost the order or missed the other participant");
-        test.succeed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_field_medicine")
     public static void fieldMedicineUsesOneDoseForTheSameBandOnly(GameTestHelper test) {
-        var center = court(test);
+        onCourt(test, center -> fieldMedicine(test, center));
+    }
+
+    private static void fieldMedicine(GameTestHelper test, BlockPos center) {
         var band = band(test);
         var medic = defender(test, center, band);
         var patient = defender(test, center.south(2), band);
@@ -98,6 +108,8 @@ public final class HandFormationTests {
         patient.setTarget(target);
         medic.provisions.setItem(0, new ItemStack(Items.BREAD, 2));
         medic.valuables.setItem(0, new ItemStack(Items.ARROW, 7));
+        var nearby = medic.level().getEntities(medic, medic.getBoundingBox().inflate(4));
+        test.assertTrue(nearby.contains(patient) && nearby.contains(stranger), "Field participants not both indexed");
         medic.brain.defendVillage(target);
         test.assertTrue(patient.getHealth() > 2 && stranger.getHealth() == 2 && patient.getTarget() == target
                         && !patient.brain.shouldRetreat(target, false) && medic.provisions.countItem(Items.BREAD) == 1,
@@ -106,12 +118,14 @@ public final class HandFormationTests {
         var report = medic.getPersistentData().getCompound("AstraAfterAction");
         test.assertTrue(report.getInt("Wounded") == 1 && report.getInt("Medicine") == 1 && report.getInt("Arrows") == 7,
                 "Wrong counts after treatment " + report);
-        test.succeed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_field_approach")
     public static void guardCoversTheTripToAnInjuredBandmate(GameTestHelper test) {
-        var center = court(test);
+        onCourt(test, center -> approach(test, center));
+    }
+
+    private static void approach(GameTestHelper test, BlockPos center) {
         var band = band(test);
         var medic = defender(test, center, band);
         var patient = defender(test, center.east(4), band);
@@ -130,19 +144,20 @@ public final class HandFormationTests {
         test.assertTrue(patient.getHealth() > 2 && medic.getNavigation().isDone()
                         && medic.provisions.countItem(Items.BREAD) == 1 && medic.getTarget() == target,
                 "Treatment did not finish in reach or interfered with the authorized target");
-        test.succeed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_field_strict")
     public static void strictResidentsNeverJoinAnUnauthorizedFormation(GameTestHelper test) {
         if (BandConfig.get().legacyVillageAutonomy) { test.succeed(); return; }
-        var center = court(test);
+        onCourt(test, center -> strictDefense(test, center));
+    }
+
+    private static void strictDefense(GameTestHelper test, BlockPos center) {
         var resident = defender(test, center, null);
         var target = enemy(test, center.east(7));
         resident.brain.defendVillage(target);
         test.assertTrue(resident.getTarget() == null && resident.getNavigation().isDone() && !resident.isUsingItem(),
                 "A strict resident started pursuit without self defense");
-        test.succeed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_crossfire", timeoutTicks = 80)

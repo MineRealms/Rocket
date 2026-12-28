@@ -239,7 +239,8 @@ public final class NpcAid<T extends Mob> {
                     + .8 * Math.abs(at.getY() - target.getBlockY());
             choices.add(new Stop(at.immutable(), elapsed + NpcReasoning.risk(carer, "取药", at)
                     + NpcReasoning.approachCost(carer, "取药", at)
-                    - Math.min(6, dose) * urgency));
+                    - Math.min(6, dose) * urgency
+                    - (carer instanceof net.minecraft.world.entity.PathfinderMob medic && NpcRooms.medicine(medic,at) ? .5 : 0)));
         }
         if (choices.isEmpty()) return List.of();
         choices.sort(Comparator.comparingDouble(Stop::cost));
@@ -341,6 +342,7 @@ public final class NpcAid<T extends Mob> {
     }
 
     public void collected(BlockPos at) {
+        if (carer instanceof net.minecraft.world.entity.PathfinderMob medic) NpcRooms.survey(medic,at,true);
         awaitingSupply=null;
         NpcReasoning.verified(carer, "取药", at);
         NpcDeliberation.consider(carer, "送去救治", "补给已拿到，先确认伤员仍需要它。", false);

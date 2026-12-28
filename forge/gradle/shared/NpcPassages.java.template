@@ -184,7 +184,7 @@ final class NpcPassages {
     // On the server thread only. A collapsed span may stop a whole group at
     // once. Avoid a burst of local searches; excess callers keep the usual
     // stop/retry behaviour. No level or entity is held by a budget value.
-    private static final class Budget { long tick; int searches, joins; }
+    private static final class Budget { long tick; int searches, joins, surveys, escapes; }
     private static final java.util.WeakHashMap<Level,Budget> budgets = new java.util.WeakHashMap<>();
 
     private static Budget budget(Level level) {
@@ -192,9 +192,16 @@ final class NpcPassages {
         long now = level.getGameTime();
         if (budget.tick != now) {
             budget.tick = now;
-            budget.searches = budget.joins = 0;
+            budget.searches = budget.joins = budget.surveys = budget.escapes = 0;
         }
         return budget;
+    }
+
+    static boolean surveyBudget(Level level) {
+        var budget=budget(level);
+        if (budget.surveys>=4) return false;
+        budget.surveys++;
+        return true;
     }
 
     // Build a throwaway graph, not a new set of observed footfalls. Share a
@@ -211,8 +218,32 @@ final class NpcPassages {
         }
     }
 
+    // Only observed interiors can fill gaps between paths. The route through
+    // a corridor or stair outside the doors still requires the actual walks.
+    private void addRoom(NpcRooms.Plan plan,Set<BlockPos> sites) {
+        var cells=new java.util.LinkedHashSet<>(plan.interior);
+        cells.addAll(plan.exits);
+        cells.addAll(plan.outside);
+        for (var p:cells) {
+            if (plan.outside.contains(p)) continue;
+            var node=map.computeIfAbsent(p,Landing::new);
+            for (var d:Direction.Plane.HORIZONTAL) {
+                var side=p.relative(d);
+                for (int dy=-1;dy<=1;dy++) {
+                    var pos=side.above(dy);
+                    if (dy==0 && cells.contains(pos)) {
+                        if (plan.outside.contains(pos) && !plan.exits.contains(p)) continue;
+                    } else if (plan.danger!=null || !plan.interior.contains(p) || !sites.contains(pos)) continue;
+                    var next=map.computeIfAbsent(pos,Landing::new);
+                    node.link(next,contact,false);
+                    next.link(node,contact,false);
+                }
+            }
+        }
+    }
+
     static @Nullable Path connect(Mob mob, java.util.List<BlockPos[]> trips, Set<BlockPos> sites,
-                                  @Nullable Predicate<Block> avoid, NpcSpatial memory) {
+                                  @Nullable Predicate<Block> avoid, NpcSpatial memory, @Nullable NpcRooms.Plan plan) {
         var level = mob.level();
         var here = NpcSpatial.feet(mob);
         boolean start = false, end = false;
@@ -222,14 +253,20 @@ final class NpcPassages {
                 if (sites.contains(cell)) end = true;
             }
         }
-        if (!start || !end || level.isClientSide) return null;
+        if (level.isClientSide || sites.isEmpty() || plan==null && (!start || !end)) return null;
         var budget = budget(level);
-        if (budget.joins >= 4) return null;
-        budget.joins++;
+        if (plan!=null && plan.danger!=null) {
+            if (budget.escapes>=4) return null;
+            budget.escapes++;
+        } else {
+            if (budget.joins >= 4) return null;
+            budget.joins++;
+        }
         var network = new NpcPassages();
         network.contact = level.getGameTime();
         for (var trip:trips) network.addTrip(trip,network.contact);
-        return network.find(mob, sites, avoid, memory, true);
+        if (plan!=null) network.addRoom(plan, sites);
+        return network.find(mob, sites, avoid, memory, true, plan);
     }
 
     static @Nullable Path detour(Mob mob, Path route, int broken, BlockPos here,
@@ -318,11 +355,11 @@ final class NpcPassages {
     }
 
     @Nullable Path find(Mob mob, Set<BlockPos> sites, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
-        return find(mob, sites, avoid, memory, false);
+        return find(mob, sites, avoid, memory, false, null);
     }
 
     private @Nullable Path find(Mob mob, Set<BlockPos> sites, @Nullable Predicate<Block> avoid,
-                                NpcSpatial memory, boolean joined) {
+                                NpcSpatial memory, boolean joined, @Nullable NpcRooms.Plan plan) {
         var level = mob.level();
         long now = level.getGameTime();
         if (map.size() < 3 || now < contact || now - contact > TTL || !walker(mob)) return null;
@@ -339,24 +376,24 @@ final class NpcPassages {
         var open=new java.util.PriorityQueue<Visit>(java.util.Comparator.comparingInt(Visit::cost).thenComparingInt(Visit::order));
         int order=0;
         open.add(new Visit(start,0,order++));
+        Landing best=null;
+        int score=Integer.MAX_VALUE;
         while (!open.isEmpty()) {
             var visit=open.remove();
             Landing at=visit.node();
             if (at.closed || at.cost!=visit.cost()) continue;
+            if (at.cost>=score) break;
             if (sites.contains(at.pos)) {
-                var nodes = new ArrayList<Node>();
-                for (var step = at; step != null; step = step.previous)
-                    nodes.add(new Node(step.pos.getX(), step.pos.getY(), step.pos.getZ()));
-                if (nodes.size() < 3 || nodes.size() > 97
-                        || !joined && nodes.size() - 1 > 2 * NpcSpatial.cost(mob.position(), at.pos) + 6) return null;
-                Collections.reverse(nodes);
-                return new NpcItinerary.Route(nodes, at.pos);
+                int total=at.cost+(plan==null?0:plan.finish(at.pos));
+                if (total<score) {score=total; best=at;}
+                if (plan==null) break;
             }
             at.closed = true;
             for (var link : at.links) {
                 var next = link.next;
                 if (next.closed || now - link.seen > TTL || next.cost <= at.cost + 10
-                        || !safe(mob, at, next, avoid, memory)) continue;
+                        || !safe(mob, at, next, avoid, memory)
+                        || plan!=null && !plan.permits(next.pos)) continue;
                 int rank = at.cost + 10 + exposure(level, at.pos, next.pos) + (now - link.crossed > TTL ? 2 : 0);
                 if (rank < next.cost) {
                     next.cost = rank;
@@ -365,6 +402,15 @@ final class NpcPassages {
                 }
             }
         }
-        return null;
+        if (best==null) return null;
+        var nodes = new ArrayList<Node>();
+        for (var step = best; step != null; step = step.previous)
+            nodes.add(new Node(step.pos.getX(), step.pos.getY(), step.pos.getZ()));
+        if (nodes.size() < (plan==null?3:2) || nodes.size() > 97
+                || !joined && nodes.size()-1 > 2 * NpcSpatial.cost(mob.position(), best.pos) + 6) return null;
+        Collections.reverse(nodes);
+        var result=new NpcItinerary.Route(nodes, best.pos);
+        if (plan!=null && plan.danger!=null) result.escape=plan::permits;
+        return result;
     }
 }

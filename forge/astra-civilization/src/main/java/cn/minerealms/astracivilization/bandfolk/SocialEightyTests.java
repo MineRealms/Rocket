@@ -101,7 +101,10 @@ public final class SocialEightyTests {
 
     @GameTest(template="hand_meadow",batch="social80_partners")
     public static void partnersPreferTrustedColleagues(GameTestHelper t) {
-        var s=site(t,237);
+        SocialNinetyTests.whenReady(t,237,()->site(t,237),s->checkPartners(t,s));
+    }
+
+    private static void checkPartners(GameTestHelper t,Site s) {
         var person=s.lead.mind.social;
         friends(s.lead,s.one);
         friends(s.lead,s.two);
@@ -117,8 +120,6 @@ public final class SocialEightyTests {
                 "Ignored familiar partner at equal trust");
         person.membership(()->"Crew/other",true);
         t.assertFalse(person.preferredPartner(s.two.getUUID()),"Transferred group privileges");
-        s.done();
-        t.succeed();
     }
 
     @GameTest(template="hand_meadow",batch="social80_agreement")
@@ -175,7 +176,10 @@ public final class SocialEightyTests {
 
     @GameTest(template="hand_meadow",batch="social80_gratitude")
     public static void returnFavorRequiresRealSupplies(GameTestHelper t) {
-        var s=site(t,239);
+        SocialNinetyTests.whenReady(t,239,()->site(t,239),s->checkFavor(t,s));
+    }
+
+    private static void checkFavor(GameTestHelper t,Site s) {
         s.one.mind.social.helped(s.lead.mind.social);
         var history=book(s.lead).getCompound("Biography");
         book(s.lead).putInt("Care",0);
@@ -192,13 +196,14 @@ public final class SocialEightyTests {
         t.assertTrue(history.contains("报恩") && history.getCompound("获救").getBoolean("Repaid")
                 && s.lead.provisions.countItem(Items.BREAD)==2 && s.one.provisions.countItem(Items.BREAD)==1,
                 "Forgot first rescuer after short debt expired "+history);
-        s.done();
-        t.succeed();
     }
 
     @GameTest(template="hand_meadow",batch="social80_culture")
     public static void cultureChangesVolunteerChoice(GameTestHelper t) {
-        var s=site(t,240);
+        SocialNinetyTests.whenReady(t,240,()->site(t,240),s->checkCulture(t,s));
+    }
+
+    private static void checkCulture(GameTestHelper t,Site s) {
         var person=s.lead.mind.social;
         book(s.lead).putInt("Care",0);
         new HandMind(s.one).social.idle(s.level,HandEntity.class,h->h==s.two?h.mind.social:null);
@@ -223,13 +228,16 @@ public final class SocialEightyTests {
         person.culture(()->"MERCURY","CIVILIAN");
         t.assertTrue(person.disposition("TRADE")<trade && person.disposition("POWER")>power,
                 "Origin did not affect work preferences");
-        s.done();
-        t.succeed();
     }
 
     @GameTest(template="hand_meadow",batch="social80_lesson")
     public static void teachingChangesPracticalInterest(GameTestHelper t) {
-        var s=site(t,241);
+        // The lesson performs a real neighbourhood query on the spawn tick.
+        // Wait for both spawn and meeting sections before adding the actors.
+        SocialNinetyTests.whenReady(t,241,()->site(t,241),s->checkTeaching(t,s));
+    }
+
+    private static void checkTeaching(GameTestHelper t,Site s) {
         var teacher=new ResidentMind(s.lead);
         var pupil=new ResidentMind(s.one);
         teacher.social.culture(()->"VENUS","CIVILIAN");
@@ -238,13 +246,17 @@ public final class SocialEightyTests {
         teacher.result("REPAIR",true,15);
         var student=s.one.getPersistentData().getCompound("AstraResidentLessons");
         double before=pupil.social.disposition("STUDY");
-        teacher.social.idle(s.level,HandEntity.class,h->h==s.one?pupil.social:null);
+        boolean[] seen={false};
+        teacher.social.idle(s.level,HandEntity.class,h->{
+            if (h!=s.one) return null;
+            seen[0]=true;
+            return pupil.social;
+        });
+        t.assertTrue(seen[0],"Teacher never encountered the indexed pupil");
         t.assertTrue(pupil.social.disposition("STUDY")>before && student.getCompound("Advice").contains("Plan/REPAIR")
                 && !student.getCompound("Plan").contains("REPAIR") && !student.getCompound("Biography").contains("出师"),
                 "Lesson missing or was treated as firsthand experience "+student);
         pupil.result("REPAIR",true,21);
         t.assertTrue(student.getCompound("Biography").contains("出师"),"Forgot verified lesson "+student);
-        s.done();
-        t.succeed();
     }
 }
