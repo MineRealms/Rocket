@@ -16,6 +16,7 @@ public class RocketRenderer extends EntityRenderer<RocketEntity> {
     @Override public ResourceLocation getTextureLocation(RocketEntity entity){return WHITE;}
     @Override public void render(RocketEntity rocket,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
         light = FlightLighting.vehicleLight(rocket, light);
+        double distanceSquared = CrewDeck.distanceSquared(pose);
         pose.pushPose();pose.mulPose(rocket.renderAttitude(partial));
         var offset=rocket.renderOffset();pose.translate(-offset.x,-offset.y,-offset.z);
         java.util.Set<String> nativeDrawn=new java.util.HashSet<>();
@@ -29,7 +30,7 @@ public class RocketRenderer extends EntityRenderer<RocketEntity> {
         }
         RocketEffects.render(rocket,pose,buffers,partial);
         RocketEffects.flush(buffers);
-        if(rocket.isPrimaryCraft())CrewDeck.large(rocket,pose,buffers,light,partial);
+        if(rocket.isPrimaryCraft())CrewDeck.large(rocket,pose,buffers,light,partial,distanceSquared);
         pose.popPose();super.render(rocket,yaw,partial,pose,buffers,light);
     }
     private static void animate(RocketEntity rocket,String part,PoseStack pose,float partial){

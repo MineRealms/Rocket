@@ -68,6 +68,7 @@ public final class HvRocketEntity extends Entity {
     // The destination level can still tick in the same server frame.
     private int arrivalTick = Integer.MIN_VALUE;
     private HvRocketEntity separationParent;
+    private final List<HvRocketEntity> releasedStages = new ArrayList<>();
     private Vec3 separationKick = Vec3.ZERO;
     private double sceneGravity;
     private int debrisMask,debrisAge,unseenTicks,transfers;
@@ -593,6 +594,21 @@ public final class HvRocketEntity extends Entity {
         if(docking>1||computer.payloadReleased())return 0;
         return (float)(computer.phase()==HvFlightComputer.Phase.DEORBIT?-90:computer.pitchDegrees());
     }
+
+    private void advanceDebrisTo(long until) {
+        while (flightStep < until && debrisAge < 3600) {
+            flightStep++;
+            // Brief separation motor burn, then ballistic coast. Scene Y is compressed.
+            Vec3 v = getDeltaMovement().add(0, -sceneGravity, 0);
+            if (debrisAge < 16) v = v.add(separationKick.scale((16 - debrisAge) / 136d));
+            setDeltaMovement(v);
+            setPos(position().add(v));
+            debrisAge++;
+        }
+        if (separationParent != null && tickCount <= 36)
+            entityData.set(SEPARATION, position().subtract(separationParent.position()).toVector3f());
+    }
+
     @Override public void tick(){
         super.tick();
         if(level().isClientSide){
@@ -621,19 +637,7 @@ public final class HvRocketEntity extends Entity {
             if (separationParent != null && (separationParent.isRemoved() || separationParent.level() != level()
                     || separationParent.computer.terminal() || separationParent.docking != 0 || debrisAge > 300))
                 separationParent = null;
-            long until = separationParent == null ? flightStep + 1 : separationParent.flightStep;
-            while (flightStep < until && debrisAge < 3600) {
-                flightStep++;
-                // Brief separation motor burn, then ballistic coast. Scene Y is compressed.
-                Vec3 v = getDeltaMovement().add(0, -sceneGravity, 0);
-                if (debrisAge < 16) v = v.add(separationKick.scale((16 - debrisAge) / 136d));
-                setDeltaMovement(v);
-                setPos(position().add(v));
-                debrisAge++;
-            }
-            if (separationParent!=null && tickCount<=36) {
-                entityData.set(SEPARATION,position().subtract(separationParent.position()).toVector3f());
-            }
+            advanceDebrisTo(separationParent == null ? flightStep + 1 : separationParent.flightStep);
             if(tickCount%20==0){boolean seen=level().getNearestPlayer(this,256)!=null;unseenTicks=seen?0:unseenTicks+20;}
             if(unseenTicks>=600||debrisAge>=3600||getY()<level().getMinBuildHeight()-32)discard();HvMeshData.rocket(this);return;
         }
@@ -699,6 +703,13 @@ public final class HvRocketEntity extends Entity {
         }
         int steps=arrivalTick==((ServerLevel)level()).getServer().getTickCount()?0:HvEntities.flightSteps.applyAsInt(this);
         for(int i=0;i<steps&&!isRemoved();i++)if(!advance(.05))break;
+        // New entities do not tick until the next world tick. Finish the remaining
+        // substeps now so the spawn packet and the carrier describe the same instant.
+        for (HvRocketEntity part : releasedStages) {
+            part.advanceDebrisTo(flightStep);
+            part.level().addFreshEntity(part);
+        }
+        releasedStages.clear();
         if(isRemoved())return;
         if(tickCount%4==0)freightLandingEffects((ServerLevel)level());
         if(tickCount%5==0 || passengerTransfer!=null || stationExitStart!=null || lunarCorridor>0 || dockedLander()!=null&&dockedLander().carrierCrossing())synchronize();
@@ -1080,7 +1091,7 @@ public final class HvRocketEntity extends Entity {
             part.separationKick = direction.scale((tower ? 6 : 3.6) * dt);
             part.setDeltaMovement(inherited.add(direction.scale(.65 * dt)));
             part.synchronize();
-            level().addFreshEntity(part);
+            releasedStages.add(part);
         }
         level().playSound(null,blockPosition(),RocketSounds.SEPARATION.get(),SoundSource.NEUTRAL,1,1);
     }
@@ -1226,7 +1237,17 @@ public final class HvRocketEntity extends Entity {
         Vec3 p=localToWorld(local);move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
     @Override public boolean shouldRiderSit(){return !isCabinFree();}
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source){return true;}
-    @Override public AABB getBoundingBoxForCulling(){return new AABB(getX()-24,getY()-vehicle().height,getZ()-24,getX()+24,getY()+(vehicle()==HvVehicle.H40?16:12),getZ()+24);}
+    @Override public AABB getBoundingBoxForCulling() {
+        // The payload is the pivot. A pitched stage can extend well beyond the
+        // vertical launch envelope, and both interpolated endpoints can be visible.
+        var vehicle = vehicle();
+        Vec3 axis = cn.minerealms.ImmersiveAstra.lunar.DockingPose.rotate(visualRotation(), new Vec3(0, 1, 0));
+        AABB hull = new AABB(axis.scale(-vehicle.payloadOrigin), axis.scale(vehicle.height - vehicle.payloadOrigin))
+                .inflate(8);
+        Vec3 from = getPosition(0).add(separationCorrection(0));
+        Vec3 to = position().add(separationCorrection(1));
+        return hull.move(from).minmax(hull.move(to));
+    }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket(){return NetworkHooks.getEntitySpawningPacket(this);}
     @Override protected void addAdditionalSaveData(CompoundTag tag){
         if (freightDock != null && freightLanding != null) {

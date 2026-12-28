@@ -20,6 +20,14 @@ The optional Oculus and Iris bridges supply `rocketAltitude`,
 `rocketTransitionAltitude`, `rocketWorldTime`, `rocketMoonPhase`,
 `rocketSpacePass`, `rocketVacuumWeight`, `rocketAnimationTime`, camera basis and the
 `rocketTerrain`/`rocketWorldTerrain` samplers.
+The sampler callbacks can create or refresh both maps after a scene buffer
+has already been bound. Terrain uploads restore the caller's active texture
+unit and its 2D binding before the bridge binds the map to its own sampler.
+In a Forge test world run `python tools/flight_probe.py exec tools/probes/terrain_bindings.java`
+with shaders off and again with RocketFlow active. The probe checks allocation
+and refresh on texture units 0 and 3. All six checks should keep the original
+binding. Allow 64 ticks for local terrain to refill before capturing the flight.
+
 The world-pass gate limits the effect to the Overworld, `immersiveastra:space`
 and GCYR's `gcyr:overworld_orbit`, including shaderpack `world0` variants.
 GCYR Earth orbit uses the Overworld program set and the same continuous altitude

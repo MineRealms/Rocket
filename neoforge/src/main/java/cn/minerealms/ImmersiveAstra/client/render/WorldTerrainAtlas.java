@@ -87,19 +87,21 @@ public final class WorldTerrainAtlas {
     }
 
     private static void ensureTexture() {
+        if (texture == null || dirty) TerrainTextureUpload.preservingBinding(WorldTerrainAtlas::upload);
+    }
+
+    private static void upload() {
         if (texture == null) {
             texture = new DynamicTexture(SIZE, SIZE, false);
             texture.setFilter(true, false);
             Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
-            dirty = true;
         }
-        if (dirty) {
-            for (int z = 0; z < SIZE; z++) for (int x = 0; x < SIZE; x++) {
-                pixels[z * SIZE + x] = reconstruct(x, z);
-                texture.getPixels().setPixelRGBA(x, z, pixels[z * SIZE + x]);
-            }
-            texture.upload(); dirty = false;
+        for (int z = 0; z < SIZE; z++) for (int x = 0; x < SIZE; x++) {
+            pixels[z * SIZE + x] = reconstruct(x, z);
+            texture.getPixels().setPixelRGBA(x, z, pixels[z * SIZE + x]);
         }
+        texture.upload();
+        dirty = false;
     }
 
     @SubscribeEvent public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {

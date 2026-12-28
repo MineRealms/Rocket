@@ -163,6 +163,10 @@ public final class OrbitalTerrainRenderer {
             terrainInvalid = false;
         }
         if (terrain != null && Math.abs(x - anchorX) < 128 && Math.abs(z - anchorZ) < 128) return;
+        TerrainTextureUpload.preservingBinding(() -> resetTerrain(x, z));
+    }
+
+    private static void resetTerrain(double x, double z) {
         int nextX = Mth.floor(x / 128) * 128, nextZ = Mth.floor(z / 128) * 128;
         if (terrain == null) {
             terrain = new DynamicTexture(MAP_SIZE, MAP_SIZE, false);
@@ -201,11 +205,13 @@ public final class OrbitalTerrainRenderer {
             int r = color >> 16 & 255, g = color >> 8 & 255, b = color & 255;
             // Alpha stores height; zero means that the client has no column data.
             int encodedHeight = Mth.clamp(1 + (y + 64) * 254 / 384, 1, 255);
-            image.setPixelRGBA(px, pz, encodedHeight << 24 | b << 16 | g << 8 | r);
+            int pixel = encodedHeight << 24 | b << 16 | g << 8 | r;
+            if (known[index] && image.getPixelRGBA(px, pz) == pixel) continue;
+            image.setPixelRGBA(px, pz, pixel);
             if (!known[index]) { known[index] = true; knownSamples++; }
             dirty = true;
         }
-        if (dirty) terrain.upload();
+        if (dirty) TerrainTextureUpload.preservingBinding(terrain::upload);
     }
 
     private static Integer[] sampleOrder() {

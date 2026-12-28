@@ -16,7 +16,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Locale;
@@ -32,9 +31,12 @@ final class CrewDeck {
     private static final RenderType LAMPS = RenderType.eyes(ResourceLocation.fromNamespaceAndPath(
             "immersiveastra", "spacecraft/cockpit/instruments.png"));
 
-    private static double distanceSquared(Entity ship) {
-        var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-        return camera.getPosition().distanceToSqr(ship.position());
+    // Sample once at the rendered pivot, before the local mesh transforms. A fast
+    // craft's latest packet can be far away from the pose submitted for this frame.
+    static double distanceSquared(PoseStack pose) {
+        var view = pose.last().pose();
+        double x = view.m30(), y = view.m31(), z = view.m32();
+        return x * x + y * y + z * z;
     }
 
     private static boolean trim(String type, Vec3 slide, boolean lights, PoseStack pose,
@@ -51,14 +53,15 @@ final class CrewDeck {
         return deck;
     }
 
-    static boolean flightSkin(HvRocketEntity ship) {
+    static boolean flightSkin(HvRocketEntity ship, double distanceSquared) {
+        if (distanceSquared > 160 * 160 || !LaunchMeshes.available()) return false;
         String phase = ship.state().getString("Phase");
         return !phase.equals("PAD") && !phase.equals("LANDED") && !phase.equals("FAILED")
                 && !(ship.state().getInt("Docking")==3 && !ship.axialBerth());
     }
 
-    static void medium(HvRocketEntity ship, String part, PoseStack pose, MultiBufferSource out, int light, float partial) {
-        double distance = distanceSquared(ship);
+    static void medium(HvRocketEntity ship, String part, PoseStack pose, MultiBufferSource out, int light, float partial,
+                       double distance, boolean flightSkin) {
         if (!LaunchMeshes.available() || distance > 160 * 160) return;
         if (!part.equals("c20_capsule")) {
             if (part.equals("c20_stage1") || part.equals("c20_stage2") || part.equals("c20_service"))
@@ -66,12 +69,12 @@ final class CrewDeck {
             return;
         }
         NativeLaunchRenderer.drawResource("cockpit/c20_shell", pose, out, light, partial);
-        if (flightSkin(ship)) NativeLaunchRenderer.drawResource("cockpit/c20_flight_skin", pose, out, light, partial);
+        if (flightSkin) NativeLaunchRenderer.drawResource("cockpit/c20_flight_skin", pose, out, light, partial);
         if (distance > 112 * 112) return;
         var t = ship.state();
         var motion = HvMeshData.partOrigin(ship, "c20_hatch", Vec3.ZERO);
         boolean powered = t.getDouble("Energy") > 0;
-        if (flightSkin(ship)) {
+        if (flightSkin) {
             if (!NativeLaunchRenderer.drawResource("cockpit/c20_deck", pose, out, powered ? LightTexture.FULL_BRIGHT : light, partial)
                     || !powered) return;
         } else {
@@ -127,8 +130,9 @@ final class CrewDeck {
         pose.popPose();
     }
 
-    static void large(RocketEntity ship, PoseStack pose, MultiBufferSource out, int light, float partial) {
-        if (distanceSquared(ship) > 112 * 112) return;
+    static void large(RocketEntity ship, PoseStack pose, MultiBufferSource out, int light, float partial,
+                      double distanceSquared) {
+        if (distanceSquared > 112 * 112) return;
         var t = ship.telemetry();
         trim("s50", new Vec3(0, 0, ship.pressureHatchRetraction()), t.getBoolean("Lights"), pose, out, light, partial);
         var panel = new Panel(pose, out, false);

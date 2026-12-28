@@ -64,15 +64,17 @@ public final class HvRenderers {
                 Vec3 delta=entity.separationCorrection(partial);
                 pose.translate(delta.x,delta.y,delta.z);
             }
+            double distanceSquared = CrewDeck.distanceSquared(pose);
+            boolean flightSkin = vehicle == HvVehicle.C20 && CrewDeck.flightSkin(entity, distanceSquared);
             pose.mulPose(entity.visualRotation());
             pose.translate(0,-vehicle.payloadOrigin,0);
             for(Part part:parts(vehicle))if (HvMeshData.visible(entity, part.id(), part.bit())) {
-                if (part.id().equals("c20_hatch") && CrewDeck.flightSkin(entity)
-                        && cn.minerealms.ImmersiveAstra.launch.LaunchMeshes.available()) continue;
+                if (part.id().equals("c20_hatch") && flightSkin) continue;
                 var origin = HvMeshData.partOrigin(entity, part.id(), part.origin());
                 pose.pushPose();pose.translate(origin.x,origin.y,origin.z);
                 draw(vehicle,part,pose,buffers,light,partial);
-                if (vehicle == HvVehicle.C20) CrewDeck.medium(entity, part.id(), pose, buffers, light, partial);
+                if (vehicle == HvVehicle.C20)
+                    CrewDeck.medium(entity, part.id(), pose, buffers, light, partial, distanceSquared, flightSkin);
                 pose.popPose();
             }
             if(entity.throttle()>.001&&!entity.isDebris()){
