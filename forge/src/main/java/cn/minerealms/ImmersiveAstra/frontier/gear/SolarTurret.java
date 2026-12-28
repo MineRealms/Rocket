@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.frontier.gear;
 
+import cn.minerealms.ImmersiveAstra.civilization.ThreatPolicy;
 import java.util.Comparator;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -7,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Containers;
 import net.minecraft.world.Difficulty;
@@ -14,8 +16,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.NeutralMob;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -56,27 +56,23 @@ final class SolarTurret extends BlockEntity {
     }
 
     private void defend(ServerLevel level, BlockPos pos) {
-        var player = owner == null ? null : level.getPlayerByUUID(owner);
+        if (owner == null || !(level.getPlayerByUUID(owner) instanceof ServerPlayer player)
+                || !player.isAlive() || player.isSpectator() || !player.mayBuild() || !level.mayInteract(player, pos)) return;
         var from = Vec3.atBottomCenterOf(pos).add(0, 1.12, 0);
         var candidates = level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(RANGE),
-                mob -> hostile(mob, player) && from.distanceToSqr(mob.position()) <= RANGE * RANGE);
+                mob -> from.distanceToSqr(mob.position()) <= RANGE * RANGE && ThreatPolicy.threatensParty(player, mob));
         candidates.sort(Comparator.comparingDouble(mob -> from.distanceToSqr(mob.position())));
         for (var mob : candidates.stream().limit(4).toList()) {
             var hit = SolarBeam.trace(level, null, from, mob.getBoundingBox().getCenter());
-            if (!(hit.target() instanceof Mob target) || !hostile(target, player)) continue;
+            if (hit.target() != mob || !level.mayInteract(player, mob.blockPosition())
+                    || !ThreatPolicy.permittedPath(level, pos, from, hit.end())
+                    || !ThreatPolicy.threatensParty(player, mob)) continue;
             powder--;
             charge--;
             setChanged();
-            SolarBeam.fire(level, from, hit, player == null ? level.damageSources().magic()
-                    : level.damageSources().playerAttack(player), player);
+            SolarBeam.fire(level, from, hit, level.damageSources().playerAttack(player), player);
             break;
         }
-    }
-
-    private static boolean hostile(Mob mob, @Nullable Player owner) {
-        return mob instanceof Enemy && mob.isAlive() && !mob.isSpectator()
-                && (owner == null || !owner.isAlliedTo(mob))
-                && (!(mob instanceof NeutralMob neutral) || owner != null && neutral.isAngryAt(owner));
     }
 
     void setOwner(LivingEntity entity) {

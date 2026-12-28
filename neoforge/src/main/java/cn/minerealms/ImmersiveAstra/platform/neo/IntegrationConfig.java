@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.platform.neo;
 
 import cn.minerealms.ImmersiveAstra.Astra;
+import cn.minerealms.ImmersiveAstra.environment.industry.IndustrialLoad.Mode;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -22,6 +23,14 @@ public final class IntegrationConfig {
     private static final ModConfigSpec.BooleanValue VISUALS = BUILDER
             .comment("Enable continuous Earth atmosphere and orbital visuals for the selected provider.")
             .define("earthOrbitVisuals", true);
+    private static final ModConfigSpec.EnumValue<Mode> INDUSTRY = BUILDER
+            .comment("Industrial consequences: monitoring only, reversible losses, or stronger wear.")
+            .defineEnum("industrialEnvironment", Mode.INDUSTRIAL);
+    private static final ModConfigSpec.BooleanValue PATROLS = BUILDER
+            .comment("Existing hostile garrisons may investigate industrial pressure. Respects peaceful and spawn rules.")
+            .define("industrialPatrols", true);
+    public static volatile Mode industry = Mode.INDUSTRIAL;
+    public static volatile boolean industrialPatrols = true;
     public static final ModConfigSpec SPEC = BUILDER.build();
     public static volatile Backend backend = Backend.AUTO;
     public static volatile boolean replaceRockets = false, cabin = true, visuals = true;
@@ -35,6 +44,8 @@ public final class IntegrationConfig {
         replaceRockets = REPLACE_ROCKETS.get();
         cabin = CABIN.get();
         visuals = VISUALS.get();
+        industry = INDUSTRY.get();
+        industrialPatrols = PATROLS.get();
         revision++;
     }
 }

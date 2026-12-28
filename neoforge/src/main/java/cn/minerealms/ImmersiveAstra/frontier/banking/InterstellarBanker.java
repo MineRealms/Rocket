@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.frontier.banking;
 
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -59,6 +60,7 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
 
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
+        ExchangeSecurity.install(this, goalSelector);
         goalSelector.addGoal(2, new TradeWithPlayerGoal(this));
         goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, .9));
         goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, .55));
@@ -66,6 +68,7 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
     }
 
     @Override public void aiStep() {
+        updateSwingTime();
         if (!level().isClientSide && !hasRestriction()) restrictTo(blockPosition(), 5);
         super.aiStep();
     }

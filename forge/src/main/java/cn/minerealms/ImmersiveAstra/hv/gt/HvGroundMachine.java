@@ -605,7 +605,19 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             power *= cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather.transmission(server,world(4,layout().height(),4));
         if(!Double.isFinite(power)||power<0)power=0;
         // The game conversion is explicit: 1 EU per joule, 20 ticks per second.
-        boolean clear=true;for(int x=1;x<8;x+=2)for(int z=1;z<8;z+=2)if(!CelestialService.exposed(getLevel(),world(x,layout().height(),z)))clear=false;
+        // Match NeoForge's 7x7 footprint, including the formerly unsampled middle rows.
+        boolean clear=true;
+        for(int x=1;x<=7 && clear;x++) {
+            for(int z=1;z<=7;z++) {
+                if(!CelestialService.exposed(getLevel(),world(x,layout().height(),z))) {
+                    clear=false;
+                    break;
+                }
+            }
+        }
+        if(getLevel() instanceof net.minecraft.server.level.ServerLevel local)
+            power=cn.minerealms.ImmersiveAstra.environment.industry.Industry.solar(local,world(4,layout().height(),4),
+                    getOwnerUUID(),clear?power:0,energy().energyContainer.getEnergyStored());
         var credit=cn.minerealms.ImmersiveAstra.core.celestial.SolarPower.credit(clear?power:0,20,solarCarry);
         solarCarry=credit.remainder();
         solarRate=clear?Math.min(480,power/20):0;

@@ -1,0 +1,12 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": [
+    "immersiveastra:titan_methane_basin"
+  ],
+  "spawners": {
+    "type": "immersiveastra:outer_artisan",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

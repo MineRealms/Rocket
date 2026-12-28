@@ -3,6 +3,8 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
 import cn.minerealms.ImmersiveAstra.storage.NpcSupplyLesson;
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.diplomacy.Envoys;
+import cn.minerealms.ImmersiveAstra.frontier.raid.StarRaider;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
 import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
@@ -166,7 +168,7 @@ public final class ResidentBehavior {
         formation = new NpcFormation(mob);
         emergency = new NpcEmergency(mob, () -> List.of(inventory())).woodworking(
                 worker -> worker == mob ? inventory() : belongsToMyGroup(worker) ? of(worker).inventory() : null,
-                ResidentBehavior::storage, this::canDoCivilianWork).learn(new ResidentMind(mob));
+                (level, pos) -> storage(level, pos, true), this::canDoCivilianWork).learn(new ResidentMind(mob));
         rescue = new NpcRescue(mob, () -> List.of(inventory()), () -> true, pos -> {
             var level = (ServerLevel) mob.level();
             return AlienTerritory.permitsRescue(level, district(level), pos);
@@ -221,6 +223,19 @@ public final class ResidentBehavior {
                 () -> active() && mob.getTarget() == null && !trading() && ResidentRest.night(mob.level()),
                 this::claimBed));
         goals.addGoal(carePriority, new SuppliesRun());
+    }
+
+    private boolean respondingToPatrol(Mob other) {
+        return other instanceof StarRaider raider
+                && raider.onIndustrialPatrol() && raider.getTarget() instanceof ServerPlayer victim
+                && mob.isWithinRestriction(victim.blockPosition()) && legalTarget(raider)
+                && mob.hasLineOfSight(raider);
+    }
+
+    public boolean industrialWitness(ServerLevel level, BlockPos source) {
+        var territory = claim(level);
+        return active() && territory != null && territory.contains(mob.blockPosition())
+                && NpcSight.isFacing(mob, source.getCenter());
     }
 
     /** Civilian affiliation is stable even when a resident retaliates or is defending a settlement. */
@@ -354,6 +369,9 @@ public final class ResidentBehavior {
 
     private boolean legalTarget(@Nullable LivingEntity target) {
         return target != null && target.isAlive() && target.level() == mob.level()
+                && (!(target instanceof net.minecraft.world.entity.Mob other) || !ThreatPolicy.protectedMob(other))
+                && (!(target instanceof net.minecraft.server.level.ServerPlayer sponsor)
+                    || !cn.minerealms.ImmersiveAstra.diplomacy.Envoys.protectedFrom(sponsor, mob))
                 && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(target)
                 && !mob.isAlliedTo(target) && withinCombatRestriction(mob, target)
                 && NpcCombat.inReachOfPursuit(mob, target, NpcSight.VIEW_RANGE)
@@ -678,9 +696,11 @@ public final class ResidentBehavior {
 
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void rememberAttack(net.minecraftforge.event.entity.living.LivingDamageEvent event) {
-        if (event.getAmount() <= 0 || !(event.getEntity() instanceof PathfinderMob mob)
-                || !(mob.level() instanceof ServerLevel level) || !(event.getSource().getEntity() instanceof LivingEntity attacker)
+        if (event.getAmount() <= 0 || !(event.getEntity() instanceof Mob victim)
+                || !(victim.level() instanceof ServerLevel level) || !(event.getSource().getEntity() instanceof LivingEntity attacker)
                 || event.getSource().is(net.minecraft.world.damagesource.DamageTypes.THORNS)) return;
+        if (attacker instanceof ServerPlayer player) Envoys.assault(player, victim);
+        if (!(victim instanceof PathfinderMob mob)) return;
         var memory = social(mob);
         if (memory != null && memory.offended(attacker, false))
             memory.witnesses(level, PathfinderMob.class, attacker, peer -> companion(mob, peer, false));
@@ -746,7 +766,7 @@ public final class ResidentBehavior {
         if (!treated && critical && mob.getTarget() != null && needsCare() && ForgeEventFactory.getMobGriefingEvent(level, mob)) {
             for (var pos : boxes(level).stream().limit(4).toList()) {
                 if (!reaches(level, pos)) continue;
-                var box = storage(level, pos);
+                var box = storage(level, pos, true);
                 if (box != null && treat(box)) {
                     NpcStorageLids.open(level, pos, mob);
                     break;
@@ -798,15 +818,23 @@ public final class ResidentBehavior {
                 && !container.getPersistentData().getBoolean("astrathief:generated_loot");
     }
 
-    @Nullable private static Container storage(ServerLevel level, BlockPos pos) {
-        if (!unlocked(level, pos)) return null;
+    // Selection may use the cached district. Re-resolve the home before every transfer.
+    @Nullable private Container storage(ServerLevel level, BlockPos pos, boolean transfer) {
+        var home = transfer ? AlienTerritory.choose(level, mob) : claim(level);
+        if (home == null || !allowedStore(home, pos) || !unlocked(level, pos)) return null;
         var state = level.getBlockState(pos);
         if (state.getBlock() instanceof ChestBlock chest) {
-            if (state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
-                    && !unlocked(level, pos.relative(ChestBlock.getConnectedDirection(state)))) return null;
+            if (state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                var partner = pos.relative(ChestBlock.getConnectedDirection(state));
+                if (!allowedStore(home, partner) || !unlocked(level, partner)) return null;
+            }
             return ChestBlock.getContainer(chest, state, level, pos, false);
         }
         return level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel ? barrel : null;
+    }
+
+    private boolean allowedStore(AlienTerritory.Claim home, BlockPos pos) {
+        return home.contains(pos) && (role == Role.CIVILIAN || mob.isWithinRestriction(pos));
     }
 
     private boolean reaches(ServerLevel level, BlockPos pos) {
@@ -914,7 +942,7 @@ public final class ResidentBehavior {
         }
 
         private boolean findMedicine(ServerLevel level, List<BlockPos> stores, ResidentBehavior care) {
-            var choices = aid.supplies(level, stores, pos -> local(pos) ? storage(level, pos) : null,
+            var choices = aid.supplies(level, stores, pos -> local(pos) ? storage(level, pos, false) : null,
                     candidate -> {
                         int i = care.medicine(candidate);
                         return i >= 0 && inventory().canAddItem(candidate.getItem(i).copyWithCount(1)) ? i : -1;
@@ -960,7 +988,7 @@ public final class ResidentBehavior {
             ranked.sort(Comparator.comparingDouble(Stop::cost));
             for (var candidate:ranked) {
                 var pos=candidate.pos();
-                var inventory = storage(level, pos);
+                var inventory = storage(level, pos, false);
                 if (inventory == null || !useful.test(inventory)) continue;
                 if (reaches(level, pos)) {
                     box = pos;
@@ -1035,7 +1063,7 @@ public final class ResidentBehavior {
                 progress.clear();
                 learning.arrive(true);
                 if (!ForgeEventFactory.getMobGriefingEvent(level, mob) || !local(box)) { done = true; return; }
-                var container = storage(level, box);
+                var container = storage(level, box, true);
                 if (container == null) { replaceSource(level); return; }
                 if (!NpcStoragePath.turn(level,mob,box,patient!=null || mob.getHealth()<=.4f*mob.getMaxHealth())) return;
                 int supply=NpcSupplyLesson.amount(mob,box,container);
@@ -1421,6 +1449,7 @@ public final class ResidentBehavior {
         }
 
         private boolean threatening(Mob other, boolean armedAtRange, boolean resting) {
+            if (!resting && respondingToPatrol(other)) return true;
             if (NpcCombat.isStealthyThief(other)) return true;
             if (attacksMyGroup(other)) return true;
             if (respondToThreatsOnly) return false;

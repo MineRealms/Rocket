@@ -21,6 +21,13 @@ public final class WorkflowRegression {
         var ground = server.overworld();
         var padRef = TelemetryAssets.get(server).registered(ground, pad);
         var centerRef = TelemetryAssets.get(server).registered(center);
+        var telemetry = new WorkflowEnvironment(server, center, owner);
+        var light = telemetry.metric(center.toString(), "env_light");
+        check(light != null && light >= 0 && light <= 100, "powered center exposes local transmission");
+        check(telemetry.metric(center.toString(), "env_unknown") == null
+                && telemetry.metric(UUID.randomUUID().toString(), "env_light") == null, "unknown readings unavailable");
+        var denied = new WorkflowEnvironment(server, center, UUID.randomUUID());
+        check(denied.metric(center.toString(), "env_light") == null, "unshared environment data stays private");
         String program = """
                 {"schema":1,"name":"Flight event regression","nodes":[
                  {"id":"start","type":"manual","x":0,"y":0,"params":{}},
@@ -70,7 +77,7 @@ public final class WorkflowRegression {
         store.slots.remove(active.id);
         check(store.create(active.center, active.owner) != null, "workflow slot can be reused");
         store.setDirty();
-        LogUtils.getLogger().info("ASTRA_WORKFLOW_REGRESSION PASS semantic validation, bounded missing input, persistent signal lease, slot reuse");
+        LogUtils.getLogger().info("ASTRA_WORKFLOW_REGRESSION PASS semantic validation, bounded missing input, persistent signal lease, slot reuse, environment ACL");
     }
 
     public static void cancelReserved(MinecraftServer server, UUID center, UUID owner, UUID request) {

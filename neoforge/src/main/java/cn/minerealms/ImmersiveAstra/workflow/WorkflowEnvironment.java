@@ -9,6 +9,7 @@ import cn.minerealms.ImmersiveAstra.launch.LaunchComplexMachine;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.station.StationService;
+import cn.minerealms.ImmersiveAstra.telemetry.EnvironmentTelemetry;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenterMachine;
 import com.gregtechceu.gtceu.api.GTValues;
@@ -57,6 +58,8 @@ final class WorkflowEnvironment {
     final Map<UUID, Asset> assets = new LinkedHashMap<>();
     private final EnumSet<WorkflowFacilities.Kind> modules;
     private final FreightData freight;
+    private final TelemetryCenterMachine controller;
+    private final TelemetryAssets.Registered core;
 
     WorkflowEnvironment(MinecraftServer server, UUID center, UUID actor) {
         this.server = server;
@@ -64,18 +67,27 @@ final class WorkflowEnvironment {
         this.actor = actor;
         this.freight = FreightData.get(server);
         var ledger = TelemetryAssets.get(server);
-        var core = ledger.registered(center);
+        core = ledger.registered(center);
         var level = core == null ? null : server.getLevel(core.dimension());
         var machine = machine(core);
-        online = machine instanceof TelemetryCenterMachine telemetry && telemetry.isFormed() && telemetry.powered()
+        controller = machine instanceof TelemetryCenterMachine telemetry ? telemetry : null;
+        online = controller != null && controller.isFormed() && controller.powered()
                 && ledger.canView(center, actor);
         modules = level == null ? EnumSet.noneOf(WorkflowFacilities.Kind.class) : WorkflowExtension.online(level, center);
         if (!ledger.canView(center, actor)) return;
 
+        if (controller != null) {
+            add("environment", net.minecraft.network.chat.Component.translatable("astra.workflow.environment")
+                    .getString() + " · " + core.pos().toShortString(), core.id(), core);
+        }
         for (var ref : ledger.visible(center, actor)) {
             if (isPad(ref)) {
                 var block = BuiltInRegistries.BLOCK.get(ref.type());
                 add("pad", (block == null ? ref.type().getPath() : block.getName().getString()) + " · "
+                        + ref.pos().toShortString(), ref.id(), ref);
+            } else if (!ref.id().equals(center) && online && EnvironmentTelemetry.source(server, controller, ref) != null) {
+                var name = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(ref.type()).getName();
+                add("environment", name.getString() + " · " + ref.dimension().location() + " "
                         + ref.pos().toShortString(), ref.id(), ref);
             }
         }
@@ -462,9 +474,39 @@ final class WorkflowEnvironment {
         return view == null ? null : view.status();
     }
 
+    private Long environmentMetric(Asset asset, String key) {
+        if (!online || !controller.isFormed() || !controller.powered()) return null;
+        var ledger = TelemetryAssets.get(server);
+        if (!ledger.canView(center, actor) || !(controller.getLevel() instanceof ServerLevel local)
+                || !core.equals(ledger.registered(local, core.pos()))) return null;
+        if (asset.value instanceof TelemetryAssets.Registered ref) {
+            if (!ledger.shares(center, ref.owner())) return null;
+            var source = EnvironmentTelemetry.source(server, controller, ref);
+            return source == null ? null : source.read(key);
+        }
+        if (!(asset.value instanceof WorkflowStore.MachineAddress address)) return null;
+        var level = server.getLevel(address.dimension());
+        if (level == null || level != controller.getLevel() && controller.workflowTier() < GTValues.LuV
+                || !level.hasChunkAt(address.pos())) return null;
+        var endpoint = WorkflowStore.get(server).endpoints(center).get(address.id());
+        if (endpoint == null || !endpoint.getBoolean("Machine") || endpoint.getBoolean("Missing")
+                || !level.dimension().location().toString().equals(endpoint.getString("Dimension"))
+                || endpoint.getLong("Pos") != address.pos().asLong()
+                || !WorkflowStore.stillBound(level, address.pos(), endpoint.getString("Block"), center, address.id()))
+            return null;
+        var target = MetaMachine.getMachine(level, address.pos());
+        if (target == null || !canUseMachine(target)
+                || target instanceof com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine multi
+                && !multi.isFormed()) return null;
+        var owner = target.getOwnerUUID();
+        if (owner != null && !ledger.shares(center, owner)) return null;
+        return new EnvironmentTelemetry.Source(level, address.pos(), owner == null ? core.owner() : owner).read(key);
+    }
+
     Long metric(String id, String metric) {
         var asset = asset(id);
         if (asset == null) return null;
+        if (metric.startsWith("env_")) return environmentMetric(asset, metric);
         if (asset.value instanceof StationService station) {
             return switch (metric) {
                 case "oxygen" -> (long) station.oxygen();

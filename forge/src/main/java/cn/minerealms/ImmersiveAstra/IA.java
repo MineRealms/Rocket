@@ -98,6 +98,7 @@ public final class IA {
         cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.register(modEventBus);
         cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.environment.industry.ServiceBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
             cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(modEventBus);

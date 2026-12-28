@@ -32,6 +32,8 @@ final class AlienFarming extends Goal {
         return id.endsWith("_grower") || id.equals("grove_tender") || mob.getPersistentData().getBoolean(DUTY);
     }
 
+    boolean working() { return farm.isWorking(); }
+
     private boolean available() {
         return resident.availableForFarming() && !mob.isSleeping() && mob.getTarget() == null;
     }

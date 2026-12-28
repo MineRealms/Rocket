@@ -44,6 +44,19 @@ public final class AlienTerritory {
         }
     }
 
+    public static boolean isSettlement(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) return false;
+        if (level.structureManager().getStructureWithPieceAt(pos, SITES).isValid()) return true;
+        for (var mob : level.getEntitiesOfClass(PathfinderMob.class, new AABB(pos).inflate(16),
+                entity -> entity instanceof ResidentBehavior.Resident && entity.isAlive())) {
+            var behavior = ResidentBehavior.of(mob);
+            if (behavior == null) continue;
+            var claim = behavior.claim(level);
+            if (claim != null && claim.structure() == null && claim.contains(pos)) return true;
+        }
+        return false;
+    }
+
     @Nullable static Claim choose(ServerLevel level, PathfinderMob resident) {
         if (!resident.hasRestriction()) return null;
         var center = resident.getRestrictCenter();

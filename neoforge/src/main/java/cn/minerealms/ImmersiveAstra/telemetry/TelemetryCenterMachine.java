@@ -236,7 +236,13 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
             double watts = clear ? CelestialService.photovoltaicPower(level.dimension().location(), 49, .2) : 0;
             if (watts > 0) watts *= cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather.transmission(level,
                     getPos().relative(front.getOpposite(),4).above());
-            availableWatts = Double.isFinite(watts) ? Math.max(0,watts) : 0;
+            long stored=-1;
+            for (var part:getParts()) if(part instanceof EnergyHatchPartMachine hatch && hatch.isWorkingEnabled()) {
+                stored=hatch.energyContainer.getEnergyStored();
+                break;
+            }
+            availableWatts = cn.minerealms.ImmersiveAstra.environment.industry.Industry.solar(level,
+                    getPos().relative(front.getOpposite(),4).above(),getOwnerUUID(),Double.isFinite(watts)?Math.max(0,watts):0,stored);
         }
         if (availableWatts <= 0) return;
         var credit=cn.minerealms.ImmersiveAstra.core.celestial.SolarPower.credit(availableWatts,1,solarCarry);

@@ -21,19 +21,48 @@ public final class CatalogAudit {
     private static final String PREFIX = ItemCatalog.MOD_ID + ":";
 
     public static void run(MinecraftServer server, boolean neo, Predicate<String> loaded) {
-        if (server.getTickCount() != 24) return;
+        if (server.getTickCount() == 3) cn.minerealms.ImmersiveAstra.diplomacy.EnvoyAudit.prepare(server, true);
+        if (server.getTickCount() < 40 || server.getTickCount() % 10 != 0
+                || server.getTickCount() < 600 && !cn.minerealms.ImmersiveAstra.diplomacy.EnvoyAudit.ready(server)) return;
         try {
             audit(server, neo, loaded);
+            cn.minerealms.ImmersiveAstra.diplomacy.EnvoyAudit.run(server, neo);
             System.out.println("CATALOG_AUDIT COMPLETE");
         } catch (Throwable error) {
             System.err.println("CATALOG_AUDIT FAIL " + error);
             error.printStackTrace();
         } finally {
+            cn.minerealms.ImmersiveAstra.diplomacy.EnvoyAudit.prepare(server, false);
             server.halt(false);
         }
     }
 
     private static void audit(MinecraftServer server, boolean neo, Predicate<String> loaded) throws IOException {
+        // Probe actual entities and injected spawn tables after datapacks and optional addons have loaded.
+        var namespaces = Set.of("immersiveastra", "bandfolk", "astrathief", "astracivilization");
+        try (var out = Files.newBufferedWriter(Path.of("entities.tsv"))) {
+            for (var type : BuiltInRegistries.ENTITY_TYPE) {
+                var id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+                if (!namespaces.contains(id.getNamespace())) continue;
+                var entity = type.create(server.overworld());
+                if (!(entity instanceof net.minecraft.world.entity.Mob mob)) continue;
+                out.write(id + "|" + type.getCategory() + "|" + mob.getClass().getSimpleName()
+                        + "|true|" + (mob instanceof net.minecraft.world.entity.monster.Enemy)
+                        + "|" + mob.getMaxHealth() + "|" + type.getDescriptionId() + "\n");
+            }
+        }
+        try (var out = Files.newBufferedWriter(Path.of("spawns.tsv"))) {
+            var biomes = server.registryAccess().registryOrThrow(Registries.BIOME);
+            for (var biome : biomes) for (var category : net.minecraft.world.entity.MobCategory.values()) {
+                for (var spawn : biome.getMobSettings().getMobs(category).unwrap()) {
+                    var id = BuiltInRegistries.ENTITY_TYPE.getKey(spawn.type);
+                    if (!namespaces.contains(id.getNamespace())) continue;
+                    if (category != spawn.type.getCategory())
+                        throw new IllegalStateException(id + " in wrong spawn pool " + category);
+                    out.write(id + "|" + biomes.getKey(biome) + "|" + spawn.minCount + "|" + spawn.maxCount + "\n");
+                }
+            }
+        }
         var items = BuiltInRegistries.ITEM;
         var tabs = BuiltInRegistries.CREATIVE_MODE_TAB;
         var params = new CreativeModeTab.ItemDisplayParameters(server.getWorldData().enabledFeatures(), false, server.registryAccess());
@@ -129,21 +158,8 @@ public final class CatalogAudit {
             if (!machines.contains(neo ? controller : base) || neo == machines.contains(base))
                 problems.add("GT role " + base);
         });
-        var forgeOnly = Set.of(
-                "interstellar_raider_spawn_egg", "elite_interstellar_raider_spawn_egg", "interstellar_omen_potion", "assassin_potion",
-                "space_fighter_kit", "space_bomber_kit", "anti_air_gun_kit", "ground_machine_gun_kit",
-                "anti_air_round", "ground_machine_gun_round",
-                "exchange_white_bricks", "exchange_key", "interstellar_trader_spawn_egg",
-                "exchange_guard_spawn_egg", "ceres_black_marketeer_spawn_egg",
-                "sulfur_cress", "prism_grain", "europan_iceleaf",
-                "europa_tempered_glass", "europa_brine_pearl", "europa_magic_gel",
-                "europa_gravity_barrier", "proxima_survey_tracker", "proxima_mind_controller",
-                "proxima_mycelial_scepter", "europa_medusan_spawn_egg", "europa_medusan_leader_spawn_egg",
-                "europa_giant_krill_spawn_egg", "europa_super_jellyfish_spawn_egg", "proxima_ant_grower_spawn_egg",
-                "proxima_ant_scout_spawn_egg", "proxima_ant_watch_spawn_egg", "proxima_ant_queen_spawn_egg",
-                "proxima_fungal_guard_spawn_egg", "proxima_fungal_king_spawn_egg");
         for (var entry : ItemCatalog.entries()) {
-            boolean expected = neo ? !forgeOnly.contains(entry.id()) : !split.containsValue(entry.id());
+            boolean expected = neo || !split.containsValue(entry.id());
             if (registered.contains(entry.id()) != expected) problems.add("Registration " + entry.id());
         }
         for (var id : registered) {

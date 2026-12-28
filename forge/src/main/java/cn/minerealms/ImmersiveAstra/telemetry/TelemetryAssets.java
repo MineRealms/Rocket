@@ -130,7 +130,7 @@ public final class TelemetryAssets extends SavedData {
         var id = ForgeRegistries.BLOCKS.getKey(machine.getDefinition().getBlock());
         if (machine instanceof TelemetryCenterMachine || machine instanceof LaunchComplexMachine
                 || machine instanceof HvGroundMachine hv && switch (hv.kind()) {
-                    case LP0, LP1, LP2, LP3, TEST, TELEMETRY -> true;
+                    case LP0, LP1, LP2, LP3, TEST, TELEMETRY, SOLAR -> true;
                     default -> false;
                 }) return id;
         if (id == null || !id.getNamespace().equals(IA.MODID)) return null;
@@ -291,6 +291,18 @@ public final class TelemetryAssets extends SavedData {
     java.util.List<Row> rows(MinecraftServer server, Asset center, UUID viewer) {
         if (!mayView(center, viewer)) return java.util.List.of();
         var rows = new ArrayList<Row>();
+        var core = registered(center.id);
+        if (core != null) {
+            var level = server.getLevel(core.dimension());
+            if (level != null && level.hasChunkAt(core.pos())
+                    && MetaMachine.getMachine(level, core.pos()) instanceof TelemetryCenterMachine machine) {
+                var source = EnvironmentTelemetry.source(server, machine, core);
+                if (source != null) {
+                    for (var line : EnvironmentTelemetry.summary(source))
+                        rows.add(new Row("ground", status("environment"), line));
+                }
+            }
+        }
         var seenPads = new HashSet<Address>();
         var stale = new ArrayList<Address>();
         var resolved = new HashMap<UUID, Boolean>();

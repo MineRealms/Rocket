@@ -1,6 +1,8 @@
 package cn.minerealms.ImmersiveAstra.frontier.raid;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.environment.industry.IndustrialSecurity;
+import cn.minerealms.ImmersiveAstra.environment.industry.IndustrialSecurityChecks;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderSet;
@@ -14,6 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -71,6 +74,41 @@ public final class RaiderGameTests {
             }
             t.succeed();
         });
+    }
+
+    @GameTest(template = "drift_empty", batch = "industrial_witness")
+    public static void industrialWitness(GameTestHelper t) {
+        var owner = visitor(t.getLevel(), t.absolutePos(new BlockPos(5, 2, 3)));
+        IndustrialSecurityChecks.witness(t, owner);
+        t.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "industrial_patrol")
+    public static void industrialPatrol(GameTestHelper t) {
+        var level = t.getLevel();
+        var pos = t.absolutePos(new BlockPos(3, 2, 3));
+        var owner = visitor(level, pos.east(2));
+        var neighbor = visitor(level, pos.west(2));
+        var mob = Raiders.REGULAR.get().spawn(level, pos, MobSpawnType.EVENT);
+        t.assertTrue(mob != null && !Raiders.atOutpost(level, pos), "Unexpected outpost in the empty fixture");
+        try {
+            owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLD_INGOT, 4));
+            t.assertTrue(IndustrialSecurity.truce(owner) == 0 && owner.getMainHandItem().getCount() == 4,
+                    "A missing patrol consumed gold");
+            mob.startIndustrialPatrol(pos, owner.getUUID());
+            t.assertTrue(mob.canAttack(owner) && !mob.canAttack(neighbor), "Patrol targeted a bystander");
+            t.assertTrue(!mob.doHurtTarget(owner), "A patrol without live authorization dealt damage");
+            var restored = Raiders.REGULAR.get().create(level);
+            restored.load(mob.saveWithoutId(new CompoundTag()));
+            t.assertTrue(!restored.onIndustrialPatrol() && !restored.hasRestriction(), "Reload retained a stale order");
+            mob.setTarget(owner);
+            mob.endIndustrialPatrol();
+            t.assertTrue(!mob.onIndustrialPatrol() && !mob.hasRestriction() && mob.getTarget() == null
+                    && !mob.canAttack(owner), "Patrol continued after withdrawal");
+        } finally {
+            mob.discard();
+        }
+        t.succeed();
     }
 
     @GameTest(template = "drift_empty", batch = "raider_drops")
@@ -340,51 +378,70 @@ public final class RaiderGameTests {
                 ResourceLocation.parse("gcyr:mars")));
         var key = ResourceKey.create(Registries.STRUCTURE, Raiders.id("martian_courtyard_habitat"));
         var site = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getHolderOrThrow(key);
-        var result = level.getChunkSource().getGenerator().findNearestMapStructure(level,
-                HolderSet.direct(site), BlockPos.ZERO, 48, false);
-        t.assertTrue(result != null, "Missing guild settlement");
-        var start = level.getChunkAt(result.getFirst()).getStartForStructure(site.value());
-        var bounds = start.getPieces().get(0).getBoundingBox();
-        var center = bounds.getCenter().atY(bounds.minY() + 1);
-        level.getChunkAt(center);
-        var player = visitor(level, center);
-        var data = Incursions.get(level);
-        try {
-            t.assertTrue(center.equals(Incursions.target(player)), "Mars guild not recognized as NPC territory");
-            Raiders.POTION.get().finishUsingItem(new ItemStack(Raiders.POTION.get()), level, player);
-            t.assertTrue(data.nearRaid(center) && !player.hasEffect(Raiders.OMEN.get()), "No raid at Mars guild");
+        var spawning = level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING);
+        boolean previous = spawning.get();
+        try (var guild = GuildFixture.locate(level, site)) {
+            // The test server disables natural spawning, including incident triggers.
+            spawning.set(true, level.getServer());
+            t.assertTrue(Incursions.enabled(level), "Mars raids disabled by the current world settings");
+            var start = guild.start;
+            var bounds = start.getPieces().get(0).getBoundingBox();
+            var center = bounds.getCenter().atY(bounds.minY() + 1);
+            level.getChunkAt(center);
+            var player = visitor(level, center);
+            var data = Incursions.get(level);
+            try {
+                t.assertTrue(center.equals(Incursions.target(player)), "Mars guild not recognized as NPC territory");
+                Raiders.POTION.get().finishUsingItem(new ItemStack(Raiders.POTION.get()), level, player);
+                t.assertTrue(data.nearRaid(center) && !player.hasEffect(Raiders.OMEN.get()), "No raid at Mars guild");
+            } finally {
+                data.forget(center);
+            }
         } finally {
-            data.forget(center);
+            spawning.set(previous, level.getServer());
         }
         t.succeed();
     }
 
     @GameTest(template = "drift_empty", batch = "raider_outpost", timeoutTicks = 420)
     public static void outpost(GameTestHelper t) {
-        var level = t.getLevel().getServer().getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse("gcyr:mars")));
+        verifyOutpost(t.getLevel().getServer(), t::assertTrue);
+        t.succeed();
+    }
+
+    public static void verifyOutpost(net.minecraft.server.MinecraftServer server,
+                                     java.util.function.BiConsumer<Boolean, String> check) {
+        var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse("gcyr:mars")));
+        check.accept(level != null, "Natural outpost test requires a server with gcyr:mars loaded");
         var key = ResourceKey.create(Registries.STRUCTURE, Raiders.id("interstellar_raider_outpost"));
         var structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getHolderOrThrow(key);
         var nearest = level.getChunkSource().getGenerator().findNearestMapStructure(level,
                 HolderSet.direct(structure), BlockPos.ZERO, 48, false);
-        t.assertTrue(nearest != null, "No natural Mars outpost");
+        check.accept(nearest != null, "No natural Mars outpost");
         var start = level.getChunkAt(nearest.getFirst()).getStartForStructure(structure.value());
         // Terrain adaptation expands the start's bounds below the placed floor.
         var bounds = start.getPieces().get(0).getBoundingBox();
+        // Locating loads only the start chunk. A rotated camp can span four chunks.
+        // Make the entire test site available before testing the non-loading patrol lookup.
+        for(int x=bounds.minX()>>4;x<=bounds.maxX()>>4;x++)
+            for(int z=bounds.minZ()>>4;z<=bounds.maxZ()>>4;z++) level.getChunk(x,z);
+        check.accept(Raiders.atOutpost(level, bounds.getCenter()), "The natural outpost could not be identified");
+        var post = bounds.getCenter().atY(bounds.minY() + 3);
+        IndustrialSecurityChecks.outpost(check, visitor(level, post.east(3)), post);
         int chests = 0;
         for (var p : BlockPos.betweenClosed(bounds.minX(), bounds.minY()+4, bounds.minZ(),
                 bounds.maxX(), bounds.minY()+4, bounds.maxZ())) {
             if (level.getBlockEntity(p) instanceof ChestBlockEntity chest) {
                 chest.unpackLootTable(null);
-                t.assertTrue(chest.countItem(Raiders.POTION.get()) == 1 && chest.countItem(Items.EMERALD) >= 6,
+                check.accept(chest.countItem(Raiders.POTION.get()) == 1 && chest.countItem(Items.EMERALD) >= 6,
                         "Natural supply chest missing potion or loot");
                 chests++;
             }
         }
-        t.assertTrue(chests == 1, "Expected one supply chest in camp at " + bounds + ", found " + chests);
+        check.accept(chests == 1, "Expected one supply chest in camp at " + bounds + ", found " + chests);
         var spawns = level.getBiome(bounds.getCenter()).value().getMobSettings().getMobs(MobCategory.MONSTER).unwrap();
         for (var type : java.util.List.of(Raiders.REGULAR, Raiders.ELITE))
-            t.assertTrue(spawns.stream().anyMatch(s -> s.type == type.get() && s.getWeight().asInt()
+            check.accept(spawns.stream().anyMatch(s -> s.type == type.get() && s.getWeight().asInt()
                     == Raiders.weight(0, type == Raiders.ELITE)), "Mars missing night spawns for " + type.getId());
-        t.succeed();
     }
 }

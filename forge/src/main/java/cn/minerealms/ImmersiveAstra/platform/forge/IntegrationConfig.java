@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.platform.forge;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.environment.industry.IndustrialLoad.Mode;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -29,6 +30,14 @@ public final class IntegrationConfig {
             .comment("Ground elevator routes per owner, independent of orbital stations.")
             .defineInRange("maxElevatorsPerPlayer", 16, 1, 256);
     public static volatile int stationLimit = 16, elevatorLimit = 16;
+    private static final ForgeConfigSpec.EnumValue<Mode> INDUSTRY = BUILDER
+            .comment("Industrial consequences: monitoring only, reversible losses, or stronger wear.")
+            .defineEnum("industrialEnvironment", Mode.INDUSTRIAL);
+    private static final ForgeConfigSpec.BooleanValue PATROLS = BUILDER
+            .comment("Existing hostile garrisons may investigate industrial pressure. Respects peaceful and spawn rules.")
+            .define("industrialPatrols", true);
+    public static volatile Mode industry = Mode.INDUSTRIAL;
+    public static volatile boolean industrialPatrols = true;
     public static final ForgeConfigSpec SPEC = BUILDER.build();
     public static volatile Backend backend = Backend.AUTO;
     public static volatile boolean replaceRockets = true, cabin = true, visuals = true;
@@ -44,6 +53,8 @@ public final class IntegrationConfig {
         replaceRockets = REPLACE_ROCKETS.get();
         cabin = CABIN.get();
         visuals = VISUALS.get();
+        industry = INDUSTRY.get();
+        industrialPatrols = PATROLS.get();
         revision++;
     }
 }

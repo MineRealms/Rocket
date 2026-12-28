@@ -1,0 +1,13 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": [
+    "immersiveastra:io_caldera",
+    "immersiveastra:io_sulfur_flats"
+  ],
+  "spawners": {
+    "type": "immersiveastra:outer_cinder",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 2
+  }
+}

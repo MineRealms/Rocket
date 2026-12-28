@@ -1,0 +1,12 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": [
+    "immersiveastra:ganymede_old_crust"
+  ],
+  "spawners": {
+    "type": "immersiveastra:outer_relic",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

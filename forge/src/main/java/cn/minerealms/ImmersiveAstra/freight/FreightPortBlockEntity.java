@@ -38,6 +38,18 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
 
     FreightBlocks.Role role() { return ((FreightPortBlock) getBlockState().getBlock()).role; }
     UUID owner() { return owner; }
+
+    /** A local maintenance station can draw only from its owner's unsealed receiving port. */
+    public net.minecraft.world.item.ItemStack takeServiceStock(UUID actor, net.minecraft.world.item.Item item, int limit) {
+        if (actor == null || !actor.equals(owner) || role() != FreightBlocks.Role.RECEIVE || limit <= 0)
+            return net.minecraft.world.item.ItemStack.EMPTY;
+        var port = port();
+        if (port == null || !port.publicAccess()) return net.minecraft.world.item.ItemStack.EMPTY;
+        for (int slot = 0; slot < port.stock.getSlots(); slot++) {
+            if (port.stock.getStackInSlot(slot).is(item)) return port.stock.extractItem(slot, limit, false);
+        }
+        return net.minecraft.world.item.ItemStack.EMPTY;
+    }
     int redstone() { return redstone; }
 
     static void updateOutput(net.minecraft.world.level.Level level, BlockPos pos, BlockState state, FreightPortBlockEntity tile) {

@@ -50,6 +50,7 @@ public final class PlanetFauna {
     public static void register(IEventBus bus) {
         ENTITIES.register(bus);
         VenusFireBatVent.register(bus);
+        OuterLife.register(bus);
         bus.addListener(PlanetFauna::attributes);
         bus.addListener(PlanetFauna::placements);
     }

@@ -44,6 +44,16 @@
     "immersiveastra:mercury_rift_spider",
     "immersiveastra:corona_jelly",
     "immersiveastra:venus_ash_oracle",
-    "immersiveastra:venus_chime_crawler"
+    "immersiveastra:venus_chime_crawler",
+    "immersiveastra:outer_cinder",
+    "immersiveastra:outer_leech",
+    "immersiveastra:outer_relic",
+    "immersiveastra:outer_filter",
+    "immersiveastra:outer_grazer",
+    "immersiveastra:outer_artisan",
+    "immersiveastra:outer_probe",
+    "immersiveastra:outer_spore",
+    "immersiveastra:outer_scavenger",
+    "immersiveastra:outer_leviathan"
   ]
 }

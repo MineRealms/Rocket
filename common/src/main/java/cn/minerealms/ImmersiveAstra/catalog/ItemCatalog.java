@@ -160,6 +160,7 @@ public final class ItemCatalog {
                 lunar_ice_sample lunar_ilmenite_concentrate lunar_support_kit
                 lunar_rock_flour martian_rock_flour sintered_regolith_binder ground_optical_glass
                 etched_resonance_plate ferric_head_blank fired_ferric_head barnard_c_unknown_liquid_bucket
+                environmental_service dust_filter coolant_pack maintenance_kit service_drone storm_collector storm_dust
                 """);
 
         var towns = new Group(SETTLEMENTS, index);

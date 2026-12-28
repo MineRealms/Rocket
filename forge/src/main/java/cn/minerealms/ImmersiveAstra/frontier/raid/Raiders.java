@@ -7,7 +7,9 @@ import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
@@ -91,6 +93,13 @@ public final class Raiders {
                 event.register(type.get(), SpawnPlacements.Type.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                         Raiders::nightSpawn, SpawnPlacementRegisterEvent.Operation.REPLACE);
         });
+    }
+
+    private static final ResourceKey<Structure> OUTPOST =
+            ResourceKey.create(Registries.STRUCTURE, id("interstellar_raider_outpost"));
+
+    public static boolean atOutpost(ServerLevel level, BlockPos pos) {
+        return level.hasChunkAt(pos) && level.structureManager().getStructureWithPieceAt(pos, OUTPOST).isValid();
     }
 
     public static boolean surfaceWorld(Level level) {

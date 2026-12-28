@@ -393,7 +393,7 @@ public final class WorkflowScreen extends Screen implements WorkflowPicker.Host 
         JsonObject params=selectedNode.getAsJsonObject("params");
         for(var field:fields.entrySet()){
             String type=field.getValue().getAsString();
-            if(!Set.of("pad","station","location","route","signal","elevator","asset","bus","pipe","gate").contains(type))continue;
+            if(!Set.of("pad","station","location","route","signal","elevator","asset","bus","machine","pipe","gate").contains(type))continue;
             var value=params.get(field.getKey());
             if(value==null||!value.isJsonPrimitive()||value.getAsString().isBlank())continue;
             boolean found=false;

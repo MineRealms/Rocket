@@ -11,19 +11,6 @@ LEGACY = {'example_block', 'example_item', 's0_floor'}
 TEMPLATES = LEGACY - {'s0_floor'}
 
 
-FORGE_EXPANSION = set("""
-interstellar_raider_spawn_egg elite_interstellar_raider_spawn_egg interstellar_omen_potion assassin_potion
-space_fighter_kit space_bomber_kit anti_air_gun_kit ground_machine_gun_kit
-anti_air_round ground_machine_gun_round
-exchange_white_bricks exchange_key interstellar_trader_spawn_egg exchange_guard_spawn_egg ceres_black_marketeer_spawn_egg
-sulfur_cress prism_grain europan_iceleaf europa_tempered_glass
-europa_brine_pearl europa_magic_gel europa_gravity_barrier proxima_survey_tracker
-proxima_mind_controller proxima_mycelial_scepter europa_medusan_spawn_egg europa_medusan_leader_spawn_egg
-europa_giant_krill_spawn_egg europa_super_jellyfish_spawn_egg proxima_ant_grower_spawn_egg proxima_ant_scout_spawn_egg
-proxima_ant_watch_spawn_egg proxima_ant_queen_spawn_egg proxima_fungal_guard_spawn_egg proxima_fungal_king_spawn_egg
-""".split())
-
-
 def check(ok, message):
     if not ok:
         raise ValueError(message)
@@ -165,7 +152,7 @@ def main():
     f, fp, fl = read_dump(args.forge_dump, args.forge_jar, 'Forge')
     n, np, nl = read_dump(args.neo_dump, args.neo_jar, 'NeoForge')
     verify_recipes(args.forge_dump, args.neo_dump)
-    check(f.keys() - n.keys() == TEMPLATES | FORGE_EXPANSION, 'Unexpected Forge-only IDs')
+    check(f.keys() - n.keys() == TEMPLATES, 'Unexpected Forge-only IDs')
     split = {s + '_launch_pad': 'gt_' + s + '_launch_pad' for s in ('proto', 'light', 'medium', 'heavy')}
     split.update({k: k + '_controller' for k in f if k.startswith('station_') and k + '_controller' in n})
     check(len(split) == 14 and n.keys() - f.keys() == set(split.values()), 'Unexpected NeoForge-only IDs')

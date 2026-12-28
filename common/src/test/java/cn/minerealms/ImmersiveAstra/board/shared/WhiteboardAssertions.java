@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.board.shared;
 
+import cn.minerealms.ImmersiveAstra.telemetry.EnvironmentMetrics;
 import java.awt.image.BufferedImage;
 import java.util.*;
 import net.minecraft.core.*;
@@ -45,6 +46,17 @@ public final class WhiteboardAssertions {
         check(Drawing.validate(d,true)==null);
         meter.putString("type","chart");
         check(Drawing.validate(d,true)!=null && Drawing.validate(d,false)==null);
+        var location = UUID.randomUUID();
+        for (String channel : EnvironmentMetrics.KEYS) {
+            String address = channel + ":" + location;
+            meter.putString("value", address);
+            var board = Drawing.validate(d, true);
+            check(board != null && Drawing.find(board, 4).getString("value").equals(address));
+            check(Drawing.validate(d, false) == null);
+        }
+        meter.putString("value", "env_net:../../" + location);
+        check(Drawing.validate(d, true) == null);
+        meter.putString("value", "eu:" + UUID.randomUUID());
         var blank=Drawing.empty();
         blank.putUUID("center",UUID.randomUUID());
         check(Drawing.validate(blank,false)==null && Drawing.validate(blank,true)!=null);

@@ -60,8 +60,8 @@ public final class Forage extends BushBlock {
 
     @Override public ItemInteractionResult useItemOn(ItemStack heldStack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (state.getValue(AGE) < 2) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-        if (!level.isClientSide && level.getBlockState(pos) == state) {
-            level.setBlock(pos, state.setValue(AGE, 0), Block.UPDATE_CLIENTS);
+        if (!level.isClientSide && level.getBlockState(pos) == state
+                && level.setBlock(pos, state.setValue(AGE, 0), Block.UPDATE_CLIENTS)) {
             var produce = fungus ? ProximaFrontier.CAP : ProximaFrontier.BERRY;
             popResource(level, pos, new ItemStack(produce.get(), 2 + level.random.nextInt(2)));
         }
@@ -81,7 +81,7 @@ public final class Forage extends BushBlock {
             int age = state.getValue(AGE);
             if (pollinating ? age == 2 : age < 2 || mob.getHealth() >= mob.getMaxHealth()) continue;
             if (!EventHooks.canEntityGrief(level, mob)) return;
-            level.setBlock(pos, state.setValue(AGE, pollinating ? age + 1 : 0), Block.UPDATE_CLIENTS);
+            if (!level.setBlock(pos, state.setValue(AGE, pollinating ? age + 1 : 0), Block.UPDATE_CLIENTS)) return;
             if (!pollinating) mob.heal(3);
             level.sendParticles(ParticleTypes.HAPPY_VILLAGER, pos.getX()+.5, pos.getY()+.7, pos.getZ()+.5, 3, .25, .1, .25, .01);
             return;

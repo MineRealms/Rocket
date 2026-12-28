@@ -81,14 +81,28 @@ public final class TelemetryProbe {
             power.energyContainer.addEnergy(192);
             tick.invoke(core);
             check(core.powered() && power.energyContainer.getEnergyStored()==0,"power draw");
-            tick.invoke(core);
-            check(!core.powered(),"unpowered");
             var ensure = TelemetryAssets.class.getDeclaredMethod("ensure",TelemetryCenterMachine.class);
             ensure.setAccessible(true);
             var asset = ensure.invoke(ledger,core);
             var ref = ledger.registered(level,pos);
             check(asset != null && ref != null && ledger.canView(ref.id(),player.getUUID())
                     && !ledger.canView(ref.id(), UUID.randomUUID()),"owner ACL");
+            var env = Class.forName("cn.minerealms.ImmersiveAstra.workflow.WorkflowEnvironment");
+            var ctor = env.getDeclaredConstructor(net.minecraft.server.MinecraftServer.class,UUID.class,UUID.class);
+            ctor.setAccessible(true);
+            var metric = env.getDeclaredMethod("metric",String.class,String.class);
+            metric.setAccessible(true);
+            var world = ctor.newInstance(level.getServer(),ref.id(),player.getUUID());
+            String id = ref.id().toString();
+            var light = (Long)metric.invoke(world,id,"env_light");
+            check(light != null && light >= 0 && light <= 100,"powered center exposes local transmission");
+            check(metric.invoke(world,id,"env_unknown") == null
+                    && metric.invoke(world,UUID.randomUUID().toString(),"env_light") == null,"unknown readings unavailable");
+            var denied = ctor.newInstance(level.getServer(),ref.id(),UUID.randomUUID());
+            check(metric.invoke(denied,id,"env_light") == null,"unshared environment data stays private");
+            tick.invoke(core);
+            check(!core.powered(),"unpowered");
+            check(metric.invoke(world,id,"env_light") == null,"stale snapshot cannot read an unpowered center");
             var stations = cn.minerealms.ImmersiveAstra.station.StationSystems.all(level.getServer());
             for (var station : stations) {
                 if (!station.owns(player.getUUID())) continue;
@@ -96,9 +110,6 @@ public final class TelemetryProbe {
                 var collect = report.getDeclaredMethod("collect",TelemetryCenterMachine.class,asset.getClass());
                 collect.setAccessible(true);
                 check(collect.invoke(null,core,asset).toString().contains(station.label()),"telemetry display name");
-                var env = Class.forName("cn.minerealms.ImmersiveAstra.workflow.WorkflowEnvironment");
-                var ctor = env.getDeclaredConstructor(net.minecraft.server.MinecraftServer.class,UUID.class,UUID.class);
-                ctor.setAccessible(true);
                 var fields = env.getDeclaredField("assets");
                 fields.setAccessible(true);
                 var assets = (java.util.Map<?,?>)fields.get(ctor.newInstance(level.getServer(),ref.id(),player.getUUID()));
@@ -139,7 +150,7 @@ public final class TelemetryProbe {
             check(shape!=null && shape.getInt("width")==4 && shape.getInt("height")==3,"screen formation");
             level.removeBlock(wall.east().above(),false);
             check(form.invoke(null,level,wall)==null,"screen removal");
-            System.out.println("ASTRA_TELEMETRY_OK research="+tiers+" compact=EV draw=192 acl=owner screen=4x3 upgrade=LuV research_gate=verified");
+            System.out.println("ASTRA_TELEMETRY_OK research="+tiers+" compact=EV draw=192 acl=owner env=checked screen=4x3 upgrade=LuV research_gate=verified");
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         } finally {

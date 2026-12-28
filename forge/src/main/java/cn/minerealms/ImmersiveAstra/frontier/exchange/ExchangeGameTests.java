@@ -70,7 +70,8 @@ public final class ExchangeGameTests {
         var center = new BlockPos(768, level.getMaxBuildHeight() - 30, 768);
         var edge = center.east(ExchangeSite.RADIUS).above();
         var outside = edge.east(10);
-        var forced = loadSite(level, edge, outside);
+        // The barrels sit on a chunk boundary. A patrolling thief can step north of it.
+        var forced = loadSite(level, edge.offset(-4, 0, -4), outside.offset(4, 0, 4));
         for (var p : BlockPos.betweenClosed(edge.offset(-3, -1, -3), outside.offset(3, -1, 3)))
             level.setBlockAndUpdate(p, Blocks.OBSIDIAN.defaultBlockState());
         level.setBlockAndUpdate(edge, Blocks.BARREL.defaultBlockState());
@@ -100,6 +101,7 @@ public final class ExchangeGameTests {
                 ResourceLocation.parse("astrathief:martian_thief")).orElseThrow();
         var thief = (Mob)type.create(level);
         thief.moveTo(edge.east(2), 0, 0);
+        thief.restrictTo(edge.east(5), 7);
         thief.setPersistenceRequired();
         t.assertTrue(level.addFreshEntity(thief), "Thief spawn rejected");
         t.startSequence().thenWaitUntil(() -> t.assertTrue(thief.tickCount >= 40 && thief.isAlive(),
@@ -117,6 +119,11 @@ public final class ExchangeGameTests {
                                 + " ticks=" + thief.tickCount + " hand=" + thief.getMainHandItem()
                                 + " public=" + publicStock.getItem(0) + " drop=" + drop.isAlive()))
                 .thenExecute(() -> {
+                    var observer = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "TheftWitness"));
+                    observer.setGameMode(GameType.SURVIVAL);
+                    observer.moveTo(outside.above(), 0, 0);
+                    t.assertTrue(!cn.minerealms.ImmersiveAstra.civilization.ThreatPolicy.threatensParty(observer, thief),
+                            "Stealing stock counted as a direct attack on the observer");
                     thief.discard();
                     drop.discard();
                     forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
@@ -222,6 +229,8 @@ public final class ExchangeGameTests {
         t.startSequence().thenWaitUntil(() -> t.assertTrue(level.isPositionEntityTicking(edge.east(6)),
                 "Exchange border not ready")).thenExecute(() -> {
             cn.minerealms.ImmersiveAstra.frontier.raid.RaiderGameTests.checkSanctuary(t, level, edge);
+            cn.minerealms.ImmersiveAstra.civilization.ThreatPolicyChecks.sanctuary(t,
+                    new FakePlayer(level, new GameProfile(UUID.randomUUID(), "GuardOwner")), edge);
             for (var id : List.of("anti_air_gun_kit", "ground_machine_gun_kit")) {
                 for (var pad : List.of(edge.west(3), edge, edge.east(), edge.east(3))) {
                     var user = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "GunPlacement"));

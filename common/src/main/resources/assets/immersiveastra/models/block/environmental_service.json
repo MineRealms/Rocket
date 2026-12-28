@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "immersiveastra:block/environmental_service_top",
+    "side": "immersiveastra:block/environmental_service"
+  }
+}

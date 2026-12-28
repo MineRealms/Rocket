@@ -34,6 +34,14 @@ record TelemetryReport(List<Row> rows) {
         var server = ((ServerLevel) center.getLevel()).getServer();
         var rows = new ArrayList<Row>();
         var ledger = TelemetryAssets.get(server);
+        var core = ledger.registered(access.id);
+        if (core != null) {
+            var source = EnvironmentTelemetry.source(server, center, core);
+            if (source != null) {
+                for (var line : EnvironmentTelemetry.summary(source))
+                    rows.add(new Row("ground", null, Component.translatable("immersiveastra.telemetry.environment"), line));
+            }
+        }
         for (var ref : ledger.visible(access.id, access.owner)) {
             if (TelemetryAssets.centerType(ref.type()) || ref.type().getPath().equals("hv_photovoltaic_station")) continue;
             var log = ledger.at(new TelemetryAssets.Address(ref.dimension(), ref.pos()));

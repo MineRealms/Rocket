@@ -216,6 +216,26 @@ final class ExchangeSite {
             return site;
         }
 
+
+        private static CompoundTag pack(SimpleContainer box) {
+            var slots = net.minecraft.core.NonNullList.withSize(box.getContainerSize(), ItemStack.EMPTY);
+            for (int i = 0; i < slots.size(); i++) slots.set(i, box.getItem(i));
+            return net.minecraft.world.ContainerHelper.saveAllItems(new CompoundTag(), slots);
+        }
+
+        private static void unpack(CompoundTag tag, String key, SimpleContainer box) {
+            if (!tag.contains(key, Tag.TAG_COMPOUND)) {
+                box.fromTag(tag.getList(key, Tag.TAG_COMPOUND));
+                // Old SimpleContainer tags compacted sparse slots.
+                if (key.equals("Desk") && box.getItem(0).is(Exchange.KEY.get()) && box.getItem(4).isEmpty())
+                    box.setItem(4, box.removeItemNoUpdate(0));
+                return;
+            }
+            var slots = net.minecraft.core.NonNullList.withSize(box.getContainerSize(), ItemStack.EMPTY);
+            net.minecraft.world.ContainerHelper.loadAllItems(tag.getCompound(key), slots);
+            for (int i = 0; i < slots.size(); i++) box.setItem(i, slots.get(i));
+        }
+
         static Index load(CompoundTag data) {
             var index = new Index();
             var list = data.getList("Sites", Tag.TAG_COMPOUND);
@@ -223,8 +243,8 @@ final class ExchangeSite {
                 var tag = list.getCompound(i);
                 var site = index.add(BlockPos.of(tag.getLong("Center")));
                 site.extraPosts = tag.getInt("ExtraPosts") & ALL_POSTS;
-                site.desk.fromTag(tag.getList("Desk", Tag.TAG_COMPOUND));
-                site.vault.fromTag(tag.getList("Vault", Tag.TAG_COMPOUND));
+                unpack(tag, "Desk", site.desk);
+                unpack(tag, "Vault", site.vault);
             }
             return index;
         }
@@ -235,8 +255,8 @@ final class ExchangeSite {
                 var tag = new CompoundTag();
                 tag.putLong("Center", site.center.asLong());
                 tag.putInt("ExtraPosts", site.extraPosts);
-                tag.put("Desk", site.desk.createTag());
-                tag.put("Vault", site.vault.createTag());
+                tag.put("Desk", pack(site.desk));
+                tag.put("Vault", pack(site.vault));
                 list.add(tag);
             }
             data.put("Sites", list);

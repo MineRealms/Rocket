@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "botania:mana_burst", "required": false },
+    { "id": "botania:magic_missile", "required": false },
+    { "id": "thaumcraft:eldritch_orb", "required": false },
+    { "id": "thaumcraft:golem_orb", "required": false },
+    { "id": "astralsorcery:nocturnal_spark", "required": false },
+    { "id": "astralsorcery:vivid_spark", "required": false }
+  ]
+}

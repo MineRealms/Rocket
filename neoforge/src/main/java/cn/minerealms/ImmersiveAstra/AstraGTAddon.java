@@ -42,6 +42,7 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.recipes(output);
         cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.recipes(output);
         cn.minerealms.ImmersiveAstra.environment.HabitatGtRecipes.register(output);
+        cn.minerealms.ImmersiveAstra.environment.industry.ServiceRecipes.register(output);
         cn.minerealms.ImmersiveAstra.propulsion.Propulsion.addRecipes(output);
         cn.minerealms.ImmersiveAstra.station.StationSystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.crew.CrewSystems.addRecipes(output);

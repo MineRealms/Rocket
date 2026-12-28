@@ -108,6 +108,27 @@ public final class PlanetWeather {
         };
     }
 
+    public record Forecast(int seconds, int intensity, int minimumLight, int light) {}
+
+    /** Sample actual local exposure. Reuse one terrain read for the entire forecast, no time or RNG mutation. */
+    public static Forecast forecast(ServerLevel level, BlockPos at) {
+        var event = SpaceWeather.of(level.dimension().location().toString());
+        if (event == null || !level.hasChunkAt(at)) return new Forecast(-1,0,100,100);
+        var time = window(level,event,at);
+        if (time == null) return new Forecast(-1,0,100,100);
+        var e = sample(level,at,event,time,time.active() && WeatherEffects.vent(level,at,event)!=null);
+        int intensity = time.active()?event.intensity(e):0;
+        int peak = intensity;
+        if (event.transmission(3)<1 && peak<3) {
+            for (int t=Math.max(0,time.second());t<event.duration && peak<3;t++) {
+                var point=new Exposure(e.x(),e.y(),e.z(),t,e.duration(),e.phase(),e.depth(),e.biome(),e.wet(),e.sky(),e.nearVent());
+                peak=Math.max(peak,event.intensity(point));
+            }
+        }
+        return new Forecast(Math.max(0,-time.second()),intensity,(int)Math.round(event.transmission(peak)*100),
+                (int)Math.round(event.transmission(intensity)*100));
+    }
+
     private static boolean sheltered(ServerPlayer player) {
         if (PlanetClimate.pressurizedCabin(player)) return true;
         var room = Habitats.local(player.serverLevel(),BlockPos.containing(player.getEyePosition()));

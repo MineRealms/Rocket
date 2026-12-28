@@ -30,6 +30,7 @@ public final class IaCommands {
     }
 
     public static void install(CommandDispatcher<CommandSourceStack> dispatcher) {
+        cn.minerealms.ImmersiveAstra.diplomacy.Envoys.install(dispatcher);
         cn.minerealms.ImmersiveAstra.freight.FreightRecovery.install(dispatcher);
         cn.minerealms.ImmersiveAstra.freight.LunarHandling.install(dispatcher);
         dispatcher.register(Commands.literal("ia")

@@ -1,10 +1,12 @@
 package cn.minerealms.ImmersiveAstra.frontier.raid;
 
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
+import cn.minerealms.ImmersiveAstra.environment.industry.IndustrialSecurity;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -20,9 +22,40 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
+import java.util.UUID;
+
 public final class StarRaider extends Monster {
     private int defense;
     private BlockPos objective;
+    private UUID industrialOwner;
+    private boolean scouting;
+    private long retiredUntil;
+
+    public boolean onIndustrialPatrol() { return industrialOwner != null; }
+    public boolean scoutingIndustry() { return scouting; }
+
+    public void scoutIndustry() {
+        scouting = true;
+        getNavigation().stop();
+    }
+
+    public void startIndustrialPatrol(BlockPos site, UUID owner) {
+        scouting = false;
+        industrialOwner = owner;
+        marchTo(site);
+        getNavigation().stop();
+    }
+
+    public void endIndustrialPatrol() {
+        if (!scouting && industrialOwner == null) return;
+        scouting = false;
+        industrialOwner = null;
+        retiredUntil = level().getGameTime() + 1200;
+        objective = null;
+        clearRestriction();
+        setTarget(null);
+        getNavigation().stop();
+    }
 
     StarRaider(EntityType<? extends StarRaider> type, Level level) {
         super(type, level);
@@ -60,7 +93,9 @@ public final class StarRaider extends Monster {
 
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new OpenDoorGoal(this, true));
+        goalSelector.addGoal(1, new OpenDoorGoal(this, true) {
+            @Override public boolean canUse() { return !onIndustrialPatrol() && super.canUse(); }
+        });
         goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, true));
         goalSelector.addGoal(3, new Goal() {
             private int retry;
@@ -79,7 +114,9 @@ public final class StarRaider extends Monster {
             }
             @Override public void stop() { getNavigation().stop(); }
         });
-        goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, .8));
+        goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, .8) {
+            @Override public boolean canUse() { return !scouting && super.canUse(); }
+        });
         goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 12));
         goalSelector.addGoal(6, new RandomLookAroundGoal(this));
         targetSelector.addGoal(1, new HurtByTargetGoal(this, StarRaider.class).setAlertOthers());
@@ -90,12 +127,17 @@ public final class StarRaider extends Monster {
     }
 
     @Override public boolean canAttack(LivingEntity target) {
+        if (onIndustrialPatrol() && (!(target instanceof ServerPlayer player)
+                || !industrialOwner.equals(player.getUUID()))) return false;
+        if (scouting || level().getGameTime() < retiredUntil) return false;
         return !(target instanceof StarRaider) && !ExchangeLaw.protectedBlock(level(), target.blockPosition())
                 && !ExchangeLaw.protectedBlock(level(), blockPosition()) && super.canAttack(target);
     }
 
     @Override public boolean doHurtTarget(Entity victim) {
-        return victim instanceof LivingEntity living && canAttack(living) && super.doHurtTarget(victim);
+        return victim instanceof LivingEntity living && canAttack(living)
+                && (!onIndustrialPatrol() || IndustrialSecurity.strike(this, (ServerPlayer)living))
+                && super.doHurtTarget(victim);
     }
 
     @Override protected void customServerAiStep() {
@@ -120,12 +162,15 @@ public final class StarRaider extends Monster {
     @Override public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("SuitDefense", defense);
-        if (objective != null) tag.putLong("RaidTarget", objective.asLong());
+        // A patrol is valid only while the server holds its live warning and sponsor.
+        if (objective != null && !onIndustrialPatrol()) tag.putLong("RaidTarget", objective.asLong());
+        if (retiredUntil > level().getGameTime()) tag.putLong("IndustrialRetreat", retiredUntil);
     }
 
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         defense = tag.getInt("SuitDefense");
+        retiredUntil = tag.getLong("IndustrialRetreat");
         if (tag.contains("RaidTarget")) marchTo(BlockPos.of(tag.getLong("RaidTarget")));
     }
 }

@@ -12,8 +12,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -38,10 +36,6 @@ public final class ExpeditionGear {
         ITEMS.register(bus);
     }
 
-    private static boolean hostile(LivingEntity entity) {
-        return entity.isAlive() && (entity instanceof Enemy || entity.getType().getCategory() == MobCategory.MONSTER);
-    }
-
     private static final class Baton extends SwordItem {
         Baton() {
             super(Tiers.IRON, 1, -2.0f, new Item.Properties().durability(208));
@@ -51,7 +45,7 @@ public final class ExpeditionGear {
             ItemStack baton = player.getItemInHand(hand);
             if (level instanceof ServerLevel world && !player.getCooldowns().isOnCooldown(this)) {
                 for (Mob target : world.getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(8),
-                        mob -> hostile(mob) && player.distanceToSqr(mob) <= 64)) {
+                        mob -> player.distanceToSqr(mob) <= 64 && ThreatPolicy.threatensParty(player, mob))) {
                     target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80), player);
                     world.sendParticles(ParticleTypes.END_ROD, target.getX(), target.getEyeY(), target.getZ(),
                             4, 0.18, 0.12, 0.18, 0.02);
@@ -79,7 +73,7 @@ public final class ExpeditionGear {
 
         @Override public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
             if (!attacker.level().isClientSide && attacker instanceof Player player && player.isShiftKeyDown()
-                    && hostile(target) && !player.getCooldowns().isOnCooldown(this)) {
+                    && ThreatPolicy.threatensParty(player, target) && !player.getCooldowns().isOnCooldown(this)) {
                 target.knockback(0.8, player.getX()-target.getX(), player.getZ()-target.getZ());
                 player.getCooldowns().addCooldown(this, 60);
                 player.level().playSound(null, target.blockPosition(), SoundEvents.IRON_GOLEM_ATTACK, SoundSource.PLAYERS, 0.45f, 0.8f);

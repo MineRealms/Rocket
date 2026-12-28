@@ -1,0 +1,12 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": [
+    "immersiveastra:barnarda_c_seep"
+  ],
+  "spawners": {
+    "type": "immersiveastra:outer_spore",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

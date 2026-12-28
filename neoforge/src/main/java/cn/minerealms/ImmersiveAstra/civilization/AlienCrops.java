@@ -56,10 +56,11 @@ public final class AlienCrops {
             case MARTIAN -> new NpcFarm.Profile(List.of(block("martian_lantern_crop"), block("martian_tuber_crop")),
                     block("martian_salt_marl").defaultBlockState(),
                     soil -> soil.is(block("martian_salt_marl")) || soil.is(block("martian_hydroponic_bed")));
-            case PROXIMA -> new NpcFarm.Profile(List.of(block("proxima_dusk_briar"), block("proxima_frost_colony")),
+            case PROXIMA, PROXIMA_FUNGI -> new NpcFarm.Profile(List.of(block("proxima_dusk_briar"), block("proxima_frost_colony")),
                     Blocks.ROOTED_DIRT.defaultBlockState(), soil -> soil.is(Blocks.ROOTED_DIRT));
             case VENUS, VENUS_CHOIR -> planters(SULFUR_CRESS);
             case MERCURY -> planters(PRISM_GRAIN);
+            case EUROPA -> planters(ICELEAF);
         };
     }
 

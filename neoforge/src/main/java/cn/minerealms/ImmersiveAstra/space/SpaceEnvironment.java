@@ -70,7 +70,8 @@ public final class SpaceEnvironment {
         if (thawable(state) && climate == Regime.HOT) {
             return level.dimensionType().ultraWarm() ? Blocks.AIR.defaultBlockState() : Blocks.WATER.defaultBlockState();
         }
-        boolean freezes = state.is(Blocks.WATER) && climate != Regime.HOT && (orbit || climate == Regime.COLD);
+        boolean freezes = state.is(Blocks.WATER) && climate != Regime.HOT && (orbit || climate == Regime.COLD)
+                && !cn.minerealms.ImmersiveAstra.frontier.europa.Europa.inOcean(level, pos.getY());
         boolean vacuumSensitive = orbit && !state.is(Blocks.WATER) && sensitive(state);
         return (freezes || vacuumSensitive) && !SpaceFields.heated(level, pos) ? coldState(state) : state;
     }
@@ -151,6 +152,8 @@ public final class SpaceEnvironment {
             var section = chunk.getSection(index);
             if (!section.maybeHas(state -> scans(state, orbit, climate))) continue;
             int minY = chunk.getSectionYFromSectionIndex(index) << 4;
+            if (climate == Regime.COLD && !orbit
+                    && cn.minerealms.ImmersiveAstra.frontier.europa.Europa.inOcean(level, minY + 15)) continue;
             for (int cell = index == progress.section() ? progress.cell() : 0; cell < 4096; cell++) {
                 if (inspected == READ_BUDGET || changed == CHANGE_BUDGET) {
                     ACTIVE_SCANS.put(level, new ScanProgress(progress.chunk(), index, cell));

@@ -128,7 +128,7 @@ public final class FrontierGearTests {
     }
 
     @GameTest(template = "drift_empty", batch = "solar_turret")
-    public static void turretFiresAtMonstersWithStoredPower(GameTestHelper test) {
+    public static void turretDefendsItsOwnerWithStoredPower(GameTestHelper test) {
         floor(test);
         var level = test.getLevel();
         var pos = test.absolutePos(new BlockPos(4, 3, 3));
@@ -138,10 +138,11 @@ public final class FrontierGearTests {
         data.putInt("Charge", 10);
         data.putInt("Powder", 1);
         turret.load(data);
-        var mob = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(8, 3, 3));
-        float health = mob.getHealth();
-        test.succeedWhen(() -> test.assertTrue(mob.getHealth() < health && mob.getRemainingFireTicks() > 0
-                && turret.saveWithoutMetadata().getInt("Powder") == 0, "Turret did not use a powder charge against the visible monster"));
+        var owner = new net.minecraftforge.common.util.FakePlayer(level,
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "TurretOwner"));
+        turret.setOwner(owner);
+        cn.minerealms.ImmersiveAstra.civilization.ThreatPolicyChecks.solarTurret(test, owner,
+                () -> turret.saveWithoutMetadata().getInt("Powder"));
     }
 
     private static void floor(GameTestHelper test) {

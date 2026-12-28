@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.client.workflow;
 
 import cn.minerealms.ImmersiveAstra.freight.FreightFilter;
+import cn.minerealms.ImmersiveAstra.workflow.WorkflowNodes;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -89,7 +90,7 @@ final class WorkflowInspector {
         int x = left(), y = row.top();
         String key = row.key(), kind = row.kind();
         String data = value == null ? "" : !value.isJsonPrimitive() || kind.equals("json") ? value.toString() : value.getAsString();
-        if (isAsset(kind) || kind.equals("milestone") || kind.equals("pipe_metric")) {
+        if (isAsset(kind) || kind.equals("milestone") || kind.equals("metric") || kind.equals("pipe_metric")) {
             List<WorkflowPicker.Choice> choices = choices(kind);
             String display = choices.stream().filter(option -> option.value().equals(data))
                     .map(WorkflowPicker.Choice::name).findFirst().orElse(data);
@@ -167,6 +168,11 @@ final class WorkflowInspector {
                 new WorkflowPicker.Choice("partial", screen.tr("milestone.partial")),
                 new WorkflowPicker.Choice("received", screen.tr("milestone.received")),
                 new WorkflowPicker.Choice("complete", screen.tr("milestone.complete")));
+        if (kind.equals("metric")) {
+            return WorkflowNodes.METRICS.stream().map(key -> new WorkflowPicker.Choice(key,
+                    key.startsWith("env_") ? Component.translatable("ia.board." + key).getString()
+                            : screen.tr("metric." + key))).toList();
+        }
         if (kind.equals("pipe_metric")) {
             return List.of("connected", "accepted_in", "accepted_out", "rate_in", "rate_out", "fluid_stored", "voltage", "amperage",
                             "peak_voltage", "peak_amperage").stream()
@@ -186,7 +192,7 @@ final class WorkflowInspector {
     }
 
     static boolean isAsset(String kind) {
-        return Set.of("asset", "pad", "station", "location", "route", "signal", "elevator", "bus", "pipe", "gate").contains(kind);
+        return Set.of("asset", "pad", "station", "location", "route", "signal", "elevator", "bus", "machine", "pipe", "gate").contains(kind);
     }
 
     private static String selector(JsonObject params, String key) {

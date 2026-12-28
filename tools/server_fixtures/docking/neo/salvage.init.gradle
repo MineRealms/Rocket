@@ -55,6 +55,7 @@ allprojects { p ->
                     new File(root, 'tools/server_fixtures/docking/java/audit/VesselWorkAudit.java'),
                     new File(root, 'tools/server_fixtures/docking/java/audit/AsteroidMeshAudit.java'))
             task.source(generated, new File(root, 'tools/server_fixtures/docking/java/audit/CatalogAudit.java'),
+                    new File(root, 'tools/server_fixtures/docking/java/audit/EnvoyAudit.java'),
                     new File(root, 'tools/server_fixtures/docking/java/audit/TerrainAudit.java'),
                     new File(root, 'tools/server_fixtures/docking/java/audit/SalvageStress.java'),
                     new File(root, 'tools/server_fixtures/docking/java/audit/NaturalFragmentAudit.java'),

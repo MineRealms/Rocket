@@ -1,0 +1,12 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": [
+    "immersiveastra:ganymede_aurora_belt"
+  ],
+  "spawners": {
+    "type": "immersiveastra:outer_leech",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

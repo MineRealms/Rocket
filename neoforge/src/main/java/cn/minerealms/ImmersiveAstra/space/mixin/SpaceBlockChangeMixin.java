@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.space.mixin;
 
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import cn.minerealms.ImmersiveAstra.space.SpaceEnvironment;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -17,6 +18,10 @@ abstract class SpaceBlockChangeMixin {
     private void astra$coldBlockState(BlockPos pos, BlockState state, int flags, int recursionLimit,
                                       CallbackInfoReturnable<Boolean> info) {
         Level level = (Level) (Object) this;
+        if (ExchangeLaw.protectedBlock(level, pos)) {
+            info.setReturnValue(false);
+            return;
+        }
         if (level.isClientSide && !SpaceEnvironment.inSpace(level)) return;
         BlockState replacement = SpaceEnvironment.climateState(level, pos, state);
         if (replacement == state) return;

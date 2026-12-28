@@ -24,6 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -33,10 +34,12 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = IA.MODID)
-final class MindController extends Item {
+public final class MindController extends Item {
     private static final int CONTROL_TICKS = 160;
     static final int COOLDOWN = 300;
-    private static final String CONTROL_UNTIL = "immersiveastra:mind_control_until";
+    static final String CONTROL_UNTIL = "immersiveastra:mind_control_until";
+    private static final String CONTROL_OWNER = "immersiveastra:mind_control_owner";
+    private static final String CONTROL_NO_AI = "immersiveastra:mind_control_no_ai";
     private static final WeakHashMap<Mob, Control> CONTROLS = new WeakHashMap<>();
 
     private static final class Control {
@@ -45,10 +48,10 @@ final class MindController extends Item {
         final boolean hadNoAi;
         UUID chosen;
 
-        Control(Mob mob, UUID owner) {
+        Control(UUID owner, long expires, boolean hadNoAi) {
             this.owner = owner;
-            expires = mob.level().getGameTime() + CONTROL_TICKS;
-            hadNoAi = mob.isNoAi();
+            this.expires = expires;
+            this.hadNoAi = hadNoAi;
         }
     }
 
@@ -58,7 +61,12 @@ final class MindController extends Item {
         lines.add(Component.translatable("proxima.immersiveastra.control_hint"));
     }
 
-    static boolean controlled(Mob mob) { return !mob.level().isClientSide && CONTROLS.containsKey(mob); }
+    public static boolean controlled(Mob mob) { return !mob.level().isClientSide && CONTROLS.containsKey(mob); }
+
+    /** Preserve protection across a reload until the original command expires. */
+    public static boolean protectedByControl(Mob mob) {
+        return controlled(mob) || mob.getPersistentData().getLong(CONTROL_UNTIL) > mob.level().getGameTime();
+    }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void interact(PlayerInteractEvent.EntityInteract event) {
@@ -79,16 +87,40 @@ final class MindController extends Item {
         if (mob instanceof cn.minerealms.ImmersiveAstra.frontier.raid.Pursuer) return false;
         if (!mob.isAlive() || mob.level() != player.level() || !player.hasLineOfSight(mob)
                 || mob.distanceToSqr(player) > 36 || hired(mob) || CONTROLS.containsKey(mob)) return false;
-        var control = new Control(mob, player.getUUID());
-        CONTROLS.put(mob, control);
-        mob.getPersistentData().putLong(CONTROL_UNTIL, control.expires);
-        mob.setNoAi(false);
-        mob.setTarget(null);
-        mob.getNavigation().stop();
-        mob.goalSelector.addGoal(-1, new Compulsion(mob, control));
+        var control = new Control(player.getUUID(), mob.level().getGameTime() + CONTROL_TICKS, mob.isNoAi());
+        var data = mob.getPersistentData();
+        data.putLong(CONTROL_UNTIL, control.expires);
+        data.putUUID(CONTROL_OWNER, control.owner);
+        data.putBoolean(CONTROL_NO_AI, control.hadNoAi);
+        install(mob, control);
         var server = player.serverLevel();
         server.sendParticles(ParticleTypes.ENCHANT, mob.getX(), mob.getY(.6), mob.getZ(), 18, .35, .5, .35, .15);
         return true;
+    }
+
+    private static void install(Mob mob, Control control) {
+        CONTROLS.put(mob, control);
+        mob.setNoAi(false);
+        if (mob.getTarget() != null) mob.setTarget(null);
+        mob.getNavigation().stop();
+        mob.goalSelector.addGoal(-1, new Compulsion(mob, control));
+    }
+
+    @SubscribeEvent
+    public static void rejoin(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide || !(event.getEntity() instanceof Mob mob)) return;
+        var data = mob.getPersistentData();
+        if (!data.contains(CONTROL_UNTIL)) return;
+        long expires = data.getLong(CONTROL_UNTIL);
+        // Older saves only recorded a deadline. Never guess an unknown original AI state.
+        boolean noAi = data.contains(CONTROL_NO_AI) ? data.getBoolean(CONTROL_NO_AI) : mob.isNoAi();
+        if (expires <= event.getLevel().getGameTime() || !data.hasUUID(CONTROL_OWNER) || !mob.isAlive()
+                || mob instanceof cn.minerealms.ImmersiveAstra.frontier.raid.Pursuer || hired(mob)) {
+            release(mob, noAi);
+        } else if (!controlled(mob)) {
+            // A reloaded entity has a new identity and no runtime goals from the previous chunk.
+            install(mob, new Control(data.getUUID(CONTROL_OWNER), expires, noAi));
+        }
     }
 
     private static boolean hired(Mob mob) {
@@ -120,12 +152,19 @@ final class MindController extends Item {
         if (!(event.getEntity() instanceof Mob mob) || !controlled(mob)) return;
         var control = CONTROLS.get(mob);
         if (mob.isAlive() && mob.level().getGameTime() < control.expires) return;
+        release(mob, control.hadNoAi);
+    }
+
+    private static void release(Mob mob, boolean noAi) {
         CONTROLS.remove(mob);
-        mob.getPersistentData().remove(CONTROL_UNTIL);
+        var data = mob.getPersistentData();
+        data.remove(CONTROL_UNTIL);
+        data.remove(CONTROL_OWNER);
+        data.remove(CONTROL_NO_AI);
         mob.goalSelector.removeAllGoals(goal -> goal instanceof Compulsion);
         mob.setTarget(null);
         mob.getNavigation().stop();
-        mob.setNoAi(control.hadNoAi);
+        mob.setNoAi(noAi);
     }
 
     private static final class Compulsion extends Goal {

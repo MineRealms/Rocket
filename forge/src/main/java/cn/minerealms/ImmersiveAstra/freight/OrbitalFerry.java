@@ -42,6 +42,15 @@ public final class OrbitalFerry extends Entity {
     private boolean releasing;
     private UUID pilot;
     private UUID secondSeat;
+    public void delegation(UUID captain, String from, String to, int ticks, boolean inbound) {
+        originBody = from;
+        destinationBody = to;
+        engine(1);
+        entityData.set(DURATION, ticks);
+        arriving = inbound;
+        leg(captain, 0);
+    }
+
     public void expedition(UUID captain, UUID passenger, int grade, int ticks, boolean returning, boolean inbound, int clock) {
         route(returning ? "asteroid_belt" : "earth", returning ? "earth" : "asteroid_belt", grade);
         entityData.set(DURATION,ticks);

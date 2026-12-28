@@ -21,6 +21,8 @@ import java.util.Map;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import cn.minerealms.ImmersiveAstra.frontier.europa.Europa;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
@@ -141,7 +143,7 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         }
     }
 
-    private static boolean wearsHeatProtection(Player player) {
+    private static boolean wearsHeatProtection(LivingEntity player) {
         return player.getItemBySlot(EquipmentSlot.CHEST).is(HEAT_PROTECTION);
     }
 
@@ -181,7 +183,24 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         else freeze(player);
     }
 
-    private static void freeze(ServerPlayer player) {
+    public static void tickExposedResident(LivingEntity resident) {
+        if (!(resident.level() instanceof ServerLevel) || resident.tickCount % 10 != 0) return;
+        var level = resident.level();
+        var suit = resident.getItemBySlot(EquipmentSlot.CHEST);
+        if (SpaceEnvironment.inSpace(level)) {
+            if (!suit.is(COLD_PROTECTION) && !suit.is(ORBITAL_INSULATION) && !(suit.getItem() instanceof EvaSuitItem)
+                    && !SpaceFields.heated(level, resident.blockPosition())) freeze(resident);
+            return;
+        }
+        var profile = profiles.get(level.dimension().location());
+        var regime = profile == null ? waterClimate(level) : profile.regime();
+        if (regime == Regime.TEMPERATE || !exposed(resident, profile)) return;
+        if (regime == Regime.HOT && !wearsHeatProtection(resident)) resident.igniteForSeconds(2);
+        if (regime == Regime.COLD && !suit.is(COLD_PROTECTION) && !SpaceFields.heated(level, resident.blockPosition()))
+            freeze(resident);
+    }
+
+    private static void freeze(LivingEntity player) {
         player.setTicksFrozen(Math.max(player.getTicksFrozen(), player.getTicksRequiredToFreeze() + 20));
     }
 
@@ -190,7 +209,9 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
                 || player.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin()
                 || player.getVehicle() instanceof ElevatorCabinEntity cabin && !cabin.cargo()
                 || player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry && !ferry.freighter()
-                || StationSystems.breathable(player.serverLevel(), player.blockPosition());
+                || StationSystems.breathable(player.serverLevel(), player.blockPosition())
+                || player.level().dimension().equals(Europa.DIMENSION)
+                    && Europa.dryHabitat(player.serverLevel(), BlockPos.containing(player.getEyePosition()));
     }
 
     private static boolean sheltered(ServerPlayer player) {
@@ -200,10 +221,16 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         return climate != null && climate.temperate() && (climate.active() || climate.pressure() > 10);
     }
 
-    private static boolean exposed(ServerPlayer player, Profile profile) {
-        if (profile.shelterDepth() == 0) return true;
+    private static boolean exposed(LivingEntity player, Profile profile) {
         var pos = player.blockPosition();
-        var level = player.serverLevel();
+        var level = (ServerLevel)player.level();
+        if (!(player instanceof ServerPlayer)) {
+            if (StationSystems.breathable(level, pos) || (level.dimension().equals(Europa.DIMENSION)
+                    && Europa.dryHabitat(level, BlockPos.containing(player.getEyePosition())))) return false;
+            var climate = Habitats.local(level, pos);
+            if (climate != null && climate.temperate() && (climate.active() || climate.pressure() > 10)) return false;
+        }
+        if (profile == null || profile.shelterDepth() == 0) return true;
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ())
                 - player.getEyeY() < profile.shelterDepth();
     }

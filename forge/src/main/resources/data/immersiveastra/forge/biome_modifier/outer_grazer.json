@@ -1,0 +1,13 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": [
+    "immersiveastra:titan_methane_basin",
+    "immersiveastra:titan_dunes"
+  ],
+  "spawners": {
+    "type": "immersiveastra:outer_grazer",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 2
+  }
+}

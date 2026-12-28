@@ -1,8 +1,10 @@
 package cn.minerealms.ImmersiveAstra.frontier.proxima;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -105,8 +107,36 @@ public final class ProximaColonyTests {
         var ant = test.spawn(ProximaFrontier.ANT_SCOUT.get(), new BlockPos(4, 3, 5));
         var fungi = test.spawn(ProximaFrontier.FUNGAL_GUARD.get(), new BlockPos(7, 3, 5));
         test.assertTrue(ant.recognizesEnemy(fungi) && fungi.recognizesEnemy(ant), "The colonies did not recognize their rival");
-        test.succeedWhen(() -> test.assertTrue(fungi.getTarget() == ant && ant.getTarget() == fungi
-                && ant.hasEffect(MobEffects.BLINDNESS), "The rival scouts did not fight or use blinding spores"));
+        // Start inside both vision cones without assigning either combat target.
+        ant.lookAt(EntityAnchorArgument.Anchor.EYES, fungi.getEyePosition());
+        fungi.lookAt(EntityAnchorArgument.Anchor.EYES, ant.getEyePosition());
+        ant.setYBodyRot(ant.getYRot());
+        fungi.setYBodyRot(fungi.getYRot());
+        test.assertTrue(NpcCombat.canNotice(ant, fungi) && NpcCombat.canNotice(fungi, ant),
+                "The rival scouts cannot see one another at spawn");
+        test.succeedWhen(() -> {
+            test.assertTrue(ant.getTarget() == fungi, "The ant scout did not target the fungal guard");
+            test.assertTrue(fungi.getTarget() == ant, "The fungal guard did not target the ant scout");
+            test.assertTrue(ant.hasEffect(MobEffects.BLINDNESS), "The fungal guard did not blind the ant scout");
+        });
+    }
+
+    @GameTest(template = "drift_empty", batch = "defensive_targeting")
+    public static void defensiveTargeting(GameTestHelper test) {
+        floor(test);
+        var owner = visitor(test, new BlockPos(4, 3, 5));
+        var peer = new FakePlayer(test.getLevel(), new GameProfile(UUID.randomUUID(), "GuardPeer"));
+        peer.setGameMode(GameType.SURVIVAL);
+        peer.setPos(owner.position());
+        var guard = test.spawn(ProximaFrontier.FUNGAL_GUARD.get(), new BlockPos(6, 3, 6));
+        guard.setTarget(owner);
+        test.assertTrue(cn.minerealms.ImmersiveAstra.civilization.ThreatPolicy.threatensParty(owner, guard)
+                && MindController.command(owner, guard)
+                && cn.minerealms.ImmersiveAstra.civilization.ThreatPolicy.protectedMob(guard)
+                && !cn.minerealms.ImmersiveAstra.civilization.ThreatPolicy.threatensParty(owner, guard),
+                "Fungal guard stayed locked after a command took effect");
+        cn.minerealms.ImmersiveAstra.civilization.ThreatPolicyChecks.defensiveTargeting(test, owner, peer);
+        test.succeed();
     }
 
     @GameTest(template = "drift_empty", batch = "proxima_control", timeoutTicks = 220)
@@ -131,6 +161,37 @@ public final class ProximaColonyTests {
                         "The animal kept a target after the other creatures left"))
                 .thenWaitUntil(() -> test.assertTrue(!MindController.controlled(cow), "Control did not expire"))
                 .thenSucceed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "proxima_control_reload", timeoutTicks = 200)
+    public static void reloadedControlKeepsDeadlineAndRestoresNoAi(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var player = visitor(test, new BlockPos(4, 3, 5));
+        var original = test.spawn(EntityType.COW, new BlockPos(5, 3, 5));
+        original.setNoAi(true);
+        test.assertTrue(MindController.command(player, original) && !original.isNoAi(), "Control did not enable AI");
+        long deadline = original.getPersistentData().getLong(MindController.CONTROL_UNTIL);
+        var snapshot = original.saveWithoutId(new CompoundTag());
+        original.discard();
+        var resumed = EntityType.COW.create(level);
+        resumed.load(snapshot);
+        resumed.setUUID(UUID.randomUUID());
+        test.assertTrue(level.addFreshEntity(resumed) && MindController.controlled(resumed) && !resumed.isNoAi()
+                && resumed.getPersistentData().getLong(MindController.CONTROL_UNTIL) == deadline,
+                "Reload lost or extended the active command");
+        var expired = EntityType.COW.create(level);
+        expired.load(snapshot);
+        expired.setUUID(UUID.randomUUID());
+        expired.getPersistentData().putLong(MindController.CONTROL_UNTIL, level.getGameTime());
+        expired.setPos(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(9, 3, 5))));
+        test.assertTrue(level.addFreshEntity(expired) && expired.isNoAi() && !MindController.protectedByControl(expired)
+                && !expired.getPersistentData().contains(MindController.CONTROL_UNTIL),
+                "Loading after the deadline left the mob active or protected");
+        expired.discard();
+        test.succeedWhen(() -> test.assertTrue(level.getGameTime() >= deadline && !MindController.controlled(resumed)
+                && resumed.isNoAi() && !resumed.getPersistentData().contains(MindController.CONTROL_UNTIL),
+                "The resumed goal did not relinquish AI control"));
     }
 
     @GameTest(template = "drift_empty", batch = "proxima_mushroom_reward")

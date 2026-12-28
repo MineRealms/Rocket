@@ -202,6 +202,9 @@ public final class SpaceMiningMachine extends WorkableElectricMultiblockMachine 
                 return;
             }
             markLastRecipeDirty();
+            if (rig.getLevel() instanceof ServerLevel level)
+                nextScan = Math.max(nextScan,level.getGameTime()+cn.minerealms.ImmersiveAstra.environment.industry.Industry.delay(
+                        level,rig.getPos(),rig.getOwnerUUID()));
             super.onRecipeFinish();
         }
 

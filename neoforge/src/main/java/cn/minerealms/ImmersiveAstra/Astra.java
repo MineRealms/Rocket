@@ -49,6 +49,7 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.register(bus);
         cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.register(bus);
         cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.register(bus);
+        cn.minerealms.ImmersiveAstra.environment.industry.ServiceBlocks.register(bus);
         cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.register(bus);
         cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.init(bus);
         cn.minerealms.ImmersiveAstra.elevator.ElevatorSystems.init(bus);
@@ -67,6 +68,17 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.banking.Banking.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.register(bus);
+        cn.minerealms.ImmersiveAstra.frontier.europa.Europa.register(bus);
+        cn.minerealms.ImmersiveAstra.frontier.exchange.Exchange.register(bus);
+        bus.addListener((net.neoforged.fml.event.lifecycle.InterModEnqueueEvent event) -> {
+            net.neoforged.fml.InterModComms.sendTo("astrathief", "civilian_detection",
+                    () -> (java.util.function.Predicate<net.minecraft.world.entity.LivingEntity>) entity ->
+                            entity instanceof cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.Resident);
+            net.neoforged.fml.InterModComms.sendTo("astrathief", "exchange_protection",
+                    () -> (java.util.function.BiPredicate<net.minecraft.server.level.ServerLevel, net.minecraft.core.BlockPos>)
+                            cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw::protectedBlock);
+        });
+        cn.minerealms.ImmersiveAstra.frontier.raid.Raiders.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.mercury.MercuryFrontier.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.proxima.ProximaFrontier.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.luna.LunarResonance.register(bus);

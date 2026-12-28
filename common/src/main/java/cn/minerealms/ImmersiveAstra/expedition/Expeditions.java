@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.expedition;
 import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import com.mojang.brigadier.CommandDispatcher;
 import cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather;
+import cn.minerealms.ImmersiveAstra.environment.industry.Industry;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -171,6 +172,7 @@ public final class Expeditions {
         root.then(Commands.literal("scan").executes(c->{scan(c.getSource().getPlayerOrException());return 1;}));
         IaCommands.install(dispatcher);
         PlanetWeather.commands(dispatcher,root);
+        Industry.commands(dispatcher);
         BeltFlights.commands(root);
         root.then(Commands.literal("cancel").executes(c->{
             var p=c.getSource().getPlayerOrException();
@@ -272,11 +274,13 @@ public final class Expeditions {
     private static void release(UUID id,Leg leg) {
         leg.target.getChunkSource().removeRegionTicket(ARRIVAL,new ChunkPos(leg.focus),3,id);
     }
-    public static void stopped(MinecraftServer server) {PlanetWeather.stop(server); pending.remove(server); BeltTraffic.clear(server); BeltNavigation.clear(server);}
+    public static void stopped(MinecraftServer server) {cn.minerealms.ImmersiveAstra.diplomacy.Envoys.stop(server); PlanetWeather.stop(server); Industry.stop(server); pending.remove(server); BeltTraffic.clear(server); BeltNavigation.clear(server);}
 
     static void tick(MinecraftServer server) {
         cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.tick(server);
         PlanetWeather.tick(server);
+        if (server.getTickCount()%20==0) Industry.tick(server);
+        cn.minerealms.ImmersiveAstra.diplomacy.Envoys.tick(server);
         BeltTraffic.tick(server);
         BeltFlights.tick(server);
         var jobs=flights(server);

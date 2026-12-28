@@ -1,14 +1,21 @@
 package cn.minerealms.ImmersiveAstra.workflow;
 
+import cn.minerealms.ImmersiveAstra.telemetry.EnvironmentMetrics;
 import com.google.gson.JsonObject;
 import net.minecraft.nbt.CompoundTag;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** The same definitions drive palette discovery, pin validation and the interpreter. */
 public final class WorkflowNodes {
+    public static final List<String> METRICS = Stream.concat(
+            Stream.of("oxygen", "energy", "fuel", "docked", "range", "signals", "in_transit", "delivered", "trips",
+                    "altitude", "ready"), EnvironmentMetrics.KEYS.stream()).toList();
+
     private static final Map<String, Spec> NODES = new LinkedHashMap<>();
 
     public record Spec(String id, String category, String capability, String assetKind, Map<String, String> inputs,
@@ -47,7 +54,7 @@ public final class WorkflowNodes {
         define("text", "Values", "", "", "", "value:text", "value:text", "");
         define("asset", "Values", "", "", "", "asset:text", "asset:asset", "");
         define("metric", "Telemetry", "", "", "asset:text", "value:number",
-                "asset:asset,metric:text", "metric=oxygen");
+                "asset:asset,metric:metric", "metric=oxygen");
         define("stock", "Telemetry", "logistics", "station", "asset:text,item:item", "value:number",
                 "asset:station,item:item", "item=minecraft:iron_ingot");
         define("status", "Telemetry", "", "", "asset:text", "value:text",

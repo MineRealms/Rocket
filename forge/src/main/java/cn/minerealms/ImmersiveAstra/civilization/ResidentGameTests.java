@@ -1083,9 +1083,9 @@ public final class ResidentGameTests {
         floor(t);
         var level = t.getLevel();
         var site = t.absolutePos(new BlockPos(6, 3, 5));
-        var owner = t.spawn(Civilization.PORTER.get(), new BlockPos(6, 3, 6));
-        var expert = t.spawn(Civilization.ENGINEER.get(), new BlockPos(7, 3, 6));
-        var spare = t.spawn(Civilization.PORTER.get(), new BlockPos(5, 3, 6));
+        var owner = t.spawnWithNoFreeWill(Civilization.PORTER.get(), new BlockPos(6, 3, 6));
+        var expert = t.spawnWithNoFreeWill(Civilization.ENGINEER.get(), new BlockPos(7, 3, 6));
+        var spare = t.spawnWithNoFreeWill(Civilization.PORTER.get(), new BlockPos(5, 3, 6));
         var people = java.util.List.of(owner, expert, spare);
         // Explicitly drive the real workshop in a fixed order, without random goal-selector races.
         var jobs = people.stream().map(m -> new NpcEmergency(m, () -> java.util.List.of(m.residentBehavior().inventory()))
@@ -1105,12 +1105,15 @@ public final class ResidentGameTests {
                 wood.addItem(new ItemStack(Items.SPRUCE_PLANKS, 6));
                 reserve.addItem(new ItemStack(Items.SPRUCE_PLANKS, 6));
             }).thenIdle(22).thenWaitUntil(() -> {
-                // First task teaches the recipient. Thereafter the novice volunteers FIRST.
-                // On the third job the preferred worker is absent from the queue.
-                for (int i : attempt == 0 ? new int[]{0, 1} : attempt == 1 ? new int[]{0, 2, 1} : new int[]{0, 2}) {
+                // The owner checks eligibility when posting, before either volunteer polls.
+                // Position everyone first, including the busy expert who skips the third queue.
+                for (int i = 0; i < people.size(); i++) {
                     var worker = people.get(i);
                     worker.setPos(Vec3.atBottomCenterOf(site.south().offset(i == 2 ? -1 : i, 0, 0)));
                     worker.setDeltaMovement(Vec3.ZERO);
+                }
+                // First task teaches the recipient. Thereafter the novice volunteers FIRST.
+                for (int i : attempt == 0 ? new int[]{0, 1} : attempt == 1 ? new int[]{0, 2, 1} : new int[]{0, 2}) {
                     var job = jobs.get(i);
                     boolean ready = i == 0 ? !level.getBlockState(site).is(stairs.getBlock()) : jobs.get(0).isWorking();
                     if (job.isWorking() || ready && job.begin(level, site::equals, site.asLong()))
@@ -1120,10 +1123,17 @@ public final class ResidentGameTests {
                         + " " + people.stream().map(m -> m.getPersistentData().getCompound(NpcTask.KEY).toString()).toList());
             }).thenExecute(() -> {
                 boolean fallback = attempt == 2;
-                t.assertTrue((fallback ? reserve : wood).countItem(Items.SPRUCE_STAIRS) == 3
-                                && (fallback ? wood : reserve).countItem(Items.SPRUCE_PLANKS) == 6
-                                && contacts.colleague((fallback ? spare : expert).getUUID(), "MAKE") < 0,
-                        "Wrong helper, duplicate work or missing craft feedback in round " + attempt);
+                var used = fallback ? reserve : wood;
+                var idle = fallback ? wood : reserve;
+                String details = " round " + attempt + " expert=" + wood + " spare=" + reserve
+                        + " feedback=" + owner.getPersistentData().getCompound("AstraResidentLessons").getCompound("Peer")
+                        + " expert target=" + expert.getTarget();
+                t.assertTrue(used.countItem(Items.SPRUCE_STAIRS) == 3 && used.countItem(Items.SPRUCE_PLANKS) == 0,
+                        "Expected a single batch from the chosen helper," + details);
+                t.assertTrue(idle.countItem(Items.SPRUCE_PLANKS) == 6 && idle.countItem(Items.SPRUCE_STAIRS) == 0,
+                        "Other helper also crafted," + details);
+                t.assertTrue(contacts.colleague((fallback ? spare : expert).getUUID(), "MAKE") < 0,
+                        "Missing craft feedback," + details);
             });
         }
         sequence.thenSucceed();

@@ -128,9 +128,13 @@ tasks.named('processResources') {
         include 'data/immersiveastra/dimension_type/outer_*.json', 'data/immersiveastra/worldgen/noise_settings/outer_world_orbit.json'
     }
     exclude 'assets/immersiveastra/flight/**'
+    from(new File(legacy,'src/main/resources')) { include 'assets/immersiveastra_exchange/lang/*.json' }
     from(assets) {
         into 'assets/immersiveastra'
         include rootProject.file('civilization-assets.txt').readLines('UTF-8')
+        include rootProject.file('raid-assets.txt').readLines('UTF-8')
+        include '**/proxima_ant_*','**/proxima_fungal_*','**/proxima_mushroom_follower.*',
+                '**/proxima_mycelial_scepter.*','**/proxima_survey_tracker.*','**/proxima_mind_controller.*','**/europa_*'
         ['sulfur_cress', 'prism_grain', 'europan_iceleaf'].each { crop ->
             include "blockstates/${crop}_crop.json", "models/block/${crop}_crop_*.json", "models/item/${crop}.json"
         }

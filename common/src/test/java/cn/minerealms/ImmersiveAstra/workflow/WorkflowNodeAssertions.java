@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.workflow;
 
+import cn.minerealms.ImmersiveAstra.telemetry.EnvironmentMetrics;
+
 /** Pure contract checks for the node palette shared by Forge and NeoForge. */
 public final class WorkflowNodeAssertions {
     public static void main(String[] args) {
@@ -20,6 +22,19 @@ public final class WorkflowNodeAssertions {
         var machine = WorkflowNodes.find("machine_control");
         require("machine".equals(machine.assetKind()) && machine.parameters().containsKey("enabled"),
                 "machine control is bound to a machine asset and enabled input");
+        var metric = WorkflowNodes.find("metric");
+        require("metric".equals(metric.parameters().get("metric")), "metric has a searchable picker");
+        require("oxygen".equals(metric.defaults().get("metric").getAsString()), "legacy metric default is retained");
+        require(WorkflowNodes.METRICS.containsAll(EnvironmentMetrics.KEYS), "board and workflow share channels");
+        require(WorkflowNodes.METRICS.stream().distinct().count() == WorkflowNodes.METRICS.size(),
+                "one choice per channel");
+        for (String key : EnvironmentMetrics.KEYS) {
+            require(EnvironmentMetrics.value(key, 0) == 0, "zero is a valid measurement");
+            if (!key.equals("env_net")) require(EnvironmentMetrics.value(key, -1) == null, "missing " + key);
+        }
+        require(EnvironmentMetrics.value("env_net", -1) == -1, "net supply can be negative");
+        require(EnvironmentMetrics.value("env_net", Integer.MIN_VALUE) == null, "missing net supply");
+        require(EnvironmentMetrics.value("env_unknown", 0) == null, "unknown channels are unavailable");
         System.out.println("Workflow node assertions passed");
     }
 

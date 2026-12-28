@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.frontier.gear;
 
+import net.minecraft.world.level.gameevent.GameEvent;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -47,6 +48,7 @@ final class SolarLaserItem extends Item {
             CustomData.update(DataComponents.CUSTOM_DATA, laser, tag -> tag.putInt(CHARGE, charge(laser) - 1));
             player.getInventory().setChanged();
         }
+        level.gameEvent(GameEvent.PROJECTILE_SHOOT, player.position(), GameEvent.Context.of(player));
         var from = player.getEyePosition();
         var hit = SolarBeam.trace(server, player, from, from.add(player.getLookAngle().scale(32)));
         SolarBeam.fire(server, from, hit, server.damageSources().playerAttack(player), player);

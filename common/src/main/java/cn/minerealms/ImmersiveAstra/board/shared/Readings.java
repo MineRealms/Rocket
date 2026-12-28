@@ -14,8 +14,16 @@ public final class Readings {
 
     private Readings(Set<String> selected) { this.selected = selected; }
 
+    public boolean wants(String key) {
+        return values.size() < 256 && (selected == null || selected.contains(key));
+    }
+
+    public boolean wantsSource(UUID id) {
+        return values.size() < 256 && (selected == null || selected.stream().anyMatch(key -> key.endsWith(":" + id)));
+    }
+
     public void add(String key, String name, double value) {
-        if (values.size() >= 256 || selected != null && !selected.contains(key) || !Double.isFinite(value)) return;
+        if (!wants(key) || !Double.isFinite(value)) return;
         var entry = new CompoundTag();
         entry.putString("name",name.substring(0,Math.min(64,name.length())));
         entry.putLong("v",Math.round(value));
@@ -54,6 +62,7 @@ public final class Readings {
         if (allowed == null) return out.values;
         out.add("center:online","IA",1);
         WhiteboardProbe.collect(out,player,ledger,machine,allowed);
+        EnvironmentTelemetry.collect(out,player.server,ledger,machine,id,player.getUUID());
         cn.minerealms.ImmersiveAstra.belt.salvage.Salvage.readings(out,player.server,allowed);
         for (var route : FreightData.get(player.server).displayViews(player.server,allowed,player.getUUID())) {
             out.add("pending:"+route.id(),route.name(),route.pending());

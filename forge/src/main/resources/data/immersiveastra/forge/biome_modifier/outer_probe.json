@@ -1,0 +1,13 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": [
+    "immersiveastra:pluto_ridges",
+    "immersiveastra:pluto_nitrogen_flats"
+  ],
+  "spawners": {
+    "type": "immersiveastra:outer_probe",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}
