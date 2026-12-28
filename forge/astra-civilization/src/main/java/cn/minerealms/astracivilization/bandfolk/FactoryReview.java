@@ -138,6 +138,10 @@ final class FactoryReview {
             if (task.contains("SupplyChain")) text.add("最近核查 "+task.getString("SupplyChain"));
             if (task.contains("Apprentice")) text.add("现场带教 "+task.getString("Apprentice"));
             if (task.contains("PowerPlan")) text.add("供电决策 "+task.getString("PowerPlan"));
+            var lot=task.getCompound("Industrial").getCompound("Lot");
+            if (lot.contains("Forecast")) text.add(lot.getString("Forecast"));
+            if (lot.contains("Flow")) text.add(lot.getString("Flow"));
+            if (task.contains("BatchEvidence")) text.add("工序核对 "+task.getString("BatchEvidence"));
             if (task.contains("PowerProof") && Response.gt()) {
                 String reading=PowerProof.report(task);
                 if (!reading.isEmpty()) text.add(reading);

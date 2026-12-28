@@ -252,14 +252,14 @@ final class ProcessPlanner {
             if (!(entry.content instanceof Ingredient ingredient)) return null;
             if (entry.chance==0) {
                 if (p.circuit.isEmpty() || !ingredient.test(p.circuit)) {
-                    inquiry.fixed(p,r,ingredient,FactoryOffice.minimum(w,p,eu));
+                    inquiry.fixed(p,r,ingredient,FactoryOffice.minimum(w,p,eu),stock);
                     if (faults.size()<16) faults.add(p.key+" "+r.id+" 的电路或固定催化剂不匹配");
                     return null;
                 }
             } else if (entry.chance!=entry.maxChance || p.inputs.isEmpty()) return null;
             else ingredients.add(ingredient);
         }
-        if (p.energy<FactoryOffice.minimum(w,p,eu)) { inquiry.low(p,r,FactoryOffice.minimum(w,p,eu)); starved=p; faults.add(p.key+" 缺电 "+p.energy+"/"+FactoryOffice.minimum(w,p,eu)+" EU"); return null; }
+        if (p.energy<FactoryOffice.minimum(w,p,eu)) { inquiry.low(p,r,FactoryOffice.minimum(w,p,eu),stock); starved=p; faults.add(p.key+" 缺电 "+p.energy+"/"+FactoryOffice.minimum(w,p,eu)+" EU"); return null; }
         // Constrained inputs first so that a broad tag doesn't take a unique material.
         ingredients.sort(Comparator.comparingInt(i->i.getItems().length));
         var free=stock.stream().mapToInt(Stock::amount).toArray();
@@ -306,6 +306,8 @@ final class ProcessPlanner {
         double useful=FactoryReview.usefulYield(expected,quantity);
         double cost=(r.duration+overhead+risk+learned+FactoryOffice.delay(w,p,r.duration)+base/64+Math.max(0,base-p.energy)/8+scarcity+rows.size()*12
                 +CrewBrain.route(w.hand,p.at))/useful;
+        var estimate=FactoryOutlook.estimate(rows,quantity,expected,eu,r.duration,p.energy);
+        cost+=estimate.effort();
         StringJoiner partners=new StringJoiner("、");
         for (var raw:rows) {
             var row=(CompoundTag)raw;
@@ -374,6 +376,7 @@ final class ProcessPlanner {
             }
             if (!lot.contains("Carrier")) { faults.add("缺能装 "+carry+" mB 的空桶或储液单元"); return null; }
         }
+        FactoryOutlook.plan(lot,estimate);
         lot.putLongArray("Locks",p.locks.stream().mapToLong(Long::longValue).toArray());
         lot.putInt("Depth",path.size());
         lot.putString("Key",p.key);

@@ -1,6 +1,9 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
 import cn.minerealms.ImmersiveAstra.Astra;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -12,15 +15,15 @@ import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 @EventBusSubscriber(modid = Astra.MOD_ID, value = Dist.CLIENT)
 public final class VenusRenderers {
@@ -110,16 +113,42 @@ public final class VenusRenderers {
     }
 
     private static final class ResidentModel extends HumanoidModel<VenusResident> {
+        private final AlienFace acting = new AlienFace();
+
         ResidentModel() {
             super(LayerDefinition.create(mesh(), 64, 64).bakeRoot());
+            acting.bind(AlienFace.Style.VENUS, VenusContent.id("textures/entity/venus_resident.png"));
+        }
+
+        @Override public void setupAnim(VenusResident mob, float swing, float amount, float age, float yaw, float pitch) {
+            body.resetPose();
+            rightArm.resetPose();
+            leftArm.resetPose();
+            super.setupAnim(mob, swing, amount, age, yaw, pitch);
+            acting.apply(mob, age, head, body, rightArm, leftArm, attackTime > 0 || AlienFace.busy(mob));
+            hat.copyFrom(head);
+        }
+
+        @Override public void renderToBuffer(PoseStack stack, VertexConsumer out, int light, int overlay,
+                                              int color) {
+            super.renderToBuffer(stack, out, light, overlay, color);
+            if (young) {
+                // Match the head transform of HumanoidModel.
+                stack.pushPose();
+                stack.scale(.75f, .75f, .75f);
+                stack.translate(0, 1, 0);
+            }
+            acting.draw(stack, out, light, overlay, color);
+            if (young) stack.popPose();
         }
 
         private static MeshDefinition mesh() {
             var mesh = HumanoidModel.createMesh(CubeDeformation.NONE, 0);
             var root = mesh.getRoot();
             root.addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO);
+            // Leave a quarter unit below the outer armor shell for the visor pixels.
             root.addOrReplaceChild("head", CubeListBuilder.create().texOffs(0, 0).addBox(-4, -8, -4, 8, 8, 8)
-                    .texOffs(32, 0).addBox(-5, -6, -5, 10, 3, 2), PartPose.ZERO);
+                    .texOffs(32, 0).addBox(-5, -6, -4.75f, 10, 3, 2), PartPose.ZERO);
             root.addOrReplaceChild("body", CubeListBuilder.create().texOffs(0, 18).addBox(-4, 0, -3, 8, 12, 6)
                     .texOffs(30, 18).addBox(-5, 0, -4, 10, 3, 8), PartPose.ZERO);
             root.addOrReplaceChild("right_arm", CubeListBuilder.create().texOffs(32, 35)

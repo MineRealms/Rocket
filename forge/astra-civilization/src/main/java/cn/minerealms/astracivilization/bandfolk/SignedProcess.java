@@ -1,9 +1,13 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcRehearsal;
 import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidUtil;
 
 /**
  * A checked delivery is evidence for that exact recipe at those exact ports.
@@ -43,6 +47,38 @@ final class SignedProcess {
         return true;
     }
 
+    private static String liquid(FluidStack fluid) {
+        if (fluid==null || fluid.isEmpty()) return "";
+        var id=new FluidStack(fluid,1).writeToNBT(new CompoundTag()).toString();
+        return id.length()>380?"":"mB/"+id;
+    }
+
+    // Record supplied amounts, not theoretical yields. A returnable cell is
+    // never considered feedstock. Keep tagged fluids and solids disjoint.
+    static void manifest(CompoundTag note,CompoundTag lot,String product) {
+        if (product.isEmpty()) return;
+        var parts=new CompoundTag();
+        for (var raw:lot.getList("Rows",10)) {
+            var row=(CompoundTag)raw;
+            if (row.getBoolean("Carrier") || row.contains("Recycle")) continue;
+            var stack=ItemStack.of(row);
+            String key=MethodTrial.material(stack);
+            int n=row.getInt("Qty");
+            if (row.contains("mB")) {
+                var fluid=FluidUtil.getFluidContained(stack).orElse(FluidStack.EMPTY);
+                key=liquid(fluid);
+                n=row.getInt("mB");
+                if (fluid.getAmount()!=n || row.getInt("Qty")!=1) return;
+            }
+            if (key.isEmpty() || n<1 || n>Integer.MAX_VALUE-parts.getInt(key)) return;
+            parts.putInt(key,parts.getInt(key)+n);
+        }
+        if (!parts.isEmpty()) {
+            note.put("Debit",parts);
+            note.putString("Made",product);
+        }
+    }
+
     static void begin(CrewOrder w,CompoundTag lot) {
         if (w.job.contains("Trial") || !w.job.hasUUID("Id") || !w.job.hasUUID("Issuer") || !w.job.getBoolean("Active")
                 || !CrewOrder.matches(w.job,"A",w.hand.getUUID()) || !lot.contains("Ports")) return;
@@ -51,7 +87,8 @@ final class SignedProcess {
         var rows=lot.getList("Rows",10);
         boolean fluid=lot.contains("Reagent") || lot.contains("CarryMB");
         for (var raw:rows) if (((CompoundTag)raw).contains("mB")) fluid=true;
-        if (!fluid && !(port.machine instanceof WorkableElectricMultiblockMachine)) return;
+        if (!fluid && !(port.machine instanceof WorkableElectricMultiblockMachine)
+                && rows.size()<2 && lot.getInt("Depth")<2 && !w.job.contains(JOURNAL)) return;
         var scopes=new CompoundTag();
         if (!stamp(w,scopes,port.key) || !stamp(w,scopes,"仓库")
                 || !stamp(w,scopes,w.job.contains("Tank")?w.job.getString("Tank"):"交付箱")) return;
@@ -71,6 +108,7 @@ final class SignedProcess {
         String form=arrangement(w,port);
         if (!form.isEmpty() && form.length()<=1024) note.putString("Arrangement",form);
         note.putBoolean("Fluid",lot.contains("CarryMB"));
+        manifest(note,lot,lot.contains("CarryMB")?liquid(FluidDelivery.outputKind(w,lot)):MethodTrial.material(ItemStack.of(lot.getCompound("Goal"))));
         note.putLong("Start",w.now);
         lot.put(BATCH,note);
     }
@@ -94,6 +132,8 @@ final class SignedProcess {
         if (!lot.contains(BATCH)) return;
         var note=lot.getCompound(BATCH);
         lot.remove(BATCH);
+        if (cause==TeachingEvidence.Cause.METHOD && lot.hasUUID("Ticket") && lot.getBoolean("Sent"))
+            feedback(w,note,false);
         if (cause!=TeachingEvidence.Cause.PASS || !lot.getBoolean("Checked") || !lot.hasUUID("Ticket")
                 || !lot.getBoolean("Sent") || lot.getInt("Actual")<=0 || !w.job.getBoolean("Active")
                 || !w.job.hasUUID("Id") || !w.job.getUUID("Id").equals(note.getUUID("Order"))
@@ -105,10 +145,26 @@ final class SignedProcess {
         }
         note.putUUID("Ticket",lot.getUUID("Ticket"));
         note.putInt("Actual",lot.getInt("Actual"));
+        note.putInt("Amount",lot.getInt("Actual"));
         note.putLong("End",w.now);
         if (book.size()>=CAP) book.remove(0);
+        int links=NpcRehearsal.parents(book,note);
+        if (links>0) note.putInt("InputsSeen",links);
         book.add(note);
         w.job.put(JOURNAL,book);
+        feedback(w,note,true);
+    }
+
+    private static void feedback(CrewOrder w,CompoundTag note,boolean success) {
+        var skills=w.hand.getPersistentData().getCompound(FieldTeaching.SKILLS);
+        var entry=skills.getCompound(SKILL).getCompound(note.getString("Key")+"/"+note.getString("Recipe"));
+        if (entry.isEmpty() || !skills.hasUUID("Team") || !w.band.commander.equals(skills.getUUID("Team"))
+                || !note.getCompound("Scopes").equals(entry.getCompound("Scopes"))
+                || !note.getString("Ports").equals(entry.getString("Ports"))
+                || !note.getString("Setup").equals(entry.getString("Setup"))
+                || !note.getString("Definition").equals(entry.getString("Definition"))
+                || !entry.hasUUID("Teacher") || !w.band.canManage(entry.getUUID("Teacher"))) return;
+        NpcRehearsal.trial(entry,"Repeat",w.now,success);
     }
 
     static String confirm(ServerPlayer p,BandData.Band b,HandEntity h) {
@@ -123,7 +179,7 @@ final class SignedProcess {
             return "只接受本人下达并由这位主办正式完成的订单，需在主办身边复核";
         if (job.getBoolean("SignedTaught")) return "这张订单已经签收教学，不能重复使用";
         var observations=job.getList(JOURNAL,10);
-        if (observations.isEmpty()) return "未找到可复核的多方块或流体实收记录，试车请用 教学 试车";
+        if (observations.isEmpty()) return "未找到可复核的多级、合流、多方块或流体实收记录，试车请用 教学 试车";
         var old=h.getPersistentData().getCompound(FieldTeaching.SKILLS);
         var skills=old.hasUUID("Team") && b.commander.equals(old.getUUID("Team"))?old.copy():new CompoundTag();
         skills.putUUID("Team",b.commander);
@@ -151,7 +207,8 @@ final class SignedProcess {
 
     private static String describe(CompoundTag note) {
         return note.getString("Key")+" "+note.getString("Recipe")+" 实收 "+note.getInt("Actual")
-                +(note.getBoolean("Fluid")?" mB":" 件")+"，历时 "+Math.max(1,note.getLong("End")-note.getLong("Start"))+" 刻";
+                +(note.getBoolean("Fluid")?" mB":" 件")+"，历时 "+Math.max(1,note.getLong("End")-note.getLong("Start"))+" 刻"
+                +(note.getInt("InputsSeen")>0?"，可对应 "+note.getInt("InputsSeen")+" 种前道实收物资":"");
     }
 
     static String summary(HandEntity h,BandData.Band b) {
@@ -177,7 +234,13 @@ final class SignedProcess {
         var key=p.key+"/"+recipe;
         if (book.contains(key)) {
             var note=book.getCompound(key);
-            return valid(w,p,recipe,note)?-Math.max(.5,4.0/(1+Math.max(0,note.getLong("End")-note.getLong("Start"))/600.0)):0;
+            if (!valid(w,p,recipe,note)) return 0;
+            double confidence=NpcRehearsal.confidence(note,"Repeat",w.now);
+            if (confidence==0) return 0;
+            // A completed earlier run of the original lesson alone cannot
+            // justify continuation. Match fresh receipts for this active job.
+            int links=note.getInt("InputsSeen")>0 ? NpcRehearsal.parents(w.job.getList(JOURNAL,10),note):0;
+            return -confidence*(Math.min(2,links)+Math.max(.5,4.0/(1+Math.max(0,note.getLong("End")-note.getLong("Start"))/600.0)));
         }
         // A signed order is already first-hand practice. Retain the original
         // permission scope and compare only a live, independently opened port.
@@ -198,7 +261,7 @@ final class SignedProcess {
             var sheet=WetDesignGT.describe(live);
             if (!sheet.solids().isEmpty() && dest.inputs.isEmpty() || !sheet.feeds().isEmpty() && dest.sources.isEmpty()
                     || sheet.products().size()>dest.itemOutputs() || !sheet.drains().isEmpty() && dest.drains.isEmpty()) continue;
-            return -.4;
+            return -.4*NpcRehearsal.confidence(note,"Repeat",w.now);
         }
         return 0;
     }

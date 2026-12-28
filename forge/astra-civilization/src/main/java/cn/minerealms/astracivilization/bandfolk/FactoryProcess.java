@@ -15,20 +15,7 @@ final class FactoryProcess {
     // Server thread only. Share the planning budget across dimensions. A deferred
     // visit retains its survey, never a claim to any of the stock it observed.
     private static final java.util.Map<net.minecraft.server.MinecraftServer, Window> WINDOWS = new java.util.WeakHashMap<>();
-    static final class Window {
-        private int tick, attempts;
-        private long start;
-        boolean admit(int current,long nanos) {
-            if (attempts==0 || current!=tick) {
-                tick=current;
-                start=nanos;
-                attempts=0;
-            }
-            if (attempts>=2 || nanos-start>=2_000_000L) return false;
-            attempts++;
-            return true;
-        }
-    }
+    static final class Window extends FactoryOutlook.Window {}
 
     static void tick(CrewOrder w) {
         var job=w.job;
@@ -82,6 +69,8 @@ final class FactoryProcess {
             }
             if (receipt.getBoolean("Done")) { collect(w,lot,p); return; }
             if (lot.getBoolean("Sent")) {
+                var logic=p.machine.getRecipeLogic();
+                FactoryOutlook.observe(lot,p.energy,logic.getProgress(),logic.isWorkingEnabled(),logic.isWorking(),w.now);
                 var message=FactoryGT.report(w.level,p.at);
                 if (!message.isEmpty() && w.now-lot.getLong("Started")>40) w.pause(message+" "+p.at.toShortString());
                 else w.actor.putString("Message",p.key+" 已投料，等待实际完工");
@@ -294,9 +283,11 @@ final class FactoryProcess {
                 var result=FluidUtil.tryEmptyContainer(held,p.sources.get(dock),amount,null,true);
                 if (!result.isSuccess()) { issue(w,state,lot,"注液失败"); return; }
                 w.bag.setItem(i+1,result.getResult());
+                lot.putLong("DebitedMB",lot.getLong("DebitedMB")+amount);
                 w.job.putLong("LiquidIn",w.job.getLong("LiquidIn")+amount);
             } else {
                 var left=ItemHandlerHelper.insertItemStacked(p.inputs.get(dock),held.copy(),false);
+                FactoryOutlook.debit(lot,held.getCount()-left.getCount());
                 w.bag.setItem(i+1,left);
                 if (!left.isEmpty()) {
                     row.putInt("Qty",left.getCount());
@@ -337,6 +328,8 @@ final class FactoryProcess {
             if (!lot.contains("Reagent") && CrewOrder.same(goal,w.product)) job.putInt("ProcessMade",job.getInt("ProcessMade")+lot.getInt("Actual"));
             job.putLong("LiquidOut",job.getLong("LiquidOut")+produced);
             lot.putBoolean("Checked",true);
+            if (lot.contains("Forecast")) FactoryOutlook.close(job,lot,lot.getInt("Actual"));
+            OfficeRelief.recordOutput(w,lot);
             ShopWitness.collect(w,p,lot);
             w.stage("联产归库");
         }
@@ -363,6 +356,7 @@ final class FactoryProcess {
             var box=w.box(store);
             if (box==null) return;
             var moved=w.put(box,i,64);
+            if (moved>0 && lot.contains("Manifest")) OfficeRelief.recordOutput(w,lot);
             if (!rollback && moved>0 && w.job.contains("Trial")) CommissionGT.buffered(w,lot,i,moved);
             if (!w.bag.getItem(i).isEmpty()) w.pause(store+" 已满，请腾出空间");
             return;

@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcDiagnosis;
 import java.util.Comparator;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -219,6 +220,11 @@ final class HandBrain {
             return;
         }
         if (order != Order.WORK) hand.jobs.interruptWork();
+        if (order == Order.WORK && !hand.isTrading() && !hand.jobs.isCarrying()
+                && CrewOrders.tick(level,hand,band)) {
+            stopScavenging();
+            return;
+        }
         boolean canLeaveForSupplies = (order == Order.WORK || order == Order.PATROL)
                 && (guard || !level.isNight() || !level.canSeeSky(hand.blockPosition()));
         if (hand.getTradingPlayer() == null && (canLeaveForSupplies && scavenge()
@@ -514,8 +520,11 @@ final class HandBrain {
         if (!hand.getNavigation().isDone() && pos.equals(destination)) return true;
         if (hand.tickCount<nextPath) return false;
         var path=hand.getNavigation().createPath(pos,1);
+        if (path == null || !path.canReach())
+            path=cn.minerealms.astracivilization.storage.NpcWayfinder.detour(hand,pos,1);
         nextPath=hand.tickCount+10;
         if (path==null || !path.canReach() || !hand.getNavigation().moveTo(path,speed)) {
+            if (hand.onGround() && hand.getTarget()==null) NpcDiagnosis.failed(hand,pos);
             if (++pathFailures>=5) {pathFailures=0; nextPath=hand.tickCount+200; hand.getNavigation().stop();}
             return false;
         }

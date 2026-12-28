@@ -79,6 +79,8 @@ public final class Bandfolk {
         NeoForge.EVENT_BUS.addListener(ZombieRaidGoal::keepCurrentTarget);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, HandFollow::onDamage);
         NeoForge.EVENT_BUS.addListener(ModCommands::register);
+        NeoForge.EVENT_BUS.addListener(CrewOrders::register);
+        NeoForge.EVENT_BUS.addListener(CrewOrders::refresh);
     }
 
 }

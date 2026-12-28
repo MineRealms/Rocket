@@ -585,8 +585,9 @@ public final class NpcActing {
             height += -.51f*bias - .58f*n.resolve() + .54f*n.fear() - .24f*n.release();
             var gaze = f.attention;
             var response = gaze.response();
-            float cheek = response.cheek();
-            float press = response.press();
+            var composure = gaze.regulation();
+            float cheek = Math.max(response.cheek(),.28f*composure.mask()+.47f*composure.settle());
+            float press = Math.max(response.press(),.74f*composure.slip()+.43f*composure.brace());
             // The lower lid rises independently of the upper lid, so a
             // restrained smile need not flatten the raised inner brow.
             float lower = .39f*cheek + .2f*press;
@@ -701,7 +702,8 @@ public final class NpcActing {
                         + .42f*f.amount("LEARNED") + .35f*f.amount("ANGER") + .51f*gaze.jaw(),0,1);
                 // Keep corners and cheek effort visible through speech, including
                 // the closure between vowels. A listener never mouths a reply.
-                float press = gaze.response().press();
+                var composure = gaze.regulation();
+                float press = Math.max(gaze.response().press(),.71f*composure.slip()+.56f*composure.brace());
                 float voiced = ease(f.speech,0,.42f);
                 float round = gaze.voice().round()*voiced;
                 if (f.pose.inConversation() || f.pose.speaking()) jaw *= .22f;
@@ -715,6 +717,7 @@ public final class NpcActing {
                         + .18f*f.amount("PRIDE") + .31f*f.amount("HELP");
                 float mixed = f.grief()*f.warmth();
                 bend = Mth.lerp(mixed,bend,-.16f+.31f*gaze.response().cheek());
+                bend = Mth.lerp(composure.mask(),bend,.34f) - .28f*composure.slip();
                 float twist = .27f*n.study() + .39f*f.amount("EMBARRASSED") + n.side()*.54f*n.gratitude();
                 rect(jaw>.14f ? OPEN : LIP,mid-width/2,y-h/2,width,h);
                 for (int s=-1;s<=1;s+=2) {

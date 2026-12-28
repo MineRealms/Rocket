@@ -74,8 +74,7 @@ public final class AlienFace {
             if (left != null) left.resetPose();
         }
 
-        @Override public void renderToBuffer(PoseStack stack, VertexConsumer out, int light, int overlay,
-                                              float r, float g, float b, float a) {
+        @Override public void renderToBuffer(PoseStack stack, VertexConsumer out, int light, int overlay, float r, float g, float b, float a) {
             super.renderToBuffer(stack, out, light, overlay, r, g, b, a);
             acting.draw(stack, out, light, overlay, r, g, b, a);
         }
@@ -176,7 +175,14 @@ public final class AlienFace {
         pinch = Mth.clamp(pinch + .18f*gaze.tension() - .13f*gaze.lift(),0,1);
         if (!machine && !talking) speaking = Math.max(speaking,.6f*gaze.jaw());
         var response = gaze.response();
+        var composure = gaze.regulation();
         if (!machine) {
+            // The corners recover sooner than the inner lids. Paired appendages
+            // keep the tiny one-sided recoil even on a sealed visor.
+            joy = Mth.lerp(composure.mask(), joy, .52f);
+            droop *= 1-.53f*composure.mask();
+            worry = Math.max(worry,.58f*composure.slip());
+            soft = Math.max(soft,.63f*composure.settle());
             soft = Math.max(soft,.65f*response.cheek());
             worry = Math.max(worry,.47f*response.press());
             pinch = Mth.clamp(pinch+.22f*response.press()-.13f*response.inhale(),0,1);
@@ -191,6 +197,8 @@ public final class AlienFace {
             // A receiving unit briefly narrows its aperture, then widens it
             // before transmitting. The housing never takes an organic breath.
             alert = Math.max(alert,Math.max(load*read,.86f*response.nod()));
+            alert = Math.max(alert,.79f*composure.slip());
+            pinch = Mth.lerp(composure.mask(),pinch,.19f) + .32f*composure.brace() - .25f*composure.settle();
             // The focus motor briefly narrows, then opens when the alarm clears.
             pinch = Mth.clamp(pinch - .61f*motion.open() - .15f*motion.exhale()
                     + .44f*response.nod() - .27f*response.inhale(),0,1);
@@ -240,7 +248,10 @@ public final class AlienFace {
 
     public float tension() { return wide + wrath + pinch + .28f * alert + .16f*frame.nuance().resolve(); }
     public float speech() { return speaking; }
-    public float intake() { return frame.attention().response().inhale(); }
+    public float intake() {
+        var gaze=frame.attention();
+        return Math.max(gaze.response().inhale(),gaze.regulation().brace());
+    }
     public float acknowledge() { return frame.attention().response().nod(); }
     public float gaze() { return dx; }
     /** Asymmetry for paired appendages. The eyes orient before the feelers,
@@ -271,6 +282,12 @@ public final class AlienFace {
     private PoseStack.Pose pose;
     private int light, overlay;
     private float r, g, b, a;
+
+    /** Packed model tint in the 1.21 renderer. Preserve alpha for translucent passes. */
+    public void draw(PoseStack stack, VertexConsumer out, int light, int overlay, int color) {
+        draw(stack, out, light, overlay, ((color >>> 16) & 255) / 255f, ((color >>> 8) & 255) / 255f,
+                (color & 255) / 255f, (color >>> 24) / 255f);
+    }
 
     public void draw(PoseStack stack, VertexConsumer out, int light, int overlay,
                      float r, float g, float b, float a) {

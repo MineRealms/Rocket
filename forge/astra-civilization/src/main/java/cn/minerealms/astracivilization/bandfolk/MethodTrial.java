@@ -225,8 +225,9 @@ final class MethodTrial {
     }
 
     static double preference(CrewOrder w,IndustryPort port,String id) {
-        if (!w.hand.getPersistentData().contains(FieldTeaching.SKILLS)) return 0;
-        double signed=SignedProcess.cost(w,port,id);
+        double recorded=ObservedLine.preference(w.hand,w.band,port.key,id);
+        if (!w.hand.getPersistentData().contains(FieldTeaching.SKILLS)) return recorded;
+        double signed=Math.min(recorded,SignedProcess.cost(w,port,id));
         var lesson=select(w,port,id);
         if (lesson!=null) return lesson.cost>0?lesson.cost:Math.min(lesson.cost,signed);
         // Saves before setup recording used a very small preference and no procedure trace.
@@ -236,13 +237,14 @@ final class MethodTrial {
 
     static double benchCost(CrewOrder w,String key,String id) {
         double cost=w.hand.mind.lessons.method(id);
-        if (!w.hand.getPersistentData().contains(FieldTeaching.SKILLS)) return cost;
+        double recorded=ObservedLine.preference(w.hand,w.band,key,id);
+        if (!w.hand.getPersistentData().contains(FieldTeaching.SKILLS)) return cost+recorded;
         var port=IndustryPort.open(w,key);
         if (port==null) return cost;
         var lesson=select(w,port,id);
-        if (lesson==null) return cost;
+        if (lesson==null) return cost+recorded;
         // Replace the generic teacher bonus, never stack it with the same example.
-        return cost-FieldTeaching.adjustment(w.hand,id)+lesson.cost;
+        return cost-FieldTeaching.adjustment(w.hand,id)+(lesson.cost>0?lesson.cost:Math.min(lesson.cost,recorded));
     }
 
     // Only a successful, signed-off previous step in this order can explain a
@@ -433,6 +435,12 @@ final class MethodTrial {
         if (lot.getBoolean("Relieved")) return; // neither worker independently witnessed the full run
         ShopWitness.outcome(w,lot,cause);
         SignedProcess.collected(w,lot,cause);
+        if (lot.hasUUID("Ticket") && !lot.getBoolean("StudyChecked")
+                && (cause==TeachingEvidence.Cause.METHOD || cause==TeachingEvidence.Cause.PASS
+                && lot.getBoolean("Checked") && lot.getInt("Actual")>0)) {
+            lot.putBoolean("StudyChecked",true);
+            ObservedLine.result(w.hand,w.band,lot.getString("Key"),lot.getString("Recipe"),cause==TeachingEvidence.Cause.PASS);
+        }
         if (!lot.hasUUID("Instructor") || lot.getBoolean("ReviewedPractice")) return;
         lot.putBoolean("ReviewedPractice",true);
         var teacher=lot.getUUID("Instructor");

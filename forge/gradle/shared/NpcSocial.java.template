@@ -69,7 +69,7 @@ public final class NpcSocial {
     public String biography() {
         return calling.tradition()+"　"+character.summary()+"\n"+ambition.summary()+"\n"+circle.summary()+NpcDemonstration.status(this)
                 +"　经历 "+family.brief()+feelings.summary()+relations.summary()+NpcReferral.summary(this)
-                +(lessons==null?"":NpcItinerary.landmarks(self,lessons.journal(false)));
+                +(lessons==null?"":NpcItinerary.landmarks(self,lessons.journal(false)))+NpcLifeMap.describe(self);
     }
 
     String reflect(String topic) {
@@ -333,6 +333,7 @@ public final class NpcSocial {
             NpcExpression.notice(self,d,event,other,event.equals("LOSS") && (kin(other.getUUID()) || friend(other.getUUID())));
         if (!lasting) return;
         family.record(event,other.getUUID());
+        NpcLifeMap.remember(self,other,event,kin(other.getUUID()));
         var story = d.getList("SocialHistory", Tag.TAG_COMPOUND);
         while (story.size() >= 12) story.remove(0);
         var entry = new CompoundTag();
@@ -820,6 +821,7 @@ public final class NpcSocial {
             // After setbacks prefer familiar partners. Good experiences make a newcomer easier to approach.
             double score = -self.distanceTo(peer) + trust * .5 + life.priority(other.life)
                     + (trust == 0 ? d.getInt("Openness") * .15 : 0);
+            score += .35 * NpcLifeMap.trust(self,peer.getUUID());
             if (kin(peer.getUUID())) score+=1.5;
             if (visits.due(other)) score+=12;
             score+=character.consult(other);
@@ -863,6 +865,8 @@ public final class NpcSocial {
             calling.met(choice.self,false);
             choice.calling.met(self,false);
             life.meet(choice.life);
+            NpcLifeMap.consult(self,choice.self);
+            NpcLifeMap.consult(choice.self,self);
             NpcConversation.tell(this,choice);
             NpcConversation.tell(choice,this);
             visit(choice,Visit.CHAT);

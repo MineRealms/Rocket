@@ -42,6 +42,7 @@ public final class BandData extends SavedData {
         final Map<GlobalPos,GlobalPos> partners = new HashMap<>();
         public GlobalPos strongbox, farmCenter;
         HandTerrain.Project project;
+        public final CompoundTag workOrder=new CompoundTag();
         public Order order = Order.WORK;
         boolean followCombat;
         public long lastPaidDay = -1;
@@ -197,6 +198,7 @@ public final class BandData extends SavedData {
             t.putLong("Day",b.lastPaidDay); t.putLong("Reviewed",b.lastReviewedDay); t.putInt("Missed",b.missedDays);
             if (b.strongbox!=null) t.put("Box",pos(b.strongbox));
             if (b.farmCenter!=null) t.put("Farm",pos(b.farmCenter));
+            if (!b.workOrder.isEmpty()) t.put("WorkOrder",b.workOrder.copy());
             if (b.project != null) {
                 var site = new CompoundTag();
                 site.putString("Kind", b.project.kind.name());
@@ -245,6 +247,7 @@ public final class BandData extends SavedData {
             b.lastPaidDay=t.contains("Day")?t.getLong("Day"):-1; b.missedDays=t.getInt("Missed");
             b.lastReviewedDay=t.contains("Reviewed")?t.getLong("Reviewed"):b.lastPaidDay;
             b.strongbox=readPos(t.getCompound("Box")); b.farmCenter=readPos(t.getCompound("Farm"));
+            if (t.contains("WorkOrder",Tag.TAG_COMPOUND)) b.workOrder.merge(t.getCompound("WorkOrder"));
             if (t.contains("WorkSite", Tag.TAG_COMPOUND)) {
                 var site = t.getCompound("WorkSite");
                 var start = readPos(site.getCompound("Start"));

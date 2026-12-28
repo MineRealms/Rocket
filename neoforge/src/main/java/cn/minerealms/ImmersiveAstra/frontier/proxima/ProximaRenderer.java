@@ -1,9 +1,9 @@
 package cn.minerealms.ImmersiveAstra.frontier.proxima;
 
 import cn.minerealms.ImmersiveAstra.Astra;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
@@ -28,7 +28,10 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
     private ProximaRenderer(EntityRendererProvider.Context context, String name, boolean upright) {
         super(context, new Body<>(upright, name.equals("veil_deer")), .34f);
         texture = ResourceLocation.fromNamespaceAndPath(Astra.MOD_ID, "textures/entity/proxima_" + name + ".png");
-        if (upright) addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
+        if (upright) {
+            model.expressions(AlienFace.Style.CANOPY, texture);
+            addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
+        }
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
@@ -40,7 +43,7 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
 
     @Override public ResourceLocation getTextureLocation(T entity) { return texture; }
 
-    static final class Body<T extends Mob> extends HierarchicalModel<T> implements ArmedModel {
+    static final class Body<T extends Mob> extends AlienFace.Model<T> implements ArmedModel {
         private final ModelPart root, head, tail;
         private final ModelPart[] legs = new ModelPart[4];
         private final boolean upright;
@@ -51,10 +54,12 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
             var base = mesh.getRoot();
             if (upright) {
                 // A hood with a bifurcated crown, a poncho and a slung seed pouch.
-                base.addOrReplaceChild("head", CubeListBuilder.create().texOffs(0,0).addBox(-4,-8,-4,8,8,8)
-                        .texOffs(34,0).addBox(-6,-10,-5,12,2,10)
-                        .texOffs(78,0).addBox(-4,-13,-1,2,3,3).addBox(2,-13,-1,2,3,3),
-                        PartPose.offset(0,1,0));
+                var skull = base.addOrReplaceChild("head", CubeListBuilder.create().texOffs(0,0)
+                        .addBox(-4,-8,-4,8,8,8), PartPose.offset(0,1,0));
+                skull.addOrReplaceChild("crest", CubeListBuilder.create()
+                        .texOffs(34,0).addBox(-6,-2,-5,12,2,10)
+                        .texOffs(78,0).addBox(-4,-5,-1,2,3,3).addBox(2,-5,-1,2,3,3),
+                        PartPose.offset(0,-8,0));
                 base.addOrReplaceChild("body", CubeListBuilder.create().texOffs(0,20).addBox(-4,0,-3,8,14,6)
                         .texOffs(32,20).addBox(-6,0,-4,12,4,8)
                         .texOffs(0,44).addBox(-5,11,-4,10,5,8)
@@ -101,13 +106,24 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
         }
 
         @Override public void setupAnim(T entity, float swing, float amount, float time, float yaw, float pitch) {
+            if (upright) resetPosture(root.getChild("body"), legs[0], legs[1]);
             head.xRot = pitch * Mth.DEG_TO_RAD * .65f;
             head.yRot = yaw * Mth.DEG_TO_RAD;
             for (int i=0;i<4;i++) {
                 float gait = Mth.cos(swing*.72f + (i==0 || i==3 ? 0 : Mth.PI)) * amount;
                 legs[i].xRot = upright && i < 2 ? gait*.4f-.26f : gait*.9f;
             }
-            if (upright) legs[entity.getMainArm() == HumanoidArm.RIGHT ? 0 : 1].xRot -= attackTime * 1.8f;
+            if (upright) {
+                legs[entity.getMainArm() == HumanoidArm.RIGHT ? 0 : 1].xRot -= attackTime * 1.8f;
+                acting.apply(entity, time, head, root.getChild("body"), legs[0], legs[1],
+                        attackTime > 0 || AlienFace.busy(entity));
+                var crest = head.getChild("crest");
+                float breath = acting.near() && !entity.isSleeping()
+                        ? Mth.sin(time * .13f + (entity.getUUID().hashCode() & 31)) : 0;
+                crest.zRot = acting.gaze() * .075f + .064f*acting.orient();
+                crest.xRot = -.12f * acting.spread() + .016f * breath - .046f*acting.accent()
+                        + .17f*acting.acknowledge() - .14f*acting.intake();
+            }
             if (tail != null) tail.yRot = Mth.cos(time*.16f)*(.14f+amount*.35f);
         }
     }

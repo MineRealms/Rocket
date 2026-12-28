@@ -1,0 +1,172 @@
+package @PACKAGE@;
+
+import java.lang.ref.WeakReference;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.npc.AbstractVillager;
+
+/** Server-side presentation clocks. No private decisions or timers are written back to the resident. */
+final class NpcExpression {
+    final WeakReference<PathfinderMob> owner;
+    int published = -1;
+    long since = -1, motionAt = -1, publishedSince = -1, publishedMotion = -1;
+    private long greeting = -1, safeAt = -1, interrupted = -1, checkAt = -1, lastLesson = -1;
+    private int bearing;
+    private String previous = "";
+
+    NpcExpression(PathfinderMob mob) { owner = new WeakReference<>(mob); }
+
+    int age(PathfinderMob mob) {
+        return (int)Math.max(0, Math.min(32000, mob.level().getGameTime() - since));
+    }
+
+    int motion(PathfinderMob mob) {
+        long now = mob.level().getGameTime();
+        return motionAt < 0 || motionAt > now ? 255 : (int)Math.min(255, now - motionAt);
+    }
+
+    void greet(PathfinderMob mob) {
+        long now = mob.level().getGameTime();
+        if (greeting < 0 || now < greeting || now - greeting >= 40) greeting = now;
+    }
+
+    private long recent(CompoundTag d, String event, long now, int duration) {
+        if (d == null || !d.contains(event)) return -1;
+        long at = d.getLong(event);
+        return at > interrupted && at >= 0 && at <= now && now - at < duration ? at : -1;
+    }
+
+    private static boolean available(PathfinderMob mob) {
+        return mob.isAlive() && !mob.isSleeping() && !mob.isSilent() && !mob.isUsingItem()
+                && !mob.isInvisible() && mob.getTarget() == null && !mob.isOnFire() && mob.hurtTime <= 0
+                && mob.getHealth() >= mob.getMaxHealth() * .24f && mob.getAirSupply() > 0
+                && !(mob.isFullyFrozen() && mob.getTicksFrozen() > 0);
+    }
+
+    // One indexed chapter, never a walk over a resident's history. Re-observation
+    // cannot turn routine repeated successes into new discoveries or boasts.
+    private static String chapter(PathfinderMob mob, CompoundTag d, long at) {
+        if (at < 0 || !d.contains("Chapters")) return null;
+        var reason = d.getString("Important");
+        var chapters = d.getCompound("Chapters");
+        if (!chapters.contains(reason)) return null;
+        var row = chapters.getCompound(reason);
+        if (!row.contains("At") || row.getLong("At") != at
+                || !mob.level().dimension().location().toString().equals(row.getString("Level"))) return null;
+        return switch (reason) {
+            case "受阻" -> "DOUBT";
+            case "独立完成", "异地实践" -> "LEARNED";
+            case "克服困难" -> "PRIDE";
+            case "亲人离世", "离别" -> "LOSS";
+            default -> null;
+        };
+    }
+
+    // Only resolve the recorded partner during a real lesson. There is no
+    // neighbourhood search, chunk load or facing packet for idle residents.
+    private boolean lesson(PathfinderMob mob, CompoundTag d, long at, long now) {
+        if (!available(mob) || !(mob.level() instanceof ServerLevel level) || !d.hasUUID("TalkPeer")
+                || !(level.getEntity(d.getUUID("TalkPeer")) instanceof PathfinderMob peer) || peer == mob
+                || !available(peer) || mob.distanceToSqr(peer) > 16) return false;
+        var other = peer.getPersistentData().getCompound("AstraLifeMap");
+        if (!other.hasUUID("TalkPeer") || !other.getUUID("TalkPeer").equals(mob.getUUID())
+                || !other.contains("Talked") || other.getLong("Talked") != at
+                || !d.contains("Listener") || !other.contains("Listener") || d.getBoolean("Listener") == other.getBoolean("Listener")
+                || ResidentPose.state(peer).interrupted >= at) return false;
+        if (at != lastLesson || now >= checkAt) {
+            if (!mob.hasLineOfSight(peer)) return false;
+            lastLesson = at;
+            checkAt = now + 10;
+            double x = peer.getX() - mob.getX(), z = peer.getZ() - mob.getZ();
+            bearing = x*x + z*z < .0625 ? 0 : 1 + ((int)Math.round(Math.atan2(-x,z)*(16/Math.PI)) & 31);
+        }
+        return true;
+    }
+
+    int sample(PathfinderMob mob) {
+        long now = mob.level().getGameTime();
+        int courage = NpcLifeMap.courage(mob);
+        int style = courage < 40 ? 0 : courage >= 65 ? 2 : 1;
+        float health = mob.getHealth() / Math.max(1, mob.getMaxHealth());
+        String mood;
+        int cues = 0;
+        motionAt = -1;
+        long onset = -1;
+        String gesture = "NONE";
+        boolean voiced = false;
+        boolean sleeping = mob.isSleeping() || !mob.isAlive();
+        boolean danger = !sleeping && (mob.isOnFire() || mob.getAirSupply() <= 0 || health < .24f
+                || mob.isFullyFrozen() && mob.getTicksFrozen() > 0);
+        if (sleeping) mood = "CALM";
+        else if (danger) mood = "FEAR";
+        else if (mob.hurtTime > 0) mood = "HURT";
+        else if (mob.getTarget() != null && mob.getTarget().isAlive()) mood = health < .46f && style < 2 ? "FEAR" : "ANGER";
+        else mood = null;
+        if (mood != null) {
+            greeting = -1;
+            safeAt = -1;
+            interrupted = now;
+            if (!sleeping) cues = ResidentPose.SCAN | ResidentPose.TENSE;
+        } else {
+            if (previous.equals("FEAR") || previous.equals("HURT") || previous.equals("ANGER")) safeAt = now;
+            boolean supported = NpcLifeMap.supported(mob);
+            int tension = NpcLifeMap.tension(mob);
+            if (tension >= 42) cues |= ResidentPose.TENSE;
+            if (style == 0) cues |= ResidentPose.SHY;
+            if (supported) cues |= ResidentPose.WARMTH;
+            var data = mob.getPersistentData();
+            var d = data.contains("AstraLifeMap") ? data.getCompound("AstraLifeMap") : null;
+            long aided = recent(d, "Aided", now, 140);
+            long comfort = supported ? recent(d, "Together", now, 260) : -1;
+            long talk = recent(d, "Talked", now, 2*ResidentPose.TURN_TICKS);
+            long important = recent(d, "ImportantAt", now, 80);
+            String reaction = chapter(mob, d, important);
+            if (talk >= 0 && !lesson(mob, d, talk, now)) {
+                // Never resume a half-spoken lesson after its partner leaves.
+                interrupted = Math.max(interrupted, talk);
+                talk = -1;
+            }
+            if (safeAt >= 0 && safeAt <= now && now - safeAt < 60) {
+                mood = "RELIEVED";
+                onset = safeAt;
+            } else if (aided >= 0 && aided >= comfort) {
+                mood = "HELP";
+                onset = aided;
+            } else if (comfort >= 0) {
+                mood = "COMFORT";
+                onset = comfort;
+            } else if (reaction != null && talk < 0) {
+                mood = reaction;
+                onset = important;
+                if (reaction.equals("LOSS")) cues |= ResidentPose.GRIEF;
+                if (reaction.equals("LEARNED") || reaction.equals("DOUBT")) cues |= ResidentPose.THINK;
+            } else if (health < .5f || tension >= 78) mood = "TIRED";
+            else if (mob instanceof AbstractVillager trader && trader.isTrading()) mood = "FRIEND";
+            else if (tension >= 60) mood = "DELAY";
+            else mood = "CALM";
+            if (talk >= 0) {
+                boolean listener = d.getBoolean("Listener");
+                cues |= ResidentPose.TALK | (listener ? ResidentPose.ANSWER : 0);
+                gesture = listener || style < 2 ? "NOD" : "WAVE";
+                voiced = true;
+                motionAt = talk;
+                greeting = -1;
+            } else if (greeting >= 0 && greeting <= now && now - greeting < 36) {
+                gesture = style == 2 ? "WAVE" : "NOD";
+                voiced = !mob.isSilent();
+                motionAt = greeting;
+            } else if (onset >= 0 && now - onset < 36 && (mood.equals("HELP") || mood.equals("COMFORT"))) {
+                gesture = mood.equals("HELP") ? "COMFORT" : "NOD";
+                motionAt = onset;
+            }
+        }
+        if (onset >= 0) since = onset;
+        else if (since < 0 || since > now || !mood.equals(previous)) since = now;
+        previous = mood;
+        if (!sleeping && (health < .5f || mood.equals("TIRED"))) cues |= ResidentPose.TIRED;
+        int power = mood.equals("CALM") ? 0 : (cues & ResidentPose.SCAN) != 0 ? 15 : 10 + style * 2;
+        return ResidentPose.encode(mood, power, style, cues, gesture, voiced,
+                (cues & ResidentPose.TALK) != 0 ? bearing : motionAt);
+    }
+}

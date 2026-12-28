@@ -1,0 +1,138 @@
+package @PACKAGE@;
+
+import java.util.*;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+
+/**
+ * One observed demonstration, never an inventory. Values are canonical item or
+ * fluid keys from the platform adapter. Never convert between pieces and mB.
+ * Debit each witnessed unit once. This rules out cycles, duplicate branches,
+ * borrowed inputs and unrelated "successful" steps padded onto a recording.
+ */
+public final class NpcRehearsal {
+    public static final int LIMIT=32;
+    private final Map<String,Integer> stock=new LinkedHashMap<>();
+    private final Set<String> products=new HashSet<>();
+    private final ListTag operations=new ListTag();
+    private boolean opened;
+    private String problem="";
+
+    public String problem() { return problem; }
+    public int size() { return operations.size(); }
+    public boolean taken() { return opened; }
+    public boolean tracks(String key) { return stock.containsKey(key) || products.contains(key); }
+    public Map<String,Integer> left() { return Map.copyOf(stock); }
+
+    private boolean reject(String reason) { problem=reason; return false; }
+
+    private static boolean sane(Map<String,Integer> items) {
+        if (items.isEmpty() || items.size()>16) return false;
+        for (var pair:items.entrySet()) if (pair.getKey().isBlank() || pair.getKey().length()>256
+                || pair.getValue()<1 || pair.getValue()>1_000_000) return false;
+        return true;
+    }
+
+    public boolean take(Map<String,Integer> debit) {
+        if (!problem.isEmpty() || opened || !sane(debit)) return reject("取料记录不完整");
+        opened=true;
+        stock.putAll(debit);
+        return true;
+    }
+
+    public boolean append(String station,String recipe,Map<String,Integer> inputs,String product,int quantity) {
+        if (!problem.isEmpty() || !opened || size()>=LIMIT || station.isBlank() || station.length()>64 || recipe.isBlank()
+                || recipe.length()>256 || !sane(inputs) || !sane(Map.of(product,quantity))) return reject("工序过多或账目不全");
+        if (inputs.containsKey(product) || stock.containsKey(product) && !products.contains(product))
+            return reject("原料与成品混存，无法核实来源");
+        for (var part:inputs.entrySet())
+            if (stock.getOrDefault(part.getKey(),0)<part.getValue()) return reject("缺少已见证的投入 "+part.getKey());
+        if (stock.getOrDefault(product,0)>1_000_000-quantity) return reject("超出单次示范数量");
+        var step=new CompoundTag();
+        var feed=new CompoundTag();
+        for (var part:inputs.entrySet()) {
+            stock.compute(part.getKey(),(k,v)->v-part.getValue());
+            feed.putInt(part.getKey(),part.getValue());
+        }
+        step.putString("Key",station);
+        step.putString("Recipe",recipe);
+        step.put("Debit",feed);
+        step.putString("Made",product);
+        step.putInt("Amount",quantity);
+        if (parents(operations,step)>0) step.putBoolean("Linked",true);
+        step.putBoolean("Joined",inputs.size()>1);
+        operations.add(step);
+        stock.merge(product,quantity,Integer::sum);
+        products.add(product);
+        return true;
+    }
+
+    public CompoundTag snapshot(String target,int count) {
+        if (!problem.isEmpty() || size()==0 || !products.contains(target) || count<=0 || stock.getOrDefault(target,0)!=count)
+            return new CompoundTag();
+        for (var part:stock.entrySet()) if (!part.getKey().equals(target) && part.getValue()!=0) return new CompoundTag();
+        // Backwards demand excludes unrelated cycles, even if they net to zero.
+        var demand=new HashMap<String,Integer>();
+        demand.put(target,count);
+        for (int i=size()-1;i>=0;i--) {
+            var step=operations.getCompound(i);
+            String out=step.getString("Made");
+            int need=demand.getOrDefault(out,0);
+            if (need<step.getInt("Amount")) return new CompoundTag();
+            demand.put(out,need-step.getInt("Amount"));
+            var parts=step.getCompound("Debit");
+            for (String key:parts.getAllKeys()) demand.merge(key,parts.getInt(key),Integer::sum);
+        }
+        var proof=new CompoundTag();
+        proof.put("Operations",operations.copy());
+        proof.putString("Target",target);
+        proof.putInt("Count",count);
+        return proof;
+    }
+
+    // Infer likely links from observed inputs and still unspent earlier outputs.
+    // Missing units are external stock; their origin is not inferred.
+    public static int parents(ListTag history,CompoundTag step) {
+        if (history.isEmpty() || history.size()>LIMIT || !step.contains("Debit")) return 0;
+        int links=0;
+        var debit=step.getCompound("Debit");
+        for (var key:debit.getAllKeys()) {
+            if (debit.getInt(key)<1) continue;
+            long left=0;
+            for (int i=0;i<history.size();i++) {
+                var earlier=history.getCompound(i);
+                left=Math.max(0,left-Math.max(0,earlier.getCompound("Debit").getInt(key)));
+                if (key.equals(earlier.getString("Made"))) left+=Math.max(0,earlier.getInt("Amount"));
+            }
+            if (left>=debit.getInt(key)) links++;
+        }
+        return links;
+    }
+
+    // A counterexample suppresses this particular transfer, not every skill of
+    // the teacher. A fresh later attempt may lift the penalty, announcements cannot.
+    public static void trial(CompoundTag journal,String key,long now,boolean ok) {
+        if (key.isEmpty() || key.length()>384) return;
+        var records=journal.getCompound("Rehearsals");
+        if (records.size()>=16 && !records.contains(key)) records.getAllKeys().stream()
+                .min(Comparator.comparingLong(k->records.getCompound(k).getLong("At"))).ifPresent(records::remove);
+        var report=records.getCompound(key);
+        if (report.getLong("At")>now || now-report.getLong("At")>24000) report=new CompoundTag();
+        int failures=report.getInt("Mistakes");
+        report.putInt("Mistakes",ok?0:Math.min(4,failures+1));
+        report.putInt("Confirmed",ok?Math.min(4,report.getInt("Confirmed")+1):0);
+        report.putLong("At",now);
+        records.put(key,report);
+        journal.put("Rehearsals",records);
+    }
+
+    public static double confidence(CompoundTag journal,String key,long now) {
+        if (!journal.contains("Rehearsals")) return 1;
+        var report=journal.getCompound("Rehearsals").getCompound(key);
+        long age=now-report.getLong("At");
+        if (age<0 || age>24000) return 1;
+        int failures=report.getInt("Mistakes");
+        if (failures>0) return age<Math.min(4800,600L*failures)?0:.4;
+        return 1+.1*Math.min(4,report.getInt("Confirmed"));
+    }
+}

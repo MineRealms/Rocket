@@ -19,17 +19,50 @@ final class FactoryInquiry {
         if (p.error.isEmpty()) add(p,reason);
     }
 
-    void fixed(IndustryPort p,GTRecipe recipe,Ingredient fixed,long minimum) {
+    // Spend a bounded number of independent read-only probes. Lack of
+    // power and lack of material can coexist. Do not silently assume a
+    // matching item in a reserve or a blocked inventory is available.
+    private String otherCauses(IndustryPort p,GTRecipe r,java.util.List<ProcessPlanner.Stock> stock) {
+        var why=new java.util.StringJoiner("、");
+        if (!p.machine.getRecipeLogic().isWorkingEnabled()) why.add("开关关闭");
+        var available=stock.stream().mapToInt(ProcessPlanner.Stock::amount).toArray();
+        var needs=new java.util.ArrayList<Ingredient>();
+        for (var e:r.getInputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP))
+            if (e.chance>0 && e.content instanceof Ingredient in) needs.add(in);
+        needs.sort(java.util.Comparator.comparingInt(i->i.getItems().length));
+        for (var in:needs) {
+            if (probes--<=0) break;
+            int count=in instanceof com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient sized?sized.getAmount():1;
+            if (count<1 || count>64) continue;
+            int left=count;
+            boolean refused=false;
+            for (int i=0;i<stock.size() && left>0;i++) {
+                if (available[i]<=0 || !in.test(stock.get(i).kind().copyWithCount(count))) continue;
+                int n=Math.min(available[i],left);
+                if (p.itemDock(stock.get(i).kind().copyWithCount(n))==null) {refused=true;continue;}
+                available[i]-=n;
+                left-=n;
+            }
+            if (left<=0) continue;
+            var kinds=in.getItems();
+            String label=kinds.length==0?"原料":kinds[0].getHoverName().getString();
+            why.add(refused?label+" 有货但输入被拒":"已查库存还缺 "+label+" ×"+left);
+        }
+        return why.length()>0?"，另有 "+why:"";
+    }
+
+    void fixed(IndustryPort p,GTRecipe recipe,Ingredient fixed,long minimum,java.util.List<ProcessPlanner.Stock> stock) {
         if (facts.containsKey(p.key) || probes--<=0) return;
         // Check other prerequisites independently. Changing a circuit alone
         // cannot cure a simultaneous outage. Never replace a filter or catalyst.
         var variants=fixed.getItems();
         String what=variants.length==1?variants[0].getHoverName().getString():"对应电路或固定催化剂";
-        add(p,recipe.id+" 需要"+what+(p.energy<minimum?"，供电也不足 "+p.energy+"/"+minimum+" EU":"，储能已过启动门槛"));
+        add(p,recipe.id+" 需要"+what+(p.energy<minimum?"，供电也不足 "+p.energy+"/"+minimum+" EU":"，储能已过启动门槛")+otherCauses(p,recipe,stock));
     }
 
-    void low(IndustryPort p,GTRecipe recipe,long minimum) {
-        add(p,recipe.id+" 电压及固定输入匹配，储能 "+p.energy+"/"+minimum+" EU");
+    void low(IndustryPort p,GTRecipe recipe,long minimum,java.util.List<ProcessPlanner.Stock> stock) {
+        if (facts.containsKey(p.key) || probes--<=0) return;
+        add(p,recipe.id+" 电压及固定输入匹配，储能 "+p.energy+"/"+minimum+" EU"+otherCauses(p,recipe,stock));
     }
 
     void shortage(IndustryPort p,GTRecipe recipe,Ingredient input,int deficit) {

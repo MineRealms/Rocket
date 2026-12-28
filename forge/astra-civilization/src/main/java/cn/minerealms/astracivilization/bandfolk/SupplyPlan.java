@@ -94,6 +94,7 @@ final class SupplyPlan {
             options++;
             double cost=DockRoute.cost(level,hand,s.pos,destination,waiting)+NpcReasoning.risk(hand,task,s.pos)
                     + NpcReasoning.approachCost(hand,task,s.pos)
+                    + cn.minerealms.astracivilization.storage.NpcDiagnosis.extra(hand,s.pos)
                     + n.getInt("Misses") * Math.max(0, 1 - (now - n.getLong("Last")) / 600.0) * 3;
             if (n.contains("Success") && now - n.getLong("Success") < 1200) cost -= 3;
             if (current) { committed=s; prior=cost; priorWait=waiting; }

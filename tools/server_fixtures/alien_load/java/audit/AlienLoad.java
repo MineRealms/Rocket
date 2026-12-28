@@ -4,6 +4,7 @@ import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.civilization.Civilization;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import cn.minerealms.ImmersiveAstra.civilization.PracticeTrial;
+import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import cn.minerealms.ImmersiveAstra.storage.NpcReasoning;
 import cn.minerealms.ImmersiveAstra.storage.NpcTask;
@@ -299,7 +300,7 @@ public final class AlienLoad {
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
-            int resumed=0, reconciled=0, failedPickups=0, learnedRoads=0, patterns=0, breakthroughs=0;
+            int resumed=0, reconciled=0, failedPickups=0, learnedRoads=0, patterns=0, breakthroughs=0, recoveries=0;
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0, corrected = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
@@ -345,6 +346,11 @@ public final class AlienLoad {
                             }
                             if (holder.contains("TrialMastery150")) {
                                 PracticeTrial.verify(mob);
+                                var solved=holder.getCompound("AstraLifeMap").getCompound("Practice").getCompound("trial160");
+                                if (solved.getInt("Turns")!=1 || solved.getInt("Mean")!=56 || solved.getInt("Proved")!=1
+                                        || NpcLifeMap.cost(mob,"trial160")>=0)
+                                    throw new AssertionError("Lost independent recovery across restart "+mob.getUUID());
+                                recoveries++;
                                 breakthroughs++;
                             }
                             if (holder.getBoolean("TrialPattern140")) {
@@ -437,6 +443,7 @@ public final class AlienLoad {
             LogUtils.getLogger().info("DECISION130_RELOAD learnedRoads={}",learnedRoads);
             LogUtils.getLogger().info("DECISION140_RELOAD patterns={}",patterns);
             LogUtils.getLogger().info("DECISION150_RELOAD breakthroughs={}",breakthroughs);
+            LogUtils.getLogger().info("DECISION160_RELOAD recoveries={}",recoveries);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -599,6 +606,8 @@ public final class AlienLoad {
                 }
                 holder.putBoolean("TrialPattern140",true);
                 PracticeTrial.prepare(mob);
+                NpcLifeMap.learn(mob,"trial160",false,45);
+                NpcLifeMap.learn(mob,"trial160",true,56);
                 for (int j=1;j<=7;j++) work.begin("REPAIR",site.above(j),"trial100");
                 work.end(NpcTask.Outcome.INTERVENED,NpcTask.Reason.PLAYER);
                 holder.remove(NpcTask.KEY);

@@ -57,7 +57,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
     }
 
     static Motion motion(ResidentPose p, int seed, float partial, float clock,
-                         NpcGaze.Voice voice, NpcGaze.Response response) {
+                         NpcGaze.Voice voice, NpcGaze.Response response, NpcGaze.Regulation regulation) {
         float dt = p.transitionAge()+partial;
         var last = p.previousGaze();
         if (last!=null && dt==0) return last.motion();
@@ -281,6 +281,21 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             lean += .04f*nod - .047f*breath;
             open += .11f*breath;
             roll += side*.04f*(nod-breath);
+        }
+        if (regulation!=NpcGaze.Regulation.STILL) {
+            // The gaze slips first. Hold the shoulders square for company;
+            // in private draw the near hand inward, then let the chest drop.
+            float mask=regulation.mask(), slip=regulation.slip();
+            float brace=regulation.brace(), settle=regulation.settle();
+            pitch += .07f*slip - .052f*mask - .088f*brace + .145f*settle;
+            roll += side*(.049f*slip+.066f*brace);
+            lift += .28f*mask + .61f*brace - .46f*settle;
+            lean += -.065f*brace + .061f*settle;
+            turn += side*(.065f*slip-.093f*brace);
+            near = Math.max(near,1.21f*brace+.32f*settle);
+            far = Math.max(far,.24f*brace);
+            fold = Math.max(fold,.63f*brace);
+            open += -.12f*brace+.19f*settle;
         }
         if (last!=null && !p.scanning() && !paired && (p.prior()&(ResidentPose.SCAN<<15))!=0) {
             // Only someone who saw the alarm sees the breath held and released.

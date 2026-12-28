@@ -133,6 +133,7 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
 
     public void aided(PathfinderMob patient, int ticks) {
         result("AID", true, ticks);
+        NpcLifeMap.aided(self,patient,ticks);
         var recipient = new ResidentMind(patient);
         recipient.peer(self, "AID", true, ticks);
         social.helped(recipient.social);
@@ -142,7 +143,7 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
         double distance = Math.sqrt(pos.distToCenterSqr(self.position()));
         if (distance < 2.75) return distance;
         double road = routeCost(self.blockPosition(), pos);
-        return NpcReasoning.risk(self,"HAUL",pos)+NpcReasoning.approachCost(self,"HAUL",pos)+social.routeRisk(pos,"HAUL") + (road == 0 ? distance
+        return NpcDiagnosis.extra(self,pos)+NpcReasoning.risk(self,"HAUL",pos)+NpcReasoning.approachCost(self,"HAUL",pos)+social.routeRisk(pos,"HAUL") + (road == 0 ? distance
                 : Math.max(2.75, distance + road * (.8 + trait(16) * .4 + social.risk() * .2)));
     }
 
@@ -156,7 +157,10 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
     }
 
     public void blocked(BlockPos pos) {
-        if (self.onGround() || self.isInWater()) route(self.blockPosition(), pos, false, 1);
+        if (self.onGround() || self.isInWater()) {
+            route(self.blockPosition(), pos, false, 1);
+            NpcDiagnosis.failed(self,pos);
+        }
     }
 
     public void depart(BlockPos destination) {

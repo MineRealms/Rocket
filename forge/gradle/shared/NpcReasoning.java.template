@@ -178,7 +178,10 @@ public final class NpcReasoning {
         if (!before.isEmpty()) row.putString("Before",before);
         if (forecast!=null) row.put("Forecast",forecast);
         NpcCasebook.observe(d,row,previous,now);
-        if (cause==Cause.PATH) roadFailure(actor,d,at,task,now,strikes);
+        if (cause==Cause.PATH) {
+            roadFailure(actor,d,at,task,now,strikes);
+            NpcDiagnosis.failed(actor,at);
+        }
         String history="";
         if (!previous.isEmpty() && !previous.equals(cause.name())) {
             history="上次是"+evidence(previous)+"，这次查到";
@@ -201,6 +204,7 @@ public final class NpcReasoning {
         var plan=d.getCompound("Proposal");
         if (matches(plan,actor,task,at)) d.remove("Proposal");
         reached(actor,d,at);
+        NpcDiagnosis.arrived(actor,at);
         if (!d.contains("Evidence")) return;
         var rows=d.getList("Evidence",Tag.TAG_COMPOUND);
         boolean recovered=false;

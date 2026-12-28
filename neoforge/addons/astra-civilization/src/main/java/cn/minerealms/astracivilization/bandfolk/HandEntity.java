@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcLifeMap;
 import java.util.Locale;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -153,6 +154,12 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override protected void customServerAiStep() {
+        if ((tickCount + getId()) % 20 == 0) NpcLifeMap.tick(this);
+        if ((tickCount + getId()) % 120 == 0 && commander != null && !isTrading() && !isSleeping() && getTarget()==null) {
+            for (var peer:level().getEntitiesOfClass(HandEntity.class,getBoundingBox().inflate(3),
+                    p->p!=this && commander.equals(p.commander()) && !p.isTrading()))
+                if (NpcLifeMap.consult(this,peer)) break;
+        }
         var level = (ServerLevel)level();
         if (restoreMembership) {
             var band = BandData.get(level).forHand(getUUID());
@@ -267,6 +274,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         if (leaving || (member != null && member.profession != profession())) {
             trades.close();
+            if (leaving) CrewOrders.release(this, false);
             jobs.returnCargo(this);
             brain.reset();
             if (leaving) dropGear();
@@ -486,6 +494,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (!level().isClientSide && !dead && level().getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT))
             valuables.removeAllItems().forEach(this::spawnAtLocation);
         if (!level().isClientSide && !dead && commander != null) {
+            CrewOrders.release(this, true);
             jobs.dropCargo(this); dropGear();
             provisions.removeAllItems().forEach(this::spawnAtLocation);
             BandService.died(this);

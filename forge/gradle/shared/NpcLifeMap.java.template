@@ -1,0 +1,347 @@
+package @PACKAGE@;
+
+import java.util.Comparator;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+
+/**
+ * A bounded autobiography. Separate proved, witnessed and suggested skills. A story can
+ * change the cost of an already legal action, never authorize one or sign for goods.
+ * All state is owned by the actor (including across dimensions), never a global census.
+ */
+public final class NpcLifeMap {
+    private static final String ROOT = "AstraLifeMap";
+    private static final long DAY = 24000;
+    private NpcLifeMap() {}
+
+    private static CompoundTag book(Mob actor, boolean write) {
+        var data = actor.getPersistentData();
+        if (!data.contains(ROOT)) {
+            if (!write) return null;
+            data.put(ROOT, new CompoundTag());
+        }
+        return data.getCompound(ROOT);
+    }
+
+    private static CompoundTag entry(CompoundTag data, String table, String key, int limit, long now) {
+        var rows = data.getCompound(table);
+        if (!data.contains(table)) data.put(table, rows);
+        if (!rows.contains(key)) {
+            if (rows.size() >= limit) rows.getAllKeys().stream().min(Comparator.comparingLong(id -> {
+                var r = rows.getCompound(id);
+                return r.getLong("At") + 6000L * Math.min(8, Math.abs(r.getInt("Trust")) + r.getInt("Turns"));
+            })).ifPresent(rows::remove);
+            rows.put(key, new CompoundTag());
+        }
+        var row = rows.getCompound(key);
+        row.putLong("At", now);
+        return row;
+    }
+
+    private static String kind(String task) {
+        if (task == null || task.isBlank()) return "WORK";
+        String k = task.substring(0, Math.min(80, task.length()));
+        return switch (k) {
+            case "HAUL","DELIVER","SUPPLY" -> "HAUL";
+            case "AID","RESCUE","救援" -> "AID";
+            case "FARM","GATHER","采收" -> "GATHER";
+            default -> k;
+        };
+    }
+
+    private static int elapsed(CompoundTag row, String key, long now, int unit) {
+        return (int)Mth.clamp((now - row.getLong(key)) / unit, 0, 100);
+    }
+
+    public static int tension(Mob mob) {
+        var d = book(mob,false);
+        int recent = d == null ? 0 : Math.max(0, d.getInt("Strain") - elapsed(d,"Changed",mob.level().getGameTime(),80));
+        return Mth.clamp(recent + (int)(35 * (1 - mob.getHealth()/Math.max(1,mob.getMaxHealth()))), 0, 100);
+    }
+
+    public static int courage(Mob mob) {
+        var d = book(mob,false);
+        int innate = 30 + Math.floorMod(mob.getUUID().hashCode(),41);
+        return Mth.clamp(innate + (d == null ? 0 : d.getInt("Growth")) + (supported(mob) ? 8 : 0),0,100);
+    }
+
+    public static boolean supported(Mob mob) {
+        var d = book(mob,false);
+        if (d == null || !d.contains("Together")) return false;
+        long dt = mob.level().getGameTime() - d.getLong("Together");
+        return dt >= 0 && dt < 400 && world(mob).equals(d.getString("GroupWorld"));
+    }
+
+    private static String world(Mob m) { return m.level().dimension().location().toString(); }
+
+    private static void react(CompoundTag d, long time, int stress, int growth) {
+        d.putInt("Strain", Mth.clamp(Math.max(0, d.getInt("Strain") - elapsed(d,"Changed",time,80)) + stress, 0, 80));
+        d.putLong("Changed",time);
+        d.putInt("Growth",Mth.clamp(d.getInt("Growth") + growth, -18, 18));
+    }
+
+    private static void mark(Mob mob, CompoundTag d, String reason, String subject, UUID who, int weight) {
+        long now = mob.level().getGameTime();
+        var point = entry(d,"Chapters",reason,9,now);
+        if (!point.contains("First")) point.putLong("First",now);
+        point.putString("Topic",subject);
+        point.putString("Level",world(mob));
+        point.putLong("Place",mob.blockPosition().asLong());
+        point.putInt("Times",Math.min(1000000,point.getInt("Times")+1));
+        if (who != null) point.putUUID("Who",who);
+        int old = d.getInt("Weight") - elapsed(d,"ImportantAt",now,600);
+        if (weight >= old) {
+            d.putLong("ImportantAt", now);
+            d.putInt("Weight",weight);
+            d.putString("Important",reason);
+        }
+    }
+
+    // Only facts recorded by a real completed action may consolidate a lesson.
+    public static void learn(Mob actor,String task,boolean success,int ticks) {
+        if (!(actor.level() instanceof ServerLevel level)) return;
+        long now = level.getGameTime();
+        String k = kind(task);
+        var d = book(actor,true);
+        var row = entry(d,"Practice",k,12,now);
+        if (row.contains("ResultAt") && row.getLong("ResultAt") == now && row.getBoolean("OK") == success) return;
+        row.putLong("ResultAt",now);
+        row.putBoolean("OK",success);
+        boolean changed = !world(actor).equals(row.getString("World"));
+        int missed = row.getInt("Missed");
+        var tips = d.getCompound("Tips");
+        if (tips.contains(k)) {
+            var tip = tips.getCompound(k);
+            long age = now - tip.getLong("At");
+            if (age >= 0 && age <= DAY && tip.hasUUID("Who") && world(actor).equals(tip.getString("World"))) {
+                judge(actor,d,tip.getUUID("Who"),k,success,true);
+                if (!success) {
+                    row.putUUID("Refuted",tip.getUUID("Who"));
+                    row.putLong("RefutedAt",now);
+                }
+            }
+            tips.remove(k);
+        }
+        if (!success) {
+            row.putInt("Missed",Math.min(8,missed+1));
+            if (missed == 0) {
+                row.putLong("StuckAt",now);
+                row.putLong("Obstacle",actor.blockPosition().asLong());
+                mark(actor,d,"受阻",k,null,2);
+                react(d,now,7,0);
+            } else if (missed == 2) react(d,now,6,-1);
+        } else {
+            int n = row.getInt("Proved");
+            row.putInt("Proved",Math.min(99999,n+1));
+            int dt = Mth.clamp(ticks,1,72000);
+            row.putInt("Mean",n == 0 ? dt : (row.getInt("Mean") * 3 + dt) / 4);
+            if (missed > 0) {
+                row.putInt("Turns",Math.min(32,row.getInt("Turns")+1));
+                row.putLong("Recovery", Math.max(0,now - row.getLong("StuckAt")));
+                mark(actor,d,"克服困难",k,null,5);
+                react(d,now,-12,missed > 1 ? 2 : 1);
+            } else if (n == 0 || changed) {
+                mark(actor,d,n == 0 ? "独立完成" : "异地实践",k,null,n == 0 ? 2 : 4);
+                react(d,now,-4,0);
+            }
+            row.putInt("Missed",0);
+            if (n >= 2 && (d.getString("Calling").isEmpty() || n >= d.getInt("Best")+2 || k.equals(d.getString("Calling")))) {
+                d.putString("Calling",k);
+                d.putInt("Best",n+1);
+            }
+            d.putString("Latest",k);
+        }
+        row.putString("World",world(actor));
+    }
+
+    public static double cost(Mob actor,String task) {
+        var d = book(actor,false);
+        if (d == null) return 0;
+        String k = kind(task);
+        var row = d.getCompound("Practice").getCompound(k);
+        long now = actor.level().getGameTime();
+        boolean nearby = world(actor).equals(row.getString("World"));
+        double setback = nearby && row.getInt("Missed")>0 && now-row.getLong("At")<1200
+                ? Math.min(3,row.getInt("Missed")) * (BlockPos.of(row.getLong("Obstacle")).closerThan(actor.blockPosition(),8) ? .62 : .18) : 0;
+        double skill = Math.min(1,row.getInt("Proved")*.13 + row.getInt("Turns")*.14);
+        double familiarity = k.equals(d.getString("Calling")) ? .22 : 0;
+        var tip = d.getCompound("Tips").getCompound(k);
+        double suggestion = tip.hasUUID("Who") && now-tip.getLong("At")<DAY && world(actor).equals(tip.getString("World"))
+            ? Mth.clamp(trust(actor,tip.getUUID("Who"))*.05+.08,-.25,.32) : 0;
+        return Mth.clamp(setback - (skill + familiarity) * (nearby ? 1 : .35) - suggestion,-1.5,2);
+    }
+
+    private static void judge(Mob actor,CompoundTag d,UUID other,String task,boolean helped,boolean advice) {
+        long now=actor.level().getGameTime();
+        var tie = entry(d,"Partners",other.toString(),10,now);
+        int before=tie.getInt("Trust");
+        int after=Mth.clamp(before+(helped?1:-2),-6,6);
+        tie.putInt("Trust",after);
+        tie.putString("Subject",task);
+        if (!helped) {
+            if (before >= 0 && after < 0) {
+                mark(actor,d,"失信",task,other,4);
+                react(d,now,6,0);
+            }
+        } else {
+            if (advice && !task.equals(tie.getString("LastProved"))) {
+                tie.putString("LastProved",task);
+                tie.putInt("Lessons",Math.min(10,tie.getInt("Lessons")+1));
+            }
+            if (after==3 && tie.getInt("Lessons")>0) mark(actor,d,"良师",task,other,5);
+            if (before<0 && after==0) {
+                mark(actor,d,"和解",task,other,4);
+                react(d,now,-6,0);
+            }
+        }
+    }
+
+    public static void bond(Mob actor,LivingEntity other,String task,boolean helped) {
+        if (actor==other || !(actor.level() instanceof ServerLevel level) || level!=other.level()) return;
+        var d=book(actor,true);
+        judge(actor,d,other.getUUID(),kind(task),helped,false);
+        if (helped && actor.distanceToSqr(other)<=36 && actor.hasLineOfSight(other)) {
+            d.putLong("Together",level.getGameTime());
+            d.putString("GroupWorld",world(actor));
+            react(d,level.getGameTime(),-4,0);
+        }
+    }
+
+    static void remember(Mob actor,LivingEntity other,String event,boolean kin) {
+        switch (event) {
+            case "HELP","RESCUE","COMFORT","AMENDS","FRIEND" -> bond(actor,other,event,true);
+            case "HARM","DELAY","BETRAY" -> bond(actor,other,event,false);
+            case "LOSS" -> {
+                var d=book(actor,true);
+                boolean close=kin || trust(actor,other.getUUID())>=2;
+                mark(actor,d,kin?"亲人离世":"离别","AID",other.getUUID(),close?9:4);
+                react(d,actor.level().getGameTime(),close?24:9,close?-2:0);
+            }
+        }
+    }
+
+    static int trust(Mob actor,UUID other) {
+        var d=book(actor,false);
+        if (d==null || !d.contains("Partners")) return 0;
+        var row=d.getCompound("Partners").getCompound(other.toString());
+        int n=row.getInt("Trust");
+        int fade=elapsed(row,"At",actor.level().getGameTime(),(int)(DAY*5));
+        return Integer.signum(n)*Math.max(0,Math.abs(n)-fade);
+    }
+
+    /** Suggestions are non-transitive. No coordinates, inventory data or orders are shared. */
+    public static boolean consult(Mob pupil,Mob mentor) {
+        if (mentor==pupil || !(pupil.level() instanceof ServerLevel level) || mentor.level()!=level
+                || !mentor.isAlive() || !pupil.isAlive() || mentor.isSleeping() || pupil.isSleeping()
+                || pupil.getTarget()!=null || mentor.getTarget()!=null || pupil.distanceToSqr(mentor)>16) return false;
+        var source=book(mentor,false);
+        if (source==null || !source.contains("Latest")) return false;
+        long now=level.getGameTime();
+        int relation=trust(pupil,mentor.getUUID());
+        if (relation<0) return false;
+        var d=book(pupil,true);
+        var practiced=source.getCompound("Practice");
+        var learned=d.getCompound("Practice");
+        var pending=d.getCompound("Tips");
+        String task=null;
+        int best=Integer.MIN_VALUE;
+        String here=world(pupil);
+        // A stuck student asks about the unsolved task first, even after the tutor has
+        // changed jobs. Compare only confirmed, recent experience in this environment.
+        for (String candidate:practiced.getAllKeys()) {
+            if (candidate.startsWith("crew/") || candidate.contains(":")) continue;
+            var proof=practiced.getCompound(candidate);
+            long age=now-proof.getLong("At");
+            if (!proof.getBoolean("OK") || proof.getInt("Proved")<2 || !here.equals(proof.getString("World"))
+                    || age<0 || age>DAY) continue;
+            var own=learned.getCompound(candidate);
+            if (own.getInt("Missed")==0 && own.getInt("Proved")>=proof.getInt("Proved")) continue;
+            if (own.hasUUID("Refuted") && mentor.getUUID().equals(own.getUUID("Refuted"))
+                    && own.getLong("RefutedAt")>=proof.getLong("At")) continue;
+            var current=pending.getCompound(candidate);
+            if (current.hasUUID("Who") && now-current.getLong("At")<DAY && here.equals(current.getString("World"))
+                    && current.getInt("Merit")>=relation) continue;
+            int score=Math.min(8,proof.getInt("Proved")) + Math.min(4,proof.getInt("Turns"))*2
+                    + (candidate.equals(source.getString("Latest"))?2:0)
+                    + (own.getInt("Missed")>0 ? 24:0) + (own.getInt("Mean")>proof.getInt("Mean")?2:0);
+            if (task==null || score>best || score==best && candidate.compareTo(task)<0) {
+                task=candidate;
+                best=score;
+            }
+        }
+        if (task==null) return false;
+        var proof=practiced.getCompound(task);
+        if (!pupil.hasLineOfSight(mentor)) return false;
+        var tip=entry(d,"Tips",task,4,now);
+        tip.putUUID("Who",mentor.getUUID());
+        tip.putString("World",world(pupil));
+        tip.putInt("Merit",relation);
+        tip.putInt("Mean",proof.getInt("Mean"));
+        d.putLong("Talked",now);
+        source.putLong("Talked",now);
+        d.putBoolean("Listener",true);
+        source.putBoolean("Listener",false);
+        d.putUUID("TalkPeer",mentor.getUUID());
+        source.putUUID("TalkPeer",pupil.getUUID());
+        return true;
+    }
+
+    public static void aided(Mob helper,Mob patient,int ticks) {
+        if (helper.level()!=patient.level() || helper==patient) return;
+        book(helper,true).putLong("Aided",helper.level().getGameTime());
+        bond(patient,helper,"AID",true);
+        learn(helper,"AID",true,ticks);
+    }
+
+    public static void tick(Mob mob) {
+        if (!(mob.level() instanceof ServerLevel level) || mob.isNoAi() || !mob.isAlive() || mob.isSleeping()) return;
+        if (mob.getLastHurtByMob()!=null && mob.tickCount-mob.getLastHurtByMobTimestamp()<40) {
+            var d=book(mob,true);
+            long hit=level.getGameTime()-(mob.tickCount-mob.getLastHurtByMobTimestamp());
+            if (!d.contains("Wounded") || hit>d.getLong("Wounded")+40) {
+                d.putLong("Wounded",hit);
+                react(d,level.getGameTime(),14,0);
+                mark(mob,d,"遇险","AID",mob.getLastHurtByMob().getUUID(),3);
+            }
+        }
+        NpcWayfinder.observe(mob);
+    }
+
+    private static String title(String task) {
+        return switch (task) {
+            case "AID" -> "急救";
+            case "HAUL" -> "搬运";
+            case "GATHER" -> "采集";
+            case "REPAIR" -> "修缮";
+            case "WORK" -> "工作";
+            case "CRAFT" -> "制作";
+            default -> task;
+        };
+    }
+
+    public static String describe(Mob actor) {
+        var d=book(actor,false);
+        if (d==null) return "";
+        String event=d.getString("Important");
+        var chapter=d.getCompound("Chapters").getCompound(event);
+        StringBuilder s=new StringBuilder();
+        if (!event.isEmpty()) s.append("\n难忘的事　").append(event).append(" · ").append(title(chapter.getString("Topic")))
+                .append("　").append(chapter.getString("Level")).append(" ").append(BlockPos.of(chapter.getLong("Place")).toShortString());
+        if (d.contains("Calling")) s.append("　擅长").append(title(d.getString("Calling")));
+        var tips=d.getCompound("Tips");
+        for (String task:tips.getAllKeys()) {
+            var tip=tips.getCompound(task);
+            long age=actor.level().getGameTime()-tip.getLong("At");
+            if (age<0 || age>DAY || !world(actor).equals(tip.getString("World"))) continue;
+            s.append("　听说过，待亲自验证 ").append(title(task)).append("，示范者平均用时 ")
+                    .append(tip.getInt("Mean")).append(" 刻");
+            break;
+        }
+        return s.toString();
+    }
+}

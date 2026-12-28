@@ -1,0 +1,193 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.PriorityQueue;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
+
+/**
+ * A sparse memory of personally visited landings and doorways. Only consulted after ordinary
+ * work navigation failed. A remembered junction biases exploration, it never certifies a step.
+ * The bounded search is deliberately conservative: no breaking, jumping gaps, swimming, or
+ * assuming that a closed door, pressure seal, trapdoor or machine is passable.
+ */
+public final class NpcWayfinder {
+    private static final String KEY="AstraWalkAtlas";
+    private static final int MAX_POINTS=24, MAX_STEPS=64, MAX_EXPANDED=176;
+    private static final Direction[] SIDES={Direction.NORTH,Direction.WEST,Direction.EAST,Direction.SOUTH};
+    private static final int[] HEIGHT={0,1,-1};
+
+    private static final class Limit {
+        long tick=Long.MIN_VALUE;
+        int remaining;
+        final WeakHashMap<Mob,Long> next=new WeakHashMap<>();
+        boolean take(Mob actor,long now) {
+            if (tick!=now) { tick=now; remaining=2; }
+            if (remaining<=0 || next.getOrDefault(actor,Long.MIN_VALUE)>now) return false;
+            next.put(actor,now+12+(actor.getId()&7));
+            --remaining;
+            return true;
+        }
+    }
+    private static final WeakHashMap<ServerLevel,Limit> LIMITS=new WeakHashMap<>();
+    private NpcWayfinder() {}
+
+    private static BlockPos feet(Mob mob) {
+        var at=mob.blockPosition();
+        if (mob.getY()-at.getY()>.05 && mob.level().hasChunkAt(at)) {
+            var state=mob.level().getBlockState(at);
+            if (state.is(BlockTags.SLABS) || state.is(BlockTags.STAIRS)) return at.above();
+        }
+        return at;
+    }
+
+    // One packed array and a dimension key. Only a landmark transition dirties the entity.
+    static void observe(Mob mob) {
+        if (!mob.onGround() || mob.isPassenger() || !(mob.level() instanceof ServerLevel level)) return;
+        var p=feet(mob);
+        if (!level.hasChunkAt(p)) return;
+        var data=mob.getPersistentData();
+        var map=data.getCompound(KEY);
+        String world=level.dimension().location().toString();
+        boolean home=world.equals(map.getString("World"));
+        if (home && map.getLong("Last")==p.asLong()) return;
+        if (home && mob.getNavigation().isDone() && mob.getDeltaMovement().horizontalDistanceSqr()<1.0E-4) return;
+        boolean stair=level.getBlockState(p.below()).is(BlockTags.STAIRS);
+        boolean threshold=level.getBlockState(p).is(BlockTags.DOORS);
+        if (home && !stair && !threshold) {
+            var last=BlockPos.of(map.getLong("Last"));
+            if (last.getY()==p.getY() && last.distSqr(p)<64) return;
+        }
+        if (!home) {
+            map=new CompoundTag();
+            map.putString("World",world);
+            data.put(KEY,map);
+        }
+        long[] previous=map.getLongArray("Visited");
+        int found=-1;
+        for (int i=0;i<previous.length;i++) if (previous[i]==p.asLong()) {found=i;break;}
+        if (found<0) {
+            int size=Math.min(MAX_POINTS,previous.length+1);
+            var points=new long[size];
+            points[0]=p.asLong();
+            System.arraycopy(previous,0,points,1,size-1);
+            map.putLongArray("Visited",points);
+        }
+        map.putLong("Last",p.asLong());
+    }
+
+    private static boolean danger(BlockState state) {
+        return !state.getFluidState().isEmpty() || state.is(BlockTags.FIRE) || state.is(Blocks.MAGMA_BLOCK)
+            || state.is(Blocks.CACTUS) || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SWEET_BERRY_BUSH)
+            || state.is(Blocks.CAMPFIRE) || state.is(Blocks.SOUL_CAMPFIRE) || state.is(Blocks.WITHER_ROSE)
+            || state.is(Blocks.POINTED_DRIPSTONE) || state.is(Blocks.COBWEB) || state.is(Blocks.TNT);
+    }
+
+    private record Site(BlockPos p, double height, AABB body) {}
+    private record Step(Site site, @Nullable Step parent, int depth, double cost, double score) {}
+
+    @Nullable private static Site check(Mob mob, ServerLevel level, BlockPos p, Predicate<BlockPos> allowed) {
+        if (!level.hasChunkAt(p) || level.isOutsideBuildHeight(p) || !level.getWorldBorder().isWithinBounds(p)
+                || !mob.isWithinRestriction(p)) return null;
+        var below=p.below();
+        var floor=level.getBlockState(below);
+        if (danger(floor) || danger(level.getBlockState(p)) || danger(level.getBlockState(p.above()))
+                || !(floor.isFaceSturdy(level,below,Direction.UP) || floor.is(BlockTags.STAIRS)
+                || floor.is(BlockTags.SLABS) || floor.is(Blocks.DIRT_PATH) || floor.is(Blocks.FARMLAND))) return null;
+        if (!allowed.test(p)) return null;
+        var shape=floor.getCollisionShape(level,below);
+        if (shape.isEmpty()) return null;
+        double h=below.getY()+shape.max(Direction.Axis.Y);
+        double w=mob.getBbWidth()*.5, x=p.getX()+.5, z=p.getZ()+.5;
+        if (w>.49 || mob.getBbHeight()>2.25 || h>p.getY()+.001) return null;
+        var body=new AABB(x-w,h+.002,z-w,x+w,h+mob.getBbHeight(),z+w);
+        if (!level.noCollision(mob,body)) return null;
+        return new Site(p,h,body);
+    }
+
+    private static boolean crossing(ServerLevel level,Mob actor,Site a,Site b) {
+        double rise=b.height-a.height;
+        if (Math.abs(rise)>1.001) return false;
+        // Sweep at the higher tread, including space above the lower one. Need headroom
+        // in both directions, even if the individual start and end boxes are clear.
+        var high=b.height>a.height?b:a;
+        var low=high==a?b:a;
+        return level.noCollision(actor,high.body.minmax(low.body.move(0,Math.abs(rise),0)));
+    }
+
+    public static @Nullable Path detour(Mob mob, BlockPos goal, int tolerance) {
+        return find(mob,Set.of(goal),tolerance,p->true,(a,b)->true);
+    }
+
+    static @Nullable Path find(Mob mob,Set<BlockPos> goals,int tolerance,Predicate<BlockPos> allowed,
+                                BiPredicate<BlockPos,BlockPos> edge) {
+        if (!(mob.level() instanceof ServerLevel level) || !mob.onGround() || mob.isPassenger() || mob.isSleeping()
+                || goals.isEmpty() || goals.size()>32 || tolerance<0 || tolerance>1 || mob.getTarget()!=null) return null;
+        var start=feet(mob);
+        var goal=goals.stream().filter(p->p.closerThan(start,33) && level.hasChunkAt(p))
+                .min(Comparator.comparingDouble(start::distSqr)).orElse(null);
+        if (goal==null || goal.distManhattan(start)<=tolerance) return null;
+        if (!LIMITS.computeIfAbsent(level,l->new Limit()).take(mob,level.getGameTime())) return null;
+        var origin=check(mob,level,start,allowed);
+        if (origin==null) return null;
+        var map=mob.getPersistentData().getCompound(KEY);
+        var known=new HashSet<Long>();
+        if (level.dimension().location().toString().equals(map.getString("World")))
+            for (long v:map.getLongArray("Visited")) if (known.size()<MAX_POINTS) known.add(v);
+
+        var queue=new PriorityQueue<Step>(Comparator.comparingDouble(Step::score).thenComparingInt(Step::depth));
+        var best=new HashMap<BlockPos,Double>();
+        var tested=new HashMap<BlockPos,Site>();
+        best.put(start,0.0);
+        queue.add(new Step(origin,null,0,0,0));
+        int budget=MAX_EXPANDED;
+        while (!queue.isEmpty() && budget-->0) {
+            var step=queue.remove();
+            var p=step.site.p;
+            if (step.cost>best.getOrDefault(p,Double.POSITIVE_INFINITY)) continue;
+            if (goals.contains(p) || p.distManhattan(goal)<=tolerance) {
+                var nodes=new ArrayList<Node>(step.depth+1);
+                for (Step back=step;back!=null;back=back.parent) {
+                    var v=back.site.p;
+                    nodes.add(new Node(v.getX(),v.getY(),v.getZ()));
+                }
+                Collections.reverse(nodes);
+                return new Path(nodes,goals.contains(p)?p:goal,true);
+            }
+            if (step.depth>=MAX_STEPS) continue;
+            for (var dir:SIDES) for (int dy:HEIGHT) {
+                var q=p.relative(dir).above(dy);
+                if (step.cost+.9>=best.getOrDefault(q,Double.POSITIVE_INFINITY) || start.distSqr(q)>1089) continue;
+                if (!tested.containsKey(q)) tested.put(q,check(mob,level,q,allowed));
+                var next=tested.get(q);
+                if (next==null || !edge.test(p,q) || !crossing(level,mob,step.site,next)) continue;
+                double cost=step.cost+(known.contains(q.asLong())?.92:1.05)+Math.abs(next.height-step.site.height)*.35;
+                if (cost>=best.getOrDefault(q,Double.POSITIVE_INFINITY)) break;
+                double guidance=Math.max(Math.abs(q.getY()-goal.getY()),
+                        Math.abs(q.getX()-goal.getX())+Math.abs(q.getZ()-goal.getZ()));
+                best.put(q,cost);
+                queue.add(new Step(next,step,step.depth+1,cost,cost+guidance));
+                break;
+            }
+        }
+        return null;
+    }
+}

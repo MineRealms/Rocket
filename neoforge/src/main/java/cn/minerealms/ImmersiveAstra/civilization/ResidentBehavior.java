@@ -1,5 +1,8 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
+import cn.minerealms.ImmersiveAstra.storage.NpcDiagnosis;
+import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
+import cn.minerealms.ImmersiveAstra.storage.NpcSupplyLesson;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
 import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
@@ -263,6 +266,18 @@ public final class ResidentBehavior {
         if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob.level() instanceof ServerLevel level)
                 || mob.isNoAi() || !mob.isAlive() || mob.tickCount % 20 != (mob.getId() & 15)) return;
         var mind = of(mob);
+        if (mind != null) {
+            NpcLifeMap.tick(mob);
+            if (mind.active() && !mind.trading() && mob.getTarget()==null && !mob.isSleeping()
+                    && (mob.tickCount - (mob.getId() & 15)) % 120 == 0) {
+                for (var peer:level.getEntitiesOfClass(PathfinderMob.class,mob.getBoundingBox().inflate(3),
+                        p->p!=mob && p instanceof Resident)) {
+                    var tutor=of(peer);
+                    if (tutor!=null && tutor.active() && !tutor.trading() && mind.sameGroup(tutor)
+                            && NpcLifeMap.consult(mob,peer)) break;
+                }
+            }
+        }
         if (mind != null && mind.active()) mind.tickSupplies(level);
     }
 
@@ -325,7 +340,7 @@ public final class ResidentBehavior {
                 });
             }
         }
-        found.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(mob.position())));
+        NpcSupplyLesson.sort(mob,found,needsCare(),pos->NpcDiagnosis.rank(mob,pos));
         return found;
     }
 
@@ -461,13 +476,19 @@ public final class ResidentBehavior {
                     box = pos;
                     return true;
                 }
+                NpcSupplyLesson.blocked(mob,pos);
             }
             return false;
         }
 
         private boolean plan(BlockPos pos, int distance) {
             var candidate = mob.getNavigation().createPath(pos, distance);
-            if (candidate == null || !candidate.canReach() || candidate.isDone()) return false;
+            if (candidate == null || !candidate.canReach())
+                candidate = cn.minerealms.ImmersiveAstra.storage.NpcWayfinder.detour(mob,pos,distance);
+            if (candidate == null || !candidate.canReach() || candidate.isDone()) {
+                if (mob.onGround() && !pos.closerThan(mob.blockPosition(),3)) NpcDiagnosis.failed(mob,pos);
+                return false;
+            }
             route = candidate;
             return true;
         }
@@ -487,9 +508,15 @@ public final class ResidentBehavior {
             var level = (ServerLevel) mob.level();
             if (patient != null && aid.select(level, true, this::eligible) != patient) { done = true; return; }
             if (box != null) {
-                if (!reaches(level, box)) { done = mob.getNavigation().isDone(); return; }
+                if (!reaches(level, box)) {
+                    done = mob.getNavigation().isDone();
+                    if (done && level.hasChunkAt(box)) NpcSupplyLesson.blocked(mob,box);
+                    return;
+                }
+                NpcDiagnosis.arrived(mob,box);
                 var container = storage(level, box);
                 if (container == null || !EventHooks.canEntityGrief(level, mob)) { done = true; return; }
+                int supply=NpcSupplyLesson.amount(mob,box,container);
                 boolean used;
                 if (patient == null) {
                     used = treat(container);
@@ -500,16 +527,21 @@ public final class ResidentBehavior {
                     int slot = of(patient).medicine(container);
                     used = slot >= 0 && inventory().canAddItem(container.getItem(slot).copyWithCount(1));
                     if (used) {
-                        inventory().addItem(container.removeItem(slot, 1));
+                        var dose=container.removeItem(slot, 1);
+                        used=!dose.isEmpty();
+                        if (used) inventory().addItem(dose);
+                        else done=true;
                         container.setChanged();
                     } else done = true;
                 }
+                NpcSupplyLesson.arrived(mob,box,container,supply,used,mob.tickCount+145-deadline);
                 if (used) NpcStorageLids.open(level, box, mob);
                 releaseRoute();
                 box = null;
             } else if (patient != null) {
                 if (aid.inReach(patient)) {
                     if (of(patient).treat(inventory())) {
+                        NpcLifeMap.aided(mob,patient,20);
                         mob.getLookControl().setLookAt(patient);
                         mob.swing(InteractionHand.MAIN_HAND);
                     }

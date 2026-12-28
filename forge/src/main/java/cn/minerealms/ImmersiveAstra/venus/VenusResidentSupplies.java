@@ -5,6 +5,7 @@ import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
 import cn.minerealms.ImmersiveAstra.storage.NpcLoot;
 import cn.minerealms.ImmersiveAstra.storage.NpcStoragePath;
 import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
+import cn.minerealms.ImmersiveAstra.storage.NpcSupplyLesson;
 import java.util.ArrayList;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import java.util.EnumSet;
@@ -104,7 +105,9 @@ final class VenusResidentSupplies {
             if (!canReach(resident, pos, 2.75)) continue;
             var container = availableStore(level, pos);
             if (container == null) continue;
+            int before=NpcSupplyLesson.amount(resident,pos,container);
             if (needsMedicine && consumeFrom(container) || needsWeapon && equipFrom(container)) {
+                NpcSupplyLesson.arrived(resident,pos,container,before,true,1);
                 NpcStorageLids.open(level, pos, resident);
                 return;
             }
@@ -170,7 +173,7 @@ final class VenusResidentSupplies {
                 });
             }
         }
-        learning.rankStores(result);
+        NpcSupplyLesson.sort(resident,result,needsTreatment(),learning::storeCost);
         return result;
     }
 
@@ -230,13 +233,16 @@ final class VenusResidentSupplies {
     }
 
     void accessStore(ServerLevel level, BarrelBlockEntity barrel) {
-        accessStore(level, barrel.getBlockPos(), barrel);
+        accessStore(level, barrel.getBlockPos(), barrel,1);
     }
 
-    private void accessStore(ServerLevel level, BlockPos pos, Container store) {
+    private void accessStore(ServerLevel level, BlockPos pos, Container store,int elapsed) {
+        int before=NpcSupplyLesson.amount(resident,pos,store);
         boolean ate = consumeFrom(store);
         boolean armed = equipFrom(store);
-        if (deposit(store) || ate || armed) NpcStorageLids.open(level, pos, resident);
+        boolean used=deposit(store) || ate || armed;
+        NpcSupplyLesson.arrived(resident,pos,store,before,used,elapsed);
+        if (used) NpcStorageLids.open(level, pos, resident);
     }
 
     Goal storeRun() {
@@ -318,7 +324,7 @@ final class VenusResidentSupplies {
 
         private boolean findMedicine(ServerLevel level, List<BlockPos> boxes) {
             var choices = aid.supplies(level, boxes, pos -> availableStore(level, pos),
-                    this::medicineSlot, learning::storeCost);
+                    this::medicineSlot, pos->learning.storeCost(pos)+NpcSupplyLesson.rank(resident,pos,true));
             if (!findStore(level, choices, null)) return false;
             aid.collecting(store, choices.size());
             return true;
@@ -342,6 +348,7 @@ final class VenusResidentSupplies {
                     path = route;
                     return true;
                 }
+                NpcSupplyLesson.blocked(resident,candidate);
                 learning.blocked(candidate);
             }
             return false;
@@ -391,10 +398,12 @@ final class VenusResidentSupplies {
                 if (!ForgeEventFactory.getMobGriefingEvent(level, resident)) { finished = true; return; }
                 if (container == null) { replaceSource(level); return; }
                 if (patient == null) {
-                    accessStore(level, store, container);
+                    accessStore(level, store, container,resident.tickCount+145-deadline);
                     finished = true;
                 } else {
+                    int before=NpcSupplyLesson.amount(resident,store,container);
                     int slot = medicineSlot(container);
+                    if (slot<0) NpcSupplyLesson.arrived(resident,store,container,before,false,resident.tickCount+145-deadline);
                     if (slot < 0) { replaceSource(level); return; }
                     else {
                         var dose = container.removeItem(slot, 1);
@@ -402,6 +411,7 @@ final class VenusResidentSupplies {
                         resident.getInventory().addItem(dose);
                         container.setChanged();
                         aid.collected(store);
+                        NpcSupplyLesson.arrived(resident,store,container,before,true,resident.tickCount+145-deadline);
                         NpcStorageLids.open(level, store, resident);
                     }
                 }

@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcDiagnosis;
 import cn.minerealms.astracivilization.storage.NpcStorageLids;
 import com.mojang.logging.LogUtils;
 import java.util.*;
@@ -111,7 +112,7 @@ public final class HandJobs {
         if (!EventHooks.canEntityGrief(level, hand)) return false;
         var nearby = new LinkedHashSet<BlockPos>();
         HandStorage.nearby(level, hand, canWalk ? 8 : 3, nearby);
-        var boxes = nearby.stream().sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(hand.position()))).toList();
+        var boxes = nearby.stream().sorted(Comparator.comparingDouble(pos -> NpcDiagnosis.rank(hand,pos))).toList();
         for (int i = 0; i < hand.valuables.getContainerSize(); i++) {
             ItemStack item = hand.valuables.getItem(i);
             if (item.isEmpty()) continue;
@@ -272,7 +273,7 @@ public final class HandJobs {
     private static List<GlobalPos> nearbyMarks(HandEntity hand, Band band, ChestMode mode) {
         if (mode==null) return List.of();
         return band.marks.entrySet().stream().filter(e->e.getValue()==mode && !e.getKey().equals(band.strongbox) && accessible(hand,e.getKey()))
-                .map(Map.Entry::getKey).sorted(Comparator.comparingDouble(p->p.pos().distSqr(hand.blockPosition()))).toList();
+                .map(Map.Entry::getKey).sorted(Comparator.comparingDouble(p->NpcDiagnosis.rank(hand,p.pos()))).toList();
     }
 
     private void dispatch(ServerLevel level, HandEntity hand, Band band) {

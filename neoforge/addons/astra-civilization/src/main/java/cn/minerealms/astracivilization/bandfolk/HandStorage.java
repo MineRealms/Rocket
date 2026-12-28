@@ -49,7 +49,9 @@ final class HandStorage {
         if (!pos.closerToCenterThan(hand.position(), 2.75) || !level.hasChunkAt(pos)) return false;
         var hit = level.clip(new ClipContext(hand.getEyePosition(), Vec3.atCenterOf(pos),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, hand));
-        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+        boolean visible = hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+        if (visible) cn.minerealms.astracivilization.storage.NpcDiagnosis.arrived(hand,pos);
+        return visible;
     }
 
     static boolean locked(ServerLevel level, BlockPos pos) {

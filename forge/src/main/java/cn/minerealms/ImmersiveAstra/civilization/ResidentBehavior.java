@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
+import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
+import cn.minerealms.ImmersiveAstra.storage.NpcSupplyLesson;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
 import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
@@ -702,6 +704,8 @@ public final class ResidentBehavior {
                 || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)
                 || !(mob.level() instanceof ServerLevel level) || mob.isNoAi() || !mob.isAlive()) return;
         var mind = of(mob);
+        if (mind == null && !(mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)) return;
+        if ((mob.tickCount + mob.getId()) % 20 == 0) NpcLifeMap.tick(mob);
         if (mob.tickCount >= 80 && (mob.tickCount + mob.getId()) % 40 == 0 && available(mob, mind)) {
             var memory = social(mob);
             if (memory != null) memory.idle(level, PathfinderMob.class, peer -> companion(mob, peer, true));
@@ -915,7 +919,7 @@ public final class ResidentBehavior {
                         int i = care.medicine(candidate);
                         return i >= 0 && inventory().canAddItem(candidate.getItem(i).copyWithCount(1)) ? i : -1;
                     }, point -> learning.storeCost(point) + .23 * NpcStoragePath.delay(level, mob, point)
-                            + NpcSpatial.floorCost(mob.position(), point));
+                            + NpcSpatial.floorCost(mob.position(), point) + NpcSupplyLesson.rank(mob,point,true));
             int attempts = 0;
             for (var at : choices) {
                 if (!reaches(level, at)) {
@@ -923,6 +927,7 @@ public final class ResidentBehavior {
                     var approach = NpcStoragePath.approach(level, mob, at);
                     if (approach == null || !approach.canReach() || approach.isDone()) {
                         progress.failed(level, mob, at);
+                        if (!progress.congested(at)) NpcSupplyLesson.blocked(mob,at);
                         learning.blocked(at);
                         aid.missed(at, true);
                         continue;
@@ -949,7 +954,8 @@ public final class ResidentBehavior {
                 if (!level.hasChunkAt(point) || !local(point)) continue;
                 int delay=NpcStoragePath.delay(level,mob,point);
                 double stairs = NpcSpatial.floorCost(mob.position(), point);
-                ranked.add(new Stop(point,learning.storeCost(point)+.23*delay+stairs));
+                ranked.add(new Stop(point,learning.storeCost(point)+.23*delay+stairs
+                        + NpcSupplyLesson.rank(mob,point,patient!=null || needsCare())));
             }
             ranked.sort(Comparator.comparingDouble(Stop::cost));
             for (var candidate:ranked) {
@@ -969,6 +975,7 @@ public final class ResidentBehavior {
                     return true;
                 }
                 progress.failed(level,mob,pos);
+                if (!progress.congested(pos)) NpcSupplyLesson.blocked(mob,pos);
                 learning.blocked(pos);
             }
             return false;
@@ -1018,7 +1025,10 @@ public final class ResidentBehavior {
                     done = mob.getNavigation().isDone();
                     if (done) {
                         progress.failed(level,mob,box);
-                        if (!progress.congested(box)) learning.arrive(false);
+                        if (!progress.congested(box)) {
+                            learning.arrive(false);
+                            NpcSupplyLesson.blocked(mob,box);
+                        }
                     }
                     return;
                 }
@@ -1028,6 +1038,7 @@ public final class ResidentBehavior {
                 var container = storage(level, box);
                 if (container == null) { replaceSource(level); return; }
                 if (!NpcStoragePath.turn(level,mob,box,patient!=null || mob.getHealth()<=.4f*mob.getMaxHealth())) return;
+                int supply=NpcSupplyLesson.amount(mob,box,container);
                 boolean used;
                 if (patient == null) {
                     used = treat(container);
@@ -1043,8 +1054,13 @@ public final class ResidentBehavior {
                         inventory().addItem(dose);
                         container.setChanged();
                         aid.collected(box);
-                    } else { replaceSource(level); return; }
+                    } else {
+                        if (slot<0) NpcSupplyLesson.arrived(mob,box,container,supply,false,mob.tickCount+145-deadline);
+                        replaceSource(level);
+                        return;
+                    }
                 }
+                NpcSupplyLesson.arrived(mob,box,container,supply,used,mob.tickCount+145-deadline);
                 if (used) NpcStorageLids.open(level, box, mob);
                 releaseRoute();
                 box = null;

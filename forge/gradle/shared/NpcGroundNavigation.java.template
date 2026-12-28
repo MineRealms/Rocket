@@ -78,6 +78,19 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         try {
             var result = extended || multiFloor ? createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4)
                     : createPath(destinations, 0);
+            if ((result == null || !result.canReach()) && extended && multiFloor) {
+                var detour = NpcWayfinder.find(mob,destinations,0,
+                        p -> (avoid == null || (!avoid.test(level.getBlockState(p).getBlock())
+                             && !avoid.test(level.getBlockState(p.below()).getBlock())))
+                             && breathable(p,WalkNodeEvaluator.getFloorLevel(level,p)),
+                        (a,b) -> !spatial.avoids(level,a,b) && !spatial.avoids(level,b,a));
+                if (detour != null) {
+                    var steps = new java.util.ArrayList<Node>(detour.getNodeCount());
+                    for (int i=0;i<detour.getNodeCount();i++) steps.add(detour.getNode(i));
+                    var checked = new NpcItinerary.Route(steps,detour.getTarget());
+                    if (checked.stillSafe(mob,avoid,spatial)) result=checked;
+                }
+            }
             if (result != null && result.canReach() && result != path) {
                 workRoute = result;
                 checkedStep = -1;

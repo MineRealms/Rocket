@@ -1,0 +1,292 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import com.mojang.brigadier.arguments.StringArgumentType;
+import java.util.*;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+
+final class CrewOrders {
+    static final List<String> SOURCES=List.of("原料箱","仓库","仓库2","仓库3");
+    static final List<String> MACHINES=List.of("机器","机器2","机器3","机器4","机器5","机器6","机器7","机器8");
+    static final List<String> SITES;
+    static {
+        var list=new ArrayList<>(SOURCES);
+        list.addAll(MACHINES);
+        list.add("交付箱");
+        list.add("成品仓");
+        SITES=List.copyOf(list);
+    }
+    static final String BAG="BandfolkIndustrial";
+    private static final String HELP="对准受雇伙计登记 主办 或 协办。对准容器登记 仓库、原料箱、交付箱、成品仓，对准机器输入面登记 机器 至 机器8。手持样品 联产 16 32 或 常备 格雷 8 16。另有 保留 仓库 1、进度、复盘、教学、巡检、暂停、继续、撤单";
+    private CrewOrders() {}
+
+    static boolean gt() { return ModList.get().isLoaded("gtceu"); }
+
+    static void register(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("crew")
+            .executes(c->{ c.getSource().sendSuccess(()->Component.literal(HELP),false);return 1; })
+            .then(Commands.argument("instruction",StringArgumentType.greedyString()).executes(c->{
+                var p=c.getSource().getPlayerOrException();
+                var instruction=StringArgumentType.getString(c,"instruction").strip();
+                if (instruction.equals("人生") || instruction.equals("思考")) {
+                    p.sendSystemMessage(Component.literal(life(p)));
+                    return 1;
+                }
+                var b=BandData.get(p.serverLevel()).managed(p.getUUID(),null);
+                String result=b==null?"请先雇佣伙计，只有队长或已授权管理员能派工":
+                        command(p,b,StringArgumentType.getString(c,"instruction").strip().split("\\s+"));
+                p.sendSystemMessage(Component.literal(result));
+                return 1;
+            }))));
+    }
+
+    static void refresh(net.neoforged.neoforge.event.OnDatapackSyncEvent event) {
+        if (event.getPlayer()==null && gt()) FactoryGT.clear();
+    }
+
+    private static String life(ServerPlayer p) {
+        var eye=p.getEyePosition();
+        var end=eye.add(p.getViewVector(1).scale(6));
+        var seen=p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,p.getBoundingBox().inflate(6),
+                mob->mob.isAlive() && mob.getBoundingBox().inflate(.15).clip(eye,end).isPresent() && p.hasLineOfSight(mob)
+                && (mob instanceof HandEntity || Set.of("bandfolk","immersiveastra").contains(
+                        net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).getNamespace())))
+                .stream().min(Comparator.comparingDouble(m->p.distanceToSqr(m))).orElse(null);
+        return seen==null?"请对准附近的伙计或外星居民":cn.minerealms.astracivilization.storage.NpcLifeMap.describe(seen);
+    }
+
+    static void bind(CompoundTag book,String key,ServerLevel level,BlockPos pos,Direction face) {
+        var mark=new CompoundTag();
+        mark.putString("World",level.dimension().location().toString());
+        mark.putLong("At",pos.asLong());
+        mark.putInt("Face",face.get3DDataValue());
+        book.put(key,mark);
+    }
+
+    static BlockPos site(ServerLevel level,BandData.Band team,String key) {
+        var mark=team.workOrder.getCompound(key);
+        if (!mark.hasUUID("Issuer") || !team.canManage(mark.getUUID("Issuer")) || !mark.contains("At")
+                || !mark.getString("World").equals(level.dimension().location().toString())) return null;
+        var at=BlockPos.of(mark.getLong("At"));
+        return level.hasChunkAt(at)?at:null;
+    }
+
+    static Direction face(BandData.Band team,String key) {
+        return Direction.from3DDataValue(team.workOrder.getCompound(key).getInt("Face"));
+    }
+
+    static Container store(ServerLevel level,BandData.Band team,BlockPos at) {
+        return at==null || !level.hasChunkAt(at) || HandStorage.locked(level,at)?null:HandStorage.available(level,team,at);
+    }
+
+    private static HandEntity selected(ServerPlayer player,BandData.Band team) {
+        var eye=player.getEyePosition();
+        var end=eye.add(player.getViewVector(1).scale(6));
+        return player.serverLevel().getEntitiesOfClass(HandEntity.class,player.getBoundingBox().inflate(6),
+                h->team.commander.equals(h.commander()) && team.hands.containsKey(h.getUUID()) && h.isAlive()
+                && player.hasLineOfSight(h) && h.getBoundingBox().inflate(.15).clip(eye,end).isPresent()).stream()
+                .min(Comparator.comparingDouble(h->player.distanceToSqr(h))).orElse(null);
+    }
+
+    static String command(ServerPlayer p,BandData.Band team,String[] words) {
+        if (!team.canManage(p.getUUID())) return "没有指挥权";
+        if (words.length==0) return HELP;
+        var book=team.workOrder;
+        var job=book.getCompound("Job");
+        var l=p.serverLevel();
+        String key=words[0];
+        if (key.equals("进度") || key.equals("复盘") || key.equals("诊断")) return report(team);
+        if (key.equals("教学")) return FieldTeaching.command(p,team,words);
+        if (key.equals("巡检")) return gt()?MachineWatch.command(p,team,words):"巡检需要 GTCEu";
+        if (key.equals("暂停") || key.equals("继续") || key.equals("撤单")) {
+            if (key.equals("撤单")) {
+                book.remove("Supply");
+                if (job.getBoolean("Active")) job.putBoolean("Cancel",true);
+                book.remove("Paused");
+            } else if (key.equals("暂停")) book.putBoolean("Paused",true);
+            else {
+                book.remove("Paused");
+                if (job.getBoolean("Active")) job.putUUID("Issuer",p.getUUID());
+                if (book.contains("Supply")) book.getCompound("Supply").putUUID("Issuer",p.getUUID());
+            }
+            BandData.get(l).setDirty();
+            return key.equals("撤单")?"撤销常备，已领物料和在机批次结清后结束":"已"+key;
+        }
+        if (key.equals("主办") || key.equals("协办")) {
+            var chosen=selected(p,team);
+            if (chosen==null || team.effectiveOrder(chosen.getUUID())!=BandData.Order.WORK) return "请对准本队工作中的受雇伙计";
+            book.putUUID(key.equals("主办")?"First":"Second",chosen.getUUID());
+            BandData.get(l).setDirty();
+            return key+" "+chosen.getName().getString()+"，已接单的人仍须当面交接";
+        }
+        if (SITES.contains(key)) {
+            if (!(p.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK) return "对准可操作面";
+            return mark(p,team,key,hit);
+        }
+        var held=p.getMainHandItem();
+        if (key.equals("保留") && words.length==3 && SOURCES.contains(words[1]) && !held.isEmpty()) {
+            int amount=number(words[2],4096);
+            if (amount<0 || site(l,team,words[1])==null) return "对已登记的仓库设置 0–4096 的保留量";
+            var rules=book.getList("Keep",10);
+            for (int i=rules.size()-1;i>=0;i--) if (matches(l,rules.getCompound(i),words[1],held)) rules.remove(i);
+            if (amount>0) {
+                if (rules.size()>=64) return "最多保留 64 种物资";
+                var row=new CompoundTag();
+                row.putString("Source",words[1]);
+                row.put("Kind",held.copyWithCount(1).save(l.registryAccess()));
+                row.putInt("Count",amount);
+                rules.add(row);
+            }
+            book.put("Keep",rules);
+            BandData.get(l).setDirty();
+            return words[1]+" 保留 "+amount+" 个 "+held.getHoverName().getString();
+        }
+        boolean auto=key.equals("常备") && words.length==4 && words[1].equals("格雷");
+        if (!auto && !(Set.of("联产","补到","补货").contains(key) && words.length>=2 && words.length<=3)) return HELP;
+        int threshold=auto?number(words[2],4096):0;
+        int target=number(words[auto?3:1],4096);
+        int cycles=auto || words.length==2?64:number(words[2],256);
+        if (target<=0 || threshold<0 || threshold>target || auto && threshold==0 || cycles<=0 || held.isEmpty())
+            return "手持目标样品，输入 联产 16 32 或 常备 格雷 8 16";
+        return submit(l,team,p.getUUID(),held,target,threshold,cycles);
+    }
+
+    static String mark(ServerPlayer p,BandData.Band team,String key,BlockHitResult hit) {
+        var l=p.serverLevel();
+        var at=hit.getBlockPos();
+        var book=team.workOrder;
+        if (!team.canManage(p.getUUID()) || !SITES.contains(key) || !l.hasChunkAt(at)
+                || !at.closerToCenterThan(p.position(),7) || !l.mayInteract(p,at)) return "未获登记授权";
+        boolean device=MACHINES.contains(key);
+        if (device) {
+            if (!gt() || FactoryGT.machine(l,at,team.commander)==null) return "请登记本队获准操作的格雷单方块机器";
+        } else if (store(l,team,at)==null) return "请登记未锁且获准操作的普通箱子或木桶";
+        var pos=device?at:BandService.canonical(l,at).pos();
+        for (var other:BandData.get(l).bands()) for (var name:SITES) {
+            var old=other.workOrder.getCompound(name);
+            if (team==other && name.equals(key)) continue;
+            if (old.contains("At") && pos.asLong()==old.getLong("At") && old.getString("World").equals(l.dimension().location().toString()))
+                return "同一位置已有登记 "+name;
+        }
+        var old=book.getCompound(key);
+        if ((book.getCompound("Job").getBoolean("Active") || book.contains("Supply")) && !old.isEmpty()
+                && (!old.getString("World").equals(l.dimension().location().toString()) || pos.asLong()!=old.getLong("At")))
+            return "任务运行中只能重新确认原工位";
+        bind(book,key,l,pos,hit.getDirection());
+        book.getCompound(key).putUUID("Issuer",p.getUUID());
+        BandData.get(l).setDirty();
+        return "已登记 "+key+" "+pos.toShortString();
+    }
+
+    private static int number(String s,int max) {
+        if (!s.matches("[0-9]{1,4}")) return -1;
+        int n=Integer.parseInt(s);
+        return n<=max?n:-1;
+    }
+
+    static ItemStack stack(ServerLevel level,CompoundTag tag,String key) {
+        return ItemStack.parseOptional(level.registryAccess(),tag.getCompound(key));
+    }
+
+    private static boolean matches(ServerLevel l,CompoundTag row,String key,ItemStack item) {
+        return key.equals(row.getString("Source")) && ItemStack.isSameItemSameComponents(item,stack(l,row,"Kind"));
+    }
+
+    static int keep(ServerLevel l,BandData.Band team,String key,ItemStack item) {
+        for (var raw:team.workOrder.getList("Keep",10)) {
+            var row=(CompoundTag)raw;
+            if (matches(l,row,key,item)) return Math.max(0,row.getInt("Count"));
+        }
+        return 0;
+    }
+
+    static String submit(ServerLevel l,BandData.Band team,UUID issuer,ItemStack sample,int target,int threshold,int limit) {
+        var b=team.workOrder;
+        if (!team.canManage(issuer) || sample.isEmpty() || target<=0 || target>4096 || threshold<0 || threshold>target
+                || limit<=0 || limit>256 || !b.hasUUID("First") || !team.hands.containsKey(b.getUUID("First")))
+            return "请先登记工作中的主办，确认目标和权限";
+        if (b.getCompound("Inspection").getBoolean("Active")) return "请先结束巡检";
+        if (b.getCompound("Job").getBoolean("Active")) return "已有任务，先核对进度";
+        if (site(l,team,"仓库")==null || site(l,team,"交付箱")==null) return "请先登记本地仓库和交付箱";
+        var spec=new CompoundTag();
+        spec.putUUID("Issuer",issuer);
+        spec.putString("World",l.dimension().location().toString());
+        spec.put("Product",sample.copyWithCount(1).save(l.registryAccess()));
+        spec.putInt("Target",target);
+        spec.putInt("Threshold",threshold);
+        spec.putInt("Limit",limit);
+        b.remove("Paused");
+        if (threshold>0) b.put("Supply",spec);
+        else begin(team,spec,b.getUUID("First"));
+        BandData.get(l).setDirty();
+        return threshold>0?"常备已登记，低于 "+threshold+" 时补至 "+target:"原单已登记，先核对库存，再补到 "+target;
+    }
+
+    static void begin(BandData.Band b,CompoundTag spec,UUID worker) {
+        var job=spec.copy();
+        job.putUUID("Id",UUID.randomUUID());
+        job.putUUID("Team",b.commander);
+        job.putBoolean("Active",true);
+        job.putString("Stage","清点");
+        var actor=new CompoundTag();
+        actor.putUUID("Worker",worker);
+        job.put("A",actor);
+        b.workOrder.put("Job",job);
+    }
+
+    static String report(BandData.Band team) {
+        var b=team.workOrder;
+        var j=b.getCompound("Job");
+        if (j.isEmpty()) return b.contains("Supply")?"常备待巡检":"没有工单";
+        String state=b.getBoolean("Paused")?"暂停":j.getBoolean("Active")?"执行中":"已结算";
+        return state+" "+j.getString("Stage")+" 交付箱 "+j.getInt("Count")+"/"+j.getInt("Target")
+                +" 批次 "+j.getInt("Cycles")+"/"+j.getInt("Limit")+" 交接 "+j.getInt("Shifts")
+                +"\n"+j.getString("Reason")+"\n"+j.getString("Plan")+"\n"+j.getString("BatchEvidence");
+    }
+
+    static boolean tick(ServerLevel l,HandEntity hand,BandData.Band team) {
+        if (team==null || team.workOrder.isEmpty() || team.workOrder.getBoolean("Paused")
+                || team.effectiveOrder(hand.getUUID())!=BandData.Order.WORK || !team.commander.equals(hand.commander())
+                || !team.hands.containsKey(hand.getUUID()) || hand.isTrading() || hand.getTarget()!=null) return false;
+        if (team.workOrder.getCompound("Inspection").getBoolean("Active")) return gt() && MachineWatch.tick(l,hand,team);
+        return FactoryLine.tick(l,hand,team);
+    }
+
+    static void release(HandEntity hand,boolean died) {
+        if (!(hand.level() instanceof ServerLevel l)) return;
+        var held=hand.getPersistentData().getCompound(BAG);
+        hand.getPersistentData().remove(BAG);
+        for (var raw:held.getList("Cargo",10)) {
+            var item=stack(l,(CompoundTag)raw,"Item");
+            if (!item.isEmpty()) hand.spawnAtLocation(item);
+        }
+        var data=BandData.get(l);
+        var team=data.forHand(hand.getUUID());
+        // Dismissal removes the indexed member before syncBand runs.
+        if (team==null && hand.commander()!=null) team=data.owned(hand.commander());
+        if (team==null) return;
+        var j=team.workOrder.getCompound("Job");
+        var worker=j.getCompound("A");
+        if (j.getBoolean("Active") && worker.hasUUID("Worker") && hand.getUUID().equals(worker.getUUID("Worker"))
+                && (held.isEmpty() && j.getInt("Loaded")==0 || held.hasUUID("Id") && j.hasUUID("Id")
+                && j.getUUID("Id").equals(held.getUUID("Id")))) {
+            j.putString("Reason",(died?"主办死亡":"主办离队")+(held.isEmpty()?"":"，货物已掉落")+"，等待获准人员核对");
+            j.putBoolean("Lost",true);
+            j.remove("Loaded");
+            j.remove("Manifest");
+            data.setDirty();
+        }
+    }
+}

@@ -84,6 +84,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         }
         rows.put(key,row);
         if (group.equals("Plan")) {
+            NpcLifeMap.learn(self,key,ok,ticks);
             if (key.startsWith("minecraft:") && ok && delta<=-.2)
                 NpcDemonstration.confirmedCraft(this,row,key);
             NpcDemonstration.boardsMade(this,book,key,ok,delta);
@@ -106,9 +107,12 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         if (own==null && (group.equals("Plan") || group.equals("Sales"))) {
             double heard=advice(group,key);
             if (heard!=0 || group.equals("Sales")) return heard;
+            // The scoped journal alone decides whether a transferred demonstration is still valid.
+            // A durable career milestone must not revive expired evidence or a previous employer's plan.
             return NpcDemonstration.estimate(this,journal(false),key,null,null);
         }
-        return estimate(own);
+        return estimate(own)+(group.equals("Plan") && own!=null && !key.startsWith("crew/")
+                ? freshness(own)*NpcLifeMap.cost(self,key) : 0);
     }
 
     private double advice(String group,String key) {

@@ -12,7 +12,13 @@ import net.minecraft.util.Mth;
 public record NpcGaze(float x, float y, float follow, float convergence,
                       float rightLid, float leftLid, float brow, float arch,
                       float lift, float curl, float jaw, float tension, float warmth,
-                      NpcNuance.Motion motion, Voice voice, Response response) {
+                      NpcNuance.Motion motion, Voice voice, Response response, Regulation regulation) {
+    public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
+                   float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
+                   NpcNuance.Motion motion,Voice voice,Response response) {
+        this(x,y,follow,convergence,rightLid,leftLid,brow,arch,lift,curl,jaw,tension,warmth,
+                motion,voice,response,Regulation.STILL);
+    }
     public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
                    float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
                    NpcNuance.Motion motion,Voice voice) {
@@ -99,13 +105,55 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         }
     }
 
+    /** Public composure and the shorter involuntary tells underneath it.
+     * These are samples, not memories. No extra phase, seed or motive goes on the wire. */
+    public record Regulation(float mask,float slip,float brace,float settle) {
+        public static final Regulation STILL = new Regulation(0,0,0,0);
+
+        private static Regulation at(ResidentPose p,int seed,float partial,float clock) {
+            if (p.scanning() || p.proposing() || !(p.tense() || p.grieving() || p.embarrassed())) return STILL;
+            float lag = ((seed>>>8)&7)*.22f;
+            if (p.inConversation() || p.speaking()) {
+                // A momentary asymmetric catch, then a social half-smile.
+                // On the second beat it falters. Never replay at the turn change.
+                float t = (p.inConversation()?p.conversationAge():p.gestureAge()) + partial - lag;
+                float guard = p.style()==0 ? 1 : p.style()==1 ? .79f : .53f;
+                float slip = pulse(t,0,1.5f,2.5f,6) + .8f*pulse(t,14,16,17,21);
+                float mask = guard*pulse(t,2,7,p.style()==0?19:13,25)*(1-.43f*slip);
+                if (slip==0 && mask==0) return STILL;
+                return new Regulation(mask,slip,0,0);
+            }
+            // The long breath follows the short anxious fidget. Keep a separate
+            // beat from yawning, inspecting a problem and the post-danger sigh.
+            if (!p.tense() || !p.gesture().equals("NONE") || p.thinking() || p.fatigued() || p.embarrassed()
+                    || p.previousGaze()!=null && (p.prior()&(ResidentPose.SCAN<<15))!=0
+                    || !(p.mood().equals("CALM") || p.mood().equals("DELAY") || p.mood().equals("LOSS")
+                    || p.mood().equals("COMFORT") || p.mood().equals("RESCUE"))) return STILL;
+            float t = NpcNuance.uneasyBeat(seed,clock) - 40 - lag;
+            float brace = pulse(t,0,10,15,27);
+            float settle = pulse(t,15,26,32,52);
+            if (brace==0 && settle==0) return STILL;
+            float trust = p.grateful()?1:.68f;
+            return new Regulation(0,0,brace*(p.grateful()?.74f:1),settle*trust);
+        }
+
+        private Regulation blend(Regulation last,float dt,boolean alarm) {
+            if (this==last || dt>=(alarm?3:9)) return this;
+            if (dt==0) return last;
+            float face = ease(dt,0,alarm?2:5);
+            float body = ease(dt,0,alarm?3:9);
+            return new Regulation(Mth.lerp(face,last.mask,mask),Mth.lerp(face,last.slip,slip),
+                    Mth.lerp(body,last.brace,brace),Mth.lerp(body,last.settle,settle));
+        }
+    }
+
     /** Articulation, not audio. Positive roundness purses the lips, negative
      * values stretch them. Accents carry between syllables into the shoulders. */
     public record Voice(float open,float round,float emphasis) {
         public static final Voice SILENT = new Voice(0,0,0);
 
         private static Voice at(ResidentPose p,int seed,float beat) {
-            if (!p.speaking() || p.inConversation() && p.scanning() || beat>=30) return SILENT;
+            if (!p.speaking() || p.scanning() || beat>=30) return SILENT;
             boolean quiet = p.style()==0;
             if (p.respondent()) {
                 // A rounded acknowledgement, a pause and a longer answer.
@@ -179,6 +227,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         float warmth = alarm ? 0 : p.grateful() ? 1 : p.reassuring() ? .83f : 0;
         var voice = Voice.at(p,seed,beat);
         var response = Response.at(p,seed,partial,clock);
+        var regulation = Regulation.at(p,seed,partial,clock);
         float x=0, y=0, follow=0, depth=0, brow=0, arch=0, lift=0, curl=0, jaw=0;
         float first=0, second=0;
         if (talking && !alarm) {
@@ -440,7 +489,21 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             brow += .21f*voice.emphasis();
             curl -= side*.12f*voice.round();
         }
-        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response);
+        if (regulation!=Regulation.STILL) {
+            float mask=regulation.mask, slip=regulation.slip;
+            float brace=regulation.brace, settle=regulation.settle;
+            x = Mth.lerp(.66f*mask,x,0) + side*(.41f*slip+.27f*brace);
+            y += .48f*slip+.41f*brace-.18f*settle;
+            arch += side*(.58f*slip-.14f*mask);
+            brow += .37f*slip+.18f*brace-.23f*settle;
+            first = Math.max(first,.36f*slip+.8f*settle);
+            second = Math.max(second,.16f*slip+.68f*settle);
+            lift = Mth.lerp(mask,lift,.42f) - .24f*slip + .15f*settle;
+            curl += side*(.32f*mask-.58f*slip-.19f*brace);
+            jaw += .41f*settle-.22f*brace;
+            tension *= 1-.48f*settle;
+        }
+        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation);
         if (motion.exhale()>0 && !alarm && !talking) {
             first = Math.max(first,.86f*motion.exhale());
             second = Math.max(second,.73f*motion.exhale());
@@ -482,9 +545,11 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         }
         if (last!=null && dt<36) {
             response = response.blend(last.response,dt,alarm);
+            regulation = regulation.blend(last.regulation,dt,alarm);
             tension = Mth.lerp(ease(dt,0,tension<last.tension?36:3),last.tension,tension);
             warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
         }
-        return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,motion,voice,response);
+        return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,
+                motion,voice,response,regulation);
     }
 }

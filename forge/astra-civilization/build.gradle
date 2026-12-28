@@ -4,6 +4,7 @@ plugins {
     id 'net.minecraftforge.renamer'
 }
 
+sourceSets.main.java.srcDir(rootProject.file('../common/bandfolk/src/main/java'))
 apply from: rootProject.file('gradle/npc-storage-lids.gradle')
 
 group = 'cn.minerealms.astracivilization'

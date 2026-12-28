@@ -180,7 +180,7 @@ final class ProductionLesson {
     private static java.util.List<FactoryGT.Batch> ready(ServerLevel l,SimpleTieredMachine mill,CompoundTag mark,ItemStack sample) {
         var side=Direction.from3DDataValue(mark.getInt("Face"));
         var logic=mill.getRecipeLogic();
-        if (mill.isAutoOutputItems() || !empty(mill.exportItems) || !empty(mill.importItems)
+        if (!WitnessGT.unclaimed(l,at(mark)) || mill.isAutoOutputItems() || !empty(mill.exportItems) || !empty(mill.importItems)
                 || !logic.isWorkingEnabled() || logic.isWorking() || logic.isWaiting() || logic.getProgress()>0
                 || mill.energyContainer.getEnergyStored()<=0
                 || side==mill.getOutputFacingItems() && !mill.isAllowInputFromOutputSideItems()

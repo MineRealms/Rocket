@@ -1,0 +1,106 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+
+/**
+ * Compare failures with successful controls from the same approach. Two independent
+ * blocked stops can justify a detour. Another successful visit beyond the suspected
+ * obstruction refutes the common cause, even if a particular container is still empty.
+ * Never read an inventory here. All stock/authorization evidence stays site-specific.
+ */
+public final class NpcDiagnosis {
+    private static final String KEY="AstraApproaches";
+    private static final int LIMIT=8;
+    private static final long AGE=1600;
+    private NpcDiagnosis() {}
+
+    // One 3D approach, not "everything in this chunk". A floor change, a different
+    // side of the building or a new departure room starts a different experiment.
+    private static boolean comparable(BlockPos o,BlockPos a,BlockPos from,BlockPos to) {
+        if (Math.abs(o.getY()-from.getY())>1 || Math.abs(a.getY()-to.getY())>1
+                || from.distSqr(o)>36 || to.distSqr(a)>100) return false;
+        long u=a.getX()-o.getX(), v=a.getZ()-o.getZ(), x=to.getX()-from.getX(), z=to.getZ()-from.getZ();
+        if (Math.abs(u)+Math.abs(v)>160 || Math.abs(x)+Math.abs(z)>160) return false;
+        long dot=u*x+v*z;
+        return dot>8 && dot*dot*4>3*(u*u+v*v)*(x*x+z*z);
+    }
+
+    public static void failed(Entity actor,BlockPos site) {
+        if (!(actor.level() instanceof ServerLevel level) || !level.hasChunkAt(site)
+                || !site.closerThan(actor.blockPosition(),80) || actor.distanceToSqr(site.getCenter())<4) return;
+        var root=actor.getPersistentData();
+        var d=root.getCompound(KEY);
+        String world=level.dimension().location().toString();
+        if (!world.equals(d.getString("World"))) {
+            d=new CompoundTag();
+            d.putString("World",world);
+            root.put(KEY,d);
+        }
+        long now=level.getGameTime();
+        var list=d.getList("Observations",10);
+        for (int i=list.size()-1;i>=0;i--) {
+            var r=list.getCompound(i);
+            if (r.getLong("To")!=site.asLong()) continue;
+            if (now>=r.getLong("When") && now-r.getLong("When")<60) return;
+            list.remove(i);
+        }
+        var r=new CompoundTag();
+        r.putLong("To",site.asLong());
+        r.putLong("At",actor.blockPosition().asLong());
+        r.putLong("When",now);
+        while (list.size()>=LIMIT) list.remove(0);
+        list.add(r);
+        d.put("Observations",list);
+    }
+
+    public static void arrived(Entity actor,BlockPos site) {
+        if (!actor.getPersistentData().contains(KEY) || actor.distanceToSqr(site.getCenter())>12.25) return;
+        var d=actor.getPersistentData().getCompound(KEY);
+        if (!actor.level().dimension().location().toString().equals(d.getString("World"))) return;
+        var list=d.getList("Observations",10);
+        for (int i=list.size()-1;i>=0;i--) {
+            var r=list.getCompound(i);
+            var target=BlockPos.of(r.getLong("To"));
+            var old=BlockPos.of(r.getLong("At"));
+            if (target.equals(site) || comparable(old,target,old,site) && site.distSqr(old)>=target.distSqr(old)) {
+                list.remove(i);
+                d.putLong("Revised",actor.level().getGameTime());
+            }
+        }
+        if (list.isEmpty()) d.remove("Observations");
+    }
+
+    /** Penalty in walking blocks. No single unrelated failure is enough to reject a source. */
+    public static double extra(Entity actor, BlockPos candidate) {
+        var root=actor.getPersistentData();
+        if (!root.contains(KEY)) return 0;
+        var d=root.getCompound(KEY);
+        if (!d.contains("Observations") || !actor.level().dimension().location().toString().equals(d.getString("World"))) return 0;
+        long now=actor.level().getGameTime();
+        var start=actor.blockPosition();
+        double direct=0;
+        double support=0;
+        int observations=0;
+        for (var raw:d.getList("Observations",10)) {
+            var r=(CompoundTag)raw;
+            long dt=now-r.getLong("When");
+            if (dt<0 || dt>=AGE) continue;
+            var goal=BlockPos.of(r.getLong("To"));
+            var from=BlockPos.of(r.getLong("At"));
+            if (!comparable(from,goal,start,candidate)) continue;
+            double weight=1.0-dt/(double)AGE;
+            if (candidate.equals(goal)) direct=3*weight;
+            if (start.distSqr(candidate)+4<from.distSqr(goal)) continue;
+            observations++;
+            support+=weight;
+        }
+        return Math.max(direct,observations>=2 ? Math.min(7,2.5*support) : 0);
+    }
+
+    public static double rank(Entity actor,BlockPos site) {
+        return Math.sqrt(site.distToCenterSqr(actor.position()))+extra(actor,site);
+    }
+}

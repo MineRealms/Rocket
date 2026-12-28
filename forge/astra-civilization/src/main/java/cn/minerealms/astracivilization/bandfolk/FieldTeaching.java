@@ -29,13 +29,19 @@ final class FieldTeaching {
     private final Set<BlockPos> placed=new HashSet<>();
     private boolean overflow;
     private ProductionLesson flow;
+    private ObservedLine observed;
+
+    static HandEntity witness(ServerPlayer player,ObservedLine current) {
+        var lesson=watching.get(player);
+        return lesson!=null && lesson.observed==current?lesson.witness(player):null;
+    }
 
     private FieldTeaching(ServerPlayer p,Band b,HandEntity hand,String mode) {
         team=b.commander;
         worker=hand.getUUID();
         this.mode=mode;
         dimension=p.level().dimension().location().toString();
-        until=p.level().getGameTime()+(mode.equals("连续") || mode.equals("推断")?18000:6000);
+        until=p.level().getGameTime()+(mode.equals("连续") || mode.equals("推断") || mode.equals("观察")?18000:6000);
     }
 
     private HandEntity witness(ServerPlayer p) {
@@ -74,10 +80,11 @@ final class FieldTeaching {
 
     private static void watch(ServerPlayer p,AbstractContainerMenu menu,boolean open) {
         var lesson=watching.get(p);
-        if (lesson==null || lesson.flow==null) return;
+        if (lesson==null || lesson.flow==null && lesson.observed==null) return;
         var b=BandData.get(p.serverLevel()).managed(p.getUUID(),lesson.team);
         if (b==null || p.level().getGameTime()>lesson.until) { watching.remove(p); return; }
-        lesson.flow.menu(p,menu,open,b,lesson.witness(p));
+        if (lesson.observed!=null) lesson.observed.menu(p,menu,open,b,lesson.witness(p));
+        else lesson.flow.menu(p,menu,open,b,lesson.witness(p));
     }
 
     @SubscribeEvent public static void crafted(PlayerEvent.ItemCraftedEvent e) {
@@ -113,23 +120,25 @@ final class FieldTeaching {
 
     static String command(ServerPlayer p,Band b,String[] args) {
         String mode=args.length>1?args[1]:"";
-        if (Set.of("取消","开始","忘记","合成","流程","连续","推断","建造","调机","试车","签收","清除工艺").contains(mode))
+        if (Set.of("取消","开始","忘记","合成","流程","连续","推断","观察","建造","调机","试车","签收","清除工艺").contains(mode))
             watching.remove(p);
         var lesson=watching.get(p);
-        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库按提示取足关箱 → 每台保持界面打开，逐批投入、取净，做完该机全部批次再关界面 → 存交付箱关箱 → 教学 预览、教学 确认。工序间可以查看其他箱子，不能更改示范物料。教学 推断 可乱序列出工位，目标样品决定工序。主办须能看清全程，教学 取消 可退出。已完成的多方块或流体订单可在换单前用 教学 签收";
-        boolean novel=Set.of("流程","连续","推断","合成","建造","调机","试车","签收","技能","复盘","清除工艺").contains(mode);
+        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库按提示取足关箱 → 每台保持界面打开，逐批投入、取净，做完该机全部批次再关界面 → 存交付箱关箱 → 教学 预览、教学 确认。工序间可以查看其他箱子，不能更改示范物料。教学 推断 可乱序列出工位，目标样品决定工序。主办须能看清全程，教学 取消 可退出。多原料合流用 教学 观察，一次取足全部原料，每开一次机器只做一批并取净关窗，最后交齐成品。已完成的多级、多方块或流体订单可在换单前用 教学 签收";
+        boolean novel=Set.of("流程","连续","推断","观察","合成","建造","调机","试车","签收","技能","复盘","清除工艺").contains(mode);
         if (!novel && !(lesson!=null && (mode.equals("确认") || mode.equals("预览")))) return HaulLesson.command(p,b,args);
         var book=b.workOrder;
         if (!book.hasUUID("First") || !(p.serverLevel().getEntity(book.getUUID("First")) instanceof HandEntity h)
                 || !b.commander.equals(h.commander())) return "先指定在场的已雇佣主办";
-        if (mode.equals("技能")) return "已确认的工序 "+known(h,b).getAllKeys()+"。输入 教学 流程说明 查看示范步骤";
+        if (mode.equals("技能")) return "已确认的工序 "+known(h,b).getAllKeys()+"。输入 教学 流程说明 查看示范步骤"
+                +(ModList.get().isLoaded("gtceu")?SignedProcess.summary(h,b)+ObservedLine.summary(h,b):"");
         if (mode.equals("复盘")) return TeachingEvidence.report(h,b)+workflowSummary(h,b)
-                +(ModList.get().isLoaded("gtceu")?SignedProcess.summary(h,b):"");
+                +(ModList.get().isLoaded("gtceu")?SignedProcess.summary(h,b)+ObservedLine.summary(h,b):"");
         if (mode.equals("签收")) return ModList.get().isLoaded("gtceu")?SignedProcess.confirm(p,b,h):"需要 GTCEu";
         if (mode.equals("试车")) return ModList.get().isLoaded("gtceu")?MethodTrial.teachReceipt(p,b,h):"需要 GTCEu";
         if (mode.equals("清除工艺")) {
             watching.remove(p);
             h.getPersistentData().remove(SKILLS);
+            h.getPersistentData().remove(ObservedLine.KEY);
             TeachingEvidence.forget(h,b,TeachingEvidence.MACHINE);
             return "已清除个人工艺示范，原有队伍图纸保留";
         }
@@ -137,7 +146,10 @@ final class FieldTeaching {
             if (!mode.equals("合成") && !ModList.get().isLoaded("gtceu")) return "需要 GTCEu";
             lesson=new FieldTeaching(p,b,h,mode);
             if (lesson.witness(p)==null) return "让空闲主办在十格内看见你";
-            if (mode.equals("连续") || mode.equals("推断")) {
+            if (mode.equals("观察")) {
+                lesson.observed=ObservedLine.begin(p,b,h);
+                if (lesson.observed==null) return "请手持最终成品样品，登记可见的原料仓库、交付箱及机器输入面";
+            } else if (mode.equals("连续") || mode.equals("推断")) {
                 if (args.length<4 || args.length>10) return "手持最终成品，教学 连续 机器 机器2 [机器3 …]，按加工顺序指定 2 至 8 台，或用 教学 推断 乱序提供";
                 lesson.flow=ProductionLesson.chain(p,b,Arrays.copyOfRange(args,2,args.length),mode.equals("推断"));
                 if (lesson.flow==null) return "未找到整批衔接方案。请核对样品、授权、设备顺序、电路、电压和仓口。每台须通电、空闲，关闭自动输出，只用单原料、单确定产物配方。每台至多16批，合计至多32批";
@@ -150,12 +162,19 @@ final class FieldTeaching {
             watching.put(p,lesson);
             return switch(mode) {
                 case "流程","连续","推断" -> lesson.flow.preview();
+                case "观察" -> lesson.observed.preview();
                 case "建造" -> "五分钟内逐格搭好一段设备，输入 教学 确认 图纸名。只记录目击且仍在原位的设备";
                 case "调机" -> "在已登记设备上调整电路，拿成品样品对准该机，输入 教学 确认";
                 default -> "在主办面前实际合成，最多示范十二道工序，再用 教学 预览 或 教学 确认";
             };
         }
         if (!lesson.team.equals(b.commander) || lesson.witness(p)!=h) return "示范已过期或主办无法看见你，请核对权限和位置";
+        if (lesson.observed!=null) {
+            if (mode.equals("预览")) return lesson.observed.preview();
+            var result=lesson.observed.confirm(p,b,h);
+            if (result.startsWith("已学会")) watching.remove(p);
+            return result;
+        }
         if (lesson.flow!=null) {
             if (mode.equals("预览")) return lesson.flow.preview();
             var result=lesson.flow.confirm(p,b,h);

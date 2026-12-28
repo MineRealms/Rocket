@@ -127,6 +127,10 @@ final class NpcExpression {
         if (alarm) cues|=ResidentPose.SCAN;
         if (strain || mood.equals("TIRED") || self.getHealth()<self.getMaxHealth()*.5f) cues|=ResidentPose.TIRED;
         if (alarm) return cues;
+        // Preserve learned sociability and existing reactions. A long-running
+        // strain and recent support can be visible together, even at rest.
+        if (NpcLifeMap.tension(self)>=42) cues|=ResidentPose.TENSE;
+        if ((cues&ResidentPose.TENSE)!=0 && NpcLifeMap.supported(self)) cues|=ResidentPose.WARMTH;
         // A familiar face can put a guarded speaker at ease only partly.
         // Send the already public expression layers, never a bond or its cause.
         int disposition=social.socialCues();

@@ -1,0 +1,65 @@
+// Use the same gesture clocks, public pose decoder, interpolation cache and rigs
+// on both loaders. The transport and the sources of gameplay events differ.
+def addon = rootProject.name == 'astra-addons'
+def forge = rootProject.file(addon ? '../../forge' : '../forge')
+def shared = new File(forge, 'gradle/shared')
+def poseFile = new File(shared, 'ResidentPose.java.template')
+def pkg = addon ? 'cn.minerealms.astracivilization.storage' : 'cn.minerealms.ImmersiveAstra.storage'
+def resident = addon ? 'mob instanceof cn.minerealms.astracivilization.bandfolk.HandEntity' :
+        'mob instanceof cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.Resident r && r.residentBehavior() != null'
+def renderLine = { String line ->
+    line.replace('ImmersiveAstra.IA;', 'ImmersiveAstra.Astra;').replace('IA.MODID', 'Astra.MOD_ID')
+            .replace('ResidentWeaponLayer.weaponsDrawn(mob)', '(mob.isAggressive() || mob.isUsingItem() || mob.swinging)')
+            .replace('int overlay, float r, float g, float b, float a) {', 'int overlay, int color) {')
+            .replace('stack, out, light, overlay, r, g, b, a);', 'stack, out, light, overlay, color);')
+            .replace('.vertex(', '.addVertex(').replace('.color(', '.setColor(')
+            .replace('.uv(', '.setUv(').replace('.overlayCoords(', '.setOverlay(').replace('.uv2(', '.setLight(')
+            .replace('.normal(head.normal(),', '.setNormal(head,').replace('.normal(pose.normal(),', '.setNormal(pose,')
+            .replace('.endVertex()', '')
+}
+def actingSources = tasks.register('generateNpcActing', Sync) {
+    inputs.file(poseFile)
+    def pose = poseFile.getText('UTF-8')
+    def section = { String first, String after ->
+        int start = pose.indexOf(first)
+        int end = pose.indexOf(after, start)
+        if (start < 0 || end < 0) throw new GradleException("Missing shared ResidentPose section: " + first)
+        pose.substring(start, end).stripTrailing()
+    }
+    def pieces = [
+        '// POSE': section('public record ResidentPose(', '    private static SimpleChannel'),
+        '// INDEX': section('    private static int index(', '    public static void register('),
+        '// CACHE': section('    private static final class Client', '    // A distant model'),
+        '// READ': section('        var entry=Client.states.get(who);', '    static NpcSocial resident('),
+        '// PROPOSAL': section('    private static boolean proposal(int bits)', '    private static int publicMotion(')
+    ]
+    from(shared) {
+        include 'NpcGaze.java.template', 'NpcNuance.java.template', 'NpcActing.java.template'
+        filter(renderLine)
+    }
+    from(new File(shared, 'acting-neo')) {
+        include '*.java.template'
+        filter { String line -> pieces.get(line.trim()) ?: line }
+    }
+    if (!addon) {
+        from(new File(forge, 'src/main/java/cn/minerealms/ImmersiveAstra/civilization')) {
+            include 'AlienFace.java'
+            filter(renderLine)
+        }
+    } else {
+        from(new File(forge, 'astra-civilization/src/main/java/cn/minerealms/astracivilization/bandfolk')) {
+            include 'Motion160Tests.java'
+            filter { String line -> line.replace('net.minecraftforge.gametest.', 'net.neoforged.neoforge.gametest.') }
+        }
+    }
+    into layout.buildDirectory.dir('generated/sources/npcActing')
+    filteringCharset = 'UTF-8'
+    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: pkg, MODID: addon ? 'bandfolk' : 'immersiveastra', RESIDENT: resident])
+    rename { it.replace('.template', '') }
+}
+sourceSets.main.java.srcDir(actingSources)
+tasks.named('processResources') {
+    from(new File(forge, addon ? 'astra-civilization/src/main/resources' : 'src/main/resources')) {
+        include(addon ? 'assets/bandfolk/textures/entity/acting/*.png' : 'assets/immersiveastra/textures/entity/resident_faces.v1')
+    }
+}

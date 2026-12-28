@@ -1,0 +1,164 @@
+package @PACKAGE@;
+
+import java.util.*;
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.entity.*;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.phys.HitResult;
+
+/**
+ * A witnessed delivery is a hint for ranking existing, permitted supply stops.
+ * It is not a new stop, a stock reservation, ownership or permission to access
+ * storage. The resident's own goal still verifies contents and access.
+ */
+public final class NpcSupplyLesson {
+    private NpcSupplyLesson() {}
+    private static final String KEY="AstraSeenDelivery";
+    private record Watch(int menu,BlockPos pos,String world,long tick,List<UUID> witnesses,
+                         Map<Item,Integer> before,Map<Item,Integer> carried) {}
+    private static final Map<ServerPlayer,Watch> active=new WeakHashMap<>();
+
+    private static boolean visible(PathfinderMob m, ServerPlayer p, BlockPos at) {
+        if (!m.isAlive() || m.isSleeping() || m.isBaby() || m.isOnFire() || m.getTarget()!=null
+                || m.hurtTime>0 || m.hasEffect(MobEffects.BLINDNESS)
+                || !at.closerToCenterThan(m.position(),6) || m.distanceToSqr(p)>36) return false;
+        var view=m.getViewVector(1);
+        if (view.dot(p.getEyePosition().subtract(m.getEyePosition()).normalize())<.25
+                || view.dot(at.getCenter().subtract(m.getEyePosition()).normalize())<.25 || !m.hasLineOfSight(p)) return false;
+        var hit=m.level().clip(new ClipContext(m.getEyePosition(),at.getCenter(),
+                ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,m));
+        return hit.getType()==HitResult.Type.MISS || hit.getBlockPos().equals(at);
+    }
+
+    private static Map<Item,Integer> count(Container bag) {
+        Map<Item,Integer> items=new HashMap<>();
+        for (int i=0;i<bag.getContainerSize();i++) {
+            var stack=bag.getItem(i);
+            if (!stack.isEmpty()) items.merge(stack.getItem(),stack.getCount(),Integer::sum);
+        }
+        return items;
+    }
+
+    public static void menu(ServerPlayer p,AbstractContainerMenu screen,boolean open,Predicate<PathfinderMob> resident,
+                            Predicate<ItemStack> edible) {
+        var event=active.remove(p);
+        if (!open && event==null || !p.isAlive() || p.isSpectator() || p.isInvisible() || p.isOnFire()
+                || p.hurtTime>0 || !screen.getCarried().isEmpty() || !(screen instanceof ChestMenu chest)
+                || !(chest.getContainer() instanceof BlockEntity be)
+                || !(be instanceof ChestBlockEntity || be instanceof BarrelBlockEntity)) return;
+        var at=be.getBlockPos();
+        var l=p.serverLevel();
+        if (!l.hasChunkAt(at) || l.getBlockEntity(at)!=be || !at.closerToCenterThan(p.position(),6)
+                || !chest.getContainer().stillValid(p) || !l.mayInteract(p,at)) return;
+        long now=l.getGameTime();
+        String world=l.dimension().location().toString();
+        if (open) {
+            var near=new ArrayList<PathfinderMob>();
+            l.getEntities(EntityTypeTest.forClass(PathfinderMob.class),p.getBoundingBox().inflate(6),
+                    m->resident.test(m) && visible(m,p,at),near,12);
+            if (near.isEmpty()) return;
+            active.put(p,new Watch(chest.containerId,at.immutable(),world,now,near.stream().map(Mob::getUUID).toList(),
+                    count(chest.getContainer()),count(p.getInventory())));
+            return;
+        }
+        if (event.menu()!=screen.containerId || !event.pos().equals(at) || !event.world().equals(world)
+                || event.tick()>now || now-event.tick()>600) return;
+        var after=count(chest.getContainer());
+        var bag=count(p.getInventory());
+        Item first=null;
+        var keys=new HashSet<>(event.before().keySet());
+        keys.addAll(after.keySet());
+        for (Item item:keys) {
+            int gain=after.getOrDefault(item,0)-event.before().getOrDefault(item,0);
+            if (gain==0) continue;
+            if (first!=null || gain<1 || gain!=event.carried().getOrDefault(item,0)-bag.getOrDefault(item,0)) return;
+            first=item;
+        }
+        if (first==null || first==Items.ENCHANTED_GOLDEN_APPLE) return;
+        for (UUID id:event.witnesses()) {
+            if (!(l.getEntity(id) instanceof PathfinderMob m) || !resident.test(m) || !visible(m,p,at)) continue;
+            var notes=m.getPersistentData().getList(KEY,10);
+            notes.removeIf(raw->((CompoundTag)raw).getLong("At")==at.asLong() && world.equals(((CompoundTag)raw).getString("World")));
+            if (notes.size()>=4) notes.remove(0);
+            var note=new CompoundTag();
+            note.putUUID("Who",p.getUUID());
+            note.putLong("When",now);
+            note.putString("World",world);
+            note.putLong("At",at.asLong());
+            note.putString("What",BuiltInRegistries.ITEM.getKey(first).toString());
+            note.putBoolean("Care",first instanceof PotionItem || edible.test(first.getDefaultInstance()));
+            notes.add(note);
+            m.getPersistentData().put(KEY,notes);
+        }
+    }
+
+    private static CompoundTag memory(Mob m,BlockPos at) {
+        var data=m.getPersistentData();
+        if (!data.contains(KEY)) return null;
+        for (var raw:data.getList(KEY,10)) {
+            var note=(CompoundTag)raw;
+            if (at.asLong()!=note.getLong("At")) continue;
+            long delta=m.level().getGameTime()-note.getLong("When");
+            if (delta>=0 && delta<=12000 && m.level().dimension().location().toString().equals(note.getString("World"))) return note;
+        }
+        return null;
+    }
+
+    public static double rank(Mob m,BlockPos at,boolean urgent) {
+        var note=memory(m,at);
+        if (note==null || urgent && !note.getBoolean("Care")) return 0;
+        long now=m.level().getGameTime();
+        double certainty=NpcRehearsal.confidence(note,"Supply",now);
+        if (certainty==0) return 3;
+        return -certainty*(urgent?3:1.9)*(1-(now-note.getLong("When"))/16000d)*(1-.18*NpcLifeMap.cost(m,"HAUL"));
+    }
+
+    public static void sort(Mob mob,List<BlockPos> stores,boolean care,java.util.function.ToDoubleFunction<BlockPos> cost) {
+        if (stores.size()<2) return;
+        var scores=new HashMap<BlockPos,Double>(stores.size());
+        for (var pos:stores) scores.put(pos,cost.applyAsDouble(pos)+rank(mob,pos,care));
+        stores.sort(Comparator.comparingDouble(scores::get));
+    }
+
+    public static int amount(Mob actor,BlockPos at,Container box) {
+        var note=memory(actor,at);
+        if (note==null) return -1;
+        var id=ResourceLocation.tryParse(note.getString("What"));
+        if (id==null || !BuiltInRegistries.ITEM.containsKey(id)) return -1;
+        return box.countItem(BuiltInRegistries.ITEM.get(id));
+    }
+
+    public static void blocked(Mob actor,BlockPos at) {
+        var note=memory(actor,at);
+        if (note!=null && NpcRehearsal.confidence(note,"Supply",actor.level().getGameTime())>0)
+            NpcRehearsal.trial(note,"Supply",actor.level().getGameTime(),false);
+    }
+
+    public static void arrived(Mob actor,BlockPos at,Container box,int before,boolean worked,int ticks) {
+        NpcLifeMap.learn(actor,"HAUL",worked,Math.max(1,ticks));
+        if (before<0) return;
+        var note=memory(actor,at);
+        if (note==null) return;
+        int after=amount(actor,at,box);
+        boolean used=worked && after>=0 && before!=after;
+        if (!used && before>0) return;
+        NpcRehearsal.trial(note,"Supply",actor.level().getGameTime(),used);
+        if (!used || note.getBoolean("Credited") || !note.hasUUID("Who")) return;
+        note.putBoolean("Credited",true);
+        var teacher=actor.level().getPlayerByUUID(note.getUUID("Who"));
+        if (teacher!=null) NpcLifeMap.bond(actor,teacher,"HAUL",true);
+    }
+}

@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcLifeMap;
 import cn.minerealms.astracivilization.storage.NpcCombat;
 import cn.minerealms.astracivilization.storage.NpcEmergency;
 import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
@@ -374,6 +375,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     long lastDepotTick = Long.MIN_VALUE;
 
     @Override protected void customServerAiStep() {
+        if ((tickCount + getId()) % 20 == 0) NpcLifeMap.tick(this);
         lastDepotTick = level().getGameTime();
         if (tickCount >= toolUntil && !workTool().isEmpty()) entityData.set(WORK_TOOL, ItemStack.EMPTY);
         var level = (ServerLevel)level();

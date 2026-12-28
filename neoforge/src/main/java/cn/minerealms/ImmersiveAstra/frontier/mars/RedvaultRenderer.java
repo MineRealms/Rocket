@@ -1,10 +1,10 @@
 package cn.minerealms.ImmersiveAstra.frontier.mars;
 
 import cn.minerealms.ImmersiveAstra.Astra;
+import cn.minerealms.ImmersiveAstra.civilization.AlienFace;
 import cn.minerealms.ImmersiveAstra.frontier.banking.Banking;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -38,6 +38,9 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         super(context, new Suit<>(context.bakeLayer(machine ? WARDEN : CITIZEN)), machine ? .72f : .44f);
         this.texture = MarsFrontier.id("textures/entity/" + key + ".png");
         this.machine = machine;
+        // The banker's own painted face must stay untouched even with resource packs.
+        if (!key.equals("interstellar_banker"))
+            model.expressions(machine ? AlienFace.Style.WARDEN : AlienFace.Style.MARS, texture);
         if (!machine) addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
     }
 
@@ -59,7 +62,7 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         if (machine) pose.scale(1.1f, 1.1f, 1.1f);
     }
 
-    static final class Suit<T extends Mob> extends HierarchicalModel<T> implements ArmedModel {
+    static final class Suit<T extends Mob> extends AlienFace.Model<T> implements ArmedModel {
         private final ModelPart root, head, leftLeg, rightLeg, leftArm, rightArm;
 
         Suit(ModelPart root) {
@@ -111,6 +114,8 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         }
 
         @Override public void setupAnim(T entity, float time, float motion, float age, float yaw, float pitch) {
+            var body = root.getChild("body");
+            resetPosture(body, rightArm, leftArm);
             head.yRot = yaw * Mth.DEG_TO_RAD;
             head.xRot = pitch * Mth.DEG_TO_RAD;
             leftLeg.xRot = Mth.cos(time * .66f) * motion * .85f;
@@ -121,7 +126,9 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
             rightArm.zRot = -leftArm.zRot;
             var hand = entity.getMainArm() == HumanoidArm.RIGHT ? rightArm : leftArm;
             hand.xRot -= attackTime * 1.8f;
-            if (entity instanceof GuildTrader trader && trader.isTrading()) leftArm.xRot = -1.2f;
+            boolean trading = entity instanceof GuildTrader trader && trader.isTrading();
+            if (trading) leftArm.xRot = -1.2f;
+            acting.apply(entity, age, head, body, rightArm, leftArm, trading || attackTime > 0 || AlienFace.busy(entity));
         }
     }
 }

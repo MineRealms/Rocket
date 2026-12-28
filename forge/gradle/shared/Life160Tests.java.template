@@ -1,0 +1,132 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import cn.minerealms.astracivilization.storage.NpcWayfinder;
+import cn.minerealms.astracivilization.storage.NpcLifeMap;
+import cn.minerealms.astracivilization.storage.NpcDiagnosis;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("bandfolk")
+@PrefixGameTestTemplate(false)
+public final class Life160Tests {
+    private static HandEntity walker(GameTestHelper t,BlockPos start) {
+        var actor=new HandEntity(EntityType.VILLAGER,t.getLevel());
+        actor.setPos(Vec3.atBottomCenterOf(start));
+        actor.setOnGround(true);
+        return actor;
+    }
+
+    @GameTest(template="hand_meadow",batch="life160_counterfactual")
+    public static void twoIndependentFailuresRequireACorroboratingControl(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(2,1,2)).atY(192);
+        var actor=walker(t,p);
+        var first=p.east(6);
+        var second=p.east(7).south(1);
+        var goal=p.east(9);
+        NpcDiagnosis.failed(actor,first);
+        NpcDiagnosis.failed(actor,first);
+        t.assertTrue(NpcDiagnosis.extra(actor,goal)==0,"One stop was counted twice");
+        NpcDiagnosis.failed(actor,second);
+        t.assertTrue(NpcDiagnosis.extra(actor,goal)>3 && NpcDiagnosis.extra(actor,goal.above(3))==0
+                && NpcDiagnosis.extra(actor,p.north(9))==0,"Confused perpendicular or upstairs shortcuts");
+        NpcDiagnosis.arrived(actor,goal);
+        t.assertTrue(NpcDiagnosis.extra(actor,goal)>3,"A remote report pretended to be an arrival");
+        actor.setPos(Vec3.atBottomCenterOf(goal));
+        NpcDiagnosis.arrived(actor,goal);
+        actor.setPos(Vec3.atBottomCenterOf(p));
+        t.assertTrue(NpcDiagnosis.extra(actor,goal)==0,"Didn't revise after reaching the far end");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="life160_mentor")
+    public static void oneHopAdviceIsNotProofAndConflictsCanHeal(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(2,1,2)).atY(192);
+        var student=walker(t,p);
+        var mentor=walker(t,p.east(3));
+        var observer=walker(t,p.south());
+        NpcLifeMap.learn(mentor,"HAUL",true,80);
+        t.assertTrue(!NpcLifeMap.consult(student,mentor),"Single example became expertise");
+        t.runAfterDelay(2,()->{
+            NpcLifeMap.learn(mentor,"DELIVER",true,88);
+            t.getLevel().setBlockAndUpdate(p.east().above(),Blocks.STONE.defaultBlockState());
+            t.assertTrue(!NpcLifeMap.consult(student,mentor),"Spoke through a wall");
+            t.getLevel().setBlockAndUpdate(p.east().above(),Blocks.AIR.defaultBlockState());
+            t.assertTrue(NpcLifeMap.consult(student,mentor) && NpcLifeMap.cost(student,"SUPPLY")<0,
+                    "Did not take transferable advice");
+            t.assertTrue(!NpcLifeMap.consult(observer,student),"Student repeated hearsay as experience");
+            NpcLifeMap.learn(student,"HAUL",false,100);
+            t.assertTrue(!NpcLifeMap.consult(student,mentor) && NpcLifeMap.cost(student,"HAUL")>0,
+                    "Rejected advice immediately returned");
+            int stressed=NpcLifeMap.tension(student);
+            NpcLifeMap.aided(mentor,student,45);
+            NpcLifeMap.aided(mentor,student,45);
+            t.assertTrue(NpcLifeMap.supported(student) && NpcLifeMap.tension(student)<stressed,"Help had no effect");
+            t.assertTrue(!NpcLifeMap.consult(student,mentor),"Making peace revived stale evidence");
+            NpcLifeMap.learn(student,"HAUL",true,75);
+            var copy=walker(t,p);
+            copy.load(student.saveWithoutId(new CompoundTag()));
+            t.assertTrue(NpcLifeMap.cost(copy,"DELIVER")<0 && NpcLifeMap.cost(copy,"MINE")==0,
+                    "Recovery lost its domain or did not survive reload");
+            for (int i=0;i<42;i++) NpcLifeMap.learn(copy,"unrelated"+i,true,45);
+            var history=copy.getPersistentData().getCompound("AstraLifeMap");
+            t.assertTrue(history.getCompound("Practice").size()<=12 && history.getCompound("Chapters").contains("克服困难")
+                    && history.getCompound("Chapters").contains("和解"),"Lost the turning point during compaction");
+            t.succeed();
+        });
+    }
+
+    @GameTest(template="hand_meadow",batch="life160_priority")
+    public static void askAboutBlockedJobInsteadOfRepeatingLastSkill(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(2,1,2)).atY(192);
+        var student=walker(t,p);
+        var mentor=walker(t,p.east(2));
+        NpcLifeMap.learn(student,"HAUL",false,32);
+        NpcLifeMap.learn(mentor,"HAUL",true,55);
+        NpcLifeMap.learn(mentor,"GATHER",true,70);
+        t.runAfterDelay(2,()->{
+            NpcLifeMap.learn(mentor,"HAUL",true,42);
+            NpcLifeMap.learn(mentor,"GATHER",true,48);
+            t.assertTrue(NpcLifeMap.consult(student,mentor),"No meeting");
+            var tips=student.getPersistentData().getCompound("AstraLifeMap").getCompound("Tips");
+            t.assertTrue(tips.size()==1 && tips.contains("HAUL"),"Copied the last activity instead of asking about the blockage");
+            t.succeed();
+        });
+    }
+
+    @GameTest(template="hand_meadow",batch="life160_detour")
+    public static void findUnseenSideFlightWithoutOpeningAHole(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(2,1,2)).atY(192);
+        var level=t.getLevel();
+        var actor=walker(t,p);
+        var end=p.east(4).above(2);
+        for (int i=0;i<=4;i++) {
+            level.setBlockAndUpdate(p.south().east(i).above(Math.min(i,2)).below(),Blocks.STONE.defaultBlockState());
+        }
+        level.setBlockAndUpdate(p.below(),Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(end.below(),Blocks.STONE.defaultBlockState());
+        var wall=p.east();
+        level.setBlockAndUpdate(wall,Blocks.GLASS.defaultBlockState());
+        level.setBlockAndUpdate(wall.above(),Blocks.GLASS.defaultBlockState());
+        var detour=NpcWayfinder.detour(actor,end,0);
+        t.assertTrue(detour!=null && detour.canReach() && detour.getNodeCount()>=7
+                && detour.getNodePos(1).equals(p.south()),"No safe full detour");
+        var middle=p.south().east(2).above();
+        level.setBlockAndUpdate(middle,Blocks.MAGMA_BLOCK.defaultBlockState());
+        t.assertTrue(NpcWayfinder.detour(walker(t,p),end,0)==null,"Walked over magma");
+        t.runAfterDelay(22,()->{
+            level.setBlockAndUpdate(middle,Blocks.AIR.defaultBlockState());
+            t.assertTrue(NpcWayfinder.detour(actor,end,0)==null,"Crossed a void");
+            level.setBlockAndUpdate(middle,Blocks.STONE.defaultBlockState());
+            t.assertTrue(NpcWayfinder.detour(walker(t,p),end,0)!=null
+                    && level.getBlockState(wall).is(Blocks.GLASS),"No recovery after floor repair or modified a wall");
+            t.succeed();
+        });
+    }
+}
