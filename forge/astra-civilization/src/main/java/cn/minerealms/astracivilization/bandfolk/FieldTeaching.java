@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.CraftingContainer;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -27,6 +28,7 @@ final class FieldTeaching {
     private final LinkedHashSet<String> recipes=new LinkedHashSet<>();
     private final Set<BlockPos> placed=new HashSet<>();
     private boolean overflow;
+    private ProductionLesson flow;
 
     private FieldTeaching(ServerPlayer p,Band b,HandEntity hand,String mode) {
         team=b.commander;
@@ -50,6 +52,27 @@ final class FieldTeaching {
 
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer p) watching.remove(p);
+    }
+
+    static HandEntity attendee(ServerPlayer p,ProductionLesson current) {
+        var lesson=watching.get(p);
+        return lesson!=null && lesson.flow==current ? lesson.witness(p) : null;
+    }
+
+    @SubscribeEvent public static void opened(net.minecraftforge.event.entity.player.PlayerContainerEvent.Open e) {
+        if (e.getEntity() instanceof ServerPlayer p) watch(p,e.getContainer(),true);
+    }
+
+    @SubscribeEvent public static void closed(net.minecraftforge.event.entity.player.PlayerContainerEvent.Close e) {
+        if (e.getEntity() instanceof ServerPlayer p) watch(p,e.getContainer(),false);
+    }
+
+    private static void watch(ServerPlayer p,AbstractContainerMenu menu,boolean open) {
+        var lesson=watching.get(p);
+        if (lesson==null || lesson.flow==null) return;
+        var b=BandData.get(p.serverLevel()).managed(p.getUUID(),lesson.team);
+        if (b==null || p.level().getGameTime()>lesson.until) { watching.remove(p); return; }
+        lesson.flow.menu(p,menu,open,b,lesson.witness(p));
     }
 
     @SubscribeEvent public static void crafted(PlayerEvent.ItemCraftedEvent e) {
@@ -87,13 +110,14 @@ final class FieldTeaching {
         String mode=args.length>1?args[1]:"";
         if (mode.equals("取消") || mode.equals("开始") || mode.equals("忘记")) watching.remove(p);
         var lesson=watching.get(p);
-        boolean novel=Set.of("合成","建造","调机","试车","技能","复盘","清除工艺").contains(mode);
+        if (mode.equals("流程说明")) return "手持目标成品，教学 流程 [机器名]。仓库取一批关箱 → 在机器界面放料并等候实际产出，取件后关界面 → 存入交付箱关箱 → 教学 预览、教学 确认。主办须能看清全程，教学 取消 可退出";
+        boolean novel=Set.of("流程","合成","建造","调机","试车","技能","复盘","清除工艺").contains(mode);
         if (!novel && !(lesson!=null && (mode.equals("确认") || mode.equals("预览")))) return HaulLesson.command(p,b,args);
         var book=b.workOrder;
         if (!book.hasUUID("First") || !(p.serverLevel().getEntity(book.getUUID("First")) instanceof HandEntity h)
                 || !b.commander.equals(h.commander())) return "先指定在场的已雇佣主办";
-        if (mode.equals("技能")) return "已确认的工序 "+known(h,b).getAllKeys();
-        if (mode.equals("复盘")) return TeachingEvidence.report(h,b);
+        if (mode.equals("技能")) return "已确认的工序 "+known(h,b).getAllKeys()+"。输入 教学 流程说明 查看示范步骤";
+        if (mode.equals("复盘")) return TeachingEvidence.report(h,b)+workflowSummary(h,b);
         if (mode.equals("试车")) return ModList.get().isLoaded("gtceu")?MethodTrial.teachReceipt(p,b,h):"需要 GTCEu";
         if (mode.equals("清除工艺")) {
             watching.remove(p);
@@ -105,15 +129,27 @@ final class FieldTeaching {
             if (!mode.equals("合成") && !ModList.get().isLoaded("gtceu")) return "需要 GTCEu";
             lesson=new FieldTeaching(p,b,h,mode);
             if (lesson.witness(p)==null) return "让空闲主办在十格内看见你";
+            if (mode.equals("流程")) {
+                if (args.length>3) return "用法  教学 流程 [机器名]";
+                lesson.flow=ProductionLesson.begin(p,b,args.length==3?args[2]:"机器");
+                if (lesson.flow==null) return "请手持目标样品，登记本地普通仓库、交付箱和通电的拉丝机、卷板机或压缩机。核对权限、输入面、电路和电压，清空机台并关闭自动输出";
+            }
             HaulLesson.command(p,b,new String[]{"教学","取消"});
             watching.put(p,lesson);
             return switch(mode) {
+                case "流程" -> lesson.flow.preview();
                 case "建造" -> "五分钟内逐格搭好一段设备，输入 教学 确认 图纸名。只记录目击且仍在原位的设备";
                 case "调机" -> "在已登记设备上调整电路，拿成品样品对准该机，输入 教学 确认";
                 default -> "在主办面前实际合成，最多示范十二道工序，再用 教学 预览 或 教学 确认";
             };
         }
         if (!lesson.team.equals(b.commander) || lesson.witness(p)!=h) return "示范已过期或主办无法看见你，请核对权限和位置";
+        if (lesson.flow!=null) {
+            if (mode.equals("预览")) return lesson.flow.preview();
+            var result=lesson.flow.confirm(p,b,h);
+            if (result.startsWith("已学会")) watching.remove(p);
+            return result;
+        }
         if (lesson.mode.equals("建造")) {
             if (lesson.overflow || lesson.placed.isEmpty()) return "需要 1 至 96 个亲眼看见放置的格子";
             if (mode.equals("预览")) return "已看见 "+lesson.placed.size()+" 格。用 教学 确认 名称 保存";
@@ -171,13 +207,33 @@ final class FieldTeaching {
         return data.hasUUID("Team") && b.commander.equals(data.getUUID("Team"))?data.getCompound("Methods"):new CompoundTag();
     }
 
+    private static String workflowSummary(HandEntity h,Band b) {
+        var steps=h.getPersistentData().getCompound(SKILLS).getCompound("Steps");
+        var methods=known(h,b);
+        var out=new StringBuilder();
+        for (var key:methods.getAllKeys()) {
+            var row=steps.getCompound(key);
+            if (!row.contains("Workflow") || !methods.hasUUID(key) || !b.canManage(methods.getUUID(key))) continue;
+            var trace=row.getCompound("Workflow");
+            out.append("\n现场示范  ").append(key).append("  取料 ").append(trace.getInt("Used"))
+                    .append(" → ").append(BlockPos.of(trace.getLong("Machine")).toShortString())
+                    .append(" → 实收并交付 ").append(trace.getInt("Actual"))
+                    .append("，开机至出件 ").append(trace.getLong("Elapsed")).append(" 刻");
+            if (out.length()>=540) break;
+        }
+        return out.toString();
+    }
+
     static double adjustment(HandEntity h,String id) {
         if (!h.getPersistentData().contains(SKILLS) || !(h.level() instanceof net.minecraft.server.level.ServerLevel l)) return 0;
         var b=BandData.get(l).forHand(h.getUUID());
         if (b==null) return 0;
         var methods=known(h,b);
-        if (methods.hasUUID(id)) return b.canManage(methods.getUUID(id))?-3:0;
         var skills=h.getPersistentData().getCompound(SKILLS);
+        if (methods.hasUUID(id)) {
+            if (skills.getCompound("Steps").getCompound(id).contains("Workflow")) return 0;
+            return b.canManage(methods.getUUID(id))?-3:0;
+        }
         return skills.hasUUID("Team") && b.commander.equals(skills.getUUID("Team")) ? ProcedureMemory.adjustment(h,id,skills,b):0;
     }
 }

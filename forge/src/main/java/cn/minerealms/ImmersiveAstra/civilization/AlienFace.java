@@ -118,6 +118,9 @@ public final class AlienFace {
     public void apply(Mob mob, float age, ModelPart head, ModelPart body,
                       ModelPart right, ModelPart left, boolean busy) {
         this.head = head;
+        // These rigs assign yaw and pitch in setupAnim. Roll belongs to this
+        // pass and must not leak into another resident, even beyond the LOD.
+        head.zRot = 0;
         frame = NpcActing.sample(mob, age, machine);
         wide = pinch = worry = wrath = joy = soft = droop = closed = speaking = dx = dy = 0;
         skew = alert = bashful = 0;
@@ -157,9 +160,10 @@ public final class AlienFace {
         dy = frame.gazeY();
         var n = frame.nuance();
         var gaze = frame.attention();
+        var motion = gaze.motion();
         // Blend on the native landmarks before the particular rig turns them
         // into eyelids, mandibles, fins, antennae, or a scanner aperture.
-        skew = Mth.clamp(skew + .66f*n.asymmetry() - .57f*gaze.arch(),-1.28f,1.28f);
+        skew = Mth.clamp(skew + .66f*n.asymmetry() - .57f*gaze.arch() + .57f*motion.roll(),-1.28f,1.28f);
         pinch = Mth.clamp(pinch*(1-.56f*frame.amount("HURT")) + .57f*n.wince(),0,1);
         wide = Mth.clamp(wide + .42f*n.fear() - .58f*n.resolve(),0,1);
         worry = Math.max(worry,.77f*n.fear() + .22f*n.wince());
@@ -178,6 +182,8 @@ public final class AlienFace {
             float read = Mth.clamp(1 - Math.abs(step-.42f)*4,0,1);
             float load = Math.max(frame.focus(),Math.max(frame.tension(),Math.abs(n.study())));
             alert = Math.max(alert,load*read);
+            // The focus motor briefly narrows, then opens when the alarm clears.
+            pinch = Mth.clamp(pinch - .61f*motion.open() - .15f*motion.exhale(),0,1);
             closed = Math.max(closed,.31f*read*(.25f+.75f*load));
             dx = Mth.clamp(dx + .27f*load*(read-.5f) - .14f*gaze.follow(),-1,1);
         }
@@ -216,7 +222,8 @@ public final class AlienFace {
         return wide + joy * .8f - droop - pinch * .85f - wrath * .5f
                 + .32f * frame.laugh() - .3f * frame.sigh() - .37f * bashful + .21f * skew
                 + .17f*frame.nuance().release() - .12f*frame.nuance().wince()
-                + .14f*frame.attention().brow() + .15f*frame.attention().lift();
+                + .14f*frame.attention().brow() + .15f*frame.attention().lift()
+                + .51f*frame.attention().motion().open();
     }
 
     public float tension() { return wide + wrath + pinch + .28f * alert + .16f*frame.nuance().resolve(); }
@@ -224,7 +231,7 @@ public final class AlienFace {
     public float gaze() { return dx; }
     public boolean movesHand() {
         if (!near()) return false;
-        if (frame.yawn() > .12f || frame.ponder() > .12f || frame.pose().embarrassed()
+        if (frame.attention().motion().usesArms() || frame.yawn() > .12f || frame.ponder() > .12f || frame.pose().embarrassed()
                 && frame.pose().age() >= 12 && frame.pose().age() < 39) return true;
         return frame.gesture() > 0 && switch (frame.pose().gesture()) {
             case "POINT", "WAVE", "COMFORT", "FLINCH" -> true;
@@ -464,7 +471,7 @@ public final class AlienFace {
         if (machine) {
             // A narrow rangefinder on alert, a wider, stable band after a
             // successful check. Retain its own lens rather than drawing eyes.
-            float width = w*(.23f - .09f*alert + .13f*frame.nuance().release()
+            float width = w*(.23f - .09f*alert + .13f*frame.nuance().release() + .095f*frame.attention().motion().exhale()
                     - .14f*frame.attention().convergence() + .055f*frame.attention().warmth());
             float height = h*.76f*aperture;
             pixel(cx,gy,z+.04f,width,height,.96f);

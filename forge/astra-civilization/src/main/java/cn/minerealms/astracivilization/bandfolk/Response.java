@@ -111,8 +111,8 @@ final class Response {
         ItemStack held=player.getMainHandItem();
         if (count>0 && (!WorkshopRecipes.plain(held) || count>held.getCount() || count>64))
             return "请手持足量普通协作或格雷加工原料，每次最多一组";
-        String slot=count>0 ? "Stock" : slot(held);
-        if (!held.isEmpty() && slot==null) return "空手登记，或提供可放电电池、流体容器、充足的宇航服、维护胶带";
+        String slot=count>0 ? "Stock" : gt() && EmergencyDrum.empty(held) ? "Supply" : slot(held);
+        if (!held.isEmpty() && slot==null) return "空手登记，或提供可放电电池、流体容器、普通空桶、充足的宇航服、维护胶带";
         if (slot!=null) {
             if (kit.contains(slot)) return "同类物资仍在身上，请先收回互助";
             kit.put(slot,held.split(Math.max(1,count)).save(new CompoundTag()));
@@ -190,7 +190,7 @@ final class Response {
         var stats=book.getCompound("ResponseLog");
         return "\n互助 "+book.getCompound("Responders").size()+" 人 "+stats.getString("Status")
                 +"\n累计补电 "+stats.getLong("EU")+" EU / "+stats.getLong("FE")+" FE，补液 "+stats.getInt("Fluid")
-                +" mB，供氧恢复 "+stats.getInt("Restored")+" 次，救援换装 "+stats.getInt("Rescued")+"，维护 "+stats.getInt("Repairs")+"，协产 "+stats.getInt("Produced")+" 批，接力 "+stats.getInt("Relays")+" 次";
+                +" mB，储液桶实际分装 "+stats.getLong("DrumMB")+" mB，供氧恢复 "+stats.getInt("Restored")+" 次，救援换装 "+stats.getInt("Rescued")+"，维护 "+stats.getInt("Repairs")+"，协产 "+stats.getInt("Produced")+" 批，接力 "+stats.getInt("Relays")+" 次";
     }
 
     // Cache only the dimension key. Never keep an entity or a level alive, never load a chunk to find a helper.

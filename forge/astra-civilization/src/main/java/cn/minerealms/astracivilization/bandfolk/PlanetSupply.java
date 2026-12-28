@@ -18,7 +18,7 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 /** A depot is an explicit local inventory, never a virtual pool shared across worlds. */
 final class PlanetSupply {
     private PlanetSupply() {}
-    private static final String HELP="基地 城市 半径 街区上限、市产 线名 电压 下限 线数、市贸 人均 目标上限、开拓 聚落/前哨/平台 到岗人数、移民 留守人数/关、城务、发展、规划、仓库、机器[编号]、应急箱、值守站、避难点、采区、采集/采收/生产 下限 目标 [优先级]、厂址、拓建 平台/前哨 到岗人数、扩产 线名 电压 缺货线、联运 开/关、供给 保留 [优先级]、需求 下限 目标 [优先级]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
+    private static final String HELP="基地 城市 半径 街区上限、市产 线名 电压 下限 线数、市贸 人均 目标上限、开拓 聚落/前哨/平台 到岗人数、移民 留守人数/关、城务、发展、规划、仓库、机器[编号]、应急箱、储液桶[2] [保留量mB/关]、值守站、避难点、采区、采集/采收/生产 下限 目标 [优先级]、厂址、拓建 平台/前哨 到岗人数、扩产 线名 电压 缺货线、联运 开/关、供给 保留 [优先级]、需求 下限 目标 [优先级]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
     static String configure(ServerPlayer player, Band band, String[] args) {
         if (args.length<2) return HELP;
         if (args[1].equals("发展") || args[1].equals("规划")) return ColonyGrowth.configure(player,band,args);
@@ -92,6 +92,8 @@ final class PlanetSupply {
         var depot=base.getCompound("仓库");
         if (depot.isEmpty() || !band.canManage(depot.getUUID("Issuer")) || !pos(depot).closerThan(at,32))
             return "请先在本维度 32 格内登记 基地 仓库";
+        if (EmergencyDrum.NAMES.contains(op))
+            return EmergencyDrum.register(player,band,base,args,at,hit.getDirection());
         if (op.equals("城市")) return pos(depot).equals(at)?CityPlan.enable(player,band,o,depot,args):"请对准开拓仓库";
         boolean industry=op.equals("市产"),trade=op.equals("市贸");
         if (industry || trade) {

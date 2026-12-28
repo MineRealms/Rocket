@@ -52,6 +52,7 @@ final class ProcedureMemory {
         var patterns=skills.getCompound("Families");
         for (String known:patterns.getAllKeys()) {
             if (!shape.equals(patterns.getString(known)) || !methods.hasUUID(known) || !b.canManage(methods.getUUID(known))) continue;
+            if (skills.getCompound("Steps").getCompound(known).contains("Workflow")) continue;
             if (shape.equals(signature(l,known))) return -1;
         }
         return 0;

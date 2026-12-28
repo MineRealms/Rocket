@@ -28,6 +28,7 @@ final class Watch {
     private final CrewBrain brain;
     // Parallel lanes share the set for one decision, not a persistent lock.
     private final Set<BlockPos> fuelDispatches;
+    private boolean airNeedsSupply;
 
     Watch(ServerLevel level,BandData.Band band,CompoundTag log,List<PathfinderMob> actors,StringJoiner status) {
         this.level=level;
@@ -55,6 +56,7 @@ final class Watch {
         now=parent.now;
         brain=parent.brain;
         fuelDispatches=parent.fuelDispatches;
+        airNeedsSupply=parent.airNeedsSupply;
     }
 
     private CompoundTag mark(String name) {
@@ -148,6 +150,7 @@ final class Watch {
                 && (moon || job.getString("Inspecting").equals(mill)
                 && (job.getInt("Need")>0 || job.getInt("Pending")>0))) {
             long stored=GridPlan.stored(level,pos);
+            PowerInquiry.recheck(job,pos,stored);
             if (stored>=0 && stored<Math.max(128,job.getLong("MinEU"))) job.putBoolean("Blackout",true);
             long stop=job.getCompound("Industrial").getCompound("Lot").getLong("StopEU");
             if (job.getBoolean("Blackout") && stored>=(stop>0?stop:Math.max(1024,job.getLong("MinEU")*2)))
@@ -165,6 +168,8 @@ final class Watch {
                 job.putString("Reason",job.getString("FuelReport"));
                 job.remove("TraceAgain");
                 job.remove("TraceAt");
+                job.remove("TraceNeed");
+                job.remove("TraceReason");
                 changed();
             }
             if (!moon && job.getCompound("Industrial").contains("Help") && job.getCompound("A").hasUUID("Worker")
@@ -233,8 +238,10 @@ final class Watch {
         if (soon || energy<2L*minimum) brain.reserveCell(pos);
         if (record.getBoolean("ChargingStation"))
             brain.propose(crisis || soon?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",pos,()->power(name,pos,"供氧抢电"));
-        if (!need.isEmpty() && !job.contains("BaseRun"))
+        if (!need.isEmpty() && !job.contains("BaseRun")) {
+            airNeedsSupply=true;
             brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Supply",pos,()->fluid(name,pos,need));
+        }
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
         int earlier=history.contains("Pressure")?history.getInt("Pressure"):pressure;
         if (active && pressure<earlier) status.add("设备运行但气压下降 "+earlier+"→"+pressure);
@@ -514,6 +521,7 @@ final class Watch {
                 if (Response.onDuty(actor) && "到港交接".equals(kit(actor).getString("Task"))) continue;
                 var supplies=kit(actor);
                 var old=ItemStack.of(supplies.getCompound(item));
+                if (airNeedsSupply && task.equals("补充燃料") && ready(supplies,"Supply")) continue;
                 if (!old.isEmpty() && (stock.getCount()!=1 || ready(supplies,item) && (check==null || check.test(old)))) continue;
                 if (!approach(actor,at,"领取应急物资",false)) continue;
                 available.remove(actor);
@@ -618,7 +626,11 @@ final class Watch {
         return Double.isFinite(bridge) && (bridge+6<fuel);
     }
 
-    private record FuelRoute(double distance,String why,boolean stocked) {}
+    private record FuelRoute(double distance,String why,boolean stocked,boolean carried,DrumRoute.Trip trip) {
+        FuelRoute(double distance,String why,boolean stocked,boolean carried) {
+            this(distance,why,stocked,carried,null);
+        }
+    }
     private record Feeder(String key,BlockPos at,FuelRoute route,java.util.function.Predicate<ItemStack> accepts) {}
     private FuelRoute surveyFuel(BlockPos at,java.util.function.Predicate<ItemStack> matches) {
         double best=Double.POSITIVE_INFINITY;
@@ -634,18 +646,18 @@ final class Watch {
             }
             best=Math.min(best,Math.sqrt(at.distToCenterSqr(m.position())));
         }
-        if (Double.isFinite(best)) return new FuelRoute(best,"有人携带匹配燃料，复核通道",true);
+        if (Double.isFinite(best)) return new FuelRoute(best,"有人携带匹配燃料，复核通道",true,true);
         if (blocked) why="有燃料但直送受限，尝试接力";
-        if (!colony.contains("应急箱")) return new FuelRoute(best,why+"，未登记应急箱",blocked);
+        if (!colony.contains("应急箱")) return new FuelRoute(best,why+"，未登记应急箱",blocked,blocked);
         var depot=location("应急箱");
         var box=depot==null?null:PlanetSupply.store(level,band,depot);
-        if (box==null) return new FuelRoute(best,why+"，应急箱不可读",blocked);
+        if (box==null) return new FuelRoute(best,why+"，应急箱不可读",blocked,blocked);
         boolean found=false;
         for (int i=0;i<box.getContainerSize();i++) {
             var stack=box.getItem(i);
             if (!stack.isEmpty() && matches.test(stack.copyWithCount(1))) { found=true; break; }
         }
-        if (!found) return new FuelRoute(best,why+"，应急箱无适配燃料",blocked);
+        if (!found) return new FuelRoute(best,why+"，应急箱无适配燃料",blocked,blocked);
         for (var m:available) {
             if (!at.closerToCenterThan(m.position(),32) || !depot.closerToCenterThan(m.position(),32)
                     || !canServe(m,at) || !canServe(m,depot)
@@ -653,7 +665,7 @@ final class Watch {
                     || WorkFault.waiting(kit(m),level,"领取应急物资",depot) || !circuitAir(m,depot,at)) continue;
             best=Math.min(best,Math.sqrt(depot.distToCenterSqr(m.position()))+Math.sqrt(depot.distSqr(at))+4);
         }
-        return new FuelRoute(best,why+(Double.isFinite(best)?"，可从应急箱补给":"，应急箱有货但需重查往返路线和氧气"),true);
+        return new FuelRoute(best,why+(Double.isFinite(best)?"，可从应急箱补给":"，应急箱有货但需重查往返路线和氧气"),true,blocked);
     }
 
     private void generator(BlockPos mill,String name,long missing,double bridge,PowerInquiry.Survey grid) {
@@ -691,6 +703,12 @@ final class Watch {
                 }
             };
             var route=surveyFuel(at,eligible);
+            if (!route.carried && hasDrums()) {
+                var refill=new DrumRoute(level,band,brain).choose(available,at,"补充燃料",eligible);
+                if (refill.trip()!=null && refill.trip().cost()+4<route.distance)
+                    route=new FuelRoute(refill.trip().cost(),refill.reason(),true,false,refill.trip());
+                else if (!route.stocked) why+=" → "+refill.reason();
+            }
             reasons.add(why+" → "+route.why);
             if (route.stocked) options.add(new Feeder(key,at,route,eligible));
         }
@@ -715,7 +733,9 @@ final class Watch {
         }
         for (var feeder:options) {
             int count=available.size();
-            var actor=assign("Supply","补充燃料",feeder.at,feeder.accepts);
+            PathfinderMob actor=null;
+            if (feeder.route.trip!=null) drumStep(feeder.route.trip,feeder.at,feeder.accepts);
+            else actor=assign("Supply","补充燃料",feeder.at,feeder.accepts);
             if (count==available.size()) continue;
             fuelDispatches.add(mill);
             fuelDispatches.add(feeder.at);
@@ -864,14 +884,46 @@ final class Watch {
         changed();
     }
 
+    private boolean hasDrums() {
+        return gt() && (colony.contains("储液桶") || colony.contains("储液桶2"));
+    }
+
+    // Exactly one visit per decision. The kit is the checkpoint after a trip to
+    // the depot, after decanting, and after a possible handoff to a peer.
+    private void drumStep(DrumRoute.Trip trip,BlockPos target,java.util.function.Predicate<ItemStack> accepts) {
+        var actor=trip.actor();
+        var at=trip.next();
+        if (!available.contains(actor) || !approach(actor,at,trip.action(),false)) return;
+        available.remove(actor);
+        brain.service("Supply",true);
+        NpcReasoning.plan(actor,trip.action(),at,"从"+trip.name()+"分装，送往"+target.toShortString()+"并复查",1);
+        status.add(actor.getName().getString()+" "+trip.action()+" "+at.toShortString());
+        if (!at.closerToCenterThan(actor.position(),2.75) ||
+                !NpcStoragePath.canReachFrom(level,actor,at,actor.getEyePosition())) return;
+        boolean ok=new DrumRoute(level,band,brain).visit(trip,accepts,log);
+        brain.feedback(actor,at,trip.action(),ok,WorkFault.Cause.CHANGED);
+    }
+
     private void fluid(String name,BlockPos pos,String need) {
         var tile=level.getBlockEntity(pos);
         var tank=tile==null ? null : tile.getCapability(ForgeCapabilities.FLUID_HANDLER,face(name)).orElse(null);
         if (tank==null) { status.add("供氧机未开放流体面"); return; }
         int index=need.equals("水")?1:0;
-        var actor=assign("Supply","补"+need,pos,stack -> FluidUtil.getFluidContained(stack)
-                .map(f -> tank.isFluidValid(index,f) && tank.fill(f,FluidAction.SIMULATE)==f.getAmount()).orElse(false));
-        if (actor==null) return;
+        if (index>=tank.getTanks()) { status.add("供氧机接口缺少对应流体仓"); return; }
+        java.util.function.Predicate<ItemStack> accepts=stack -> FluidUtil.getFluidContained(stack)
+                .map(f -> tank.isFluidValid(index,f) && tank.fill(f,FluidAction.SIMULATE)==f.getAmount()).orElse(false);
+        int free=available.size();
+        var actor=assign("Supply","补"+need,pos,accepts);
+        if (actor==null) {
+            // Never draw a second bucket while the first is being brought in or relayed.
+            if (free>0 && free==available.size() && hasDrums() && available.stream().noneMatch(m->
+                    kit(m).contains("Supply") && accepts.test(ItemStack.of(kit(m).getCompound("Supply"))))) {
+                var plan=new DrumRoute(level,band,brain).choose(available,pos,"补"+need,accepts);
+                status.add("补"+need+" "+plan.reason());
+                if (plan.trip()!=null) drumStep(plan.trip(),pos,accepts);
+            }
+            return;
+        }
         var held=ItemStack.of(kit(actor).getCompound("Supply"));
         int before=tank.getFluidInTank(index).getAmount();
         var result=FluidUtil.tryEmptyContainer(held,tank,Integer.MAX_VALUE,null,true);

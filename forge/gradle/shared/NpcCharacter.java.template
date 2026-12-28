@@ -56,6 +56,7 @@ final class NpcCharacter {
         var fields=book.getCompound(KEY);
         var row=fields.getCompound(f.name());
         if (row.contains("At") && now>=row.getLong("At") && now-row.getLong("At")<600) return;
+        reflect(f,skill,success,row,now);
         if (success) social.relations.practiced(f);
         row.putLong("At",now);
         int n=Mth.clamp(strength(f)+(success?1:-1),-6,8);
@@ -72,6 +73,62 @@ final class NpcCharacter {
                 social.calling.decision("反复实践后，开始喜欢"+f.label);
             }
         }
+    }
+
+    // Independent attempts, not failed polls. An incident may shape later
+    // choices, but never changes vocation, allegiance, permissions or triage.
+    private void reflect(Field field, String skill, boolean ok, CompoundTag row, long now) {
+        if (field==Field.SOCIAL || field==Field.STUDY) return;
+        if (row.contains("At") && (now<row.getLong("At") || now-row.getLong("At")>7L*24000))
+            row.remove("Stalled");
+        int failures=Mth.clamp(row.getInt("Stalled"),0,3);
+        var book=social.expressionBook();
+        if (!ok) {
+            row.putInt("Stalled",Math.min(3,failures+1));
+            if (failures<1) return;
+            book.putString("SeekingAdvice",skill);
+            book.putLong("SeekingSince",now);
+            social.calling.decision("几次"+field.label+"都没做好，想请熟悉这件事的伙伴指点。");
+        } else {
+            row.remove("Stalled");
+            if (field!=question()) return;
+            book.remove("SeekingAdvice");
+            book.remove("SeekingSince");
+            book.putString("Overcame",field.name());
+            book.putLong("OvercameAt",now);
+            social.feelings.pride("重新完成"+field.label);
+            social.calling.decision("重新核对以后，终于完成了"+field.label+"。");
+        }
+    }
+
+    private Field question() {
+        var book=social.expressionBook();
+        if (!book.contains("SeekingAdvice")) return null;
+        long age=social.speaker().level().getGameTime()-book.getLong("SeekingSince");
+        return age>=0 && age<7L*24000?Field.of(book.getString("SeekingAdvice")):null;
+    }
+
+    double consult(NpcSocial peer) {
+        if (question()==null || social.lessons()==null || !social.friend(peer.speaker().getUUID())
+                || social.waryOf(peer.speaker().getUUID())) return 0;
+        // Only the learner's own grades, never an unseen peer's inventory or skills.
+        double weight=social.lessons().mentorWeight(peer.speaker().getUUID(),"Plan",
+                social.expressionBook().getString("SeekingAdvice"));
+        return weight>1?Math.min(6,2+6*(weight-1)):0;
+    }
+
+    private boolean overcame(Field field) {
+        var book=social.expressionBook();
+        if (!field.name().equals(book.getString("Overcame"))) return false;
+        long age=social.speaker().level().getGameTime()-book.getLong("OvercameAt");
+        return age>=0 && age<14L*24000;
+    }
+
+    private String resolve() {
+        var field=question();
+        if (field!=null) return "，想请教"+field.label+"的办法";
+        var previous=Field.of(social.expressionBook().getString("Overcame"));
+        return previous!=null && overcame(previous)?"，重拾了对"+previous.label+"的信心":"";
     }
 
     int care() {
@@ -108,6 +165,8 @@ final class NpcCharacter {
         };
         double learned=strength(f)*.31+social.relations.incentive(f);
         if (f.hobby.equals(social.life.hobby())) learned+=.25;
+        if (f==Field.STUDY && question()!=null) learned+=1;
+        if (f!=Field.AID && f!=Field.POWER && overcame(f)) learned+=.35;
         if (f==Field.AID) learned+=.16*social.family.level("获救");
         if (f==Field.STUDY) learned+=.12*social.family.level("授业");
         if (f==Field.GUARD) learned+=.12*social.family.level("负伤");
@@ -123,6 +182,6 @@ final class NpcCharacter {
         String style=social.reserved()?"内向":sociable()>=65?"外向":"随和";
         String quality=care()>=70?"热心":patience()>=70?"耐心":book.getInt("Caution")+book.getInt("Guarded")>=60?"谨慎":"好奇";
         return style+"、"+quality+"，喜欢"+social.life.hobby()
-                +(favorite==null?"":"，"+(strength(favorite)>0?"偏爱":"暂缓")+favorite.label);
+                +(favorite==null?"":"，"+(strength(favorite)>0?"偏爱":"暂缓")+favorite.label)+resolve();
     }
 }

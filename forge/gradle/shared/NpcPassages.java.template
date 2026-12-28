@@ -92,6 +92,29 @@ final class NpcPassages {
         contact = now;
     }
 
+    static boolean walker(Mob mob) {
+        return mob.onGround() && !mob.isPassenger() && !mob.isInWater()
+                && mob.getBbWidth() < 2 && mob.getBbHeight() <= 3;
+    }
+
+    // The lunar resident, Europa leader and Martian vault warden do not
+    // share the porter's two-block silhouette. Account for their real AABB
+    // (including adjacent chunks) before testing solid collision shapes.
+    private static boolean room(Mob mob, net.minecraft.world.phys.AABB bounds) {
+        var level = mob.level();
+        if (mob.getBoundingBox().getXsize() > 1 || bounds.getYsize() > 2) {
+            var min = BlockPos.containing(bounds.minX + 1e-6, bounds.minY + 1e-6, bounds.minZ + 1e-6);
+            var max = BlockPos.containing(bounds.maxX - 1e-6, bounds.maxY - 1e-6, bounds.maxZ - 1e-6);
+            if (!NpcSpatial.loaded(level, min, max)) return false;
+            for (var pos : BlockPos.betweenClosed(min, max)) {
+                if (!level.getWorldBorder().isWithinBounds(pos)) return false;
+                var state = level.getBlockState(pos);
+                if (NpcSpatial.hazard(state) || !state.getFluidState().isEmpty()) return false;
+            }
+        }
+        return !level.getBlockCollisions(mob, bounds).iterator().hasNext();
+    }
+
     static boolean clear(Mob mob, Cell node, @Nullable Predicate<Block> avoid) {
         var level = mob.level();
         var at = node.pos;
@@ -104,7 +127,7 @@ final class NpcPassages {
         double y = WalkNodeEvaluator.getFloorLevel(level, at);
         var center = Vec3.atBottomCenterOf(at).with(Direction.Axis.Y, y);
         var bounds = mob.getBoundingBox().move(center.subtract(mob.position()));
-        if (level.getBlockCollisions(mob, bounds).iterator().hasNext()) return false;
+        if (!room(mob, bounds)) return false;
         node.floor = y;
         return true;
     }
@@ -118,7 +141,7 @@ final class NpcPassages {
         var high = Vec3.atBottomCenterOf(a).with(Direction.Axis.Y, Math.max(from.floor, to.floor));
         var body = mob.getBoundingBox().move(high.subtract(mob.position()))
                 .expandTowards(b.getX() - a.getX(), 0, b.getZ() - a.getZ());
-        return !mob.level().getBlockCollisions(mob, body).iterator().hasNext();
+        return room(mob, body);
     }
 
     // On a tie prefer landings over narrow spans and open thresholds. Edges
@@ -161,8 +184,55 @@ final class NpcPassages {
     // On the server thread only. A collapsed span may stop a whole group at
     // once. Avoid a burst of local searches; excess callers keep the usual
     // stop/retry behaviour. No level or entity is held by a budget value.
-    private static final class Budget { long tick; int searches; }
+    private static final class Budget { long tick; int searches, joins; }
     private static final java.util.WeakHashMap<Level,Budget> budgets = new java.util.WeakHashMap<>();
+
+    private static Budget budget(Level level) {
+        var budget = budgets.computeIfAbsent(level, key -> new Budget());
+        long now = level.getGameTime();
+        if (budget.tick != now) {
+            budget.tick = now;
+            budget.searches = budget.joins = 0;
+        }
+        return budget;
+    }
+
+    // Build a throwaway graph, not a new set of observed footfalls. Share a
+    // vertex only for the same X/Y/Z; adjacent cells never create an edge.
+    private void addTrip(BlockPos[] trip, long now) {
+        Landing previous = null;
+        for (var pos : trip) {
+            var node = map.computeIfAbsent(pos, Landing::new);
+            if (previous != null) {
+                previous.link(node, now, true);
+                node.link(previous, now, false);
+            }
+            previous = node;
+        }
+    }
+
+    static @Nullable Path connect(Mob mob, BlockPos[] a, BlockPos[] b, Set<BlockPos> sites,
+                                  @Nullable Predicate<Block> avoid, NpcSpatial memory) {
+        var level = mob.level();
+        var here = NpcSpatial.feet(mob);
+        boolean start = false, end = false;
+        for (var trip : new BlockPos[][] {a, b}) {
+            for (var cell : trip) {
+                if (cell.equals(here)) start = true;
+                if (sites.contains(cell)) end = true;
+            }
+        }
+        if (!start || !end || level.isClientSide) return null;
+        var budget = budget(level);
+        if (budget.joins >= 4) return null;
+        budget.joins++;
+        var network = new NpcPassages();
+        network.contact = level.getGameTime();
+        network.addTrip(a, network.contact);
+        if (Collections.disjoint(network.map.keySet(), java.util.Arrays.asList(b))) return null;
+        network.addTrip(b, network.contact);
+        return network.find(mob, sites, avoid, memory, true);
+    }
 
     static @Nullable Path detour(Mob mob, Path route, int broken, BlockPos here,
                                  @Nullable Predicate<Block> avoid, NpcSpatial memory) {
@@ -170,11 +240,10 @@ final class NpcPassages {
         int last = route.getNodeCount() - 1;
         if (level.isClientSide || broken < 1 || broken > last || last > 64 || !route.canReach()
                 || !route.getNodePos(last).equals(route.getTarget()) || here.equals(route.getTarget())
-                || !here.closerThan(route.getNodePos(broken), 3) || mob.getBbWidth() > 1 || mob.getBbHeight() > 2)
+                || !here.closerThan(route.getNodePos(broken), 3) || !walker(mob)
+                || mob.getBbWidth() >= 1 && !(route instanceof NpcItinerary.Route))
             return null;
-        var budget = budgets.computeIfAbsent(level, key -> new Budget());
-        long now = level.getGameTime();
-        if (budget.tick != now) { budget.tick = now; budget.searches = 0; }
+        var budget = budget(level);
         if (budget.searches >= 4) return null;
         budget.searches++;
         var choices = new LinkedHashMap<BlockPos,Option>();
@@ -251,10 +320,14 @@ final class NpcPassages {
     }
 
     @Nullable Path find(Mob mob, Set<BlockPos> sites, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
+        return find(mob, sites, avoid, memory, false);
+    }
+
+    private @Nullable Path find(Mob mob, Set<BlockPos> sites, @Nullable Predicate<Block> avoid,
+                                NpcSpatial memory, boolean joined) {
         var level = mob.level();
         long now = level.getGameTime();
-        if (map.size() < 3 || now < contact || now - contact > TTL || !mob.onGround()
-                || mob.getBbWidth() > 1 || mob.getBbHeight() > 2 || mob.isPassenger() || mob.isInWater()) return null;
+        if (map.size() < 3 || now < contact || now - contact > TTL || !walker(mob)) return null;
         var start = map.get(NpcSpatial.feet(mob));
         if (start == null || sites.contains(start.pos) || Collections.disjoint(map.keySet(), sites)) return null;
         for (var node : map.values()) {
@@ -274,7 +347,8 @@ final class NpcPassages {
                 var nodes = new ArrayList<Node>();
                 for (var step = at; step != null; step = step.previous)
                     nodes.add(new Node(step.pos.getX(), step.pos.getY(), step.pos.getZ()));
-                if (nodes.size() < 3 || nodes.size() - 1 > 2 * NpcSpatial.cost(mob.position(), at.pos) + 6) return null;
+                if (nodes.size() < 3 || nodes.size() > 97
+                        || !joined && nodes.size() - 1 > 2 * NpcSpatial.cost(mob.position(), at.pos) + 6) return null;
                 Collections.reverse(nodes);
                 return new NpcItinerary.Route(nodes, at.pos);
             }

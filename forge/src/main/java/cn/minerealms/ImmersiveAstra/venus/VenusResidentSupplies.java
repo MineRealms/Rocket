@@ -272,6 +272,10 @@ final class VenusResidentSupplies {
                 patient = aid.select(level, true, other -> eligiblePatient(level, other), learning::careCost,learning.social);
                 if (patient != null) {
                     if (patient.supplies().mealSlot(resident.getInventory()) >= 0
+                            || aid.askNearby(level,resident.getInventory(),peer -> !peer.isTrading()
+                                && !peer.onPersonalErrand() && !peer.supplies().needsTreatment()
+                                && sameSettlement(level,peer) ? peer.getInventory() : null,
+                                patient.supplies()::mealSlot)
                             || findMedicine(level, boxes)) return true;
                     aid.requestSupport();
                     clearCare();

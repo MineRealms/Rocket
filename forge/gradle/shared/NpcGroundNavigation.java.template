@@ -82,7 +82,10 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         if (!(mob instanceof PathfinderMob actor) || !mob.onGround() || sites.isEmpty() || level.isClientSide) return null;
         var resident = ResidentPose.resident(actor);
         if (resident == null || resident.lessons() == null) return null;
-        return resident.lessons().remembered(this, target, sites);
+        var lessons = resident.lessons();
+        var direct = lessons.remembered(this, target, sites);
+        if (direct != null) return direct;
+        return NpcItinerary.connect(actor, lessons.journal(false), target, sites, avoid, spatial);
     }
 
     @Nullable Path inspect(CompoundTag form, @Nullable BlockPos target, Set<BlockPos> sites) {
@@ -280,6 +283,17 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         if (now >= nextRepair && mob.hurtTime == 0) {
             nextRepair = now + 12 + (mob.getId() & 3);
             replacement = NpcPassages.detour(mob, path, index, contact, avoid, spatial);
+            // When the gap exceeds a local repair, retry via other completed
+            // trips. Only the original standing goal is permissible here.
+            if (replacement == null && path.canReach() && path.getTarget().equals(path.getEndNode().asBlockPos())
+                    && (mob.getBbWidth() < 1 || path instanceof NpcItinerary.Route)
+                    && mob instanceof PathfinderMob actor) {
+                var resident = ResidentPose.resident(actor);
+                if (resident != null && resident.lessons() != null) {
+                    replacement = NpcItinerary.connect(actor, resident.lessons().journal(false), null,
+                            Set.of(path.getTarget()), avoid, spatial);
+                }
+            }
         }
         hasDelayedRecomputation = false;
         stop();
@@ -300,6 +314,12 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         BlockPos contact = !isDone() && mob.onGround() && !mob.isInWater() && !mob.isPassenger() ? NpcSpatial.feet(mob) : null;
         if (mob.isPassenger() || mob.isInWater()) itinerary.interrupt();
         if (contact != null && interrupted(contact)) contact = null;
+        // On a jump the leading edge of the body lands first. For a few ticks
+        // the feet may still be above the air over the lower tile. Do not log
+        // that as a vertical teleport, or infer a step the actor did not take.
+        if (contact != null && lastFooting != null && contact.getY() == lastFooting.getY()+1
+                && contact.getX() == lastFooting.getX() && contact.getZ() == lastFooting.getZ()
+                && level.hasChunkAt(lastFooting) && level.isEmptyBlock(lastFooting)) contact = null;
         if (contact != null) {
             spatial.walked(level, contact);
             itinerary.walked(mob, contact);

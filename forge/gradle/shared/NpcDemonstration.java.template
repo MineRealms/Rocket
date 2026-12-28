@@ -9,11 +9,90 @@ import net.minecraft.world.entity.PathfinderMob;
 
 /** A single, reciprocal invitation to watch the next real repetition of one technique.
  * Only a continuous eyewitness can try the same approach. No stock, orders or credit change hands. */
-final class NpcDemonstration {
+@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="@FOOD_MOD_ID@")
+public final class NpcDemonstration {
     private NpcDemonstration() {}
     private static final String LEARN="WatchTeacher", TEACH="ShowPupil", EXAMPLE="VerifiedExample";
     private static final String ARCHIVE="OtherExamples", REVIEW="Comparison";
     private static final int LIMIT=3;
+    private static final String PLAYER="PlayerCut";
+
+    // Only committed player crafts can create an observation. Nothing polls player
+    // inventories. Hired workers have a separate, explicitly confirmed training order.
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void crafted(net.minecraftforge.event.entity.player.PlayerEvent.ItemCraftedEvent event) {
+        if (!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer teacher)
+                || teacher.isSpectator() || !teacher.isAlive() || teacher.isInvisible()
+                || teacher.hurtTime>0 || teacher.isOnFire() || teacher.getAirSupply()<=0
+                || !(event.getInventory() instanceof net.minecraft.world.inventory.CraftingContainer grid)) return;
+        var level=teacher.serverLevel();
+        var stack=event.getCrafting();
+        if (stack.isEmpty() || !NpcWoodPlan.plain(stack,stack.getItem())) return;
+        var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (!id.getNamespace().equals("minecraft")) return;
+        String key="wood/"+id;
+        String cut=NpcWoodPlan.technique(level,key);
+        if (cut.isEmpty() || !(level.getRecipeManager().byKey(id).orElse(null)
+                instanceof net.minecraft.world.item.crafting.CraftingRecipe recipe) || recipe.isSpecial()
+                || !recipe.matches(grid,level)
+                || !net.minecraft.world.item.ItemStack.matches(stack,recipe.assemble(grid,level.registryAccess()))
+                || recipe.getRemainingItems(grid).stream().anyMatch(s->!s.isEmpty())) return;
+        for (int i=0;i<grid.getContainerSize();i++) {
+            var part=grid.getItem(i);
+            if (!part.isEmpty() && (!NpcWoodPlan.plain(part,part.getItem())
+                    || !NpcWoodPlan.relevant(stack.getItem(),part))) return;
+        }
+        var nearby=new java.util.ArrayList<PathfinderMob>();
+        level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(PathfinderMob.class),
+                teacher.getBoundingBox().inflate(5,3,5),m->m.distanceToSqr(teacher)<=25,nearby,12);
+        for (var self:nearby) {
+            if (!self.isAlive() || self.isNoAi() || self.isInvisible() || self.isBaby() || self.isPassenger()
+                    || self.isOnFire() || self.hurtTime>0 || self.getTarget()!=null || self.getTicksFrozen()>0
+                    || self.getAirSupply()<=0 || !self.getNavigation().isDone()
+                    || self.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                    || !NpcSight.isFacing(self,teacher.getEyePosition())) continue;
+            var owner=ResidentPose.resident(self);
+            if (owner==null || !(owner.lessons() instanceof ResidentMind student)
+                    || student.read("Plan",key)!=null) continue;
+            var book=student.journal(false);
+            if (book!=null && (book.getCompound("Advice").contains("Plan/"+key)
+                    || book.contains(PLAYER) && level.getGameTime()-book.getCompound(PLAYER).getLong("At")<100)) continue;
+            if (!self.hasLineOfSight(teacher)) continue;
+            var note=plan(owner,teacher.getUUID(),"Plan/"+key);
+            note.putString("Cut",cut);
+            note.putBoolean("FromPlayer",true);
+            book=student.journal(true);
+            book.put(PLAYER,note);
+            review(book,owner,"看到玩家制作"+stack.getHoverName().getString()+"，等自己有合规工作时试做");
+        }
+    }
+
+    private static CompoundTag playerCut(NpcLessons<?> student,CompoundTag book,String key) {
+        if (book==null || !book.contains(PLAYER) || !key.startsWith("wood/minecraft:")) return null;
+        var row=book.getCompound(PLAYER);
+        if (!row.getString("Task").equals("Plan/"+key)) return null;
+        var owner=ResidentPose.resident(student.self);
+        if (owner==null || !current(row,owner) || !(student.self.level() instanceof ServerLevel level)
+                || row.getString("Cut").isEmpty() || !row.getString("Cut").equals(NpcWoodPlan.technique(level,key))) return null;
+        return row;
+    }
+
+    // A sighting alone grants neither an inferred recipe nor experience.
+    // Only a real, efficient first trial can teach a general technique.
+    static boolean triedPlayerCut(NpcLessons<?> student,CompoundTag book,String key,boolean ok,double delta) {
+        if (!book.contains(PLAYER) || !book.getCompound(PLAYER).getString("Task").equals("Plan/"+key)) return false;
+        var note=playerCut(student,book,key);
+        book.remove(PLAYER);
+        if (note==null) return false;
+        var owner=ResidentPose.resident(student.self);
+        if (ok && Double.isFinite(delta) && delta<=-.2) {
+            note.putLong("At",student.now());
+            note.putDouble("Cost",Math.max(-.48,delta*.12));
+            retain(book,owner,note);
+            review(book,owner,"亲手核实玩家的做法，可比较同形、同产量的其他木料");
+        } else review(book,owner,"实际试做没有预期顺利，撤回观察到的做法");
+        return true;
+    }
 
     private static boolean current(CompoundTag d,NpcSocial mind) {
         var self=mind.speaker();
@@ -309,6 +388,7 @@ final class NpcDemonstration {
     }
 
     static double estimate(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to) {
+        if (from==null && playerCut(learner,book,key)!=null) return -.22;
         var row=find(learner,book,key,from,to);
         if (row==null) return 0;
         double strength=1+.15*Math.min(3,Math.max(0,row.getInt("ConfirmedCuts")));
@@ -352,7 +432,7 @@ final class NpcDemonstration {
         var owner=ResidentPose.resident(learner.self);
         if (owner==null) return;
         if (ok && Math.signum(delta)==Math.signum(d.getDouble("Cost"))) {
-            owner.family.record("TRANSFER",d.getUUID("Who"));
+            if (!d.getBoolean("FromPlayer")) owner.family.record("TRANSFER",d.getUUID("Who"));
             if (d.contains("Cut")) {
                 d.putInt("ConfirmedCuts",Math.min(3,d.getInt("ConfirmedCuts")+1));
                 review(book,owner,"换木料后亲手验证了同样的切法，仍要核对配方和产量");

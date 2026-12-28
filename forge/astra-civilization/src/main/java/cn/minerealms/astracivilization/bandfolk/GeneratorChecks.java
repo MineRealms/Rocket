@@ -22,8 +22,13 @@ final class GeneratorChecks {
     }
 
     static void run(GameTestHelper t,boolean relay,boolean resupply,boolean failover) {
+        run(t,relay,resupply,failover,false);
+    }
+    static void drumOrder(GameTestHelper t) { run(t,false,true,true,true); }
+
+    private static void run(GameTestHelper t,boolean relay,boolean resupply,boolean failover,boolean drums) {
         var l=t.getLevel();
-        var at=t.absolutePos(new BlockPos(5,0,5)).atY(failover?237:resupply?222:relay?192:207);
+        var at=t.absolutePos(new BlockPos(5,0,5)).atY(drums?251:failover?237:resupply?222:relay?192:207);
         var data=BandData.get(l);
         var b=new BandData.Band(UUID.randomUUID());
         data.add(b);
@@ -83,6 +88,7 @@ final class GeneratorChecks {
             office.put("Bases",bases);
             book.put("Office",office);
         } else kit.put("Supply",bucket.save(new CompoundTag()));
+        var reservoirs=drums?DrumChecks.install(t,b,at):null;
         aid.getPersistentData().put(Response.KEY,kit);
         var helper=relay?hand(l,b,at.south(),BandData.Profession.TRADER):null;
         if (relay) {
@@ -97,7 +103,7 @@ final class GeneratorChecks {
         job.putBoolean("Process",true);
         job.putInt("Batches",6);
         var id=job.getUUID("Id");
-        boolean[] observed=new boolean[5];
+        boolean[] observed=new boolean[6];
         BlockPos booth=at.west(4).south();
         var window=booth.east().above();
         int[] blocked={0};
@@ -115,10 +121,10 @@ final class GeneratorChecks {
                 gen.setFrontFacing(Direction.WEST);
                 observed[0]=true;
             }
-            if (resupply && observed[0] && !observed[3] && job.getString("SupplyChain").contains("无适配燃料")) {
+            if (resupply && observed[0] && !observed[3] && job.getString("SupplyChain").contains(drums?"缺可用空桶":"无适配燃料")) {
                 t.assertTrue(depot.getItem(0).is(Items.WATER_BUCKET) && !kit.contains("Supply")
                         && raw.countItem(Items.COPPER_INGOT)==3,"False fuel match or early production");
-                depot.setItem(1,bucket);
+                depot.setItem(1,drums?new ItemStack(Items.BUCKET):bucket);
                 depot.setChanged();
                 observed[3]=true;
             }
@@ -130,7 +136,13 @@ final class GeneratorChecks {
                     observed[3]=true;
                 }
             }
-            if (failover && !observed[4] && kit.contains("Supply")) {
+            if (drums && !observed[5] && ItemStack.of(kit.getCompound("Supply")).is(Items.BUCKET)) {
+                t.assertTrue(kit.getString("Task").equals(DrumRoute.TAKE) && raw.countItem(Items.COPPER_INGOT)==3,
+                        "Took empty bucket without itinerary or debited before proven energy "+kit);
+                reservoirs.moveSurplus(t);
+                observed[5]=true;
+            }
+            if (failover && !observed[4] && Response.ready(kit,"Supply")) {
                 t.assertTrue(ItemStack.of(kit.getCompound("Supply")).is(diesel.getBucket())
                         && job.getString("PowerPlan").contains("已选发电机 "+source.toShortString())
                         && book.getCompound("ResponseLog").getLong("FuelMB")==0,
@@ -156,7 +168,12 @@ final class GeneratorChecks {
             t.assertTrue(book.getCompound("ResponseLog").getLong("FuelMB")==1000
                     && ItemStack.of((relay?helper.getPersistentData().getCompound(Response.KEY):kit).getCompound("Supply")).is(Items.BUCKET),"Fuel not conserved");
             if (resupply) t.assertTrue(observed[3] && depot.getItem(1).isEmpty() && depot.getItem(0).is(Items.WATER_BUCKET)
-                    && book.getCompound("ResponseLog").getInt("Refills")==1,"Reserve not conserved");
+                    && book.getCompound("ResponseLog").getInt(drums?"Buckets":"Refills")==1,"Reserve not conserved");
+            if (drums) {
+                t.assertTrue(observed[5] && reservoirs.kept() && book.getCompound("ResponseLog").getLong("DrumMB")==1000,
+                        "Lost reserve or duplicate fill "+book.getCompound("ResponseLog"));
+                com.mojang.logging.LogUtils.getLogger().info("BAND130_DRUM_OK empty=1 draw=1000 reserve=2000 backup=true wire=16");
+            }
             if (failover) {
                 t.assertTrue(observed[4] && job.getString("PowerPlan").contains("已向发电机2 "+backup.toShortString())
                                 && gen.energyContainer.getEnergyStored()==0,

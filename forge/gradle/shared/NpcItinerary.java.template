@@ -42,6 +42,12 @@ final class NpcItinerary {
 
         Route(ArrayList<Node> nodes, BlockPos target) { super(nodes, target, true); }
 
+        // Recorded nodes are actual foot centres. Vanilla instead anchors a
+        // wide mob at the corner of a multi-cell footprint (+1 instead of +.5).
+        @Override public Vec3 getEntityPosAtNode(net.minecraft.world.entity.Entity entity, int index) {
+            return Vec3.atBottomCenterOf(getNodePos(index));
+        }
+
         void invalidateStep() { previous = -1; }
 
         boolean stillSafe(Mob mob, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
@@ -171,6 +177,58 @@ final class NpcItinerary {
         return -1;
     }
 
+    // Decode only the worker's own completed trips. Hearsay, a proposed
+    // detour, an untranslated legacy example or a teacher's sketch is not a
+    // connection between two floors. The caller checks each selected edge.
+    private static @Nullable BlockPos[] trail(CompoundTag form) {
+        if (!form.contains("Start", 4) || !form.contains("Landing", 4) || !form.contains("Dest", 4)
+                || !form.contains("Steps", 7)) return null;
+        var codes = form.getByteArray("Steps");
+        if (codes.length < 3 || codes.length > LIMIT) return null;
+        var cells = new BlockPos[codes.length+1];
+        cells[0] = BlockPos.of(form.getLong("Start"));
+        for (int i = 0; i < codes.length; i++) {
+            int code = codes[i];
+            if (code < 0 || code >= 120) return null;
+            int direction = code / 5 % 8, rise = code / 40 - 1;
+            if (rise != 0 && (direction & 1) != 0) return null;
+            cells[i+1] = cells[i].offset(DX[direction], rise, DZ[direction]);
+        }
+        var last = cells[codes.length];
+        return last.asLong() == form.getLong("Landing") && last.distSqr(BlockPos.of(form.getLong("Dest"))) <= 6
+                ? cells : null;
+    }
+
+    private static boolean current(ServerLevel level, CompoundTag form, @Nullable BlockPos target) {
+        long now = level.getGameTime(), then = form.getLong("When");
+        if (!form.contains("When", 4) || then < 0 || then > now || now - then >= 6000
+                || !level.dimension().location().toString().equals(form.getString("World"))) return false;
+        return target == null || target.asLong() != form.getLong("Dest")
+                || level.hasChunkAt(target) && form.getString("Fixture")
+                .equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(target).getBlock()).toString());
+    }
+
+    static @Nullable Path connect(PathfinderMob mob, @Nullable CompoundTag book, @Nullable BlockPos destination,
+                                  Set<BlockPos> sites, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
+        if (book == null || !book.contains("PassageExample", 10) || !book.contains("PreviousPassage", 10)
+                || !(mob.level() instanceof ServerLevel level) || sites.contains(NpcSpatial.feet(mob))
+                || !NpcPassages.walker(mob)) return null;
+        var latest = book.getCompound("PassageExample");
+        var earlier = book.getCompound("PreviousPassage");
+        if (!current(level, latest, destination) || !current(level, earlier, destination)) return null;
+        var a = trail(latest);
+        var b = trail(earlier);
+        if (a == null || b == null) return null;
+        var path = NpcPassages.connect(mob, a, b, sites, avoid, memory);
+        if (path == null || destination == null) return path;
+        var end = path.getTarget();
+        var stand = Vec3.atBottomCenterOf(end).with(Direction.Axis.Y,
+                net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getFloorLevel(level, end));
+        if (!destination.closerToCenterThan(stand, 2.75)) return null;
+        return NpcStoragePath.canReachFrom(level, mob, destination, stand.add(0, mob.getEyeHeight(), 0))
+                ? path : null;
+    }
+
     /** With no standing sites this is just an estimate. Only a caller that has
      * already selected legal sites may receive a path. Validate in recorded
      * order even on the way back so tread types are compared to the right cells. */
@@ -178,8 +236,7 @@ final class NpcItinerary {
                                   @Nullable Set<BlockPos> sites, @Nullable Predicate<Block> avoid, NpcSpatial memory) {
         var level = mob.level();
         if (!(mob instanceof PathfinderMob actor) || !(level instanceof ServerLevel server)
-                || !mob.onGround() || mob.isPassenger() || mob.isInWater() || mob.getBbWidth() > 1
-                || mob.getBbHeight() > 2 || !form.contains("Start", 4) || !form.contains("Dest", 4)) return null;
+                || !NpcPassages.walker(mob) || !form.contains("Start", 4) || !form.contains("Dest", 4)) return null;
         var origin = BlockPos.of(form.getLong("Start"));
         var goal = BlockPos.of(form.getLong("Dest"));
         boolean legacy = !form.contains("Landing", 4);

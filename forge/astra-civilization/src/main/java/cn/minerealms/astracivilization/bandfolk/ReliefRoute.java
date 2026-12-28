@@ -21,7 +21,7 @@ final class ReliefRoute {
     record Move(PathfinderMob donor, PathfinderMob receiver, double cost) {}
     private static CompoundTag bag(PathfinderMob m) { return m.getPersistentData().getCompound(Response.KEY); }
 
-    private static boolean allowed(ServerLevel world,BandData.Band team,PathfinderMob m) {
+    static boolean allowed(ServerLevel world,BandData.Band team,PathfinderMob m) {
         var data=bag(m);
         var board=team.workOrder.getCompound("Responders");
         return m.level()==world && board.hasUUID(m.getStringUUID()) && m.getUUID().equals(board.getUUID(m.getStringUUID()))
@@ -37,7 +37,11 @@ final class ReliefRoute {
 
     private static boolean available(PathfinderMob m,String slot) {
         var data=bag(m);
-        return !data.contains(slot) && (!Response.onDuty(m) || "接力交接".equals(data.getString("Task")));
+        // A responder who just emptied a standard bucket can take the full one
+        // in a face-to-face exchange. Never overwrite medicine or a partial cell.
+        var held=slot.equals("Supply") && data.contains(slot)?ItemStack.of(data.getCompound(slot)):ItemStack.EMPTY;
+        boolean swap=slot.equals("Supply") && held.getCount()==1 && EmergencyDrum.empty(held);
+        return (!data.contains(slot) || swap) && (!Response.onDuty(m) || "接力交接".equals(data.getString("Task")));
     }
 
     // Only the public aid slots can move. Recipe tickets identify the exact owner of Stock.
@@ -120,7 +124,8 @@ final class ReliefRoute {
                 || src.getLong("RelayAfter")>now || WorkFault.waiting(dest,world,task,site)
                 || filter!=null && !filter.test(ItemStack.of(src.getCompound(slot)))) return false;
         var stack=src.getCompound(slot);
-        src.remove(slot);
+        if (dest.contains(slot)) src.put(slot,dest.getCompound(slot));
+        else src.remove(slot);
         dest.put(slot,stack);
         dest.putLong("RelayAfter",now+200);
         dest.putLong("RelaySite",site.asLong());

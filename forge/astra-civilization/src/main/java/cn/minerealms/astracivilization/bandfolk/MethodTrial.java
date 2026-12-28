@@ -198,8 +198,11 @@ final class MethodTrial {
             if (teacher==null || !w.band.canManage(teacher)
                     || !exact && !shape.equals(ProcedureMemory.signature(w.level,example))
                     || row.contains("Guard") && !row.getString("Guard").equals(guard(w.level,example))) continue;
+            boolean witnessed=row.contains("Workflow");
+            if (witnessed && !ProductionLesson.compatible(w.level,w.band,mill,row,id)) continue;
             var past=skills.getCompound("Practice").getCompound(teacher+"/"+id);
             double cost=(exact?-3:-1)+(turned?.75:0)+TeachingEvidence.cost(w,teacher,TeachingEvidence.MACHINE)*.5;
+            if (witnessed) cost-=exact?6:2;
             if (setup.equals(past.getString("Setup")) && example.equals(past.getString("Example"))) {
                 if ((!exact || turned) && past.getInt("Faults")>0 && w.now-past.getLong("Updated")<1200) continue;
                 cost=adjust(cost,past);
@@ -217,6 +220,17 @@ final class MethodTrial {
         // Saves before setup recording used a very small preference and no procedure trace.
         var skills=w.hand.getPersistentData().getCompound(FieldTeaching.SKILLS);
         return skills.contains("Steps")?0:FieldTeaching.adjustment(w.hand,id);
+    }
+
+    static double benchCost(CrewOrder w,String key,String id) {
+        double cost=w.hand.mind.lessons.method(id);
+        if (!w.hand.getPersistentData().contains(FieldTeaching.SKILLS)) return cost;
+        var port=IndustryPort.open(w,key);
+        if (port==null) return cost;
+        var lesson=select(w,port,id);
+        if (lesson==null) return cost;
+        // Replace the generic teacher bonus, never stack it with the same example.
+        return cost-FieldTeaching.adjustment(w.hand,id)+lesson.cost;
     }
 
     // Only a successful, signed-off previous step in this order can explain a

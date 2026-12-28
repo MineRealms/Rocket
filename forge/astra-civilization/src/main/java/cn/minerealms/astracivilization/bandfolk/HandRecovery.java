@@ -253,6 +253,18 @@ final class HandRecovery {
             source = hand.getInventory();
             slot = needed.usableSlot(source);
         }
+        if (slot < 0 && aid.askNearby(level, hand.provisions, other -> {
+            if (!other.atLeisure(level) || other.recovery.needsFood() || other.recovery.needsPotion()) return null;
+            boolean peer = team == null ? hand.commander()==null && other.commander()==null
+                    && !hand.wasHired() && !other.wasHired() && hand.homeVillage()!=null
+                    && Objects.equals(hand.homeVillage(),other.homeVillage())
+                    : team.commander.equals(hand.commander()) && team.commander.equals(other.commander())
+                    && team.hands.containsKey(hand.getUUID()) && team.hands.containsKey(other.getUUID());
+            return peer ? other.provisions : null;
+        }, needed::usableSlot)) {
+            source=hand.provisions;
+            slot=needed.usableSlot(source);
+        }
         if (slot < 0) {
             if (seekBox(level, team, canLeave, Errand.AID)) return true;
             aid.requestSupport();

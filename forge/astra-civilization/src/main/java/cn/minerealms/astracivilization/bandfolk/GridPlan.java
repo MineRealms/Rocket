@@ -147,7 +147,7 @@ final class GridPlan {
                 if (offers.stream().anyMatch(o->pos.closerToCenterThan(o.actor().position(),32)
                         && o.stock().getCount()>=batch.amount() && batch.input().test(o.stock().copyWithCount(batch.amount()))))
                     effort-=250;
-                effort+=w.hand.mind.lessons.method(batch.id());
+                effort+=MethodTrial.benchCost(w,key,batch.id());
                 effort+=runs*(batch.ticks()+batch.amount()*5.0)+cost(batch,runs)/1024.0;
                 if (power<cost(batch,runs)) effort+=power<batch.voltage()?100000:1500;
             }

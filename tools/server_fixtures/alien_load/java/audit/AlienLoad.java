@@ -298,7 +298,7 @@ public final class AlienLoad {
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
-            int resumed=0, reconciled=0, failedPickups=0;
+            int resumed=0, reconciled=0, failedPickups=0, learnedRoads=0;
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0, corrected = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
@@ -341,6 +341,14 @@ public final class AlienLoad {
                                     throw new AssertionError("Replay instead of verification "+mob.getUUID());
                                 holder.remove("TrialReceipt110");
                                 reconciled++;
+                            }
+                            if (holder.getBoolean("TrialRoad130")) {
+                                var distant=site.above(15);
+                                if (NpcReasoning.approachCost(mob,"HAUL",distant)<=0
+                                        || NpcReasoning.approachCost(mob,"HAUL",distant.above(3))!=0)
+                                    throw new AssertionError("Long-term route or floor mismatch "+mob.getUUID());
+                                learnedRoads++;
+                                holder.remove("TrialRoad130");
                             }
                             if (holder.getBoolean("TrialFailedPickup120")) {
                                 work.end(NpcTask.Outcome.INTERVENED, NpcTask.Reason.PLAYER);
@@ -409,6 +417,7 @@ public final class AlienLoad {
             LogUtils.getLogger().info("DECISION110_RELOAD recounted={}",reconciled);
             if (failedPickups != 0 && failedPickups != restored) throw new AssertionError("Missing failed pickups");
             LogUtils.getLogger().info("DECISION120_RELOAD revalidated={}",failedPickups);
+            LogUtils.getLogger().info("DECISION130_RELOAD learnedRoads={}",learnedRoads);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -554,6 +563,15 @@ public final class AlienLoad {
                 work.received(net.minecraft.world.item.Items.OAK_PLANKS, 6, site.west());
                 work.end(NpcTask.Outcome.FAILED, NpcTask.Reason.UNREACHABLE);
                 holder.putBoolean("TrialFailedPickup120", true);
+                // Compress an independent pair of failures after sampling. Keep only the
+                // durable road record so a recent strike cannot pass a reload test.
+                var distant=site.above(15);
+                NpcReasoning.failed(mob,"trial130",distant,NpcReasoning.Cause.PATH);
+                var events=holder.getCompound("AstraDeliberation").getList("Evidence",10);
+                events.getCompound(events.size()-1).putLong("Time",level.getGameTime()-50);
+                NpcReasoning.failed(mob,"trial130",distant,NpcReasoning.Cause.PATH);
+                events.remove(events.size()-1);
+                holder.putBoolean("TrialRoad130",true);
                 for (int j=1;j<=7;j++) work.begin("REPAIR",site.above(j),"trial100");
                 work.end(NpcTask.Outcome.INTERVENED,NpcTask.Reason.PLAYER);
                 holder.remove(NpcTask.KEY);

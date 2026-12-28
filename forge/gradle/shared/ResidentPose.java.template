@@ -139,13 +139,14 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         final WeakReference<LivingEntity> owner;
         final int tick,prior,changed,priorAge;
         final NpcGaze previousGaze;
-        int sampled=-1;
+        int sampled=-1, lastNear=-1;
         ResidentPose pose;
 
         Arrival(Snapshot value,LivingEntity actor,Arrival old) {
             this.value=value;
             owner=old==null?new WeakReference<>(actor):old.owner;
             tick=actor.tickCount;
+            if (old!=null) lastNear=old.lastNear;
             boolean changed=old!=null && ((old.value.bits^value.bits)&FEATURES)!=0;
             this.prior=old==null?value.bits:changed?old.value.bits:old.prior;
             this.changed=old==null?tick-32:changed?tick:old.changed;
@@ -157,7 +158,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             // newly tracked actors. Two packets in one tick share the boundary.
             if (old==null) previousGaze=null;
             else if (!changed || old.tick==tick) previousGaze=old.previousGaze;
-            else if (old.pose!=null && old.sampled>=tick-4)
+            else if (lastNear>=0 && lastNear>=tick-4)
                 previousGaze=NpcGaze.sample(old.sample(tick),actor.getUUID().hashCode(),tick,0);
             else previousGaze=null;
         }
@@ -175,6 +176,12 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
 
     public static ResidentPose read(LivingEntity who) {
+        return readForAnimation(who,false);
+    }
+
+    // A distant model or a HUD read must not pay for sampling the outgoing
+    // near-field face and body whenever the server updates the public pose.
+    static ResidentPose readForAnimation(LivingEntity who, boolean near) {
         if (!who.level().isClientSide) {
             if (!(who instanceof PathfinderMob actor) || residents==null) return CALM;
             var mind=residents.apply(actor);
@@ -185,7 +192,9 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             return unpack(bits,start<0 ? elapsed(actor,mind) : (int)Math.min(32000,now-start),motionAge(actor,mind));
         }
         var entry=Client.states.get(who);
-        return entry==null || entry.owner.get()!=who?CALM:entry.sample(who.tickCount);
+        if (entry==null || entry.owner.get()!=who) return CALM;
+        if (near) entry.lastNear=who.tickCount;
+        return entry.sample(who.tickCount);
     }
 
     private static String key(int bits) {

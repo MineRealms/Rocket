@@ -410,6 +410,21 @@ public final class NpcSocial {
         wary(6);
     }
 
+    // Remember the actual handover separately from treatment. Medicine in
+    // the carer's pocket is not yet proof that the patient was rescued.
+    void suppliedBy(NpcSocial donor) {
+        if (self==donor.self || self.level()!=donor.self.level()) return;
+        memory.together(link(donor.self),"DELIVER");
+        donor.memory.together(donor.link(self),"DELIVER");
+        adjust(donor.self,"DELIVERY",1,4,true);
+        donor.practiced("DELIVER",true);
+        donor.feelings.pride("送到所需补给");
+        circle.worked(donor,"AID");
+        donor.circle.worked(this,"AID");
+        NpcExpression.gesture(self,"NOD");
+        NpcExpression.gesture(donor.self,"POINT");
+    }
+
     public void helped(NpcSocial patient) {
         if (patient.self == self || patient.self.level() != self.level()) return;
         fieldExperience();
@@ -422,6 +437,7 @@ public final class NpcSocial {
         adjust(patient.self, "HELP", 1, 8, true);
         patient.adjust(self, "RESCUE", 2, 18, true);
         patient.feelings.recover("得到救助");
+        feelings.savedSomeone();
         practiced("AID",true);
         circle.worked(patient,"AID");
         patient.circle.worked(this,"AID");
@@ -780,6 +796,7 @@ public final class NpcSocial {
                     + (trust == 0 ? d.getInt("Openness") * .15 : 0);
             if (kin(peer.getUUID())) score+=1.5;
             if (visits.due(other)) score+=12;
+            score+=character.consult(other);
 
             if (score > best) {
                 choice = other;

@@ -86,7 +86,7 @@ final class FactoryGT {
         return "";
     }
 
-    private static Batch batch(GTRecipe recipe, ItemStack sample, ItemStack circuit) {
+    static Batch batch(GTRecipe recipe, ItemStack sample, ItemStack circuit) {
         var items = ItemRecipeCapability.CAP;
         var outputs = recipe.getOutputContents(items);
         if (outputs.size() != 1 || recipe.inputs.size() != 1 || recipe.outputs.size() != 1

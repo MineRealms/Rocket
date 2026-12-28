@@ -147,7 +147,7 @@ final class ProductionChain {
                 if (!stock && (batch==null || line.busy() || line.input()==null || line.output()==null
                         || !GridPlan.enabled(w.level,pos))) continue;
                 double effort=stock ? -1000 : GridPlan.cost(batch,(wanted+batch.produced()-1)/batch.produced())/64.0
-                        +batch.ticks()+w.hand.mind.lessons.method(batch.id());
+                        +batch.ticks()+MethodTrial.benchCost(w,key,batch.id());
                 if (!stock && GridPlan.stored(w.level,pos)<batch.voltage()) effort+=1500;
                 Path offer=stock?null:council.quote(batch.input(),batch.amount(),pos,1-d,List.of(part));
                 if (offer!=null) effort-=Math.max(0,750-offer.cost());

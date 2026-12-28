@@ -11,7 +11,12 @@ import net.minecraft.util.Mth;
  */
 public record NpcGaze(float x, float y, float follow, float convergence,
                       float rightLid, float leftLid, float brow, float arch,
-                      float lift, float curl, float jaw, float tension, float warmth) {
+                      float lift, float curl, float jaw, float tension, float warmth,
+                      NpcNuance.Motion motion) {
+    public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
+                   float brow,float arch,float lift,float curl,float jaw,float tension,float warmth) {
+        this(x,y,follow,convergence,rightLid,leftLid,brow,arch,lift,curl,jaw,tension,warmth,NpcNuance.Motion.STILL);
+    }
     public static final NpcGaze STILL = new NpcGaze(0,0,0,0,0,0,0,0,0,0,0,0,0);
 
     public float lid(int side) { return side < 0 ? rightLid : side > 0 ? leftLid : (leftLid+rightLid)*.5f; }
@@ -40,6 +45,13 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         float age = p.age()+partial;
         float beat = p.gestureAge()+partial;
         float delay = .34f + ((seed>>>3)&7)*.068f;
+        // Most quiet frames have no landmarks to move. Keep the individual
+        // blink schedule, without allocating a pose for every draw pass.
+        if (p.mood().equals("CALM") && p.cues()==0 && !p.speaking() && p.previousGaze()==null) {
+            float a = blink(clock,seed,0), b = blink(clock,seed,delay);
+            if (a==0 && b==0) return STILL;
+            return new NpcGaze(0,0,0,0,side<0?a:b,side<0?b:a,0,0,0,0,0,0,0);
+        }
         float phase = age - ((seed>>>6)&7)*.28f;
         boolean alarm = p.scanning();
         boolean shy = p.shy();
@@ -96,6 +108,16 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 if (!p.mood().equals("ANGER")) {
                     x = side*(.65f*pulse(age,0,1,4,6)-.44f*pulse(phase,8,10,13,16));
                     follow = side*.63f*pulse(age,2,6,9,17);
+                } else {
+                    // The eyes lock on before the jaw sets. A strained defender
+                    // releases the clench sooner, without looking away.
+                    float lock = pulse(phase,5,10,27,41);
+                    float clench = pulse(phase,9,16,p.fatigued()?21:30,43);
+                    depth = .31f*lock;
+                    brow -= .32f*lock;
+                    jaw -= .23f*clench;
+                    curl -= .31f*side*clench;
+                    lift -= .37f*clench;
                 }
                 if (p.mood().equals("HURT")) {
                     first = pulse(age,0,1.6f,5.4f,10);
@@ -117,7 +139,44 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                     follow = side*(.61f-1.16f*pulse(phase,17,21,28,35))*pulse(phase,3,8,35,49);
                     first = pulse(phase,25,26.5f,27,30);
                     second = pulse(phase-delay,25,26.5f,27,30);
+                } else if (!talking && p.mood().equals("THINKING")) {
+                    float recall = pulse(phase,0,3,10,14);
+                    float verify = pulse(phase,12,15,19,24);
+                    x = side*(.69f*recall-.73f*verify);
+                    y = -.83f*recall+.51f*verify;
+                    follow = side*(.56f*pulse(phase,3,7,11,16) - .49f*pulse(phase,16,19,21,26));
+                    brow += .46f*verify;
+                    depth = .12f*recall+.43f*verify;
+                    first = pulse(phase,10,11,11.5f,14);
+                    second = pulse(phase-delay,10,11,11.5f,14);
                 }
+            }
+            case "LOSS","DELAY" -> {
+                float hurt = p.mood().equals("LOSS") ? 1 : .52f;
+                float catchBreath = pulse(phase,6,11,15,23)*hurt;
+                float tremble = (pulse(phase,18,21,22,25)+.65f*pulse(phase,25,28,29,33))*hurt;
+                float fall = pulse(phase,18,26,43,68)*hurt;
+                brow += .64f*catchBreath - .33f*fall;
+                arch += side*(.28f*catchBreath-.38f*fall);
+                curl -= side*.43f*tremble;
+                lift -= .55f*fall;
+                if (!talking) {
+                    jaw = .59f*catchBreath+.31f*tremble;
+                    x += side*.56f*fall;
+                    follow += side*.37f*pulse(phase,26,32,40,56)*hurt;
+                    first = pulse(phase,14,18,24,31)*hurt;
+                    second = pulse(phase-delay,14,20,26,34)*hurt;
+                }
+            }
+            case "TIRED" -> {
+                if (talking || alarm) break;
+                float beatSleep = NpcNuance.fatigueBeat(p,seed,partial);
+                first = pulse(beatSleep,0,11,20,26);
+                second = pulse(beatSleep-delay,2,13,21,27);
+                float rouse = pulse(beatSleep,21,25,28,39);
+                y = .48f*first-.89f*rouse;
+                brow += .71f*rouse-.29f*first;
+                jaw = .26f*pulse(beatSleep,9,15,21,30);
             }
             case "EMBARRASSED" -> {
                 float away = pulse(phase,0,3,25,34) + .75f*pulse(phase,45,49,64,88);
@@ -146,10 +205,19 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 if (!talking) y -= .36f*settle;
             }
             case "FRIEND","JOY","DELIVERY" -> {
-                lift = .69f*pulse(phase,1,6,24,40);
-                curl = side*(.52f*pulse(phase,1,4,7,14) - .31f*pulse(phase,10,14,19,28));
-                brow += .58f*pulse(phase,0,3,8,15);
+                float joy = p.grieving() || alarm ? 0 : 1;
+                lift += .69f*pulse(phase,1,6,24,40)*joy;
+                curl += side*(.52f*pulse(phase,1,4,7,14) - .31f*pulse(phase,10,14,19,28))*joy;
+                brow += .58f*pulse(phase,0,3,8,15)*joy;
+                if (!talking) jaw = joy*(.36f*pulse(phase,4,8,10,15)+.25f*pulse(phase,15,19,20,25));
             }
+        }
+        var motion = NpcNuance.motion(p,seed,partial);
+        if (motion.exhale()>0 && !alarm && !talking) {
+            first = Math.max(first,.86f*motion.exhale());
+            second = Math.max(second,.73f*motion.exhale());
+            y += .44f*motion.exhale();
+            brow -= .3f*motion.exhale();
         }
         float natural = 1-startle;
         first = Math.max(first,natural*blink(clock,seed,0));
@@ -183,6 +251,6 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             tension = Mth.lerp(ease(dt,0,tension<last.tension?36:3),last.tension,tension);
             warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
         }
-        return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth);
+        return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,motion);
     }
 }

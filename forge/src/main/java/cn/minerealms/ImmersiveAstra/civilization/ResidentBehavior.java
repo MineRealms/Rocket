@@ -880,7 +880,12 @@ public final class ResidentBehavior {
                 patient = aid.select(level, true, this::eligible, learning::careCost,learning.social);
                 if (patient != null) {
                     var care = of(patient);
-                    if (care.medicine(inventory()) >= 0) return true;
+                    if (care.medicine(inventory()) >= 0 || aid.askNearby(level,inventory(),peer -> {
+                        var helper=of(peer);
+                        return helper!=null && helper.active() && helper.role!=Role.TERRITORY_ONLY
+                                && helper.biological()==biological() && sameGroup(helper)
+                                && available(peer,helper) && !helper.needsCare() ? helper.inventory() : null;
+                    }, care::medicine)) return true;
                     if (stores == null && allowed) stores = boxes(level);
                     if (stores != null && findMedicine(level, stores, care)) return true;
                     aid.requestSupport();

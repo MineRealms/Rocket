@@ -46,7 +46,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         double old=freshness(row);
         if (old==0) row=new CompoundTag();
         int n=row.getInt("Count");
-        boolean novelPlan=group.equals("Plan") && n==0 && NpcDemonstration.hasExample(book)
+        boolean novelPlan=group.equals("Plan") && n==0
                 && !book.getCompound("Advice").contains("Plan/"+key);
         double inertia=n==0 ? 0 : .52*old;
         row.putDouble("Cost",inertia*row.getDouble("Cost")+(1-inertia)*delta);
@@ -80,7 +80,8 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         }
         rows.put(key,row);
         if (group.equals("Plan")) {
-            if (novelPlan) NpcDemonstration.checked(this,book,key,null,null,ok,delta);
+            if (novelPlan && !NpcDemonstration.triedPlayerCut(this,book,key,ok,delta)
+                    && NpcDemonstration.hasExample(book)) NpcDemonstration.checked(this,book,key,null,null,ok,delta);
             else if (n>0) NpcDemonstration.repeated(this,book,key,ok,delta);
             if (book.contains("ShowPupil"))
                 NpcDemonstration.finished(this,book,"Plan/"+key,ticks,null,null,ok);

@@ -62,7 +62,7 @@ final class WorkEvidence {
             out.add((job.getBoolean("Active")?"正在":"上次")+job.getString("Stage")+" · "+CrewOrders.describe(job));
             var trail=job.getList("Trail",10);
             if (!trail.isEmpty()) out.add(TaskTrace.summary(job));
-            if (job.contains("Reason")) out.add("判断依据 "+job.getString("Reason"));
+            if (job.contains("Reason")) out.add((job.getBoolean("Active")?"判断依据 ":"历史调查 ")+job.getString("Reason"));
             if (job.contains("Alternatives")) out.add(job.getString("Alternatives"));
             var evidence=job.getCompound("Evidence");
             var local=PlanetSupply.view(book,job);

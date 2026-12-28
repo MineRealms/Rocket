@@ -91,6 +91,7 @@ public final class CycleReceipt {
     public static void observe(Object source,boolean finished) {
         if (!(source instanceof RecipeLogic logic) || !(logic.machine instanceof MetaMachine machine)
                 || !(machine.getLevel() instanceof ServerLevel) || !(machine.getHolder() instanceof BlockEntity be)) return;
+        ProductionLesson.cycle(logic,finished);
         var data=be.getPersistentData();
         if (!data.contains(KEY)) return;
         var receipt=data.getCompound(KEY);

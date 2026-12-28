@@ -767,7 +767,8 @@ public final class NpcLife {
         boolean told = peer.listen(this);
         // Workshop cultures consult an experienced friend before optional barter. Hunger,
         // a pending repayment and a concrete resupply request keep priority.
-        if ((social.calling.seeksLesson() || social.ambition.focus()==NpcCharacter.Field.STUDY)
+        if ((social.calling.seeksLesson() || social.ambition.focus()==NpcCharacter.Field.STUDY
+                || social.character.consult(peer.social)>0)
                 && quantity()>0 && peer.quantity()>0
                 && !social.promises.preparing() && !peer.social.promises.preparing() && peer.teach(this)) return;
         if (!exchange(peer)) {

@@ -23,6 +23,14 @@ final class GeneratorCare {
                 && MetaMachine.getMachine(level,at) instanceof SimpleGeneratorMachine && port(level,at,face)!=null;
     }
 
+    static IFluidHandler drum(ServerLevel level,BlockPos at,Direction side,UUID owner) {
+        if (!level.hasChunkAt(at) || !CrewSpace.mayUse(level,at,owner) || !FactoryGT.allowed(level,at,owner)
+                || !(MetaMachine.getMachine(level,at) instanceof com.gregtechceu.gtceu.common.machine.storage.DrumMachine))
+            return null;
+        var tank=port(level,at,side);
+        return tank!=null && tank.getTanks()==1?tank:null;
+    }
+
     private static IFluidHandler port(ServerLevel level,BlockPos at,Direction face) {
         var tile=level.getBlockEntity(at);
         return tile==null?null:tile.getCapability(ForgeCapabilities.FLUID_HANDLER,face).orElse(null);

@@ -25,6 +25,152 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         return ease(pose.transitionAge()+partial,0,pose.scanning()?4:8);
     }
 
+    /**
+     * Offsets from the rig's current stance. Right and left are independent arm
+     * raises in radians, lift is in model units. The same effort opens a crest
+     * or an aperture on a resident without arms. No references to older frames.
+     */
+    public record Motion(float pitch, float roll, float lean, float lift,
+                         float right, float left, float open, float exhale) {
+        public static final Motion STILL = new Motion(0,0,0,0,0,0,0,0);
+        public boolean usesArms() { return right>.12f || left>.12f; }
+    }
+
+    /** Look away from a disturbance only after locating it. The second search
+     * is shorter and in the other direction. An angry defender keeps aim. */
+    public static float lookout(ResidentPose p, int seed, float partial, boolean eyes) {
+        if (!p.scanning() || p.mood().equals("ANGER")) return 0;
+        float elapsed = p.age()+partial - (16+((seed>>>6)&7));
+        if (elapsed<=0) return 0;
+        float t = elapsed % (72+((seed>>>11)&15));
+        float sweep = eyes ? pulse(t,0,2,12,15) - .84f*pulse(t,25,27,33,37)
+                : pulse(t,3,9,15,23) - .79f*pulse(t,28,33,37,47);
+        return (seed&1)==0 ? -sweep : sweep;
+    }
+
+    static Motion motion(ResidentPose p, int seed, float partial) {
+        float dt = p.transitionAge()+partial;
+        var last = p.previousGaze();
+        if (last!=null && dt==0) return last.motion();
+        float t = p.age()+partial-((seed>>>6)&7)*.28f;
+        int side = (seed&1)==0 ? -1 : 1;
+        boolean paired = p.inConversation();
+        float pitch=0, roll=0, lean=0, lift=0, near=0, far=0, open=0, exhale=0;
+        // Large gestures yield to urgent work and addressed conversation.
+        // Keep the gaze, chin and shoulders staggered instead of moving as one.
+        if (p.scanning()) {
+            if (p.mood().equals("ANGER")) {
+                float brace = pulse(t,4,11,25,44);
+                pitch = .088f*brace - .067f*pulse(t,22,29,32,46);
+                lean = .078f*brace;
+                lift = .32f*brace;
+                near = .46f*brace;
+                far = .23f*pulse(t,8,16,22,39);
+                open = -.19f*brace;
+            } else {
+                float check = lookout(p,seed,partial,false);
+                float brace = pulse(t,2,6,11,21);
+                roll = -.064f*check;
+                lean = .054f*Math.abs(check);
+                lift = .25f*brace + .17f*Math.abs(check);
+                near = .65f*brace;
+                far = .35f*pulse(t,4,9,12,23);
+                open = .24f*Math.abs(check);
+            }
+        } else if (paired) {
+            float beat = p.gestureAge()+partial;
+            if (p.listening()) {
+                // The listener leans in, then straightens before their answer.
+                float attend = pulse(beat,2,9,18,28);
+                roll = side*.125f*attend;
+                lean = .105f*attend;
+                pitch = -.085f*pulse(beat,18,23,25,31);
+                open = .14f*attend;
+            } else {
+                float stress = pulse(beat,2,7,10,15) + .66f*pulse(beat,14,18,21,28);
+                lift = .22f*stress;
+                lean = .06f*stress;
+                roll = -side*.067f*stress;
+                near = p.reassuring() ? 0 : .64f*stress;
+                open = .19f*stress;
+            }
+        } else switch (p.mood()) {
+            case "DOUBT" -> {
+                // Weigh the first option, hesitate, then offer the alternative.
+                float a = pulse(t,5,11,15,27), b = pulse(t,19,25,31,43);
+                near = .91f*a + .27f*b;
+                far = .26f*a + 1.03f*b;
+                open = .32f*(a+b);
+                lift = .47f*(a+b);
+                roll = side*(.1f*a-.17f*b);
+                pitch = .09f*b-.068f*a;
+            }
+            case "THINKING","LEARNED" -> {
+                float pause = pulse(t,4,9,13,20);
+                float nod = pulse(t,15,20,21,26);
+                pitch = -.095f*pause + .19f*nod;
+                roll = side*.092f*pause;
+                lean = .074f*nod;
+                lift = .21f*pause-.12f*nod;
+                open = .21f*nod;
+            }
+            case "LOSS","DELAY" -> {
+                float catchBreath = pulse(t,9,15,18,27);
+                float bow = pulse(t,20,32,44,68);
+                float mourn = p.mood().equals("LOSS") ? 1 : .48f;
+                pitch = .15f*bow*mourn;
+                lean = .073f*bow*mourn;
+                roll = side*.098f*bow*mourn;
+                lift = (.52f*catchBreath - .24f*bow)*mourn;
+                open = -.19f*bow*mourn;
+            }
+            case "FRIEND","JOY","DELIVERY" -> {
+                if (p.grieving()) break;
+                float greet = pulse(t,4,10,15,25);
+                float echo = pulse(t,15,20,22,34);
+                roll = side*(.083f*greet-.06f*echo);
+                near = .88f*greet+.32f*echo;
+                far = .66f*pulse(t,6,13,17,30);
+                open = .28f*greet;
+                lift = .19f*echo;
+            }
+            case "TIRED" -> {
+                // The chin sinks after the lids, then catches itself. Leave a
+                // gap after the yawn even for the shortest individual cycle.
+                float beat = fatigueBeat(p,seed,partial);
+                float drop = pulse(beat,6,18,23,31);
+                float catchUp = pulse(beat,24,30,32,42);
+                pitch = .25f*drop - .13f*catchUp;
+                roll = side*.094f*drop;
+                lean = .068f*drop;
+                lift = -.22f*drop+.16f*catchUp;
+                open = -.26f*drop;
+            }
+        }
+        if (last!=null && !p.scanning() && !paired && (p.prior()&(ResidentPose.SCAN<<15))!=0) {
+            // Only someone who saw the alarm sees the breath held and released.
+            exhale = pulse(dt,5,13,19,34);
+            lift += .25f*pulse(dt,0,4,6,12) - .48f*exhale;
+            pitch += .16f*exhale;
+            lean += .057f*exhale;
+            open += .18f*exhale;
+        }
+        var old = last==null ? Motion.STILL : last.motion();
+        if ((old==Motion.STILL || dt>=9) && pitch==0 && roll==0 && lean==0 && lift==0 && near==0 && far==0
+                && open==0 && exhale==0) return Motion.STILL;
+        float gain = p.style()==0 ? .68f : p.style()==2 ? 1.08f : 1;
+        float head = last==null ? 1 : ease(dt,0,p.scanning()?2:5);
+        float body = last==null ? 1 : ease(dt,0,p.scanning()?4:9);
+        return new Motion(Mth.lerp(head,old.pitch,gain*pitch),Mth.lerp(head,old.roll,gain*roll),
+                Mth.lerp(body,old.lean,gain*lean),Mth.lerp(body,old.lift,gain*lift),
+                Mth.lerp(body,old.right,gain*(side<0?near:far)),Mth.lerp(body,old.left,gain*(side<0?far:near)),
+                Mth.lerp(body,old.open,gain*open),Mth.lerp(head,old.exhale,exhale));
+    }
+
+    static float fatigueBeat(ResidentPose p,int seed,float partial) {
+        return (p.age()+partial) % (218+((seed>>>3)&127)) - 90 - (seed&31);
+    }
+
     public static NpcNuance sample(ResidentPose pose, int seed, float partial) {
         float blend = transition(pose,partial);
         var next = at(pose.mood(),pose.age()+partial,pose.strength(),pose.style(),pose.cues(),seed);

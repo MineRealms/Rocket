@@ -145,6 +145,7 @@ final class FactoryWork {
         GridPlan.select(w);
         if (!authorized(w,"机器")) return;
         var pos = w.site("机器");
+        if (w.job.contains("TraceAt")) PowerInquiry.recheck(w.job,pos,GridPlan.stored(w.level,pos));
         var line = FactoryGT.line(w.level,pos,w.face("机器"),ProductionChain.target(w));
         if (line.batch()!=null || w.job.getInt("Pending")>0) w.job.putString("Inspecting",w.machineKey());
         else w.job.remove("Inspecting");

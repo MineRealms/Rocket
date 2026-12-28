@@ -72,13 +72,66 @@ public final class NpcReasoning {
     // Only a repeated physical obstruction can affect another job here. It is a
     // soft cost, so a sole route is still probed. Never transfer permissions, item
     // shortages, air readings, or an entire failed plan to a different task.
+    // A small, personal record of hard approaches, distinct from a short-lived
+    // stock/payment failure. Costs are advisory; a sole legal route stays usable.
+    private static final int ROAD_AGE=14*24000, ROAD_CAP=6;
+    private static void roadFailure(Entity actor,CompoundTag d,BlockPos site,String task,long now,int strikes) {
+        if (strikes<2) return;
+        var roads=d.getList("DifficultApproaches",Tag.TAG_COMPOUND);
+        String world=actor.level().dimension().location().toString();
+        int incidents=1;
+        for (int i=roads.size()-1;i>=0;i--) {
+            var old=roads.getCompound(i);
+            if (!fresh(old,"Time",now,ROAD_AGE)) { roads.remove(i); continue; }
+            if (site.asLong()!=old.getLong("Site") || !world.equals(old.getString("World"))) continue;
+            // One series of retries must not create a lasting phobia.
+            if (fresh(old,"Time",now,1200)) return;
+            incidents=Math.min(4,1+old.getInt("Incidents"));
+            roads.remove(i);
+        }
+        var entry=new CompoundTag();
+        fill(entry,actor,task,site,now);
+        entry.putInt("Incidents",incidents);
+        while (roads.size()>=ROAD_CAP) roads.remove(0);
+        roads.add(entry);
+        d.put("DifficultApproaches",roads);
+    }
+
+    private static double learnedCost(Entity actor,CompoundTag d,BlockPos site,long now) {
+        if (!d.contains("DifficultApproaches")) return 0;
+        for (var tag:d.getList("DifficultApproaches",Tag.TAG_COMPOUND)) {
+            var road=(CompoundTag)tag;
+            if (road.getLong("Site")!=site.asLong() || !fresh(road,"Time",now,ROAD_AGE)
+                    || !road.getString("World").equals(actor.level().dimension().location().toString())) continue;
+            long elapsed=now-road.getLong("Time");
+            // Schedule short, staggered opportunities to reconsider a formerly
+            // blocked road. This creates no path search or world reads of its own.
+            if ((elapsed+Math.floorMod(actor.getId()*139,2400))%2400<120 && elapsed>=1200) return 0;
+            return (.7+.65*Math.min(4,road.getInt("Incidents")))*(1-elapsed/(double)ROAD_AGE);
+        }
+        return 0;
+    }
+
+    private static void reached(Entity actor,CompoundTag d,BlockPos site) {
+        if (!d.contains("DifficultApproaches") || actor.distanceToSqr(site.getX()+.5,site.getY()+.5,site.getZ()+.5)>9
+                || Math.abs(actor.getBlockY()-site.getY())>1) return;
+        var roads=d.getList("DifficultApproaches",Tag.TAG_COMPOUND);
+        String world=actor.level().dimension().location().toString();
+        for (int i=roads.size()-1;i>=0;i--) {
+            var row=roads.getCompound(i);
+            if (row.getLong("Site")==site.asLong() && row.getString("World").equals(world)) roads.remove(i);
+        }
+        if (roads.isEmpty()) d.remove("DifficultApproaches");
+    }
+
     public static double approachCost(Entity actor,String task,BlockPos site) {
         var root=actor.getPersistentData();
         if (!root.contains(KEY)) return 0;
         var data=root.getCompound(KEY);
-        if (!data.contains("Evidence")) return 0;
+        if (!data.contains("Evidence") && !data.contains("DifficultApproaches")) return 0;
         long now=actor.level().getGameTime();
-        double surcharge=0;
+        double surcharge=learnedCost(actor,data,site,now);
+        if (!data.contains("Evidence")) return surcharge;
         for (var raw:data.getList("Evidence",Tag.TAG_COMPOUND)) {
             var row=(CompoundTag)raw;
             if (row.getLong("Site")!=site.asLong() || row.getInt("Strikes")<2
@@ -116,6 +169,7 @@ public final class NpcReasoning {
         fill(row,actor,task,at,now);
         row.putString("Cause",cause.name());
         row.putInt("Strikes",strikes);
+        if (cause==Cause.PATH) roadFailure(actor,d,at,task,now,strikes);
         String history="";
         if (!previous.isEmpty() && !previous.equals(cause.name())) {
             history="上次是"+evidence(previous)+"，这次查到";
@@ -137,6 +191,7 @@ public final class NpcReasoning {
         long now=actor.level().getGameTime();
         var plan=d.getCompound("Proposal");
         if (matches(plan,actor,task,at)) d.remove("Proposal");
+        reached(actor,d,at);
         if (!d.contains("Evidence")) return;
         var rows=d.getList("Evidence",Tag.TAG_COMPOUND);
         boolean recovered=false;
@@ -188,6 +243,16 @@ public final class NpcReasoning {
             var p=d.getCompound("Proposal");
             if (fresh(p,"Time",now,160) && p.getString("World").equals(actor.level().dimension().location().toString()))
                 text+=" "+(p.getInt("Options")>1?"比较了 "+p.getInt("Options")+" 种做法，":"")+"准备"+p.getString("Steps")+"。";
+        }
+        if (d.contains("DifficultApproaches")) {
+            var list=d.getList("DifficultApproaches",Tag.TAG_COMPOUND);
+            for (int i=list.size()-1;i>=0;i--) {
+                var row=list.getCompound(i);
+                if (fresh(row,"Time",now,ROAD_AGE) && row.getString("World").equals(actor.level().dimension().location().toString())) {
+                    text+=" 我曾多次走不到 "+BlockPos.of(row.getLong("Site")).toShortString()+"，有别的路就先试别处。";
+                    break;
+                }
+            }
         }
         if (fresh(d,"RecallAt",now,300) && d.contains("PriorNeed"))
             text+=" 中断前缺 "+d.getString("PriorNeed")+" ×"+d.getInt("PriorCount")+"，以复查为准。";

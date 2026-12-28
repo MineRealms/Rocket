@@ -12,12 +12,29 @@ import java.util.*;
 /** Trace only live, accessible connections. An invisible upstream segment is never reported as an empty generator. */
 final class PowerInquiry {
     static void inspect(CrewOrder w, BlockPos at, long stored, long need) {
-        if (stored<0 || stored>=need || !w.level.hasChunkAt(at)) return;
+        if (stored<0 || !w.level.hasChunkAt(at)) return;
+        recheck(w.job,at,stored);
+        if (stored>=need) return;
         if (w.job.getLong("TraceAgain")>w.now && w.job.getLong("TraceAt")==at.asLong()) return;
         w.job.putLong("TraceAgain",w.now+100);
         w.job.putLong("TraceAt",at.asLong());
         String prefix="设备 "+at.toShortString()+" 储能 "+stored+"/"+need+" EU → ";
-        w.job.putString("Reason",prefix+trace(w,at));
+        var reason=prefix+trace(w,at);
+        w.job.putString("Reason",reason);
+        w.job.putString("TraceReason",reason);
+        w.job.putLong("TraceNeed",need);
+    }
+
+    // An external refill need not go through Watch's own generator hand-off.
+    static void recheck(net.minecraft.nbt.CompoundTag job,BlockPos pos,long stored) {
+        if (!job.contains("TraceAt") || job.getLong("TraceAt")!=pos.asLong()
+                || job.getLong("TraceNeed")<=0 || stored<job.getLong("TraceNeed")) return;
+        if (job.contains("TraceReason") && job.getString("TraceReason").equals(job.getString("Reason")))
+            job.putString("Reason","设备 "+pos.toShortString()+" 储能已回升至 "+stored+" EU，达到本次加工用电门槛");
+        job.remove("TraceAt");
+        job.remove("TraceAgain");
+        job.remove("TraceReason");
+        job.remove("TraceNeed");
     }
 
     static String trace(CrewOrder w,BlockPos start) {
