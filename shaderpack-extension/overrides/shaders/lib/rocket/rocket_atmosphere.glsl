@@ -59,10 +59,11 @@ vec3 rocketClockSunVector() {
 }
 
 vec3 rocketSunVector() {
-    if (AstraSceneActive > .5) return normalize(AstraSun);
-    vec3 orbitalDaylight = normalize(vec3(-0.22, 0.88, 0.42));
-    float orbitalBlend = smoothstep(1240.0, 1400.0, rocketReferenceAltitude);
-    return normalize(mix(rocketClockSunVector(), orbitalDaylight, orbitalBlend));
+    // The Java sun already includes the orbital and handoff blends. Finish
+    // removing the pack's ground tilt before the station sky starts to draw.
+    if (AstraSceneActive > .5 || rocketReferenceAltitude >= 1160.0) return normalize(AstraSun);
+    float alignment = smoothstep(980.0, 1160.0, rocketReferenceAltitude);
+    return normalize(mix(rocketClockSunVector(), AstraSun, alignment));
 }
 
 float rocketSceneHeight() {
@@ -154,7 +155,7 @@ vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
     #endif
     if (rocketSpacePass == 0) return original;
     float height = rocketReferenceAltitude;
-    float ascent = smoothstep(180.0, 1250.0, height);
+    float ascent = smoothstep(180.0, 1160.0, height);
     if (ascent <= 0.0 || isEyeInWater != 0) return original;
     // Converge on the destination shading before changing world contexts.
     float orbitalSolution = smoothstep(1160.0, 1510.0, height);
@@ -165,12 +166,14 @@ vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
     vec3 groundEye = vec3(0.0, 6371.0 + sceneHeight, 0.0);
     vec2 groundShell = rocketShell(groundEye, ray, 6371.0);
     bool hitsGround = ray.y < -0.0001 && groundShell.x > 0.0;
-    // Keep native celestial detail below orbit, then use the independent orbital sun.
+    // Hand off the disc while both directions still coincide. Once aligned,
+    // both the scattering and station passes draw the same apparent solar disc.
     float celestial = smoothstep(0.997, 0.9995, abs(dot(ray, sun)));
-    float orbitalLight = smoothstep(1240.0, 1400.0, height);
-    sky = mix(sky, max(sky, original), celestial * (1.0 - orbitalLight));
-    if (!hitsGround)
-        sky += vec3(4.0, 3.8, 3.3) * smoothstep(cos(0.006), cos(0.0038), dot(ray, sun)) * orbitalLight;
+    float discWeight = smoothstep(720.0, 980.0, height);
+    sky = mix(sky, max(sky, original), celestial * (1.0 - discWeight));
+    if (!hitsGround) {
+        sky += vec3(5.5, 4.9, 3.9) * astraSunDisc(ray, sun) * discWeight;
+    }
     uint starHash = rocketStarHash(ivec3(floor(ray * 650.0)));
     float star = float(starHash % 1100u == 0u && !hitsGround);
     float starVisibility = exp(-dot(sky, vec3(0.2126, 0.7152, 0.0722)) * 18.0);
@@ -210,7 +213,9 @@ vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
         float mapBlend = smoothstep(240.0, 640.0, height);
         sky = mix(sky, ground, mapBlend);
     }
-    vec3 surfaceSolution = mix(original, sky, ascent);
+    // Fade the remaining pack disc before its tilted trajectory separates.
+    float packDisc = smoothstep(0.997, 0.9995, dot(ray, rocketClockSunVector()));
+    vec3 surfaceSolution = mix(original, sky, max(ascent, packDisc * discWeight));
     if (orbitalSolution <= 0.0) return surfaceSolution;
     return mix(surfaceSolution, astraStationSky(ray), orbitalSolution);
 }

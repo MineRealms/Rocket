@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.client.rocket;
 
+import cn.minerealms.ImmersiveAstra.client.render.FlightLighting;
 import cn.minerealms.ImmersiveAstra.freight.OrbitalFerry;
 import cn.minerealms.ImmersiveAstra.freight.FerryFlight;
 import cn.minerealms.ImmersiveAstra.shipyard.shared.YardScene;
@@ -21,6 +22,7 @@ public final class FerryRenderer extends EntityRenderer<OrbitalFerry> {
         if(mc.player!=null && mc.player.getVehicle()==ship) {
             if(mc.options.getCameraType().isFirstPerson())return;
         }
+        light = FlightLighting.vehicleLight(ship, light);
         p.pushPose();
         p.translate(0,1,0);
         p.mulPose(Axis.YP.rotationDegrees(-yaw));

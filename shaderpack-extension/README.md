@@ -16,9 +16,9 @@ all patch anchors before writing and can be run repeatedly. When changing the
 installer's patch snippets, refresh the local source from the original pack first.
 GLSL helper changes are copied on every invocation.
 
-The patch uses the optional Java Oculus bridge's `rocketAltitude`,
+The optional Oculus and Iris bridges supply `rocketAltitude`,
 `rocketTransitionAltitude`, `rocketWorldTime`, `rocketMoonPhase`,
-`rocketSpacePass`, `rocketAnimationTime`, camera basis and the
+`rocketSpacePass`, `rocketVacuumWeight`, `rocketAnimationTime`, camera basis and the
 `rocketTerrain`/`rocketWorldTerrain` samplers.
 The world-pass gate limits the effect to the Overworld, `immersiveastra:space`
 and GCYR's `gcyr:overworld_orbit`, including shaderpack `world0` variants.
@@ -28,30 +28,36 @@ It leaves underwater views alone. The
 pack keeps responsibility for surface materials, water, shadows, low-altitude
 clouds and postprocessing.
 
-Ascent fades overhead clouds between H=180 and H=800. Atmospheric scattering
-blends through the ascent, the local terrain cache appears between H=240 and
+Ascent fades overhead clouds between altitudes 320 and 1800. Atmospheric scattering
+blends through the ascent. The local terrain cache appears between reference H=240 and
 H=640. A server-generated 32 km atlas of actual FULL-chunk surface samples fills
 the distant view, refining progressively and persisting in world SavedData.
 H=720 through H=1400 blends the sampled terrain into the same procedural
 Earth surface used at the station. Orbital coastlines, relief and the elevated
-cloud layer are artistic approximations. Sky directions use stereographic
-projection at orbital altitude, so the limb remains circular off axis. The
-native sky, late composite and station windows share the same sky functions.
+cloud layer are artistic approximations. The native sky, late composite and
+station windows reconstruct perspective rays from the camera matrices. An
+off-axis globe can have an elliptical outline, as seen through the same
+perspective camera that projects the station geometry.
 Unknown atlas cells stay neutral until actual samples arrive. The Overworld clock
-supplies the ground-stage sky. H=1240 through H=1400 blends into a fixed orbital
-sun direction; changing Space time cannot darken the orbital terrain or atmosphere.
+supplies the ground-stage sky. The pack aligns its tilted sun with the observed
+sun by H=1160. Window and late sky passes use that same sun direction and
+angular radius while blending into the orbital sky from H=1160 to H=1510.
+The H=1240 to H=1400 interval fades atmospheric fog, light shafts and bloom
+before the physical dimension changes. Underwater effects stay independent.
 
 Validated flight handoffs snapshot the source sky clock without retaining its
-ClientLevel. While in Space, that clock advances with simulation ticks; the
-Overworld's live clock is used again on return. The animation clock uses this
+ClientLevel. While in Space, that clock advances with unpaused simulation ticks
+when daylight progression is enabled. On return, the client waits for world time
+to synchronize for up to 40 ticks. The animation clock uses this
 same timeline, so swapping to Space's fixed midnight does not restart animated
 cloud/noise phases. Direct teleports and ordinary respawns do not create a
-flight clock. A disconnect, configuration reset or shader reload clears it.
+flight clock. Disconnects and configuration resets clear it. Shader reloads
+preserve the flight clock and discard GPU history.
 Atmospheric and cave fog evaluate height in the same altitude coordinate as the
 orbital sky, avoiding a reset to sea-level fog at Space Y=64. Material positions
 and current camera coordinates retain their physical world coordinates.
 
-The optional Oculus camera-history mixin translates each retained camera tracker
+The optional Oculus and Iris mixins translate each retained camera tracker
 once by the validated destination-minus-source origin translation. The next
 frame therefore reprojects using actual flight motion rather than a 7936-block
 coordinate jump. It does not change current camera/world coordinates or copy a

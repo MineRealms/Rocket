@@ -1,5 +1,5 @@
 #version 150
-uniform mat4 SkyViewMat;
+uniform mat3 SkyViewProjectionInverse;
 uniform float AirHeight;
 uniform float EarthAltitudeKm;
 uniform vec3 SunDirection;
@@ -16,7 +16,7 @@ uniform float NearAltitude;
 uniform float TerrainBlend;
 uniform float ReferenceAltitude;
 uniform vec3 WideMapInfo;
-in vec3 worldDirection;
+noperspective in vec2 skyNdc;
 out vec4 fragColor;
 #define AstraEarthMap Sampler1
 #moj_import <immersiveastra:station_sky.glsl>
@@ -127,7 +127,8 @@ vec3 groundScene(vec3 view, float hitDistance, float sceneHeight, vec3 sun) {
 }
 
 void main() {
-    vec3 view = normalize(worldDirection), sun = normalize(SunDirection);
+    vec3 view = normalize(SkyViewProjectionInverse * vec3(skyNdc, 1.0));
+    vec3 sun = normalize(SunDirection);
     float orbitalView = AstraSceneActive > .5 ? 1.0 : smoothstep(720.0,1400.0,ReferenceAltitude);
     if (AstraPlanetActive > .5 || AstraSceneActive > .5) {
         vec3 color = AstraPlanetActive > .5
@@ -159,7 +160,7 @@ void main() {
         }
         color += ground * transmission * TerrainBlend;
     } else {
-        color += vec3(5.5, 4.9, 3.9) * smoothstep(cos(0.006), cos(0.0038), dot(view, sun)) * clearSky;
+        color += vec3(5.5, 4.9, 3.9) * astraSunDisc(view, sun) * clearSky;
         vec3 moon = -sun;
         vec2 point = vec2(dot(view, vec3(0,0,1)), dot(view, cross(moon, vec3(0,0,1)))) / 0.009;
         float radius = dot(point, point);

@@ -33,6 +33,8 @@ public final class IntegrationNetwork {
     public static void register(IEventBus bus) {
         bus.addListener((RegisterPayloadHandlersEvent event) -> {
             var channel = event.registrar("1");
+            channel.optional().playToClient(FlightBoundary.TYPE, FlightBoundary.CODEC,
+                    (packet,ctx) -> cn.minerealms.ImmersiveAstra.client.flight.ClientFlightBoundary.receive(packet));
             channel.playToClient(Sky.TYPE, Sky.CODEC,
                     (packet,ctx) -> cn.minerealms.ImmersiveAstra.client.render.ClientStationScene.receive(packet.tag));
             channel.playToClient(Catalog.TYPE, Catalog.CODEC, (packet,ctx) -> {
@@ -60,6 +62,9 @@ public final class IntegrationNetwork {
         public Type<Sky> type() { return TYPE; }
     }
 
+    // Server thread only. A dimension time or a mission clock can repeat or run backwards.
+    private static long skySequence;
+
     public static void sendView(ServerPlayer player) {
         if (!IntegrationService.ready(player)) return;
         var level = player.serverLevel();
@@ -68,6 +73,8 @@ public final class IntegrationNetwork {
         if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD && cabin == null) return;
         var root = new CompoundTag();
         var id = level.dimension().location();
+        root.putLong("SkySequence", ++skySequence);
+        root.putBoolean("InElevator", player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity);
         root.putString("Dimension", id.toString());
         root.putString("Host", cn.minerealms.ImmersiveAstra.space.SpaceRuntime.host().location().toString());
         var scene = StationSystems.writeScene(player, root);

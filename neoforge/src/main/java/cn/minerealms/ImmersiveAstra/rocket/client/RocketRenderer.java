@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.rocket.client;
 
+import cn.minerealms.ImmersiveAstra.client.render.FlightLighting;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.rocket.*;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -91,6 +92,7 @@ public final class RocketRenderer extends EntityRenderer<RocketEntity> {
     }
 
     @Override public void render(RocketEntity ship, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+        light = FlightLighting.vehicleLight(ship, light);
         pose.pushPose();
         pose.mulPose(ship.attitude());
         for (var surface : surfaces) {

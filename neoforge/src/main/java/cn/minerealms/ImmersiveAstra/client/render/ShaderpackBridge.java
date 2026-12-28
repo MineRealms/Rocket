@@ -1,9 +1,7 @@
 package cn.minerealms.ImmersiveAstra.client.render;
 
 import cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState;
-import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
-import cn.minerealms.ImmersiveAstra.flight.FlightMath;
 import cn.minerealms.ImmersiveAstra.flight.AscentProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceKey;
@@ -40,7 +38,8 @@ public final class ShaderpackBridge {
                 || !EarthOrbitVisuals.handoff(level.dimension(), target)) return;
         handoffTarget = target;
         handoffTranslation = translation;
-        AtmosphereRenderer.beginFlightHandoff();
+        FlightSky.begin(target, altitude());
+        ClientStationScene.beginFlightHandoff(target);
     }
 
     /** Translation is destination minus source coordinates, excluding the intervening flight motion. */
@@ -51,7 +50,8 @@ public final class ShaderpackBridge {
             return;
         }
         if (sharedPipelineDimension() != null && isActive()) historyTranslation = historyTranslation.add(handoffTranslation);
-        AtmosphereRenderer.finishFlightHandoff();
+        FlightSky.finish();
+        ClientStationScene.finishFlightHandoff();
         handoffTarget = null;
         handoffTranslation = Vec3.ZERO;
     }
@@ -59,15 +59,22 @@ public final class ShaderpackBridge {
     public static void abortFlightHandoff() {
         handoffTarget = null;
         handoffTranslation = Vec3.ZERO;
-        AtmosphereRenderer.abortFlightHandoff();
+        FlightSky.abort();
+        ClientStationScene.abortFlightHandoff();
     }
 
     /** Ordinary respawn, disconnect and configuration reset must invalidate retained frame history. */
     public static void resetContinuity() {
         abortFlightHandoff();
+        resetCameraHistory();
+        FlightSky.reset();
+        ClientStationScene.resetContinuity();
+    }
+
+    /** A shader reload discards GPU history but leaves the in-flight sky intact. */
+    public static void resetCameraHistory() {
         historyTranslation = Vec3.ZERO;
         historyEpoch++;
-        AtmosphereRenderer.resetClock();
     }
 
     public static long cameraHistoryEpoch() { return historyEpoch; }
@@ -143,8 +150,9 @@ public final class ShaderpackBridge {
     public static double altitude() {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return 0;
-        if (client.player != null && client.player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin)
-            return EarthOrbitVisuals.elevatorAscentCoordinate();
+        double pending = FlightSky.pendingHeight(client.level);
+        if (Double.isFinite(pending)) return pending;
+        if (EarthOrbitVisuals.ridingElevator()) return EarthOrbitVisuals.elevatorAscentCoordinate();
         if (CabinSky.inside() || ClientStationScene.active() || lunarSurface(client.level.dimension())) return ClientFlightState.transitionAltitude();
         return EarthOrbitVisuals.altitude(client.gameRenderer.getMainCamera().getPosition().y, client.level.dimension());
     }
@@ -173,6 +181,7 @@ public final class ShaderpackBridge {
                 return level != null && vacuum(level.dimension())
                         ? 0 : AscentProfile.clouds(altitude());
             });
+            scalar.invoke(holder, perFrame, "rocketVacuumWeight", (DoubleSupplier) FlightLighting::vacuumWeight);
             integer.invoke(holder, perFrame, "rocketVacuum", (IntSupplier) () -> {
                 var level = Minecraft.getInstance().level;
                 return level != null && vacuum(level.dimension()) ? 1 : 0;
@@ -226,6 +235,16 @@ public final class ShaderpackBridge {
                 var sky = cabinSky();
                 return sky == null ? AtmosphereRenderer.sunDirection(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false), altitude()) : sky.sun();
             });
+            // RocketFlow shades hardware in cabin coordinates. Recover the exterior
+            // frame for the sky textures, including the glass and late sky passes.
+            vector.invoke(holder, perFrame, "AstraCabinX", (Supplier<Vector3f>) () -> {
+                var sky = cabinSky();
+                return sky == null ? new Vector3f() : sky.axisX();
+            });
+            vector.invoke(holder, perFrame, "AstraCabinY", (Supplier<Vector3f>) () -> {
+                var sky = cabinSky();
+                return sky == null ? new Vector3f() : sky.axisY();
+            });
             vector.invoke(holder, perFrame, "AstraEarth", (Supplier<Vector3f>) () -> {
                 var sky = cabinSky();
                 return sky == null ? EarthOrbitVisuals.earth(altitude()) : sky.earth();
@@ -239,16 +258,14 @@ public final class ShaderpackBridge {
             vector.invoke(holder, perFrame, "AstraLocalColor", (Supplier<Vector3f>) ClientStationScene::localColor);
             vector.invoke(holder, perFrame, "AstraSurfaceAir", (Supplier<Vector3f>) ClientStationScene::surfaceAir);
             integer.invoke(holder, perFrame, "rocketWorldTime", (IntSupplier) () -> {
-                int actual = (int) Math.floorMod(AtmosphereRenderer.visualDayTime(), 24000L);
+                int actual = (int) Math.floorMod(FlightSky.dayTime(), 24000L);
                 int offset = Math.floorMod(6000 - actual + 12000, 24000) - 12000;
                 float weight = AscentProfile.orbitalLight(altitude(), ClientFlightState.transitionAltitude());
                 return Math.floorMod(actual + Math.round(offset * weight), 24000);
             });
-            integer.invoke(holder, perFrame, "rocketMoonPhase", (IntSupplier) () -> {
-                return AtmosphereRenderer.visualMoonPhase();
-            });
+            integer.invoke(holder, perFrame, "rocketMoonPhase", (IntSupplier) FlightSky::moonPhase);
             scalar.invoke(holder, perFrame, "rocketAnimationTime", (DoubleSupplier) () ->
-                    (Math.floorMod(AtmosphereRenderer.visualDayTime(), 2400000L) + 120000L) * 0.05);
+                    (Math.floorMod(FlightSky.dayTime(), 2400000L) + 120000L) * 0.05);
             integer.invoke(holder, perFrame, "rocketSpacePass", (IntSupplier) () -> {
                 Minecraft client = Minecraft.getInstance();
                 return client.level != null && (CabinSky.inside() || EarthOrbitVisuals.supported(client.level.dimension())||lunarSurface(client.level.dimension())) ? 1 : 0;

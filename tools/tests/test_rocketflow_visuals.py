@@ -65,6 +65,44 @@ class RocketFlowVisuals(unittest.TestCase):
         self.addCleanup(ctx.release)
         return ctx
 
+    def test_cabin_roll_preserves_surface_and_star_coordinates(self):
+        ctx = self.context()
+        with ZipFile(PACK) as pack:
+            shared = pack.read('shaders/lib/rocket/station_sky.glsl').decode()
+        vertex = """#version 330
+        out vec2 uv;
+        void main() {
+            uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+            gl_Position = vec4(uv * 2.0 - 1.0, 0, 1);
+        }"""
+        fragment = """#version 330
+        in vec2 uv;
+        out vec3 color;
+        uniform int roll;
+        """ + shared + """
+        void main() {
+            vec3 ray = normalize(vec3(uv * 2.0 - 1.0, 1));
+            color = astraStationSky(roll == 1 ? vec3(-ray.y, ray.x, ray.z) : ray);
+        }"""
+        program = ctx.program(vertex_shader=vertex, fragment_shader=fragment)
+        target = ctx.simple_framebuffer((128, 96), components=3)
+        target.use()
+        vao = ctx.vertex_array(program, [])
+        program['AstraSunRadius'] = .00465
+        program['AstraMoon'] = (0, 0, -5)
+        program['AstraSun'] = (0, 0, -1)
+        program['AstraEarth'] = (0, -.4, 2)
+        vao.render(vertices=3)
+        reference = target.read(components=3)
+        self.assertGreater(len(set(reference)), 20)
+        program['AstraCabinX'] = (0, 1, 0)
+        program['AstraCabinY'] = (-1, 0, 0)
+        program['AstraEarth'] = (.4, 0, 2)
+        program['roll'] = 1
+        vao.render(vertices=3)
+        rolled = target.read(components=3)
+        self.assertLess(sum(abs(a - b) for a, b in zip(reference, rolled)) / len(rolled), .05)
+
     def test_off_axis_earth_disc(self):
         ctx = self.context()
         with ZipFile(PACK) as pack:
@@ -98,6 +136,128 @@ class RocketFlowVisuals(unittest.TestCase):
         # A sphere away from the optical axis projects to an ellipse in a pinhole camera.
         self.assertGreater(max(x)-min(x), max(y)-min(y))
 
+    def test_flight_window_and_vacuum_transition(self):
+        ctx = self.context()
+        with ZipFile(PACK) as pack:
+            common = pack.read('shaders/lib/common.glsl').decode()
+            deferred = pack.read('shaders/program/deferred1.glsl').decode()
+            fog = pack.read('shaders/lib/atmospherics/fog/mainFog.glsl').decode()
+            self.assertLess(fog.index('mix(beforeAir, color, rocketAirWeight())'), fog.index('DoWaterFog(color,'))
+            for path in ('fog/bloomFog', 'fog/coloredLightFog', 'volumetricLight'):
+                self.assertIn(b'* rocketAirWeight();', pack.read(f'shaders/lib/atmospherics/{path}.glsl'))
+        start = common.index('    uniform int rocketVacuum;')
+        end = common.index('    }', common.index('bool rocketVacuumMode()', start)) + 5
+        functions = common[start:end]
+        start = deferred.index('        if (isEyeInWater == 0 && AstraPlanetActive == 0.0)')
+        end = deferred.index('        #ifdef DISTANT_HORIZONS', start)
+        window = deferred[start:end]
+        vertex = """#version 330
+        void main() {
+            vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+            gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+        }"""
+        target = ctx.simple_framebuffer((1, 1))
+        target.use()
+        for vacuum_enabled in (True, False):
+            fragment = """#version 330
+            uniform int isEyeInWater, rocketSpacePass;
+            uniform float AstraSceneActive, AstraPlanetActive, rocketReferenceAltitude;
+            out vec4 result;
+            vec3 astraStationSky(vec3 ray) { return vec3(ray.z); }
+            """ + (functions if vacuum_enabled else functions.replace('#define ROCKET_VACUUM_MODE', '')) + """
+            void main() {
+                vec3 nViewPos = vec3(0., 0., 1.);
+                mat4 gbufferModelViewInverse = mat4(1.);
+                float maxBlindnessDarkness = 0.;
+                vec3 color = vec3(0.);
+            """ + window + """
+                result = vec4(color.r, rocketAirWeight(), float(rocketVacuumMode()), 1.);
+            }"""
+            program = ctx.program(vertex_shader=vertex, fragment_shader=fragment)
+            vao = ctx.vertex_array(program, [])
+
+            def sample(height, vacuum=0, active=0., water=0, earth=1):
+                values = dict(rocketReferenceAltitude=height, rocketSpacePass=earth, isEyeInWater=water,
+                              rocketVacuum=vacuum, AstraSceneActive=active,
+                              rocketVacuumWeight=max(0., min(1., (height - 1240.) / 160.)))
+                for name, value in values.items():
+                    if name in program:
+                        program[name] = value
+                vao.render(vertices=3)
+                return tuple(target.read())
+
+            self.assertEqual(sample(1160.), (0, 255, 0))
+            self.assertEqual(sample(1599.), sample(1600., vacuum=1, active=1.))
+            self.assertEqual(sample(1600.), (255, 0, 255) if vacuum_enabled else (255, 255, 0))
+            self.assertEqual(sample(1600., vacuum=1, water=1)[:2], (0, 255))
+            self.assertEqual(sample(1600., earth=0)[0], 0)
+            ramp = [sample(h) for h in range(1160, 1511)]
+            self.assertTrue(all(0 <= b[0]-a[0] <= 2 and 0 <= a[1]-b[1] <= 2 for a, b in zip(ramp, ramp[1:])))
+
+    def test_observed_sun_matches_during_orbital_blend(self):
+        ctx = self.context()
+        with ZipFile(PACK) as pack:
+            source = pack.read('shaders/lib/rocket/rocket_atmosphere.glsl').decode()
+        vectors = source[source.index('vec3 rocketClockSunVector()'):source.index('float rocketSceneHeight()')]
+        vertex = """#version 330
+        void main() {
+            vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+            gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+        }"""
+        fragment = """#version 330
+        uniform int rocketWorldTime;
+        uniform float rocketReferenceAltitude, AstraSceneActive;
+        const vec3 AstraSun = vec3(-.22, .88, .42);
+        const float sunPathRotation = -40.;
+        out vec4 result;
+        """ + vectors + """
+        void main() { result = vec4(rocketSunVector(), 1.); }
+        """
+        program = ctx.program(vertex_shader=vertex, fragment_shader=fragment)
+        vao = ctx.vertex_array(program, [])
+        target = ctx.simple_framebuffer((1, 1), dtype='f4')
+        target.use()
+        for time in (6000, 18000):
+            program['rocketWorldTime'] = time
+            for height in (1160., 1320., 1400., 1510.):
+                program['rocketReferenceAltitude'] = height
+                program['AstraSceneActive'] = 0.
+                vao.render(vertices=3)
+                ascent = target.read(dtype='f4')
+                program['AstraSceneActive'] = 1.
+                vao.render(vertices=3)
+                self.assertEqual(ascent, target.read(dtype='f4'))
+
+    def test_small_solar_disc_and_opposite_ray(self):
+        import math
+        ctx = self.context()
+        with ZipFile(PACK) as pack:
+            shared = pack.read('shaders/lib/rocket/station_sky.glsl').decode()
+        program = ctx.program(vertex_shader="""#version 330
+        void main() {
+            vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+            gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+        }""", fragment_shader="""#version 330
+        uniform vec3 ray;
+        out vec4 result;
+        """ + shared + """
+        void main() { result = vec4(astraSunDisc(normalize(ray), normalize(AstraSun))); }
+        """)
+        target = ctx.simple_framebuffer((1, 1))
+        target.use()
+        vao = ctx.vertex_array(program, [])
+        program['AstraSun'] = (0, 0, 1)
+        for radius in (.00465, .001, .0002):
+            program['AstraSunRadius'] = radius
+            values = []
+            for angle in (0, .87 * radius, radius, 1.13 * radius, math.pi):
+                program['ray'] = (math.sin(angle), 0, math.cos(angle))
+                vao.render(vertices=3)
+                values.append(target.read(components=1)[0])
+            self.assertEqual(values[:2], [255, 255])
+            self.assertAlmostEqual(values[2], 128, delta=2)
+            self.assertEqual(values[-2:], [0, 0])
+
     def test_ascent_diffuse_crossing(self):
         ctx = self.context()
         with ZipFile(PACK) as pack:
@@ -106,6 +266,7 @@ class RocketFlowVisuals(unittest.TestCase):
         fragment = """#version 330
         #define OVERWORLD
         uniform float rocketReferenceAltitude, incoming;
+        uniform vec3 AstraSun;
         out vec4 color;
         void main() {
             int rocketSpacePass=1, isEyeInWater=0;
@@ -123,7 +284,8 @@ class RocketFlowVisuals(unittest.TestCase):
         target=ctx.simple_framebuffer((1,1))
         target.use()
         vao=ctx.vertex_array(shader,[])
-        def sample(height,light):
+        def sample(height,light, direction=(0., .92, .38)):
+            shader['AstraSun']=direction
             shader['rocketReferenceAltitude']=height
             shader['incoming']=light
             vao.render(vertices=3)
@@ -132,6 +294,7 @@ class RocketFlowVisuals(unittest.TestCase):
         self.assertEqual(sample(448,.1),sample(448,.9))
         self.assertEqual(sample(850,.1),sample(850,.9))
         self.assertEqual(sample(1599,.1),sample(1600,.9))
+        self.assertGreater(sample(1600,.1)[0], sample(1600,.1, (0., .92, -.38))[0])
         ramp=[sample(h,.12)[0] for h in range(155,418,2)]
         self.assertTrue(all(0<=b-a<=4 for a,b in zip(ramp,ramp[1:])))
 

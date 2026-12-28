@@ -1,5 +1,6 @@
 """GPU ray/sphere regression. Run with ModernGL and NumPy; no Minecraft instance needed."""
 import itertools
+import json
 import math
 from pathlib import Path
 import unittest
@@ -41,6 +42,12 @@ class EarthProjection(unittest.TestCase):
         pack = pack.replace('#include "/lib/rocket/planet_sky.glsl"', planet)
         return native, pack
 
+    def native_screen(self, program):
+        vertices = self.np.array([(-1, -1, 0), (3, -1, 0), (-1, 3, 0)], dtype='f4')
+        buffer = self.ctx.buffer(vertices.tobytes())
+        self.addCleanup(buffer.release)
+        return self.ctx.vertex_array(program, [(buffer, '3f', 'Position')])
+
     def test_actual_ray_paths_against_analytic_sphere(self):
         np, ctx = self.np, self.ctx
         native, pack = self.sources()
@@ -66,22 +73,9 @@ class EarthProjection(unittest.TestCase):
         }'''
         rocket = ctx.program(vertex_shader=TRIANGLE, fragment_shader=fragment)
         self.addCleanup(rocket.release)
-        # Cube faces are tessellated to triangles, retaining perspective-correct interpolation.
-        vertices = []
-        for axis in range(3):
-            others = [i for i in range(3) if i != axis]
-            for side in (-64, 64):
-                face = []
-                for a, b in [(-64, -64), (-64, 64), (64, 64), (64, -64)]:
-                    point = [0., 0., 0.]
-                    point[axis], point[others[0]], point[others[1]] = side, a, b
-                    face.append(point)
-                vertices.extend(face[i] for i in (0, 1, 2, 0, 2, 3))
-        buffer = ctx.buffer(np.array(vertices, dtype='f4').tobytes())
-        self.addCleanup(buffer.release)
-        cube = ctx.vertex_array(normal, [(buffer, '3f', 'Position')])
+        screen = self.native_screen(normal)
         full = ctx.vertex_array(rocket, [])
-        self.addCleanup(cube.release)
+        self.addCleanup(screen.release)
         self.addCleanup(full.release)
         target = ctx.texture((96, 64), 4, dtype='f4')
         frame = ctx.framebuffer([target])
@@ -121,33 +115,34 @@ class EarthProjection(unittest.TestCase):
             inverse = np.linalg.inv(projection)
             expected = (clips @ inverse.T)[..., :3] @ world_camera[:3, :3].T
             expected /= np.linalg.norm(expected, axis=-1, keepdims=True)
-            for program, name, matrix in [(normal,'ModelViewMat',bob),
-                    (normal,'SkyViewMat',sky_view), (normal,'ProjMat',projection),
+            # Both loaders bake the bob into the projection. SkyProjection uses only
+            # clip x, y, w of a direction, independently of the far plane and translation.
+            clip = (projection @ bob).astype('f4') @ sky_view.astype('f4')
+            sky_inverse = np.linalg.inv(clip[[0, 1, 3], :3])
+            for program, name, matrix in [(normal,'SkyViewProjectionInverse',sky_inverse),
                     (rocket,'gbufferProjectionInverse',inverse), (rocket,'gbufferModelViewInverse',world_camera)]:
                 program[name].write(matrix.T.astype('f4').tobytes())
             for altitude in (100, 400, 10000, 35786, 100000):
                 center = np.array([0, -(6371+altitude)/6371, 0])
                 tangent = math.sqrt(center @ center-1)
-                for program, vao in [(normal, cube), (rocket, full)]:
-                    body = center if vao is cube else scene[:3,:3] @ center
-                    ray = expected @ scene[:3,:3] if vao is cube else expected
+                for program, vao in [(normal, screen), (rocket, full)]:
+                    body = center if vao is screen else scene[:3,:3] @ center
+                    ray = expected @ scene[:3,:3] if vao is screen else expected
                     cosine = ray @ body
                     analytic = cosine > tangent
                     program['AstraEarth'] = tuple(body)
                     if 'AstraSceneActive' in program:
                         program['AstraSceneActive'] = 1
                     frame.clear()
-                    vao.render(vertices=36 if vao is cube else 3)
+                    vao.render(vertices=3)
                     pixels = np.frombuffer(frame.read(components=4,dtype='f4'), dtype='f4').reshape(64,96,4)
-                    with self.subTest(pitch=pitch,yaw=yaw,roll=roll,fov=fov,aspect=aspect,cabin=cabin,altitude=altitude,path='native' if vao is cube else 'RocketFlow'):
-                        # The rasterized cube has subpixel interpolation quantization;
-                        # the fullscreen inverse matrix path does not interpolate a ray.
-                        tolerance = 1e-4 if vao is cube else 2e-6
+                    with self.subTest(pitch=pitch,yaw=yaw,roll=roll,fov=fov,aspect=aspect,cabin=cabin,altitude=altitude,path='native' if vao is screen else 'RocketFlow'):
+                        tolerance = 2e-6
                         self.assertLess(float(np.max(np.abs(pixels[...,:3]-ray))), tolerance)
                         away_from_limb = np.abs(cosine-tangent) > tolerance * np.linalg.norm(center)
                         self.assertTrue(np.array_equal(pixels[...,3][away_from_limb]>.5, analytic[away_from_limb]))
 
-    def test_complete_native_and_rocketflow_shaders_compile(self):
+    def sky_programs(self):
         native, pack = self.sources()
         normal = self.ctx.program(vertex_shader=(SHADERS/'core/orbit_sky.vsh').read_text(encoding='utf8'), fragment_shader=native)
         self.addCleanup(normal.release)
@@ -156,7 +151,7 @@ class EarthProjection(unittest.TestCase):
         #define ASTRA_PLANET_ENVIRONMENT
         uniform mat4 gbufferProjectionInverse, gbufferModelViewInverse;
         uniform int rocketWorldTime, rocketSpacePass, isEyeInWater;
-        const float sunPathRotation=0.0;
+        const float sunPathRotation=-40.0;
         in vec2 uv;
         out vec4 result;
         ''' + pack + '''
@@ -164,37 +159,76 @@ class EarthProjection(unittest.TestCase):
         '''
         shader = self.ctx.program(vertex_shader=TRIANGLE, fragment_shader=fragment)
         self.addCleanup(shader.release)
+        return normal, shader
+
+    def test_complete_native_and_rocketflow_shaders_compile(self):
+        normal, _ = self.sky_programs()
+        descriptor = json.loads((SHADERS / 'core/orbit_sky.json').read_text(encoding='utf8'))
+        matrices = {u['name']: u for u in descriptor['uniforms'] if u['type'].startswith('matrix')}
+        self.assertEqual(set(matrices), {'SkyViewProjectionInverse'})
+        self.assertEqual(matrices['SkyViewProjectionInverse']['type'], 'matrix3x3')
+        self.assertEqual(matrices['SkyViewProjectionInverse']['count'], normal['SkyViewProjectionInverse'].dimension)
+
+    def vertical_camera(self, program, scale, direction):
+        # Looking straight up (+1) or down (-1), with an adjustable angular field.
+        view = self.np.array([[1,0,0,0], [0,0,-direction,0], [0,direction,0,0], [0,0,0,1]], dtype='f4')
+        projection = self.np.array([[scale,0,0,0], [0,scale,0,0], [0,0,0,-1], [0,0,-10,10.001]], dtype='f4')
+        if 'SkyViewProjectionInverse' in program:
+            rays = (view @ projection)[:3, [0,1,3]]
+            program['SkyViewProjectionInverse'].write(rays.T.tobytes())
+        else:
+            program['gbufferProjectionInverse'].write(projection.T.tobytes())
+            program['gbufferModelViewInverse'].write(view.T.tobytes())
+
+    def test_solar_disc_during_orbital_blend(self):
+        # Above the atmospheric shell, look at the zenith so only the solar disc
+        # is bright. Dynamic small-angle cosines rounded to one on Iris Xe.
+        np, ctx = self.np, self.ctx
+        target = ctx.texture((129,129), 4, dtype='f4')
+        frame = ctx.framebuffer([target])
+        self.addCleanup(target.release)
+        self.addCleanup(frame.release)
+        frame.use()
+        normal, rocket = self.sky_programs()
+        masks = {}
+        for program in (normal, rocket):
+            native = program is normal
+            vao = self.native_screen(program) if native else ctx.vertex_array(program, [])
+            self.addCleanup(vao.release)
+            program['AstraSun'] = (0,1,0)
+            program['AstraEarth'] = (0,-1.063,0)
+            program['AstraMoon'] = (0,-100,0)
+            if native:
+                program['SkyOpacity'] = 1
+                program['SunDirection'] = (0,1,0)
+                program['EarthAltitudeKm'] = 400
+            else:
+                program['rocketSpacePass'] = 1
+                program['rocketWorldTime'] = 6000
+                program['rocketEarthAltitudeKm'] = 400
+            for radius in (.00465, .00465/2.6, .00015):
+                program['AstraSunRadius'] = radius
+                self.vertical_camera(program, 1.6*radius, 1)
+                for height in (1160, 1320, 1510):
+                    program['ReferenceAltitude' if native else 'rocketReferenceAltitude'] = height
+                    vao.render(vertices=3)
+                    red = np.frombuffer(frame.read(components=1,dtype='f4'),dtype='f4').reshape(129,129)
+                    # Translate the native red threshold back to scene-linear radiance.
+                    disc = red > (.9 if native else -math.log(1-.9**2.2)/1.4)
+                    with self.subTest(path='native' if native else 'RocketFlow',radius=radius,height=height):
+                        self.assertTrue(np.isfinite(red).all())
+                        self.assertTrue(disc[64,64])
+                        self.assertFalse(disc[64,0])
+                        self.assertTrue(np.array_equal(disc, masks.setdefault(radius,disc)))
 
     def test_orbital_scene_activation_preserves_sphere_and_sky(self):
-        native, pack = self.sources()
         # At the first elevator scene packet the geometric altitude is already GEO-like.
         # Both branches must draw the same sky when given the same celestial observation.
-        sources = [(
-            native,
-            '''#version 150
-            out vec3 worldDirection;
-            void main() {
-                vec2 uv=vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-                worldDirection=vec3((uv*2.0-1.0)*.3,-1).xzy;
-                gl_Position=vec4(uv*2.0-1.0,0,1);
-            }''',
-            {'ReferenceAltitude':1600.,'SkyOpacity':1.}), (
-            '''#version 330
-            #define OVERWORLD
-            uniform mat4 gbufferProjectionInverse,gbufferModelViewInverse;
-            uniform int rocketWorldTime,rocketSpacePass,isEyeInWater;
-            const float sunPathRotation=0.;
-            in vec2 uv;
-            out vec4 result;
-            '''+pack+'''
-            void main() {
-                vec3 ray=normalize(vec3((uv*2.0-1.0)*.3,-1).xzy);
-                result=vec4(rocketAtmosphere(vec3(.2),ray,normalize(AstraSun)),1);
-            }''', TRIANGLE, {'rocketReferenceAltitude':1600.,'rocketSpacePass':1})]
-        for fragment, vertex, uniforms in sources:
-            program = self.ctx.program(vertex_shader=vertex, fragment_shader=fragment)
-            self.addCleanup(program.release)
-            vao = self.ctx.vertex_array(program, [])
+        normal, rocket = self.sky_programs()
+        for program, uniforms in [(normal, {'ReferenceAltitude':1600.,'SkyOpacity':1.}),
+                                  (rocket, {'rocketReferenceAltitude':1600.,'rocketSpacePass':1})]:
+            self.vertical_camera(program, .3, -1)
+            vao = self.native_screen(program) if program is normal else self.ctx.vertex_array(program, [])
             self.addCleanup(vao.release)
             target = self.ctx.texture((48,32),4,dtype='f4')
             frame = self.ctx.framebuffer([target])
@@ -214,6 +248,7 @@ class EarthProjection(unittest.TestCase):
                 vao.render(vertices=3)
                 after=self.np.frombuffer(frame.read(components=4,dtype='f4'),dtype='f4')
                 self.assertTrue(self.np.isfinite(before).all() and self.np.isfinite(after).all())
+                self.assertGreater(float(before.reshape(-1,4)[:,:3].max()), 0.0)
                 self.assertLess(float(self.np.max(self.np.abs(before-after))),1e-6)
 
 

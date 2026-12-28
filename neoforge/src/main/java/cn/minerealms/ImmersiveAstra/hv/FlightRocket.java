@@ -585,7 +585,7 @@ public class FlightRocket extends Entity {
                 var destination = level.getServer().getLevel(up ? SpaceRuntime.host() : Level.OVERWORLD);
                 if (destination == null || crossings != (up ? 0 : 1)) { fail(level); return; }
                 Vec3 arrival = positionFor(up);
-                var moved = changeDimension(new DimensionTransition(destination, arrival, Vec3.ZERO,
+                var moved = cn.minerealms.ImmersiveAstra.network.FlightBoundary.cross(this, new DimensionTransition(destination, arrival, Vec3.ZERO,
                         0, 0, DimensionTransition.PLACE_PORTAL_TICKET));
                 if (moved instanceof FlightRocket next && next.level() == destination) {
                     next.crossings++;

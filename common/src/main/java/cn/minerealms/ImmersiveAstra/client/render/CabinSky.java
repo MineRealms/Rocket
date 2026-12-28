@@ -6,7 +6,11 @@ import net.minecraft.client.Minecraft;
 import org.joml.Vector3f;
 
 /** The regular renderer rotates its pose. RocketFlow instead needs cabin-local directions. */
-public record CabinSky(Vector3f earth, Vector3f moon, Vector3f sun, float radius) {
+public record CabinSky(Vector3f earth, Vector3f moon, Vector3f sun, float radius, Vector3f axisX, Vector3f axisY) {
+    public CabinSky(Vector3f earth, Vector3f moon, Vector3f sun, float radius) {
+        this(earth, moon, sun, radius, new Vector3f(1,0,0), new Vector3f(0,1,0));
+    }
+    private static java.lang.ref.WeakReference<VesselView> cachedView = new java.lang.ref.WeakReference<>(null);
     private static int cameraId;
     private static long tick;
     private static float blend;
@@ -25,14 +29,17 @@ public record CabinSky(Vector3f earth, Vector3f moon, Vector3f sun, float radius
         var entity = camera.getEntity();
         if (entity == null) return null;
         long now = client.level.getGameTime();
-        if (cached != null && cameraId == entity.getId() && tick == now && blend == partial) return cached;
         var view = AtmosphereRenderer.cabin(camera.getPosition());
         if (view == null) return null;
+        if (cached != null && cachedView.get() == view && cameraId == entity.getId() && tick == now && blend == partial) return cached;
+        if (cachedView.get() != view) cachedView = new java.lang.ref.WeakReference<>(view);
         cameraId = entity.getId();
         tick = now;
         blend = partial;
         var sky = sample(view, partial);
         var rotation = view.sceneRotation(partial);
+        rotation.transform(sky.axisX);
+        rotation.transform(sky.axisY);
         rotation.transform(sky.earth);
         rotation.transform(sky.moon);
         rotation.transform(sky.sun);

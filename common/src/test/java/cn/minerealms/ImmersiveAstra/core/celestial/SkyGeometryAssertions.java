@@ -1,6 +1,10 @@
 package cn.minerealms.ImmersiveAstra.core.celestial;
 
+import cn.minerealms.ImmersiveAstra.client.render.SkyProjection;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /** Standalone numerical tests for the client sky's unit and interpolation contracts. */
 public final class SkyGeometryAssertions {
@@ -69,7 +73,31 @@ public final class SkyGeometryAssertions {
             near(SkyInterpolation.body(start,finish,1).distance(finish),0,0,"Exact arrival endpoint");
         }
         sunHandoff();
+        skyProjection();
+        SkySceneAssertions.main(args);
         System.out.println("SkyGeometryAssertions: " + checks + " passed");
+    }
+
+    private static void skyProjection() {
+        var bob = new Matrix4f().translation(.12f, -.07f, .02f).rotateXYZ(.05f, .015f, .01f);
+        var view = new Matrix4f().translation(-.04f, .09f, .03f).rotateZYX(.47f, 2.39f, 1.05f);
+        for (float fov : new float[]{45, 70, 110}) for (float aspect : new float[]{9f/16, 16f/9}) {
+            var projection = new Matrix4f().perspective((float)Math.toRadians(fov), aspect, .05f, 128)
+                    .m20(.013f).m21(-.009f);
+            var baked = new Matrix4f(projection).mul(bob);
+            var inverse = SkyProjection.inverse(baked, view);
+            var split = SkyProjection.inverse(projection, new Matrix4f(bob).mul(view));
+            for (float x : new float[]{-1, 0, 1}) for (float y : new float[]{-1, 0, 1}) {
+                var ray = inverse.transform(new Vector3f(x, y, 1)).normalize();
+                var clip = new Vector4f(ray, 0).mul(view).mul(baked);
+                check(clip.w > 0, "Sky ray faces the scene");
+                near(clip.x / clip.w, x, 2e-6, "Direction reprojects to the same pixel column");
+                near(clip.y / clip.w, y, 2e-6, "Direction reprojects to the same pixel row");
+                near(ray.distance(split.transform(new Vector3f(x, y, 1)).normalize()), 0, 2e-6,
+                        "Moving bob between projection and view preserves sky direction");
+            }
+        }
+        check(!SkyProjection.inverse(new Matrix4f(), view).isFinite(), "Skip non-perspective sky passes");
     }
 
     private static void sunHandoff() {

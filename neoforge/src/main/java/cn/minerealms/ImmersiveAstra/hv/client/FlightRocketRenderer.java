@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.hv.client;
 
+import cn.minerealms.ImmersiveAstra.client.render.FlightLighting;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.hv.FlightRocket;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
@@ -77,6 +78,7 @@ public final class FlightRocketRenderer extends EntityRenderer<FlightRocket> {
     @Override
     public void render(FlightRocket rocket, float yaw, float partialTick, PoseStack poses,
                        MultiBufferSource buffers, int light) {
+        light = FlightLighting.vehicleLight(rocket, light);
         var mesh = meshes.get(rocket.vehicle());
         if (mesh != null && !rocket.isInvisible()) {
             int accent = switch (rocket.propulsion()) {

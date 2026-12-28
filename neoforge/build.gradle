@@ -218,7 +218,7 @@ def verifyBelt = tasks.register('verifyBelt', JavaExec) {
 }
 def verifyCelestial = tasks.register('verifyCelestial', JavaExec) {
     dependsOn testClasses
-    classpath = files(sourceSets.test.runtimeClasspath, configurations.compileClasspath.filter { it.name.startsWith("gson-") })
+    classpath = files(sourceSets.test.runtimeClasspath, configurations.compileClasspath.filter { it.name.startsWith("gson-") || it.name.startsWith("joml-") })
     mainClass = 'cn.minerealms.ImmersiveAstra.core.celestial.CelestialAssertions'
 }
 def verifyHeavy = tasks.register('verifyHeavy', JavaExec) {

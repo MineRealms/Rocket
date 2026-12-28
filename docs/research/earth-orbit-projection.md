@@ -44,11 +44,19 @@ and projected curvature may change, but the sphere must not follow the camera.
    apparent range.
 6. The first elevator observation replaced the synthetic Sun immediately. On
    descent, losing that observation could switch it back just as abruptly.
+7. At a 110-degree field of view, interpolating directions across the native
+   sky cube exceeded the ray error budget on Intel Iris Xe. NeoForge also
+   supplies an empty pose stack at the end of the sky pass.
 
 ## Implementation
 
-- Native cube interpolation and RocketFlow inverse projection/view matrices now
-  produce perspective rays, preserving camera rotation and excluding translation.
+- The native sky draws one full-screen triangle. `SkyProjection` inverts the
+  mapping from a world direction to clip x, y and w. The fragment shader
+  reconstructs each ray from its screen coordinates, preserving rotation and
+  omitting translation even when the projection contains camera bob.
+  Forge supplies camera rotation in the event pose stack. NeoForge supplies
+  it in the event model-view matrix. Cabin attitude is applied once to a copy
+  of the view. RocketFlow uses the inverse projection and view supplied by Iris.
 - `EarthViewScale` maps compressed ascent and elevator distance to metres. A
   Hermite join matches height and slope at the orbital handoff. Atmosphere fades
   use the inverse mapping for elevator observers.
@@ -60,9 +68,35 @@ and projected curvature may change, but the sphere must not follow the camera.
   along great circles; distances interpolate logarithmically.
 - Earth terrain detail depends on apparent range, so activating the first station
   packet does not by itself change the surface texture.
-- `SunObservationBlend` joins the displayed elevator Sun to a newly available
-  observation over 150 ticks. It handles regular updates, short dimension packet
-  gaps and return to the ascent clock. Both loaders use the same helper.
+- `SkySceneTimeline` receives the last displayed view on an authorized Earth
+  handoff. A 150-tick smooth transition is independent of the regular 20-tick
+  observation interval. A missing observation expires after 80 ticks. Old sequence
+  numbers, unrelated dimensions and distant station slots cannot replace this view.
+- `FlightSky` carries the source clock through the position handshake. Shader
+  reloads reset camera history without resetting the clock. A failed change,
+  unrelated respawn or disconnect cannot initiate a flight on its own.
+- The native view already includes cabin rotation. RocketFlow rotates lighting
+  into the cabin frame and maps texture coordinates back to exterior space for
+  stars, clouds and terrain, including the window pass. Solar discs use cross
+  products and a forward-hemisphere test to avoid small-angle cosine collapse.
+
+## Flight boundary
+
+Forge adopts the prepared level when its server commit matches the route. A
+return from the built-in orbit starts on the source side of a descending route,
+including when a pilot has already stopped gliding.
+
+NeoForge sends a one-use flight marker on supported connections immediately
+before the vanilla dimension change. Only a matching source, destination and
+connection can carry the previous sky. Cancellation, an unrelated respawn,
+disconnect or a 100-client-tick timeout discards the marker.
+
+During a matched change, NeoForge keeps vanilla's terrain readiness and input
+handling. The waiting screen draws the last GPU colour buffer for frames without a
+positioned destination render, then yields to the live view. The buffer is released
+when the screen closes or the transfer aborts. After four seconds the normal
+loading UI is visible even if the target is still not ready. Ordinary joins and
+commands do not start this presentation.
 
 ## Verification
 
@@ -70,6 +104,8 @@ and projected curvature may change, but the sphere must not follow the camera.
 both loaders. GPU regression compiles the production GLSL and compares rays and
 sphere masks against an independent analytic reference over camera orientation,
 view bob, cabin attitude, field of view, viewport aspect and orbit altitude.
+At 96 × 64 pixels the test covers 960 combinations per path, with the same
+maximum absolute direction-component error of `2e-6` on both paths.
 
 ```powershell
 cd forge

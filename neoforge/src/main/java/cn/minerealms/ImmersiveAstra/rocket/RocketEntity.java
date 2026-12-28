@@ -333,7 +333,7 @@ public final class RocketEntity extends FlightRocket {
         if (!destination.hasChunkAt(BlockPos.containing(arrival)) && supplyBerth != null) return;
         releasingCrew = true;
         try {
-            var moved = changeDimension(new DimensionTransition(destination, arrival, Vec3.ZERO,
+            var moved = cn.minerealms.ImmersiveAstra.network.FlightBoundary.cross(this, new DimensionTransition(destination, arrival, Vec3.ZERO,
                     0, 0, DimensionTransition.PLACE_PORTAL_TICKET));
             if (moved instanceof RocketEntity next && next.level() == destination) {
                 next.crossings++;

@@ -36,6 +36,17 @@ def vacuum_patches(pack, changes):
             "            return false;\n"
             "        #endif\n"
             "    }", "vacuum uniform and option")
+    if "uniform float rocketVacuumWeight;" not in common:
+        common = replace_once(common, "    bool rocketVacuumMode() {", """    uniform float rocketVacuumWeight;
+    float rocketAirWeight() {
+        #ifdef ROCKET_VACUUM_MODE
+            if (isEyeInWater == 0) return rocketVacuum == 1 ? 0.0 : 1.0 - rocketVacuumWeight;
+        #endif
+        return 1.0;
+    }
+    bool rocketVacuumMode() {""", "continuous vacuum weight")
+        common = replace_once(common, "return rocketVacuum == 1;",
+                              "return rocketVacuum == 1 || rocketVacuumWeight >= 1.0;", "full vacuum")
     changes[common_path] = common
 
     space = "rocketVacuumMode()"
@@ -65,6 +76,29 @@ def vacuum_patches(pack, changes):
         if not contents[declaration.end():].startswith(guard):
             contents = replace_once(contents, declaration[0], declaration[0] + guard, method)
         changes[path] = contents
+
+    # Fade all dry air contributions before the physical world changes. Keep
+    # liquid, blindness and darkness fog outside this mix.
+    path = shaders / (fog + "mainFog.glsl")
+    contents = source(path)
+    if "// ROCKET_AIR_FADE" not in contents:
+        anchor = "    #ifdef CAVE_FOG\n        DoCaveFog(color, lViewPos);"
+        contents = replace_once(contents, anchor, """    // ROCKET_AIR_FADE
+    vec3 beforeAir = color;
+    float beforeFade = skyFade;
+""" + anchor, "air fog inputs")
+        anchor = "    if (isEyeInWater == 1) DoWaterFog(color, lViewPos);"
+        contents = replace_once(contents, anchor, """    color = mix(beforeAir, color, rocketAirWeight());
+    skyFade = mix(beforeFade, skyFade, rocketAirWeight());
+""" + anchor, "air fog fade")
+    changes[path] = contents
+    for relative, term in ((fog + "bloomFog.glsl", "bloomFog * bloomFogMult"),
+                           (fog + "coloredLightFog.glsl", "pow(lightFog / sampleCount, vec3(0.25))"),
+                           (atmosphere + "volumetricLight.glsl", "volumetricLight")):
+        path = shaders / relative
+        contents = source(path)
+        if "rocketAirWeight()" not in contents:
+            changes[path] = replace_once(contents, term + ";", term + " * rocketAirWeight();", relative)
 
     for program, first_line in (("gbuffers_weather", "    vec4 color = texture2D(tex, texCoord);"),
                                 ("gbuffers_clouds", "    #if CLOUD_STYLE_DEFINE != 50\n        discard;")):
@@ -160,15 +194,18 @@ def planet_patches(pack, changes):
             // lightmap before this boundary, then change the spectrum over the FULL ascent.
             float weight = smoothstep(150.0, 415.0, rocketReferenceAltitude);
             float clearSky = smoothstep(225.0, 1480.0, rocketReferenceAltitude);
-            float direct = max(0.0, dot(worldGeoNormal, normalize(vec3(-0.48,0.79,0.38))));
+            float direct = max(0.0, dot(worldGeoNormal, normalize(AstraSun)));
             vec3 ambient = mix(vec3(0.55,0.61,0.70),vec3(0.19,0.22,0.27),clearSky);
             vec3 sun = mix(vec3(0.55,0.56,0.58),vec3(0.94,0.92,0.87),clearSky);
             vec3 solar = sqrt(ambient + sun * direct);
             sceneLighting = mix(sceneLighting, solar, weight);
-            lightHighlight *= 1.0 - 0.90 * weight;
+            lightHighlight *= 1.0 - weight;
         }
     #endif
 """ + anchor, "stable ascent light")
+    lighting = lighting.replace("dot(worldGeoNormal, normalize(vec3(-0.48,0.79,0.38)))",
+                                "dot(worldGeoNormal, normalize(AstraSun))")
+    lighting = lighting.replace("lightHighlight *= 1.0 - 0.90 * weight;", "lightHighlight *= 1.0 - weight;")
     if "// ROCKET_ORBITAL_FILL" not in lighting:
         anchor = "    finalDiffuse = sqrt(max(finalDiffuse, vec3(0.0)));"
         lighting = replace_once(lighting, anchor, """    // ROCKET_ORBITAL_FILL
@@ -201,17 +238,31 @@ def planet_patches(pack, changes):
 def station_window_sky(source):
     # The late sky pass only sees depthtex0. Draw the same sky before transparent
     # panes write depth, keeping their tint, reflections and the opaque frame.
-    if "ROCKET_WINDOW_SKY" in source:
+    if "ROCKET_WINDOW_FLIGHT" in source:
         return source
-    source = replace_once(source, "//Program//\nvoid main() {\n    vec3 color =",
-        '// ROCKET_WINDOW_SKY\n#include "/lib/rocket/station_sky.glsl"\n'
-        '//Program//\nvoid main() {\n    vec3 color =', "station sky uniforms")
+    if "ROCKET_WINDOW_SKY" not in source:
+        source = replace_once(source, "//Program//\nvoid main() {\n    vec3 color =",
+            '// ROCKET_WINDOW_SKY\n#include "/lib/rocket/station_sky.glsl"\n'
+            '//Program//\nvoid main() {\n    vec3 color =', "station sky uniforms")
+    else:
+        # Upgrade an installed station-only pass.
+        begin = source.index("        if (AstraSceneActive > .5 && rocketVacuumMode()")
+        end = source.index("        #ifdef DISTANT_HORIZONS\n        } // End of Actual Sky", begin)
+        source = source[:begin] + source[end:]
+    source = replace_once(source, "// ROCKET_WINDOW_SKY",
+                          "// ROCKET_WINDOW_SKY\n// ROCKET_WINDOW_FLIGHT\nuniform float rocketReferenceAltitude;",
+                          "window altitude")
     anchor = "        #ifdef DISTANT_HORIZONS\n        } // End of Actual Sky"
-    return replace_once(source, anchor,
-        "        if (AstraSceneActive > .5 && rocketVacuumMode() && isEyeInWater == 0 && AstraPlanetActive == 0.0) {\n"
-        "            vec3 windowRay = normalize(mat3(gbufferModelViewInverse) * nViewPos);\n"
-        "            color = astraStationSky(windowRay) * (1.0 - maxBlindnessDarkness);\n"
-        "        }\n" + anchor, "station sky behind glass")
+    return replace_once(source, anchor, """        if (isEyeInWater == 0 && AstraPlanetActive == 0.0) {
+            float windowOrbit = AstraSceneActive > .5 ? 1.0
+                    : (rocketSpacePass == 1 ? smoothstep(1160.0, 1510.0, rocketReferenceAltitude) : 0.0);
+            if (windowOrbit > 0.0) {
+                vec3 windowRay = normalize(mat3(gbufferModelViewInverse) * nViewPos);
+                vec3 orbitalSky = astraStationSky(windowRay) * (1.0 - maxBlindnessDarkness);
+                color = mix(color, orbitalSky, windowOrbit);
+            }
+        }
+""" + anchor, "station sky behind glass")
 
 
 def patches(pack):

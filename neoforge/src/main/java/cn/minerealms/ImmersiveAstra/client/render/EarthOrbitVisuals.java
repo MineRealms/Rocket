@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.client.render;
 import cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState;
 import cn.minerealms.ImmersiveAstra.core.body.DimensionBinding;
 import cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale;
+import cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
 import net.minecraft.client.Minecraft;
 import org.joml.Vector3f;
 import cn.minerealms.ImmersiveAstra.platform.neo.IntegrationService;
@@ -27,24 +28,27 @@ public final class EarthOrbitVisuals {
         return from != null && to != null && from.surface() != to.surface();
     }
 
+    public static boolean ridingElevator() {
+        var player = Minecraft.getInstance().player;
+        return (player != null && player.getVehicle() instanceof ElevatorCabinEntity)
+                || Double.isFinite(FlightSky.elevatorHeight());
+    }
+
     private static double altitudeMetres(double altitude) {
         var client = Minecraft.getInstance();
-        if (client.player != null && client.player.getVehicle()
-                instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin) {
-            double height = EarthViewScale.elevatorAltitudeMetres(
-                    cabin.distanceUp(client.gameRenderer.getMainCamera().getPosition().y),
-                    cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity.LENGTH);
-            return height;
+        if (client.player != null && client.player.getVehicle() instanceof ElevatorCabinEntity cabin) {
+            return EarthViewScale.elevatorAltitudeMetres(
+                    cabin.distanceUp(client.gameRenderer.getMainCamera().getPosition().y), ElevatorCabinEntity.LENGTH);
         }
-        return EarthViewScale.ascentAltitudeMetres(altitude, ClientFlightState.transitionAltitude());
+        double retained = FlightSky.elevatorHeight();
+        return EarthViewScale.ascentAltitudeMetres(Double.isFinite(retained) ? retained : altitude,
+                ClientFlightState.transitionAltitude());
     }
 
     public static Vector3f earth(double altitude) {
-        var player = Minecraft.getInstance().player;
-        boolean elevator = player != null && player.getVehicle()
-                instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
-        if (!elevator && ClientStationScene.active()) return ClientStationScene.earth();
-        return new Vector3f(0, -(float) EarthViewScale.earthDistanceRadii(altitudeMetres(altitude)), 0);
+        if (!ridingElevator() && ClientStationScene.active()) return ClientStationScene.earth();
+        var fallback = new Vector3f(0, -(float) EarthViewScale.earthDistanceRadii(altitudeMetres(altitude)), 0);
+        return ClientStationScene.transitionalEarth(fallback);
     }
 
     public static float altitudeKm(double altitude) {
@@ -56,9 +60,7 @@ public final class EarthOrbitVisuals {
     }
 
     public static double weatherAltitude(double physicalY) {
-        var player = Minecraft.getInstance().player;
-        return player != null && player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity
-                ? elevatorAscentCoordinate() : physicalY;
+        return ridingElevator() ? elevatorAscentCoordinate() : physicalY;
     }
 
     public static double altitude(double physicalY, ResourceKey<Level> dimension) {

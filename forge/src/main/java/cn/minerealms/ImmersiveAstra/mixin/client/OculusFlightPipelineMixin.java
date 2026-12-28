@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class OculusFlightPipelineMixin {
     @Inject(method = "destroyEverything", at = @At("HEAD"), remap = false)
     private static void rocket$resetTemporalHistory(CallbackInfo ci) {
-        ShaderpackBridge.resetContinuity();
+        ShaderpackBridge.resetCameraHistory();
     }
 
     @Inject(method = "getCurrentDimension", at = @At("HEAD"), cancellable = true, remap = false)

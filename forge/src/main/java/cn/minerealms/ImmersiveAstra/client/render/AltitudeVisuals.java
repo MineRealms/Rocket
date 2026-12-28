@@ -71,13 +71,6 @@ public final class AltitudeVisuals {
                 && (EarthOrbitVisuals.supported(level.dimension()) || ShaderpackBridge.managedGcyrSky(level.dimension()));
     }
 
-    private static double height(Camera camera) {
-        var player = Minecraft.getInstance().player;
-        if (player != null && player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin)
-            return EarthOrbitVisuals.elevatorAscentCoordinate();
-        return ClientStationScene.active()||ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())?ClientFlightState.transitionAltitude():EarthOrbitVisuals.altitude(camera.getPosition().y, Minecraft.getInstance().level.dimension());
-    }
-
     @Mod.EventBusSubscriber(modid = IA.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
     public static final class Viewport {
         private Viewport() {}
@@ -112,10 +105,11 @@ public final class AltitudeVisuals {
                 event.setBlue(0);
                 return;
             }
-            float weight = AtmosphereRenderer.darkness(height(event.getCamera()));
-            event.setRed(Mth.lerp(weight, event.getRed(), 0.055f));
-            event.setGreen(Mth.lerp(weight, event.getGreen(), 0.09f));
-            event.setBlue(Mth.lerp(weight, event.getBlue(), 0.15f));
+            float weight = AtmosphereRenderer.darkness(ShaderpackBridge.altitude());
+            float air = 1 - FlightLighting.vacuumWeight();
+            event.setRed(Mth.lerp(weight, event.getRed(), 0.055f * air));
+            event.setGreen(Mth.lerp(weight, event.getGreen(), 0.09f * air));
+            event.setBlue(Mth.lerp(weight, event.getBlue(), 0.15f * air));
         }
 
         @SubscribeEvent
@@ -132,12 +126,15 @@ public final class AltitudeVisuals {
                 return;
             }
             if (!supportedPass() || ShaderpackBridge.isActive()) return;
-            float weight = FlightMath.smoothRange(AscentProfile.referenceHeight(height(event.getCamera()),
+            float weight = FlightMath.smoothRange(AscentProfile.referenceHeight(ShaderpackBridge.altitude(),
                     ClientFlightState.transitionAltitude()), 180, 1120);
             if (weight <= 0) return;
+            if (PlanetVisuals.obscured(event.getCamera())) return;
             float far = Mth.lerp(weight, event.getFarPlaneDistance(), Math.max(1024, event.getFarPlaneDistance()));
-            event.setNearPlaneDistance(Math.max(0.25f, Mth.lerp(weight, event.getNearPlaneDistance(), far * 0.35f)));
-            event.setFarPlaneDistance(far);
+            float near = Math.max(0.25f, Mth.lerp(weight, event.getNearPlaneDistance(), far * 0.35f));
+            float vacuum = FlightLighting.vacuumWeight();
+            event.setNearPlaneDistance(Mth.lerp(vacuum, near, 1_000_000f));
+            event.setFarPlaneDistance(Mth.lerp(vacuum, far, 2_000_000f));
             event.setCanceled(true);
         }
     }
@@ -155,29 +152,25 @@ public final class AltitudeVisuals {
 
         @SubscribeEvent
         public static void tick(TickEvent.ClientTickEvent event) {
-            if (event.phase == TickEvent.Phase.END) AtmosphereRenderer.tickClock();
+            if (event.phase == TickEvent.Phase.END) FlightSky.tick();
         }
 
         @SubscribeEvent
         public static void planet(RenderLevelStageEvent event) {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
             Camera camera = event.getCamera();
-            var vista=AtmosphereRenderer.cabin(camera.getPosition());
-            if(vista!=null&&!ShaderpackBridge.isActive()&&OrbitShaders.sky()!=null){
-                float t=event.getPartialTick();
-                var pose=event.getPoseStack();
-                pose.pushPose();
-                try(RenderState ignored=new RenderState()){
-                    pose.mulPose(vista.sceneRotation(t));
-                    AtmosphereRenderer.render(pose,ClientFlightState.transitionAltitude(),t,1);
-                }finally{pose.popPose();}
+            var vista = AtmosphereRenderer.cabin(camera.getPosition());
+            if (vista != null && !ShaderpackBridge.isActive() && OrbitShaders.sky() != null) {
+                try (RenderState ignored = new RenderState()) {
+                    AtmosphereRenderer.render(event, ClientFlightState.transitionAltitude(), 1, vista);
+                }
                 return;
             }
             var level = Minecraft.getInstance().level;
             if (PlanetVisuals.profile(level) != null && OrbitShaders.sky() != null) {
                 if (!ShaderpackBridge.isActive() && PlanetVisuals.clearView(camera)) {
                     try (RenderState ignored = new RenderState()) {
-                        AtmosphereRenderer.render(event.getPoseStack(), camera.getPosition().y, event.getPartialTick(), 1);
+                        AtmosphereRenderer.render(event, camera.getPosition().y, 1, null);
                     }
                 }
                 return;
@@ -188,13 +181,13 @@ public final class AltitudeVisuals {
             }
             if (!supportedPass() || ShaderpackBridge.isActive()) return;
             if (camera.getEntity() == null) return;
-            double h = height(camera);
+            double h = ShaderpackBridge.altitude();
             if (!Double.isFinite(h)) return;
             double reference = AscentProfile.referenceHeight(h, ClientFlightState.transitionAltitude());
             float skyWeight = spacePass() || ClientStationScene.active() ? 1 : FlightMath.smoothRange(reference, 180, 800);
             if (skyWeight > 0 && camera.getFluidInCamera() == FogType.NONE) {
                 try (RenderState ignored = new RenderState()) {
-                    AtmosphereRenderer.render(event.getPoseStack(), h, event.getPartialTick(), skyWeight);
+                    AtmosphereRenderer.render(event, h, skyWeight, null);
                 }
             }
             if (!anchored || (!spacePass() && h < 180)) {
@@ -214,17 +207,12 @@ public final class AltitudeVisuals {
 
     private static final class RocketEffects extends DimensionSpecialEffects.OverworldEffects {
 
+        private final FlightLighting.Lightmap lightmap = new FlightLighting.Lightmap();
+
         @Override
-        public void adjustLightmapColors(ClientLevel level,float partialTick,float skyDarken,float blockFlicker,
-                                         float skyLight,int block,int sky,Vector3f colors){
-            if(!ClientStationScene.active())return;
-            // Match the reference horizontal solar panel while preserving independent lamp light.
-            float direct=LightTexture.getBrightness(level.dimensionType(),sky)*ClientStationScene.groundLight();
-            float lamp=LightTexture.getBrightness(level.dimensionType(),block)*blockFlicker;
-            colors.set(lamp+direct,lamp*((lamp*.6f+.4f)*.6f+.4f)+direct,lamp*(lamp*lamp*.6f+.4f)+direct);
-            colors.mul(.96f).add(.03f,.03f,.03f);
-            float darkness=Minecraft.getInstance().gameRenderer.getDarkenWorldAmount(partialTick);
-            colors.mul(1-.3f*darkness,1-.4f*darkness,1-.4f*darkness);
+        public void adjustLightmapColors(ClientLevel level, float partialTick, float skyDarken, float blockFlicker,
+                                         float skyLight, int block, int sky, Vector3f colors) {
+            lightmap.adjust(level, partialTick, blockFlicker, block, sky, colors);
         }
 
         @Override

@@ -1474,7 +1474,7 @@ public final class ElevatorRoutes extends SavedData {
             Vec3 feet = next.position().add(next.riderOffset(seat.index,next.getYRot()));
             float yaw = player.getYRot()+next.getYRot()-cabin.getYRot();
             StationSystems.allowSiteTransition(player);
-            if (player.isPassenger() || player.changeDimension(new DimensionTransition(target,feet,Vec3.ZERO,yaw,
+            if (player.isPassenger() || cn.minerealms.ImmersiveAstra.network.FlightBoundary.cross(player, new DimensionTransition(target,feet,Vec3.ZERO,yaw,
                     player.getXRot(),DimensionTransition.PLACE_PORTAL_TICKET)) != player
                     || player.serverLevel() != target || !player.startRiding(next,true)) {
                 next.releaseRider(player);

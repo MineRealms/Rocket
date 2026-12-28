@@ -29,8 +29,11 @@
     "defaultRequire": 1
   },
   "client": [
+    "ClientFlightBoundaryMixin",
     "PlanetLightmapMixin",
     "PlanetSnowRenderMixin",
+    "IrisFlightPipelineMixin",
+    "IrisCameraHistoryMixin",
     "IrisUniformsMixin",
     "IrisSamplersMixin"
   ]

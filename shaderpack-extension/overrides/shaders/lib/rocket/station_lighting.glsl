@@ -40,6 +40,7 @@ vec3 rocketLighting(vec3 playerPos, vec3 surfaceNormal, float blockLight) {
 // calculation add its reflected irradiance before the final square root.
 // The normal is world-space, so rotating the camera never rotates the light.
 uniform float rocketReferenceAltitude;
+uniform vec3 AstraSun;
 
 vec3 rocketOrbitalFill(vec3 normal, float ao, float viewDistance) {
     float down = clamp(.5 - .5*normal.y, 0.0, 1.0);

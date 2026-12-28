@@ -21,6 +21,19 @@ client.execute(() -> {
                 j.addProperty("yaw", client.player.getYRot()); j.addProperty("pitch", client.player.getXRot());
                 j.addProperty("screen", client.screen == null ? "none" : client.screen.getClass().getName());
                 j.addProperty("ready", cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.isArmed());
+                double height = cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.altitude();
+                var earth = cn.minerealms.ImmersiveAstra.client.render.EarthOrbitVisuals.earth(height);
+                var sun = cn.minerealms.ImmersiveAstra.client.render.AtmosphereRenderer.sunDirection(event.renderTickTime);
+                j.addProperty("earth", earth.length());
+                j.addProperty("height", height);
+                j.addProperty("sx", sun.x);
+                j.addProperty("sy", sun.y);
+                j.addProperty("sz", sun.z);
+                j.addProperty("day", cn.minerealms.ImmersiveAstra.client.render.AtmosphereRenderer.visualDayTime());
+                j.addProperty("pack", cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.isActive());
+                j.addProperty("rebases", cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.cameraHistoryRebases());
+                j.addProperty("completed", cn.minerealms.ImmersiveAstra.client.flight.ClientFlightHandoff.completedTransfers());
+                j.addProperty("adopted", cn.minerealms.ImmersiveAstra.client.flight.ClientFlightHandoff.preparedAdoptions());
                 writer.write(j.toString()); writer.newLine();
             } catch (Exception e) { throw new RuntimeException(e); }
         };

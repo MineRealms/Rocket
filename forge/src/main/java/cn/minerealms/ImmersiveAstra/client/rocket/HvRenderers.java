@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.client.rocket;
 
+import cn.minerealms.ImmersiveAstra.client.render.FlightLighting;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.hv.*;
 import cn.minerealms.ImmersiveAstra.launch.LaunchMeshes;
@@ -56,10 +57,7 @@ public final class HvRenderers {
         public Rocket(EntityRendererProvider.Context context){super(context);shadowRadius=0;}
         @Override public ResourceLocation getTextureLocation(HvRocketEntity entity){return RocketRenderer.WHITE;}
         @Override public void render(HvRocketEntity entity,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
-            // Above the build limit an unobstructed craft has sky light even where
-            // vanilla packs a high scene Y back into a negative BlockPos.
-            if (entity.getY()>entity.level().getMaxBuildHeight()+64 && entity.level().dimensionType().hasSkyLight())
-                light = (light & 0xffff) | 0x00f00000;
+            light = FlightLighting.vehicleLight(entity, light);
             HvVehicle vehicle=entity.vehicle();
             pose.pushPose();
             if (entity.isDebris()) {

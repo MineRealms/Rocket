@@ -369,14 +369,15 @@ public final class FlightTransferCoordinator {
         if (!player.isAlive() || player.isRemoved() || player.isSpectator()) return false;
         FlightRoute route = route(player);
         if (route == null) return false;
-        boolean targetSide = player.level().dimension().equals(route.target());
+        // Each leg has its own directed route. The return leg starts, not ends, in orbit.
+        boolean returning = !route.ascending() && player.level().dimension().equals(route.source());
         if (player.getVehicle() instanceof FlightVehicle vehicle) {
-            return (vehicle instanceof ElevatorCabinEntity || Config.rocketSpaceFlight || targetSide)
+            return (vehicle instanceof ElevatorCabinEntity || Config.rocketSpaceFlight || returning)
                     && vehicle.isPrimaryCraft() && (preparing ? vehicle.canPrepareBoundary() : vehicle.canCrossBoundary())
                     && (vehicle instanceof RocketEntity ship ? player.getUUID().equals(ship.driverId())
                         : vehicle instanceof ElevatorCabinEntity || player.getVehicle().getFirstPassenger() == player);
         }
-        return !player.isPassenger() && (route.legacy() && targetSide
+        return !player.isPassenger() && (route.legacy() && returning
                 || Config.debugElytraSpaceFlight && player.isFallFlying()
                 && player.level().dimension().equals(route.source()));
     }

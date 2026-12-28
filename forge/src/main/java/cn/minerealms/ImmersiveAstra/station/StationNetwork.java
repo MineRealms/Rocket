@@ -65,6 +65,9 @@ public final class StationNetwork {
     }
     public static void sendCabinControl() { CHANNEL.sendToServer(new CabinControl()); }
     public static void receiver(Consumer<CompoundTag> next){receiver=next;}
+    // Server thread only. A dimension time or a mission clock can repeat or run backwards.
+    private static long skySequence;
+
     public static void sync(ServerPlayer player,boolean periodic){
         var current=StationService.current(player);
         if(current!=null&&!current.accessible(player.getUUID()))current=null;
@@ -130,6 +133,8 @@ public final class StationNetwork {
                 cn.minerealms.ImmersiveAstra.freight.FerryFlight.light(root,view);
             }
         }
+        root.putLong("SkySequence", ++skySequence);
+        root.putBoolean("InElevator", player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity);
         root.putString("Dimension",player.level().dimension().location().toString());
         root.putString("Host",StationService.host(player.server).location().toString());
         if(net.minecraftforge.fml.ModList.get().isLoaded("gtceu"))

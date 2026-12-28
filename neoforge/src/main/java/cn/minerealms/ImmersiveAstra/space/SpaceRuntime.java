@@ -144,7 +144,7 @@ public final class SpaceRuntime {
             return;
         }
         float yaw = pilot.getYRot(), pitch = pilot.getXRot();
-        Entity moved = subject.changeDimension(new DimensionTransition(target, arrival, speed,
+        Entity moved = cn.minerealms.ImmersiveAstra.network.FlightBoundary.cross(subject, new DimensionTransition(target, arrival, speed,
                 subject.getYRot(), subject.getXRot(), DimensionTransition.PLACE_PORTAL_TICKET));
         if (moved == null || moved.isRemoved()) return;
         moved.fallDistance = 0;

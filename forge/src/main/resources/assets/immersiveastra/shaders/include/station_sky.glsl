@@ -3,6 +3,13 @@ uniform vec3 AstraSun;
 uniform float AstraSunRadius;
 uniform vec3 AstraEarth;
 uniform vec3 AstraMoon;
+// The native camera already carries the attitude. Unset uniforms also work with older clients.
+uniform vec3 AstraCabinX;
+uniform vec3 AstraCabinY;
+vec3 astraExterior(vec3 v) {
+    if (dot(AstraCabinX, AstraCabinX) < .5) return v;
+    return vec3(dot(v, AstraCabinX), dot(v, AstraCabinY), dot(v, cross(AstraCabinX, AstraCabinY)));
+}
 uniform vec3 AstraLocalBody;
 uniform float AstraLocalRadius;
 uniform vec3 AstraLocalColor;
@@ -134,18 +141,26 @@ vec4 astraStationBody(vec3 ray, vec3 sun) {
     bool moon = moonHit > 0.0 && !earth && !localBody;
     if (localBody) {
         vec3 normal = normalize(ray * localHit - AstraLocalBody);
-        float variation = .81 + .24 * astraHash(floor(normal * 13.0));
+        float variation = .81 + .24 * astraHash(floor(astraExterior(normal) * 13.0));
         return vec4(AstraLocalColor * variation * (.025 + 1.15 * max(dot(normal, sun), 0.0)), 1.0);
     }
     if (earth || moon) {
         vec3 normal = normalize(ray * (earth ? earthHit : moonHit) - (earth ? AstraEarth : AstraMoon));
         float lighting = .025 + 1.15 * max(dot(normal, sun), 0.0);
         if (earth) {
-            return vec4(astraOrbitEarth(normal, sun, ray), 1.0);
+            return vec4(astraOrbitEarth(astraExterior(normal), astraExterior(sun), astraExterior(ray)), 1.0);
         }
-        return vec4(astraLunarSurface(normal) * lighting, 1.0);
+        return vec4(astraLunarSurface(astraExterior(normal)) * lighting, 1.0);
     }
     return vec4(0.0);
+}
+
+// The two small-angle cosines can both round to 1 on integrated GPUs.
+// The cross product resolves angular separation even at the disc centre.
+float astraSunDisc(vec3 ray, vec3 sun) {
+    float radius = max(AstraSunRadius, 1e-6);
+    float separation = length(cross(ray, sun));
+    return step(0.0, dot(ray, sun)) * (1.0 - smoothstep(.88 * radius, 1.12 * radius, separation));
 }
 
 // This is the same sky for the native renderer and the RocketFlow extension.
@@ -154,12 +169,13 @@ vec3 astraStationSky(vec3 ray) {
     vec4 body = astraStationBody(ray, sun);
     vec3 color = body.rgb;
     if (body.a == 0.0) {
-        float sunDisc = smoothstep(cos(AstraSunRadius * 1.12), max(cos(AstraSunRadius * .88), cos(AstraSunRadius * 1.12) + 1e-7), dot(ray, sun));
+        float sunDisc = astraSunDisc(ray, sun);
         color += vec3(5.5, 4.9, 3.9) * sunDisc;
-        color += astraNebula(ray);
-        float hash = astraHash(floor(ray * 850.0));
+        vec3 exterior = astraExterior(ray);
+        color += astraNebula(exterior);
+        float hash = astraHash(floor(exterior * 850.0));
         float stars = step(.9991, hash);
-        color += stars * mix(vec3(.65, .75, 1), vec3(1, .88, .72), astraHash(floor(ray * 851.0))) * .65;
+        color += stars * mix(vec3(.65, .75, 1), vec3(1, .88, .72), astraHash(floor(exterior * 851.0))) * .65;
         float earthAngle = acos(clamp(dot(ray, normalize(AstraEarth)), -1.0, 1.0));
         float edge = asin(clamp(1.0 / length(AstraEarth), 0.0, 1.0));
         float width = min(.017, .018*edge);

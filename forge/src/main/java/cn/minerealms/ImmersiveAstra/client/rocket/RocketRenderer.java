@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.client.rocket;
 
+import cn.minerealms.ImmersiveAstra.client.render.FlightLighting;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.rocket.RocketParts;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -14,6 +15,7 @@ public class RocketRenderer extends EntityRenderer<RocketEntity> {
     public RocketRenderer(EntityRendererProvider.Context context){super(context);shadowRadius=0;}
     @Override public ResourceLocation getTextureLocation(RocketEntity entity){return WHITE;}
     @Override public void render(RocketEntity rocket,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
+        light = FlightLighting.vehicleLight(rocket, light);
         pose.pushPose();pose.mulPose(rocket.renderAttitude(partial));
         var offset=rocket.renderOffset();pose.translate(-offset.x,-offset.y,-offset.z);
         java.util.Set<String> nativeDrawn=new java.util.HashSet<>();
