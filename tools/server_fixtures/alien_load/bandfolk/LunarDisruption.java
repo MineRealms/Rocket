@@ -34,7 +34,11 @@ public final class LunarDisruption {
         return result;
     }
     private static final BlockPos GROUND=new BlockPos(900,195,904);
-    private boolean injured,shift;
+    private static final boolean CAMPUS=Boolean.getBoolean("astra.campusDrill");
+    private boolean injured,shift,carrierInjured;
+    private LunarCourse course;
+    private com.gregtechceu.gtceu.api.machine.SimpleGeneratorMachine generator;
+    private static final Item STEEL=item("steel_ingot");
     private static SimpleTieredMachine mill(ServerLevel world,BlockPos pos) {
         world.setBlockAndUpdate(pos,GTMachines.WIREMILL[1].defaultBlockState());
         var m=(SimpleTieredMachine)MetaMachine.getMachine(world,pos);
@@ -56,9 +60,12 @@ public final class LunarDisruption {
         return (Container)world.getBlockEntity(at);
     }
     private void mark(ServerLevel world,BlockPos p,String option) {
+        mark(world,p,option,WIRE);
+    }
+    private void mark(ServerLevel world,BlockPos p,String option,Item item) {
         var player=new FakePlayer(world,new GameProfile(team.commander,"LunarBoss"));
         player.moveTo(p.above(),0,90);
-        player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(WIRE));
+        player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(item));
         var result=PlanetSupply.register(player,team,("基地 "+option).split(" "),
                 new BlockHitResult(p.getCenter(),Direction.UP,p,false));
         if (!result.startsWith("基地已登记") && !result.startsWith("工厂运行")) throw new AssertionError(option+result);
@@ -91,13 +98,37 @@ public final class LunarDisruption {
         mark(space,a.west(2),"机器");
         mark(space,a,"外运 1 8");
         mark(moon,b.west(),"仓库");
-        mark(moon,b,"入库 1 16 8");
+        if (CAMPUS) {
+            var plant=b.west(3);
+            moon.setBlockAndUpdate(plant,GTMachines.COMPRESSOR[1].defaultBlockState());
+            var press=(SimpleTieredMachine)MetaMachine.getMachine(moon,plant);
+            press.energyContainer.setEnergyStored(press.energyContainer.getEnergyCapacity());
+            var depot=(Container)moon.getBlockEntity(b.west());
+            depot.setItem(0,new ItemStack(WIRE,64));
+            depot.setItem(1,new ItemStack(WIRE,48));
+            for (int i=2;i<=5;i++) depot.setItem(i,new ItemStack(STEEL,i==5?63:64));
+            depot.setItem(6,new ItemStack(item("steel_nugget"),9));
+            depot.setChanged();
+            mark(moon,plant,"机器");
+            mark(moon,b,"入库 128 128 8");
+            mark(moon,b.west(),"生产 256 256 7",STEEL);
+            hire(space,a.west(3).south(2));
+            hire(space,a.north(3));
+            var power=a.west(2).north();
+            space.setBlockAndUpdate(power,GTMachines.COMBUSTION[1].defaultBlockState());
+            generator=(com.gregtechceu.gtceu.api.machine.SimpleGeneratorMachine)MetaMachine.getMachine(space,power);
+            generator.setFrontFacing(Direction.SOUTH);
+            mill.setFrontFacing(Direction.EAST);
+            mill.energyContainer.setEnergyStored(0);
+            generator.energyContainer.setEnergyStored(1024);
+            course=new LunarCourse(earth,team,GROUND.east(10));
+        } else mark(moon,b,"入库 1 16 8");
         new ColonyTrial(team,moon,b,true);
         LogUtils.getLogger().info("LUNAR_START team={} wire=11 copper=3 pump=1 airSuspended=true",id);
     }
     private static CompoundTag export(BandData.Band team) {
         var rules=team.workOrder.getCompound("Office").getList("Rules",10);
-        if (rules.size()!=2 || !rules.getCompound(0).contains("Freight")) throw new AssertionError("rules changed");
+        if (rules.size()!=(CAMPUS?3:2) || !rules.getCompound(0).contains("Freight")) throw new AssertionError("rules changed");
         return rules.getCompound(0);
     }
     private static void status(BandData.Band team) {
@@ -107,12 +138,25 @@ public final class LunarDisruption {
     }
     public boolean interrupted(int tick,int staged) {
         if (tick%200==0) status(team);
+        if (course!=null) {
+            course.tick(tick);
+            if (!team.workOrder.getBoolean("Course150")) return false;
+        }
         if (!injured) {
             for (var job:FactoryFleet.jobs(team.workOrder.getCompound("Job"))) {
                 if (!job.getBoolean("Active") || !job.contains("Freight") || !OfficeRelief.clean(job)) continue;
                 var hand=(HandEntity)orbit.getEntity(job.getCompound("A").getUUID("Worker"));
                 if (!hand.jobs.freight.isEmpty() || stock.removeItem(1,3).getCount()!=3) throw new AssertionError("stock");
                 stock.setChanged();
+                if (CAMPUS) {
+                    if (mill.energyContainer.getEnergyStored()<=0) throw new AssertionError("no real generator output");
+                    generator.getRecipeLogic().setWorkingEnabled(false);
+                    generator.energyContainer.setEnergyStored(0);
+                    if (generator.getRecipeLogic().isWorkingEnabled()) throw new AssertionError("switch");
+                    LogUtils.getLogger().info("CAMPUS_BLACKOUT enabled=false supplied={} lunarHold={}",
+                            mill.energyContainer.getEnergyStored(),ColonyCare.hold(moon,team));
+                    if (!ColonyCare.hold(moon,team)) throw new AssertionError("no pressure emergency");
+                }
                 hand.setHealth(3);
                 mill.energyContainer.setEnergyStored(0);
                 circuit(mill,2);
@@ -129,11 +173,25 @@ public final class LunarDisruption {
             var box=(Container)moon.getBlockEntity(b.east(2));
             box.setItem(0,ResponseChecks.cell());
             box.setItem(1,new ItemStack(Items.WATER_BUCKET));
-            box.setItem(2,ResponseChecks.cell()); // Reserve for the full return flight.
+            box.setItem(2,ResponseChecks.cell());
+            // The longer campus shift can outlast one bucket of electrolyser water.
+            if (CAMPUS) box.setItem(3,new ItemStack(Items.WATER_BUCKET));
             box.setChanged();
             LogUtils.getLogger().info("LUNAR_HANDOVER from={} to={}",export(team).getUUID("Relieved"),export(team).getUUID("Relief"));
         }
+        if (CAMPUS && shift && !carrierInjured) {
+            for (var job:FactoryFleet.jobs(team.workOrder.getCompound("Job"))) {
+                if (!job.getBoolean("Active") || !job.contains("Freight") || !"交货".equals(job.getString("Stage"))) continue;
+                var carrier=(HandEntity)orbit.getEntity(job.getCompound("A").getUUID("Worker"));
+                if (carrier.jobs.freight.countItem(WIRE)!=10) throw new AssertionError("missing manifest");
+                carrier.setHealth(3);
+                carrierInjured=true;
+                LogUtils.getLogger().info("CAMPUS_HANDOVER_INJURY worker={} cargo=10",carrier.getUUID());
+            }
+        }
         if (staged>10 || stock.countItem(Items.COPPER_INGOT)>0 && injured) throw new AssertionError("unearned stock");
+        if (CAMPUS && (export(team).getInt("Shifts")<2 || !carrierInjured ||
+                ((Container)moon.getBlockEntity(b.west())).countItem(STEEL)!=256)) return false;
         return shift && staged==10 && !ColonyCare.hold(moon,team)
                 && team.workOrder.getCompound("ResponseLog").getInt("Fluid")==1000;
     }
@@ -149,7 +207,7 @@ public final class LunarDisruption {
         if (tick%200==0) status(team);
         if (!orbit.getBlockState(a.west(3)).is(Blocks.GLASS)) throw new AssertionError("wall removed");
         if (tick==110) {
-            if (stock.countItem(Items.COPPER_INGOT)!=0 || stock.countItem(WIRE)!=1 || !out.isEmpty())
+            if (stock.countItem(Items.COPPER_INGOT)!=0 || stock.countItem(WIRE)!=1 || (CAMPUS?out.countItem(WIRE)!=112 || out.countItem(STEEL)!=256:!out.isEmpty()))
                 throw new AssertionError("stock changed on reload");
             stock.setItem(1,new ItemStack(Items.COPPER_INGOT,3));
             stock.setChanged();
@@ -160,22 +218,37 @@ public final class LunarDisruption {
             if (old.energyContainer.getEnergyStored()!=0 || orbit.getBlockEntity(machine).getPersistentData().contains("BandfolkLot"))
                 throw new AssertionError("unsettled machine");
             orbit.setBlockAndUpdate(machine,Blocks.AIR.defaultBlockState());
-            mill(orbit,machine);
+            if (CAMPUS) {
+                orbit.setBlockAndUpdate(machine,GTMachines.WIREMILL[2].defaultBlockState());
+                var mv=(SimpleTieredMachine)MetaMachine.getMachine(orbit,machine);
+                mv.energyContainer.setEnergyStored(mv.energyContainer.getEnergyCapacity());
+                circuit(mv,1);
+                LogUtils.getLogger().info("CAMPUS_REPLACED LV -> MV shifts={} course={}",rule.getInt("Shifts"),
+                        team.workOrder.getBoolean("Course150"));
+            } else mill(orbit,machine);
             LogUtils.getLogger().info("LUNAR_REPLACED machine=wiremill circuit=1");
         }
-        if (out.countItem(WIRE)!=16) return false;
+        if (out.countItem(WIRE)!=(CAMPUS?128:16)) return false;
+        if (CAMPUS && (!team.workOrder.getBoolean("Course150") || rule.getInt("Shifts")<2
+                || out.countItem(STEEL)!=256 || out.countItem(item("steel_nugget"))!=0))
+            throw new AssertionError("colony progress lost");
         if (!rule.hasUUID("LastCompletedOrder") || !rule.getUUID("LastCompletedOrder").equals(team.workOrder.getUUID("DrillOrder")))
             throw new AssertionError("order identity changed "+rule);
         var ground=(Container)orbit.getServer().overworld().getBlockEntity(GROUND);
         var stats=team.workOrder.getCompound("ResponseLog");
         var state=CrewSpace.call("read",moon,b.east(5),null,id);
+        int water=stats.getInt("Fluid");
+        if (CAMPUS && water==2000 && !team.workOrder.getBoolean("SecondBucket")) {
+            LogUtils.getLogger().info("CAMPUS_RESUPPLY water={} pressure={}",water,state.getInt("Pressure"));
+            team.workOrder.putBoolean("SecondBucket",true);
+        }
         if (ground.countItem(PUMP)!=1 || !team.workOrder.getBoolean("KeepPump") || stock.countItem(WIRE)!=1
-                || stock.countItem(Items.COPPER_INGOT)!=0 || stats.getInt("Fluid")!=1000)
+                || stock.countItem(Items.COPPER_INGOT)!=0 || (water!=1000 && (!CAMPUS || water!=2000)))
             throw new AssertionError("inventory/pressure "+state);
         if (!state.getBoolean("Active") || !state.getBoolean("Breathable") || ColonyCare.hold(moon,team)) return false;
         if (!team.workOrder.getBoolean("CheckedBalance")) {
-            LogUtils.getLogger().info("LUNAR_BALANCE team={} order={} stored=16 copper=0 groundPump=1 water=1000 pressure={} EU={}",
-                    id,rule.getUUID("LastCompletedOrder"),state.getInt("Pressure"),state.getInt("Power"));
+            LogUtils.getLogger().info("LUNAR_BALANCE team={} order={} stored={} steel={} copper=0 groundPump=1 water={} pressure={} EU={}",
+                    id,rule.getUUID("LastCompletedOrder"),out.countItem(WIRE),out.countItem(STEEL),water,state.getInt("Pressure"),state.getInt("Power"));
             team.workOrder.putBoolean("CheckedBalance",true);
         }
         return true;

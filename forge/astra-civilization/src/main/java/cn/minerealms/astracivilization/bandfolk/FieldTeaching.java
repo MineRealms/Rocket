@@ -35,7 +35,7 @@ final class FieldTeaching {
         worker=hand.getUUID();
         this.mode=mode;
         dimension=p.level().dimension().location().toString();
-        until=p.level().getGameTime()+6000;
+        until=p.level().getGameTime()+(mode.equals("连续") || mode.equals("推断")?18000:6000);
     }
 
     private HandEntity witness(ServerPlayer p) {
@@ -113,11 +113,11 @@ final class FieldTeaching {
 
     static String command(ServerPlayer p,Band b,String[] args) {
         String mode=args.length>1?args[1]:"";
-        if (Set.of("取消","开始","忘记","合成","流程","连续","建造","调机","试车","签收","清除工艺").contains(mode))
+        if (Set.of("取消","开始","忘记","合成","流程","连续","推断","建造","调机","试车","签收","清除工艺").contains(mode))
             watching.remove(p);
         var lesson=watching.get(p);
-        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库按提示取足关箱 → 每台保持界面打开，逐批投入、取净，做完该机全部批次再关界面 → 存交付箱关箱 → 教学 预览、教学 确认。中间不进箱。主办须能看清全程，教学 取消 可退出。已完成的多方块或流体订单可在换单前用 教学 签收";
-        boolean novel=Set.of("流程","连续","合成","建造","调机","试车","签收","技能","复盘","清除工艺").contains(mode);
+        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库按提示取足关箱 → 每台保持界面打开，逐批投入、取净，做完该机全部批次再关界面 → 存交付箱关箱 → 教学 预览、教学 确认。工序间可以查看其他箱子，不能更改示范物料。教学 推断 可乱序列出工位，目标样品决定工序。主办须能看清全程，教学 取消 可退出。已完成的多方块或流体订单可在换单前用 教学 签收";
+        boolean novel=Set.of("流程","连续","推断","合成","建造","调机","试车","签收","技能","复盘","清除工艺").contains(mode);
         if (!novel && !(lesson!=null && (mode.equals("确认") || mode.equals("预览")))) return HaulLesson.command(p,b,args);
         var book=b.workOrder;
         if (!book.hasUUID("First") || !(p.serverLevel().getEntity(book.getUUID("First")) instanceof HandEntity h)
@@ -137,9 +137,9 @@ final class FieldTeaching {
             if (!mode.equals("合成") && !ModList.get().isLoaded("gtceu")) return "需要 GTCEu";
             lesson=new FieldTeaching(p,b,h,mode);
             if (lesson.witness(p)==null) return "让空闲主办在十格内看见你";
-            if (mode.equals("连续")) {
-                if (args.length<4 || args.length>8) return "手持最终成品，教学 连续 机器 机器2 [机器3 …]，按加工顺序指定 2 至 6 台";
-                lesson.flow=ProductionLesson.chain(p,b,Arrays.copyOfRange(args,2,args.length));
+            if (mode.equals("连续") || mode.equals("推断")) {
+                if (args.length<4 || args.length>10) return "手持最终成品，教学 连续 机器 机器2 [机器3 …]，按加工顺序指定 2 至 8 台，或用 教学 推断 乱序提供";
+                lesson.flow=ProductionLesson.chain(p,b,Arrays.copyOfRange(args,2,args.length),mode.equals("推断"));
                 if (lesson.flow==null) return "未找到整批衔接方案。请核对样品、授权、设备顺序、电路、电压和仓口。每台须通电、空闲，关闭自动输出，只用单原料、单确定产物配方。每台至多16批，合计至多32批";
             } else if (mode.equals("流程")) {
                 if (args.length>3) return "用法  教学 流程 [机器名]";
@@ -149,7 +149,7 @@ final class FieldTeaching {
             HaulLesson.command(p,b,new String[]{"教学","取消"});
             watching.put(p,lesson);
             return switch(mode) {
-                case "流程","连续" -> lesson.flow.preview();
+                case "流程","连续","推断" -> lesson.flow.preview();
                 case "建造" -> "五分钟内逐格搭好一段设备，输入 教学 确认 图纸名。只记录目击且仍在原位的设备";
                 case "调机" -> "在已登记设备上调整电路，拿成品样品对准该机，输入 教学 确认";
                 default -> "在主办面前实际合成，最多示范十二道工序，再用 教学 预览 或 教学 确认";

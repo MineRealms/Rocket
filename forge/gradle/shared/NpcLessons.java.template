@@ -21,6 +21,10 @@ public abstract class NpcLessons<T extends PathfinderMob> {
     protected String world() { return self.level().dimension().location().toString(); }
     protected abstract CompoundTag journal(boolean write);
 
+    // Only hired workers have an explicit, revocable player demonstration.
+    // Other residents rely on their own witnessed examples below.
+    @Nullable protected java.util.UUID craftTeacher(String key) { return null; }
+
     protected CompoundTag read(String group,String key) {
         var book=journal(false);
         if (book==null || !book.contains(group)) return null;
@@ -80,9 +84,12 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         }
         rows.put(key,row);
         if (group.equals("Plan")) {
+            if (key.startsWith("minecraft:") && ok && delta<=-.2)
+                NpcDemonstration.confirmedCraft(this,row,key);
             NpcDemonstration.boardsMade(this,book,key,ok,delta);
             if (novelPlan && !NpcDemonstration.triedPlayerCut(this,book,key,ok,delta)
-                    && NpcDemonstration.hasExample(book)) NpcDemonstration.checked(this,book,key,null,null,ok,delta);
+                    && (NpcDemonstration.hasExample(book) || book.contains("PracticedRow")))
+                NpcDemonstration.checked(this,book,key,null,null,ok,delta);
             else if (n>0) NpcDemonstration.repeated(this,book,key,ok,delta);
             NpcDemonstration.finishPreparation(book,key);
             if (book.contains("ShowPupil"))
@@ -297,6 +304,10 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         }
         var form=ground.example(from,to);
         if (form==null) return;
+        if (form.getBoolean("CityOnly")) {
+            NpcItinerary.cityLeg(book,form,self);
+            return;
+        }
         // Keep one intervening leg, e.g. a trip back to the bench between pickups.
         if (!sameWalk(old,form)) {
             var previous=book.getCompound(PREVIOUS);

@@ -141,7 +141,7 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
                     (mob.getMainArm() == HumanoidArm.RIGHT ? right : left).xRot = -attackTime * 1.8f;
                     acting.apply(mob, age, head, body, right, left, attackTime > 0 || AlienFace.busy(mob));
                     tool.zRot += .42f * acting.spread();
-                    float signal = .28f * acting.tension()+.09f*acting.accent();
+                    float signal = .28f*acting.tension()+.09f*acting.accent()+.22f*acting.intake();
                     root.getChild("panel-1").yRot = -signal;
                     root.getChild("panel1").yRot = signal;
                 }

@@ -492,6 +492,67 @@ public final class NpcDemonstration {
                 || task.equals("Plan/crew/联产备料") && key.equals("crew/协作补缺");
     }
 
+    // The player's confirmation must predate this worker's own successful
+    // trial. A team receipt or a demonstration still in preview cannot qualify.
+    static void confirmedCraft(NpcLessons<?> worker,CompoundTag row,String key) {
+        if (!(key.endsWith("_button") || key.endsWith("_pressure_plate"))
+                || !(worker.self.level() instanceof ServerLevel level)) return;
+        var who=worker.craftTeacher(key);
+        if (who==null) return;
+        var cut=NpcWoodPlan.technique(level,key);
+        if (cut.isEmpty()) return;
+        row.putUUID("ShownBy",who);
+        row.putString("ShownCut",cut);
+        worker.journal(false).putBoolean("PracticedRow",true);
+    }
+
+    // Only two exact keys, each with a real personal result and either a
+    // verified eyewitness example or still-authorised player instruction.
+    private static boolean proved(NpcLessons<?> learner,NpcSocial owner,CompoundTag book,
+                                  ServerLevel level,String key,String grid) {
+        var row=book.getCompound("Plan").getCompound(key);
+        long age=learner.now()-row.getLong("When");
+        if (!row.getBoolean("LastOK") || row.getInt("Success")<1 || !(row.getDouble("Cost")<=-.2)
+                || age<0 || age>=6000 || !learner.world().equals(row.getString("World"))) return false;
+        String cut=NpcWoodPlan.technique(level,key);
+        if (!cut.startsWith(grid+"/")) return false;
+        if (row.hasUUID("ShownBy") && cut.equals(row.getString("ShownCut"))
+                && row.getUUID("ShownBy").equals(learner.craftTeacher(key))) return true;
+        var sample=book.getCompound(EXAMPLE);
+        if (!cut.equals(sample.getString("Cut"))) sample=book.getCompound(ARCHIVE).getCompound("Cut/"+cut);
+        return ("Plan/"+key).equals(sample.getString("Task")) && cut.equals(sample.getString("Cut"))
+                && sample.getDouble("Cost")<0 && current(sample,owner);
+    }
+
+    // Never convert an analogy into a new example. The two supporting cuts
+    // are checked afresh, including their grids and output yields. A failed
+    // extension suspends only this combination until that exact job succeeds.
+    private static CompoundTag joined(NpcLessons<?> learner,CompoundTag book,String key) {
+        if (book==null || !book.contains("Plan") || !(book.contains("PracticedRow") || book.contains(ARCHIVE))
+                || !(learner.self.level() instanceof ServerLevel level)) return null;
+        var parts=NpcWoodPlan.rows(key);
+        if (parts==null) return null;
+        var plans=book.getCompound("Plan");
+        if (!plans.contains(parts.single()) || !plans.contains(parts.strip())) return null;
+        var owner=ResidentPose.resident(learner.self);
+        if (owner==null || !proved(learner,owner,book,level,parts.single(),"P")
+                || !proved(learner,owner,book,level,parts.strip(),"PP")
+                || NpcWoodPlan.technique(level,key).isEmpty()) return null;
+        return plans.getCompound(parts.strip());
+    }
+
+    private static void judgeJoin(NpcLessons<?> learner,CompoundTag book,String key,boolean ok,double delta,boolean repeat) {
+        var row=joined(learner,book,key);
+        if (row==null || (repeat || row.getBoolean("StopJoining")) && !key.equals(row.getString("JoinedTask"))) return;
+        boolean good=ok && Double.isFinite(delta) && delta<=-.2;
+        if (repeat && good==row.getBoolean("JoinedOK")) return;
+        row.putString("JoinedTask",key);
+        row.putBoolean("JoinedOK",good);
+        row.putBoolean("StopJoining",!good);
+        review(book,ResidentPose.resident(learner.self),good?"把单块和双块木板的排法拼成一行，按新配方试做成功"
+                :"拼成整排后效果不好，先停用这种组合，保留原来两种做法");
+    }
+
     private static CompoundTag find(NpcLessons<?> learner,CompoundTag book,String key,BlockPos from,BlockPos to) {
         if (book==null || !hasExample(book)) return null;
         var latest=book.getCompound(EXAMPLE);
@@ -527,7 +588,10 @@ public final class NpcDemonstration {
         var row=find(learner,book,key,from,to);
         if (row==null) {
             var prep=from==null?prepared(learner,book,key):null;
-            return prep==null?0:prep.getBoolean("OtherCutOK")?-.18:-.12;
+            if (prep!=null) return prep.getBoolean("OtherCutOK")?-.18:-.12;
+            var combination=from==null?joined(learner,book,key):null;
+            return combination==null || combination.getBoolean("StopJoining")?0:
+                    combination.getBoolean("JoinedOK")?-.17:-.09;
         }
         double strength=1+.15*Math.min(3,Math.max(0,row.getInt("ConfirmedCuts")));
         return net.minecraft.util.Mth.clamp(row.getDouble("Cost")*strength,-.65,.65)
@@ -546,6 +610,7 @@ public final class NpcDemonstration {
     // A later failure on the original cut invalidates its transfer too. A
     // stronger first-hand estimate for the exact recipe is kept independently.
     static void repeated(NpcLessons<?> learner,CompoundTag book,String key,boolean ok,double delta) {
+        if (wood("Plan/"+key)) judgeJoin(learner,book,key,ok,delta,true);
         if (!hasExample(book) || !routine("Plan/"+key)) return;
         var row=book.getCompound(EXAMPLE);
         String task="Plan/"+key;
@@ -568,7 +633,10 @@ public final class NpcDemonstration {
         var d=find(learner,book,key,from,to);
         if (d==null) {
             var prep=from==null?prepared(learner,book,key):null;
-            if (prep==null) return;
+            if (prep==null) {
+                if (from==null) judgeJoin(learner,book,key,ok,delta,false);
+                return;
+            }
             boolean confirmed=ok && Double.isFinite(delta) && delta<=-.2;
             prep.putBoolean("OtherCutOK",confirmed);
             prep.putBoolean("StopPrep",!confirmed);

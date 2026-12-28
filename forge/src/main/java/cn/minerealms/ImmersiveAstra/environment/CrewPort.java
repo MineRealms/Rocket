@@ -16,9 +16,26 @@ import net.minecraft.world.phys.Vec3;
 public final class CrewPort {
     private CrewPort() {}
 
+    /** Evaluate the proposed eye cell. The traveller's current pressurised
+     * cabin cannot make a different corridor safe. No oxygen is consumed. */
+    public static boolean walkAir(ServerLevel level,BlockPos eyes,LivingEntity traveller) {
+        if (!level.hasChunkAt(eyes)) return false;
+        if (level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+                || LunarEVA.protectedEntity(traveller)) return true;
+        if (traveller instanceof cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.Resident resident) {
+            var behavior=resident.residentBehavior();
+            if (behavior!=null && !behavior.biological()
+                    || traveller instanceof cn.minerealms.ImmersiveAstra.lunar.village.LunarVillager
+                        && level.dimension().equals(StationService.moon(level.getServer()))
+                    || cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent.toleratesVenus(traveller,level)) return true;
+        }
+        return Habitats.sample(level,eyes).breathable();
+    }
+
     public static CompoundTag request(String op, ServerLevel level, BlockPos at, LivingEntity entity, UUID owner) {
         var reply = new CompoundTag();
         switch (op) {
+            case "walkAir" -> reply.putBoolean("Safe",entity!=null && walkAir(level,at,entity));
             case "depot" -> {
                 reply.putBoolean("Gravity",!cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry.zeroGravity(level)
                         || cn.minerealms.ImmersiveAstra.space.SpaceFields.gravity(level,at));

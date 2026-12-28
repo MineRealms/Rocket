@@ -28,12 +28,13 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 final class NpcRooms {
     private NpcRooms() {}
-    private static final String KEY="AstraRooms";
+    private static final String KEY="AstraRooms", BAYS="AstraWorkBays";
     private static final int ROOMS=6, AREA=42, DOORS=6, RADIUS=6;
+    private static final int BAY_COUNT=8, BAY_RADIUS=4, WIDTH=BAY_RADIUS*2+1;
     private static final int STORE=1, SHOP=2, HOME=4, CLINIC=8;
     private static final long AGE=3L*24000;
 
-    private static String scope(PathfinderMob mob) {
+    static String scope(PathfinderMob mob) {
         var resident=ResidentPose.resident(mob);
         return resident==null ? null : resident.civic.scope();
     }
@@ -103,8 +104,7 @@ final class NpcRooms {
                 || !(mob.getNavigation() instanceof NpcGroundNavigation) || !NpcPassages.surveyBudget(level)) return false;
         var start=NpcSpatial.feet(mob);
         var group=scope(mob);
-        if (group==null || !mob.isWithinRestriction(start) || !NpcSpatial.footing(level,start)
-                || !bounded(level,start)) return false;
+        if (group==null || !mob.isWithinRestriction(start) || !NpcSpatial.footing(level,start)) return false;
         int uses=0;
         boolean acquired=false;
         if (used!=null && mob.isWithinRestriction(used) && used.closerToCenterThan(mob.position(),2.75) && level.hasChunkAt(used)
@@ -113,6 +113,15 @@ final class NpcRooms {
             acquired=medical && (uses&STORE)!=0;
             if (acquired) uses|=CLINIC;
         }
+        if (bounded(level,start) && room(level,mob,start,used,uses,acquired,group)) return true;
+        // A large shop has no useful distant boundary. Survey one local bay
+        // only when standing at an actual workstation, never from a door.
+        if ((uses&SHOP)==0) return false;
+        return bay(level,mob,start,group);
+    }
+
+    private static boolean room(ServerLevel level,PathfinderMob mob,BlockPos start,@Nullable BlockPos used,
+                                int uses,boolean acquired,String group) {
         var cells=new LinkedHashSet<BlockPos>();
         var edges=new LinkedHashSet<BlockPos>();
         var outside=new ArrayList<BlockPos>();
@@ -198,7 +207,56 @@ final class NpcRooms {
         return true;
     }
 
-    static boolean known(Mob mob) { return mob.getPersistentData().contains(KEY,9); }
+    // Nine by nine, two longs per floor patch. Stop at every threshold and
+    // wall, including glass, gates and rails. Only overlap at an identical
+    // surveyed XYZ (or a personally walked connection) can join two patches.
+    private static boolean bay(ServerLevel level,PathfinderMob mob,BlockPos start,String group) {
+        var queue=new ArrayDeque<BlockPos>();
+        var seen=new java.util.BitSet(WIDTH*WIDTH);
+        var open=new java.util.BitSet(WIDTH*WIDTH);
+        int centre=WIDTH*WIDTH/2;
+        seen.set(centre);
+        open.set(centre);
+        queue.add(start);
+        while (!queue.isEmpty()) {
+            var at=queue.remove();
+            for (var dir:Direction.Plane.HORIZONTAL) {
+                var p=at.relative(dir);
+                int dx=p.getX()-start.getX(), dz=p.getZ()-start.getZ();
+                if (Math.abs(dx)>BAY_RADIUS || Math.abs(dz)>BAY_RADIUS) continue;
+                int index=centre+dx+WIDTH*dz;
+                if (seen.get(index)) continue;
+                seen.set(index);
+                if (!mob.isWithinRestriction(p) || !NpcSpatial.footing(level,p) || neck(level,p,dir)
+                        || !level.getBlockState(p).getCollisionShape(level,p).isEmpty()
+                        || !level.getBlockState(p.above()).getCollisionShape(level,p.above()).isEmpty()) continue;
+                open.set(index);
+                queue.add(p);
+            }
+        }
+        if (open.cardinality()<8) return false;
+        var data=mob.getPersistentData();
+        var rows=data.getList(BAYS,10);
+        if (rows.size()>BAY_COUNT) rows=new net.minecraft.nbt.ListTag();
+        for (int i=rows.size()-1;i>=0;i--) {
+            var row=rows.getCompound(i);
+            if (!fresh(level,row,group) || row.getLong("Origin")==start.asLong()) rows.remove(i);
+        }
+        var patch=new CompoundTag();
+        patch.putString("World",level.dimension().location().toString());
+        patch.putString("Group",group);
+        patch.putLong("Origin",start.asLong());
+        patch.putLong("At",level.getGameTime());
+        patch.putLongArray("Open",open.toLongArray());
+        while (rows.size()>=BAY_COUNT) rows.remove(0);
+        rows.add(patch);
+        data.put(BAYS,rows);
+        return true;
+    }
+
+    static boolean known(Mob mob) {
+        return mob.getPersistentData().contains(KEY,9) || mob.getPersistentData().contains(BAYS,9);
+    }
 
     // Called only after eligibility, stock and treatment suitability checks.
     static boolean medicine(PathfinderMob actor,BlockPos at) {
@@ -229,18 +287,39 @@ final class NpcRooms {
             uses|=row.getInt("Use");
             exits+=Math.min(DOORS,row.getLongArray("Exits").length);
         }
-        if (count==0) return "";
+        var bays=mob.getPersistentData().getList(BAYS,10);
+        int patches=0;
+        for (int i=bays.size()-1;i>=0 && i>=bays.size()-BAY_COUNT;i--) {
+            var bay=bays.getCompound(i);
+            if (fresh(level,bay,group)) {
+                patches++;
+                floors.add(BlockPos.of(bay.getLong("Origin")).getY());
+            }
+        }
+        String shops=patches==0?"":"，熟悉大型车间的"+patches+"处工位周边";
+        if (count==0) return shops;
         var names=new ArrayList<String>();
         if ((uses&STORE)!=0) names.add("仓库");
         if ((uses&SHOP)!=0) names.add("车间");
         if ((uses&HOME)!=0) names.add("住宅");
         if ((uses&CLINIC)!=0) names.add("医疗补给点");
         return "，记得"+floors.size()+"层的"+count+"间房、"+exits+"处出入口"
-                +(names.isEmpty()?"":"，见过"+String.join("、",names));
+                +(names.isEmpty()?"":"，见过"+String.join("、",names))+shops;
     }
 
     static final class Plan {
-        final Set<BlockPos> interior=new LinkedHashSet<>(), exits=new HashSet<>(), outside=new HashSet<>();
+        // Bit membership keeps adjacent, independently observed rooms separate.
+        final java.util.Map<BlockPos,Integer> floors=new java.util.HashMap<>();
+        final Set<BlockPos> exits=new HashSet<>();
+        final java.util.Map<BlockPos,Set<BlockPos>> thresholds=new java.util.HashMap<>();
+        int areas;
+        void add(BlockPos p) { floors.merge(p,1<<areas,(a,b)->a|b); }
+        void door(BlockPos door,BlockPos out) {
+            add(door);
+            exits.add(door);
+            thresholds.computeIfAbsent(door,p->new LinkedHashSet<>()).add(out);
+            thresholds.computeIfAbsent(out,p->new LinkedHashSet<>()).add(door);
+        }
         final @Nullable BlockPos task;
         final @Nullable LivingEntity danger;
         final Predicate<BlockPos> allowed;
@@ -268,14 +347,31 @@ final class NpcRooms {
     }
 
     static @Nullable Plan plan(PathfinderMob mob,@Nullable BlockPos task,Set<BlockPos> sites,
-                               @Nullable LivingEntity danger,Predicate<BlockPos> allowed) {
+                               @Nullable LivingEntity danger,Predicate<BlockPos> allowed,boolean transit) {
         if (!known(mob) || !(mob.level() instanceof ServerLevel level)) return null;
         var rows=mob.getPersistentData().getList(KEY,10);
         var here=NpcSpatial.feet(mob);
         var group=scope(mob);
         var plan=new Plan(task,danger,allowed,mob);
-        int count=0;
-        for (int i=rows.size()-1;i>=0 && i>=rows.size()-ROOMS && count<2;i--) {
+        var bays=mob.getPersistentData().getList(BAYS,10);
+        for (int i=bays.size()-1;i>=0 && i>=bays.size()-BAY_COUNT;i--) {
+            var row=bays.getCompound(i);
+            if (!fresh(level,row,group) || !row.contains("Origin",4)) continue;
+            var anchor=BlockPos.of(row.getLong("Origin"));
+            var mask=row.getLongArray("Open");
+            if (mask.length==0 || mask.length>2) continue;
+            var open=java.util.BitSet.valueOf(mask);
+            if (open.length()>WIDTH*WIDTH || !open.get(WIDTH*WIDTH/2)) continue;
+            for (int n=open.nextSetBit(0);n>=0;n=open.nextSetBit(n+1)) {
+                var p=anchor.offset(n%WIDTH-BAY_RADIUS,0,n/WIDTH-BAY_RADIUS);
+                plan.add(p);
+                if (danger!=null && p.distToCenterSqr(danger.position())>mob.distanceToSqr(danger)+16
+                        && p.distSqr(here)<=100 && (Math.abs(n%WIDTH-BAY_RADIUS)==BAY_RADIUS
+                        || Math.abs(n/WIDTH-BAY_RADIUS)==BAY_RADIUS)) sites.add(p);
+            }
+            plan.areas++;
+        }
+        for (int i=rows.size()-1;i>=0 && i>=rows.size()-ROOMS;i--) {
             var room=rows.getCompound(i);
             if (!fresh(level,room,group) || !room.contains("Origin",4)) continue;
             var anchor=BlockPos.of(room.getLong("Origin"));
@@ -284,27 +380,25 @@ final class NpcRooms {
             var outside=room.getLongArray("Outside");
             if (cells.length<4 || cells.length>AREA || doors.length==0 || doors.length>DOORS || outside.length!=doors.length)
                 continue;
-            boolean relevant=contains(room,here);
+            boolean relevant=transit || contains(room,here);
             if (!relevant && danger==null) {
                 for (long cell:cells) if (sites.contains(BlockPos.of(cell))) { relevant=true; break; }
             }
             if (!relevant) continue;
             for (long value:cells) {
                 var cell=BlockPos.of(value);
-                if (within(anchor,cell)) plan.interior.add(cell);
+                if (within(anchor,cell)) plan.add(cell);
             }
             for (int j=0;j<doors.length;j++) {
                 var door=BlockPos.of(doors[j]);
                 var out=BlockPos.of(outside[j]);
                 if (door.getY()!=anchor.getY() || door.distSqr(anchor)>100 || !door.closerThan(out,1.1)
                         || door.getY()!=out.getY() || door.equals(out)) continue;
-                plan.exits.add(door);
-                plan.outside.add(out);
+                plan.door(door,out);
                 if (danger!=null && out.distToCenterSqr(danger.position())>mob.distanceToSqr(danger)+9) sites.add(out);
             }
-            count++;
-            if (danger!=null) break;
+            plan.areas++;
         }
-        return count==0?null:plan;
+        return plan.areas==0?null:plan;
     }
 }

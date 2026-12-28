@@ -12,7 +12,12 @@ import net.minecraft.util.Mth;
 public record NpcGaze(float x, float y, float follow, float convergence,
                       float rightLid, float leftLid, float brow, float arch,
                       float lift, float curl, float jaw, float tension, float warmth,
-                      NpcNuance.Motion motion, Voice voice) {
+                      NpcNuance.Motion motion, Voice voice, Response response) {
+    public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
+                   float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
+                   NpcNuance.Motion motion,Voice voice) {
+        this(x,y,follow,convergence,rightLid,leftLid,brow,arch,lift,curl,jaw,tension,warmth,motion,voice,Response.STILL);
+    }
     public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
                    float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
                    NpcNuance.Motion motion) {
@@ -38,6 +43,62 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         return Mth.clamp(track-side*convergence*(1-Math.abs(track)),-1,1);
     }
 
+    // A listener may be drawing breath before the speaker has finished.
+    // This clock straddles the turn boundary, unlike gestureAge and voice.
+    private static float hesitation(ResidentPose p,int seed) {
+        return (p.style()==0 ? 3.5f : p.style()==1 ? 1.5f : .25f)
+                + ((seed>>>17)&3)*.23f + (p.grieving()?1.38f:p.tense()?.86f:0);
+    }
+
+    /** Independent lower-lid and lip compression, cheek lift, intake of breath and acknowledgement. */
+    public record Response(float press,float cheek,float inhale,float nod) {
+        public static final Response STILL = new Response(0,0,0,0);
+
+        private static Response at(ResidentPose p,int seed,float partial,float clock) {
+            if (p.scanning() || p.proposing()) return STILL;
+            float press=0, cheek=0, inhale=0, nod=0;
+            boolean mixed = p.grieving() || p.tense();
+            if (mixed && p.grateful()) {
+                // The lips try to smile before the crease lets go. A lasting
+                // mixture recurs quietly on the resident's own breathing clock.
+                float t = (clock + (seed>>>5)%83) % (119+((seed>>>16)&31));
+                float catchBreath = pulse(t,0,5,10,19);
+                float soften = pulse(t,9,17,25,45);
+                press = (p.grieving()?.45f:.3f) + .47f*catchBreath - .16f*soften;
+                cheek = (p.style()==0?.17f:.26f)+.5f*soften;
+                if (!p.inConversation() && !p.speaking()) inhale=.58f*catchBreath;
+            }
+            if (p.inConversation()) {
+                float beat = p.gestureAge()+partial;
+                if (p.listening()) {
+                    // Nod into the other resident's pause. A quiet listener
+                    // answers a little later and with a smaller motion.
+                    float t = beat - (p.style()==0?1.4f:0);
+                    nod = pulse(t,8,12,13,18) + (p.style()==2?.54f*pulse(t,17,20,21,24):0);
+                    if (p.style()==0) nod *= .63f;
+                    cheek += (p.grateful() || p.reassuring() ? .52f : .22f)*pulse(t,10,16,20,26);
+                }
+                if (p.respondent()) {
+                    float t = p.conversationAge()+partial - ResidentPose.TURN_TICKS - hesitation(p,seed);
+                    float hold = pulse(t,-10,-6,-3,0);
+                    press = Math.max(press,hold);
+                    inhale = pulse(t,-7,-3,-1,3);
+                }
+            }
+            if (press==0 && cheek==0 && inhale==0 && nod==0) return STILL;
+            return new Response(press,Math.min(1,cheek),inhale,nod);
+        }
+
+        private Response blend(Response last,float dt,boolean alarm) {
+            if (this==last || dt>=(alarm?3:9)) return this;
+            if (dt==0) return last;
+            float lips=ease(dt,0,alarm?2:5);
+            float body=ease(dt,0,alarm?3:9);
+            return new Response(Mth.lerp(lips,last.press,press),Mth.lerp(body,last.cheek,cheek),
+                    Mth.lerp(body,last.inhale,inhale),Mth.lerp(lips,last.nod,nod));
+        }
+    }
+
     /** Articulation, not audio. Positive roundness purses the lips, negative
      * values stretch them. Accents carry between syllables into the shoulders. */
     public record Voice(float open,float round,float emphasis) {
@@ -46,6 +107,21 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         private static Voice at(ResidentPose p,int seed,float beat) {
             if (!p.speaking() || p.inConversation() && p.scanning() || beat>=30) return SILENT;
             boolean quiet = p.style()==0;
+            if (p.respondent()) {
+                // A rounded acknowledgement, a pause and a longer answer.
+                // Compress the phrase into the remaining time after hesitating.
+                float wait = hesitation(p,seed);
+                float t = (beat-wait)*29/(29-wait);
+                float yes = pulse(t,0,1.75f,3.5f,6);
+                float lead = pulse(t,8,10,12,14);
+                float reply = pulse(t,14,16,18,21);
+                float tail = quiet?0:pulse(t,21,23,25,28);
+                float stress = .57f*pulse(t,0,3,5,9)+pulse(t,8,15,17,quiet?21:28);
+                if (stress==0) return SILENT;
+                float gain = (quiet?.68f:p.style()==1?.86f:1)*(p.grieving()?.72f:p.tense()?.85f:1);
+                return new Voice(gain*(.62f*yes+.84f*lead+reply+.59f*tail),
+                        .84f*yes-.75f*lead+.35f*reply-.61f*tail,gain*stress);
+            }
             // Everyone yields before the next turn. Vary the middle pause
             // rather than the endpoint, so two residents never speak over it.
             float offset = ((seed>>>12)&7)*.21f;
@@ -102,6 +178,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         float tension = p.tense() ? 1 : 0;
         float warmth = alarm ? 0 : p.grateful() ? 1 : p.reassuring() ? .83f : 0;
         var voice = Voice.at(p,seed,beat);
+        var response = Response.at(p,seed,partial,clock);
         float x=0, y=0, follow=0, depth=0, brow=0, arch=0, lift=0, curl=0, jaw=0;
         float first=0, second=0;
         if (talking && !alarm) {
@@ -340,11 +417,30 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 if (!talking) jaw = joy*(.36f*pulse(phase,4,8,10,15)+.25f*pulse(phase,15,19,20,25));
             }
         }
+        if (response!=Response.STILL) {
+            // Acknowledgement starts in the eyes. The mouth can stay guarded
+            // while the cheeks soften, and the chin follows a few ticks later.
+            float prepare=response.inhale();
+            float nod=response.nod();
+            float soften=response.cheek(), press=response.press();
+            if (p.inConversation()) {
+                float engage = Math.max(prepare,nod);
+                x *= 1-.82f*engage;
+                y = Mth.lerp(engage,y,-.44f*prepare-.21f*nod);
+                depth = Math.max(depth,.37f*engage);
+                brow += .47f*prepare+.21f*nod;
+                arch += side*(.23f*prepare-.17f*nod);
+            }
+            brow += .22f*press;
+            curl += side*(.4f*soften-.3f*press);
+            lift += .48f*soften-.32f*press;
+            jaw *= 1-.8f*press;
+        }
         if (voice!=Voice.SILENT) {
             brow += .21f*voice.emphasis();
             curl -= side*.12f*voice.round();
         }
-        var motion = NpcNuance.motion(p,seed,partial,clock,voice);
+        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response);
         if (motion.exhale()>0 && !alarm && !talking) {
             first = Math.max(first,.86f*motion.exhale());
             second = Math.max(second,.73f*motion.exhale());
@@ -385,9 +481,10 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             curl = Mth.lerp(lips,last.curl,curl);
         }
         if (last!=null && dt<36) {
+            response = response.blend(last.response,dt,alarm);
             tension = Mth.lerp(ease(dt,0,tension<last.tension?36:3),last.tension,tension);
             warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
         }
-        return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,motion,voice);
+        return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,motion,voice,response);
     }
 }

@@ -10,6 +10,44 @@ final class NpcRecollection {
     private NpcRecollection() {}
     private static final long DAY=24000L;
 
+    // A first breakthrough is a lifelong autobiographical fact, separate from
+    // the rolling practice window. Its influence changes with later setbacks.
+    private static void breakthrough(CompoundTag book,NpcCharacter.Field field,CompoundTag row,
+                                     boolean ok,long now) {
+        if (!recent(row,now,7*DAY)) return;
+        int losses=Mth.clamp(row.getInt("Stalled"),0,3);
+        if (losses<(ok?2:1)) return;
+        var chapters=book.getCompound("Breakthroughs");
+        var chapter=chapters.getCompound(field.name());
+        if (!ok && chapter.isEmpty()) return;
+        if (chapter.isEmpty()) {
+            chapter.putLong("First",now);
+            chapter.putInt("Attempts",losses+1);
+        }
+        if (ok) chapter.putInt("Recovered",Math.min(255,chapter.getInt("Recovered")+1));
+        chapter.putBoolean("Reconsider",!ok);
+        chapters.put(field.name(),chapter);
+        chapters.putString("Latest",field.name());
+        book.put("Breakthroughs",chapters);
+    }
+
+    static double resolve(CompoundTag book,NpcCharacter.Field field) {
+        if (!book.contains("Breakthroughs")) return 0;
+        var chapter=book.getCompound("Breakthroughs").getCompound(field.name());
+        if (!chapter.contains("First")) return 0;
+        return chapter.getBoolean("Reconsider")?-.22:Math.min(3,chapter.getInt("Recovered"))*.16;
+    }
+
+    static String turningPoint(CompoundTag book) {
+        var chapters=book.getCompound("Breakthroughs");
+        var field=NpcCharacter.Field.of(chapters.getString("Latest"));
+        if (field==null) return "";
+        var chapter=chapters.getCompound(field.name());
+        return "，记得第一次克服"+field.label+"难关时，"+(chapter.getInt("Attempts")==4?"至少":"")
+                +"试了"+chapter.getInt("Attempts")+"次才成功"
+                +(chapter.getBoolean("Reconsider")?"，后来又受阻，打算换个办法":"");
+    }
+
     private static boolean recent(CompoundTag row,long now,long span) {
         long age=now-row.getLong("At");
         return row.contains("At") && age>=0 && age<span;
@@ -23,6 +61,7 @@ final class NpcRecollection {
             case AID,POWER,GUARD,STUDY,SOCIAL -> {return;}
             default -> {}
         }
+        breakthrough(book,field,row,ok,now);
         var history=recent(row,now,60*DAY)?row.getCompound("Practice"):new CompoundTag();
         int recent=history.getInt("Recent")&15, size=Mth.clamp(history.getInt("Size"),0,4);
         if (size==4) {
@@ -166,17 +205,52 @@ final class NpcRecollection {
         };
     }
 
-    static void trial(CompoundTag d,String skill,String world,boolean ok,long now) {
-        if (peers(skill)==null) return;
+    // Combining complementary practice needs independent runs of both steps.
+    // No course, recipe, item, claim or actual work is inferred from these.
+    private record Pair(String first,String second,String description) {}
+    private static final Pair SUPPLY=new Pair("HAUL","DELIVER","搬运和交付");
+    private static final Pair PREPARE=new Pair("HAUL","MAKE","搬运和制作");
+    private static final Pair GATHERING=new Pair("MINE","FELL","采矿和伐木");
+    private static Pair parts(String skill) {
+        return switch (skill) {
+            case "SUPPLY","协作补缺" -> SUPPLY;
+            case "联产备料" -> PREPARE;
+            case "GATHER" -> GATHERING;
+            default -> null;
+        };
+    }
+
+    private static double practice(CompoundTag ledger,String skill,String world,long now,int minimum) {
+        if (!ledger.contains(skill)) return 0;
+        var row=ledger.getCompound(skill);
+        int runs=row.getInt("Runs");
+        if (runs<minimum || !recent(row,now,30*DAY) || !world.equals(row.getString("World"))) return 0;
+        return (1-(now-row.getLong("At"))/(30.*DAY))*Math.min(6,runs)*.18;
+    }
+
+    private static double combined(CompoundTag ledger,Pair pair,String world,long now) {
+        if (pair==null) return 0;
+        return Math.min(practice(ledger,pair.first,world,now,2),practice(ledger,pair.second,world,now,2));
+    }
+
+    static String trial(CompoundTag d,String skill,String world,boolean ok,long now) {
+        if (peers(skill)==null && !skill.equals("MAKE")) return "";
         var ledger=d.getCompound("PracticeByTask");
         var row=ledger.getCompound(skill);
         if (!recent(row,now,30*DAY) || !world.equals(row.getString("World"))) row=new CompoundTag();
-        if (ok && row.getInt("Runs")>0 && recent(row,now,600)) return;
+        if (ok && row.getInt("Runs")>0 && recent(row,now,600)) return "";
+        var pair=parts(skill);
+        boolean retry=row.contains("At") && row.getInt("Runs")==0;
+        boolean analogy=!retry && combined(ledger,pair,world,now)>0;
         row.putInt("Runs",ok?Math.min(6,row.getInt("Runs")+1):0);
         row.putString("World",world);
         row.putLong("At",now);
         ledger.put(skill,row);
         d.put("PracticeByTask",ledger);
+        if (analogy) return "之前练过"+pair.description+"，这次结合两种经验"
+                +(ok?"做成了。":"仍没做成，得先亲手重试。");
+        return retry && ok && combined(ledger,pair,world,now)>0?
+                "重新做成了这件事，可以再参考"+pair.description+"的经验。":"";
     }
 
     static double transfer(CompoundTag d,String skill,String world,long now,double quick) {
@@ -186,15 +260,10 @@ final class NpcRecollection {
         var target=ledger.getCompound(skill);
         if (recent(target,now,30*DAY) && world.equals(target.getString("World")) && target.getInt("Runs")==0)
             return 0;
-        double best=quick;
+        double best=0;
         for (String other:peers) {
-            if (other.equals(skill) || !ledger.contains(other)) continue;
-            var row=ledger.getCompound(other);
-            int runs=row.getInt("Runs");
-            if (runs<3 || !recent(row,now,30*DAY) || !world.equals(row.getString("World"))) continue;
-            double faith=(1-(now-row.getLong("At"))/(30.*DAY))*Math.min(6,runs)*.18;
-            best=Math.max(best,faith);
+            if (!other.equals(skill)) best=Math.max(best,practice(ledger,other,world,now,3));
         }
-        return best;
+        return Math.max(quick,best)+combined(ledger,parts(skill),world,now)*.7;
     }
 }

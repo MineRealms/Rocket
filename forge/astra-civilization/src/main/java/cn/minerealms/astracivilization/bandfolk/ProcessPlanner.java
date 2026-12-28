@@ -56,6 +56,7 @@ final class ProcessPlanner {
     private record Reagent(FluidStack kind,int amount) {}
     private final List<Ingredient> shortages=new ArrayList<>();
     private IndustryPort starved;
+    private final FactoryInquiry inquiry=new FactoryInquiry();
     record Stock(String key,ItemStack kind,int amount) {}
     record Option(CompoundTag lot,double cost,String steps) {}
 
@@ -93,7 +94,10 @@ final class ProcessPlanner {
             var p=IndustryPort.open(w,key);
             if (p==null) { faults.add(key+" 未加载、未授权或设备不支持"); continue; }
             var reason=p.blocked();
-            if (!reason.isEmpty()) faults.add(key+" "+reason);
+            if (!reason.isEmpty()) {
+                faults.add(key+" "+reason);
+                inquiry.blocked(p,reason);
+            }
             else if (FactoryFleet.claimed(w,p) || !CycleReceipt.read(p).isEmpty()) faults.add(key+" 已有订单占用");
             else ports.add(p);
         }
@@ -138,6 +142,7 @@ final class ProcessPlanner {
             }
         }
         var result=find(w.product,liquid,new ArrayList<>(),w.job.getInt("Need"));
+        inquiry.conclude(w,result);
         if (result==null) {
             if (exhausted) faults.add("本轮规划预算已用完，请缩小范围或直接提供中间件");
             if (starved==null && unknown.isEmpty() && !exhausted) ColonyCycle.request(w,shortages);
@@ -247,13 +252,14 @@ final class ProcessPlanner {
             if (!(entry.content instanceof Ingredient ingredient)) return null;
             if (entry.chance==0) {
                 if (p.circuit.isEmpty() || !ingredient.test(p.circuit)) {
+                    inquiry.fixed(p,r,ingredient,FactoryOffice.minimum(w,p,eu));
                     if (faults.size()<16) faults.add(p.key+" "+r.id+" 的电路或固定催化剂不匹配");
                     return null;
                 }
             } else if (entry.chance!=entry.maxChance || p.inputs.isEmpty()) return null;
             else ingredients.add(ingredient);
         }
-        if (p.energy<FactoryOffice.minimum(w,p,eu)) { starved=p; faults.add(p.key+" 缺电 "+p.energy+"/"+FactoryOffice.minimum(w,p,eu)+" EU"); return null; }
+        if (p.energy<FactoryOffice.minimum(w,p,eu)) { inquiry.low(p,r,FactoryOffice.minimum(w,p,eu)); starved=p; faults.add(p.key+" 缺电 "+p.energy+"/"+FactoryOffice.minimum(w,p,eu)+" EU"); return null; }
         // Constrained inputs first so that a broad tag doesn't take a unique material.
         ingredients.sort(Comparator.comparingInt(i->i.getItems().length));
         var free=stock.stream().mapToInt(Stock::amount).toArray();
@@ -279,7 +285,10 @@ final class ProcessPlanner {
                 remaining-=n;
                 rows.add(row(src,n));
             }
-            if (remaining>0) missing.add(new Shortfall(ingredient,remaining));
+            if (remaining>0) {
+                missing.add(new Shortfall(ingredient,remaining));
+                inquiry.shortage(p,r,ingredient,remaining);
+            }
         }
         double base=eu*(double)r.duration;
         double risk=FactoryReview.risk(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),r.id.toString(),w.now,r.duration);
@@ -329,13 +338,13 @@ final class ProcessPlanner {
                             +variants[0].getHoverName().getString()+" 缺 "+part.amount()+"，没有可用上游");
                     return null;
                 }
-                if (next==null) next=leaf;
+                next=FactoryInquiry.first(next,leaf);
                 cost+=(leaf.cost()*part.amount()+100)/useful;
             }
             for (var reagent:reagents) {
                 var upstream=find(ItemStack.EMPTY,reagent.kind(),path,reagent.amount());
                 if (upstream==null) return null;
-                if (next==null) next=upstream;
+                next=FactoryInquiry.first(next,upstream);
                 cost+=(upstream.cost()*reagent.amount()+100)/useful;
             }
             next.lot().putInt("Depth",Math.max(path.size()+1,next.lot().getInt("Depth")));

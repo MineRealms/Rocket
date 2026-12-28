@@ -122,9 +122,9 @@ public final class LunarVillagerRenderer extends MobRenderer<LunarVillager, Luna
             acting.apply(mob, age, head, body, rightArm, leftArm, busy);
             folded.visible = attackTime == 0 && !ResidentWeaponLayer.weaponsDrawn(mob)
                     && (busy || !acting.movesHand());
-            folded.xRot = -.75f - .14f * acting.tension();
+            folded.xRot = -.75f - .14f * acting.tension() - .11f*acting.intake();
             rightArm.visible = leftArm.visible = !folded.visible;
-            head.getChild("nose").xRot = -.15f * acting.speech();
+            head.getChild("nose").xRot = -.15f * acting.speech() + .095f*acting.acknowledge();
         }
     }
 }

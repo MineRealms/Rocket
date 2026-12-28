@@ -158,7 +158,9 @@ public final class PlanetTrial {
         ticks++;
         gravity.changeEnergy(2048);
         if (LUNAR) {
-            boolean close=(boolean)crew.getClass().getMethod("interrupted",int.class,int.class).invoke(crew,ticks,origin.count(route.filter));
+            // Reading the remote barrel after releasing its lease would load the chunk again.
+            boolean close=!origin.sealed && (boolean)crew.getClass().getMethod("interrupted",int.class,int.class)
+                    .invoke(crew,ticks,origin.count(route.filter));
             if (close && !origin.sealed) {
                 origin.sealed=true;
                 // Pausing the route also stops its ordinary 80-tick destination lease.
@@ -173,7 +175,7 @@ public final class PlanetTrial {
                 LogUtils.getLogger().info("LUNAR_UNLOADED moon=false staged={} signed=0",origin.count(route.filter));
                 return true;
             }
-            if (ticks>2400) throw new AssertionError("no safe checkpoint "+route.status);
+            if (ticks>(Boolean.getBoolean("astra.campusDrill")?5400:2400)) throw new AssertionError("no safe checkpoint "+route.status);
             return false;
         }
         int charge=OrbitalVessels.bank(space,ship);

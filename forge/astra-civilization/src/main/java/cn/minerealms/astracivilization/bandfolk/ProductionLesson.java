@@ -47,6 +47,9 @@ final class ProductionLesson {
     private Step step=Step.SOURCE;
     private ProductionLesson head=this,next;
     private int handoff,cycles=1,completed;
+    private int ignoredMenus, sideMenu=-1;
+    private int[] sideCounts;
+    private boolean inferred;
     private static final int MAX_RUNS=16, MAX_TOTAL=32;
 
     private int used() { return batch.amount()*cycles; }
@@ -74,21 +77,39 @@ final class ProductionLesson {
     // or ingots). Use the preceding machine to resolve that ambiguity. Never
     // accept the first match when there is more than one complete material path.
     static ProductionLesson chain(ServerPlayer p,Band b,String[] keys) {
-        if (keys.length<2 || keys.length>6) return null;
+        return chain(p,b,keys,false);
+    }
+
+    // Work backwards from a real output sample. A station may be named out
+    // of order. Ambiguity or exhaustion of the search budget is a refusal,
+    // never permission to silently teach the first solution found.
+    static ProductionLesson chain(ServerPlayer p,Band b,String[] keys,boolean infer) {
+        if (keys.length<2 || keys.length>8) return null;
         var seen=new java.util.HashSet<BlockPos>();
         for (var key:keys) if (!seen.add(at(b.workOrder.getCompound(key)))) return null;
         var search=new Search();
-        search.extend(p,b,keys,keys.length-1,p.getMainHandItem(),null);
+        search.infer=infer;
+        search.extend(p,b,keys.clone(),keys.length-1,p.getMainHandItem(),null);
+        if (search.answer!=null) search.answer.inferred=infer;
         return search.ambiguous?null:search.answer;
     }
 
     private static final class Search {
         private int budget=96;
-        private boolean ambiguous;
+        private boolean ambiguous,infer;
         private ProductionLesson answer;
 
         void extend(ServerPlayer p,Band b,String[] keys,int i,ItemStack sample,ProductionLesson after) {
-            if (--budget<0) { ambiguous=true; return; }
+            for (int k=i;k>=(infer?0:i);k--) {
+                if (--budget<0) { ambiguous=true; return; }
+                String key=keys[k]; keys[k]=keys[i]; keys[i]=key;
+                match(p,b,keys,i,sample,after);
+                keys[i]=keys[k]; keys[k]=key;
+                if (ambiguous) return;
+            }
+        }
+
+        void match(ServerPlayer p,Band b,String[] keys,int i,ItemStack sample,ProductionLesson after) {
             for (var entry:stages(p,b,keys[i],sample)) {
                 if (ambiguous) return;
                 entry.next=after;
@@ -120,7 +141,7 @@ final class ProductionLesson {
     // Find the smallest integer solution. A partial batch or a surplus would
     // leave an ambiguous source for the next station, so neither is rounded.
     static int[] balance(java.util.List<FactoryGT.Batch> steps) {
-        if (steps.size()<2 || steps.size()>6) return null;
+        if (steps.size()<2 || steps.size()>8) return null;
         for (var batch:steps) if (batch.amount()<1 || batch.amount()>64 || batch.produced()<1 || batch.produced()>64) return null;
         int[] runs=new int[steps.size()];
         for (int last=1;last<=MAX_RUNS;last++) {
@@ -245,11 +266,30 @@ final class ProductionLesson {
         say(reason);
     }
 
+    // Only compare lesson materials. Looking in a chest or taking food
+    // must not become a recipe step. Changed ingredients invalidate proof.
+    private int[] courseCounts(ServerPlayer p) {
+        int[] counts=new int[9];
+        counts[0]=CrewOrder.count(p.getInventory(),head.raw);
+        int i=1;
+        for (var n=head;n!=null;n=n.next) counts[i++]=CrewOrder.count(p.getInventory(),n.product);
+        return counts;
+    }
+
     void menu(ServerPlayer p,AbstractContainerMenu opened,boolean open,Band b,HandEntity h) {
         if (step==Step.COMPLETE && next!=null) {next.menu(p,opened,open,b,h);return;}
         if (step==Step.INVALID || step==Step.COMPLETE) return;
         if (p!=teacher.get() || h==null || !valid(p.serverLevel(),b)) {
             stop("主办、授权、设备或箱子已变化"); return;
+        }
+        if (sideMenu>=0) {
+            if (open || sideMenu!=opened.containerId || !java.util.Arrays.equals(sideCounts,courseCounts(p))) {
+                stop("中途切换容器或示范物料发生变化"); return;
+            }
+            head.ignoredMenus++;
+            sideMenu=-1;
+            sideCounts=null;
+            return;
         }
         if (!open && menu!=opened.containerId) return;
         if (open) menu=-1;
@@ -290,8 +330,13 @@ final class ProductionLesson {
             } else stop("请保持机台界面打开，逐批投料并取净产出，全部完成后再关闭");
             return;
         }
+        if (open && step==Step.MACHINE && opened instanceof ChestMenu) {
+            sideMenu=opened.containerId;
+            sideCounts=courseCounts(p);
+            return;
+        }
         if (open && head.next!=null && step!=Step.SOURCE && step!=Step.SINK) {
-            stop("请按顺序直接打开"+key+"，不要中途换箱或操作其他设备");return;
+            stop("无法核实额外的设备操作，请按工艺打开"+key);return;
         }
         if (!(opened instanceof ChestMenu chest) || step!=Step.SOURCE && step!=Step.SINK) return;
         boolean take=step==Step.SOURCE;
@@ -373,7 +418,7 @@ final class ProductionLesson {
             return next.preview();
         }
         if (step==Step.COMPLETE && head!=this) return head.path()+" → 已交付，/ia crew 教学 确认";
-        if (step==Step.SOURCE && next!=null) return "按顺序 "+path()+"。从登记仓库取 "+used()+" 件，关箱。主办六格内见证，五分钟内完成";
+        if (step==Step.SOURCE && next!=null) return (inferred?"从目标反推 ":"按顺序 ")+path()+"。从登记仓库取 "+used()+" 件，关箱。主办六格内见证，十五分钟内完成";
         return switch(step) {
             case SOURCE -> "从登记仓库取一批 "+batch.amount()+" 件，关箱。让主办在六格内看到每一步，五分钟内完成";
             case MACHINE -> "打开"+key+"，共 "+cycles+" 批。保持界面打开，每批投入 "+batch.amount()+" 件，取净 "+batch.produced()+" 件再投下一批";
@@ -449,7 +494,12 @@ final class ProductionLesson {
             proof.putUUID("Course",course);
             proof.putInt("Index",index);
             proof.put("Order",order.copy());
-            if (index==0) proof.putString("Path",path());
+            if (index==0) {
+                proof.putBoolean("Inferred",head.inferred);
+                proof.putInt("Ignored",head.ignoredMenus);
+                proof.putString("Path",(head.inferred?"反推工序 ":"")+path()
+                        +(head.ignoredMenus==0?"":"，已排除 "+head.ignoredMenus+" 次无关开箱"));
+            }
         }
         row.put("Workflow",proof);
         if (!compatible(p.serverLevel(),b,machine.get(),row,batch.id())) return "配方或权限已改变，未写入";
@@ -465,7 +515,7 @@ final class ProductionLesson {
         if (!flow.hasUUID("Course")) return !flow.contains("Station") || original(w,proposed,row);
         var order=flow.getList("Order",8);
         int index=flow.getInt("Index");
-        if (order.size()<2 || order.size()>6 || index<0 || index>=order.size()
+        if (order.size()<2 || order.size()>8 || index<0 || index>=order.size()
                 || !order.getString(index).equals(row.getString("Example"))
                 || !row.hasUUID("Teacher")) return false;
         var owner=row.getUUID("Teacher");

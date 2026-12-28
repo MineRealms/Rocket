@@ -146,17 +146,25 @@ final class FactoryFleet {
     // Subtract only pending pickups. Once taken the real stock already reflects that withdrawal.
     static int reserved(CrewOrder w,String source,ItemStack sample) {
         int n=0;
+        var here=w.book.getCompound(source);
         for (var job:jobs(w.book.getCompound("Job"))) {
             if (job==w.job || !job.getBoolean("Active")) continue;
-            var other=PlanetSupply.view(w.band.workOrder,job).getCompound(source);
-            var here=w.book.getCompound(source);
-            if (other.getLong("At")!=here.getLong("At") || !other.getString("World").equals(here.getString("World"))) continue;
             var s=job.getCompound("Industrial");
             if (s.getBoolean("Return")) continue;
-            for (var element:s.getCompound("Lot").getList("Rows",10)) {
+            var rows=s.getCompound("Lot").getList("Rows",10);
+            if (rows.isEmpty()) continue;
+            var view=PlanetSupply.view(w.band.workOrder,job);
+            for (var element:rows) {
                 var row=(CompoundTag)element;
-                if (!row.getBoolean("Loaded") && !row.getBoolean("Done") && source.equals(row.getString("From"))
-                        && CrewOrder.same(sample,ItemStack.of(row))) n+=row.getInt("Qty");
+                if (row.getBoolean("Loaded") || row.getBoolean("Done")) continue;
+                String name=row.getString("From");
+                var other=view.getCompound(name);
+                // Different registrations can refer to one physical barrel. A
+                // volunteer's virtual key, conversely, is scoped to their UUID.
+                if (source.startsWith("@") ? !source.equals(name) :
+                        !other.contains("At") || !here.contains("At") || other.getLong("At")!=here.getLong("At")
+                        || !other.getString("World").equals(here.getString("World"))) continue;
+                if (CrewOrder.same(sample,ItemStack.of(row))) n+=row.getInt("Qty");
             }
         }
         return n;

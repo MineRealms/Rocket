@@ -20,6 +20,18 @@ final class WorkLessons extends NpcLessons<HandEntity> {
     private static final String KEY="WorkLessons";
     WorkLessons(HandEntity self) { super(self); }
 
+    @Override protected UUID craftTeacher(String key) {
+        if (!self.getPersistentData().contains(FieldTeaching.SKILLS) || !key.startsWith("minecraft:")) return null;
+        var skills=self.getPersistentData().getCompound(FieldTeaching.SKILLS);
+        var methods=skills.getCompound("Methods");
+        if (!methods.hasUUID(key) || !skills.hasUUID("Team") || !skills.getUUID("Team").equals(self.commander())
+                || skills.getCompound("Steps").getCompound(key).contains("Workflow")
+                || !(self.level() instanceof net.minecraft.server.level.ServerLevel level)) return null;
+        var band=BandData.get(level).forHand(self.getUUID());
+        var teacher=methods.getUUID(key);
+        return band!=null && band.commander.equals(self.commander()) && band.canManage(teacher)?teacher:null;
+    }
+
     @Override protected CompoundTag journal(boolean write) {
         var team=self.commander();
         if (team==null) return null;

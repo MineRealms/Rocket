@@ -113,6 +113,9 @@ final class TeachingGT130 {
         if (cascade) {
             String reversed=FieldTeaching.command(p,b,new String[]{"教学","连续","机器2","机器"});
             t.assertTrue(!reversed.startsWith("按顺序"),"Accepted reverse order");
+            String inferred=FieldTeaching.command(p,b,new String[]{"教学","推断","机器2","机器"});
+            t.assertTrue(inferred.startsWith("从目标反推") && inferred.indexOf("机器 ")<inferred.indexOf("机器2 "),inferred);
+            tell(p,b,"取消");
             // From this diagonal the compressor hides the barrel's centre.
             // Verify the blind observation fails, then step into a clear aisle.
             FieldTeaching.command(p,b,new String[]{"教学","连续","机器","机器2"});
@@ -137,6 +140,11 @@ final class TeachingGT130 {
         String next=tell(p,b,"预览");
         t.assertTrue(next.startsWith("打开"),next);
         if (cascade) {
+            var side=ChestMenu.threeRows(36,bag,sink);
+            p.containerMenu=side;
+            FieldTeaching.opened(new PlayerContainerEvent.Open(p,side));
+            FieldTeaching.closed(new PlayerContainerEvent.Close(p,side));
+            t.assertTrue(tell(p,b,"预览").startsWith("打开"),"Unrelated open became a step");
             var press=(SimpleTieredMachine)MetaMachine.getMachine(l,at.west());
             var pressing=new ModularUIContainer(new ModularUI(176,166,press,p),30);
             p.containerMenu=pressing;

@@ -23,7 +23,7 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class Spatial140Tests {
-    private static HandEntity courier(GameTestHelper t) {
+    static HandEntity courier(GameTestHelper t) {
         var actor=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
         actor.setNoAi(true);
         actor.syncBand(new BandData.Band(UUID.randomUUID()),
@@ -31,21 +31,21 @@ public final class Spatial140Tests {
         return actor;
     }
 
-    private static NpcGroundNavigation nav(HandEntity actor) {
+    static NpcGroundNavigation nav(HandEntity actor) {
         return (NpcGroundNavigation)actor.getNavigation();
     }
 
-    private static CompoundTag book(HandEntity actor) {
+    static CompoundTag book(HandEntity actor) {
         return actor.getPersistentData().getCompound("WorkLessons");
     }
 
-    private static void stand(HandEntity actor,BlockPos feet) {
+    static void stand(HandEntity actor,BlockPos feet) {
         actor.setPos(Vec3.atBottomCenterOf(feet));
         actor.setDeltaMovement(Vec3.ZERO);
         actor.setOnGround(true);
     }
 
-    private static HandEntity reload(GameTestHelper t,HandEntity actor,BlockPos feet) {
+    static HandEntity reload(GameTestHelper t,HandEntity actor,BlockPos feet) {
         var copy=courier(t);
         copy.load(actor.saveWithoutId(new CompoundTag()));
         stand(copy,feet);
@@ -57,9 +57,17 @@ public final class Spatial140Tests {
         for (var p:cells) t.getLevel().setBlockAndUpdate(p.below(),Blocks.STONE.defaultBlockState());
     }
 
+    // The GameTest template clears its own height only. Modded terrain can
+    // fill the bridge, its headroom and even the intended void underneath.
+    private static void clearSpan(GameTestHelper t,BlockPos start,BlockPos end) {
+        var level=t.getLevel();
+        for (var p:BlockPos.betweenClosed(start.west().north().below(3),end.east().south(7).above(4)))
+            if (!level.isEmptyBlock(p)) level.setBlock(p,Blocks.AIR.defaultBlockState(),2);
+    }
+
     // A proposed Path alone is insufficient. Feed each grounded footfall to
     // the real navigation tick, and only issue a receipt for completed errands.
-    private static void walk(GameTestHelper t,HandEntity actor,List<BlockPos> cells,BlockPos box) {
+    static void walk(GameTestHelper t,HandEntity actor,List<BlockPos> cells,BlockPos box) {
         var start=cells.get(0);
         var end=cells.get(cells.size()-1);
         pave(t,cells);
@@ -85,7 +93,7 @@ public final class Spatial140Tests {
 
     // Switchbacks fit inside the 18 x 10 meadow footprint. Every other flight
     // repeats X/Z four blocks higher, with room to stand under the next stair.
-    private static List<BlockPos> tower(GameTestHelper t,HandEntity actor,BlockPos start,int flights,int steps) {
+    static List<BlockPos> tower(GameTestHelper t,HandEntity actor,BlockPos start,int flights,int steps) {
         // The tower is above the meadow template. Each test needs a clear
         // shaft even if a previous batch left blocks in this column.
         var level=t.getLevel();
@@ -114,7 +122,7 @@ public final class Spatial140Tests {
         return all;
     }
 
-    private static void follows(GameTestHelper t,Path path,List<BlockPos> cells,boolean reverse) {
+    static void follows(GameTestHelper t,Path path,List<BlockPos> cells,boolean reverse) {
         int last=cells.size()-1;
         t.assertTrue(path!=null && path.canReach() && path.getNodeCount()==cells.size()
                 && path.getTarget().equals(cells.get(reverse?0:last)),"Expected "+last+" steps, got "+path);
@@ -165,6 +173,7 @@ public final class Spatial140Tests {
     public static void collapsedBridgeReplansThroughThreeCompletedLegs(GameTestHelper t) {
         var start=t.absolutePos(new BlockPos(2,1,1)).atY(116);
         var end=start.east(9);
+        clearSpan(t,start,end);
         var actor=courier(t);
         var up=new ArrayList<BlockPos>();
         var across=new ArrayList<BlockPos>();
@@ -203,6 +212,7 @@ public final class Spatial140Tests {
     public static void sameDestinationKeepsTwoDistinctWalks(GameTestHelper t) {
         var start=t.absolutePos(new BlockPos(2,1,2)).atY(122);
         var end=start.east(7);
+        clearSpan(t,start,end);
         var actor=courier(t);
         var direct=new ArrayList<BlockPos>();
         var other=new ArrayList<BlockPos>();

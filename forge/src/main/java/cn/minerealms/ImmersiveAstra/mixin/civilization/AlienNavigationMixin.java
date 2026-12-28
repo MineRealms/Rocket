@@ -15,6 +15,8 @@ abstract class AlienNavigationMixin {
     @Inject(method = {"createNavigation", "m_6037_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void astra$residentNavigation(Level level, CallbackInfoReturnable<PathNavigation> callback) {
         var mob = (Mob) (Object) this;
-        if (mob instanceof ResidentBehavior.Resident) callback.setReturnValue(new NpcGroundNavigation(mob, level));
+        if (mob instanceof ResidentBehavior.Resident) callback.setReturnValue(new NpcGroundNavigation(mob,level,null,
+                level instanceof net.minecraft.server.level.ServerLevel server && !level.dimension().equals(Level.OVERWORLD)
+                        ? eyes->cn.minerealms.ImmersiveAstra.environment.CrewPort.walkAir(server,eyes,mob) : null));
     }
 }

@@ -73,14 +73,37 @@ final class NpcHypotheses {
         rank(rule,all,now);
     }
 
-    static boolean propose(CompoundTag rule,CompoundTag hint,long now,boolean taught) {
+    // Asked face to face. Offer the strongest unfamiliar first-hand explanation,
+    // even if the top two already appear in the listener's own forecast.
+    static String other(CompoundTag rule,CompoundTag pending,long now) {
+        if (rule.getInt("Weight")<2 || !live(rule,now)) return "";
+        var all=branches(rule);
+        String best="";
+        int weight=1;
+        long latest=Long.MIN_VALUE;
+        for (var name:all.getAllKeys()) {
+            if (!NpcCasebook.eligible(name) || name.equals(pending.getString("Next"))
+                    || name.equals(pending.getString("Alternative"))) continue;
+            var row=all.getCompound(name);
+            int n=row.getInt("Weight");
+            long time=row.getLong("Time");
+            if (!live(row,now) || n<2 || n<weight || n==weight && (time<latest
+                    || time==latest && name.compareTo(best)>=0)) continue;
+            best=name;
+            weight=n;
+            latest=time;
+        }
+        return best;
+    }
+
+    static boolean propose(CompoundTag rule,CompoundTag hint,long now) {
         // Filter expired branches locally without mutating anyone else's journal.
         if (rule.getInt("Weight")<2 || !live(rule,now)) return false;
         var recent=new CompoundTag();
         rank(recent,branches(rule),now);
         if (recent.getInt("Weight")<2 || !NpcCasebook.eligible(recent.getString("Next"))) return false;
         hint.putString("Next",recent.getString("Next"));
-        if (!taught && NpcCasebook.eligible(recent.getString("Alternative")))
+        if (NpcCasebook.eligible(recent.getString("Alternative")))
             hint.putString("Alternative",recent.getString("Alternative"));
         return true;
     }

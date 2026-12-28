@@ -133,6 +133,7 @@ final class FactoryReview {
             if (stage.isEmpty()) continue;
             text.add((task.getBoolean("Active")?"正在":"上次")+stage+" · "+CrewOrders.describe(task));
             if (task.contains("Reason")) text.add("最近调查  "+task.getString("Reason"));
+            if (task.contains("Investigation")) text.add(task.getString("Investigation"));
             if (task.contains("Alternatives")) text.add(task.getString("Alternatives"));
             if (task.contains("SupplyChain")) text.add("最近核查 "+task.getString("SupplyChain"));
             if (task.contains("Apprentice")) text.add("现场带教 "+task.getString("Apprentice"));
@@ -158,6 +159,7 @@ final class FactoryReview {
         for (var value:book.getCompound("Office").getList("Rules",10)) {
             var r=(CompoundTag)value;
             if (r.contains("Shift")) text.add("交接 "+r.getString("Shift"));
+            if (r.contains("Investigation")) text.add(r.getString("Investigation"));
             if (r.contains("SourceChoice")) text.add("补料取舍 "+r.getString("SourceChoice"));
             if (r.contains("DeliveryTime")) text.add("补货提前量 "+horizon(r)+" 刻，预计缺口 "+r.getInt("Forecast")+" "+r.getString("Note"));
         }

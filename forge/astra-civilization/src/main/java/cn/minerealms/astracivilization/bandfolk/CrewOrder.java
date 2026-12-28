@@ -190,6 +190,11 @@ final class CrewOrder {
     }
 
     Container box(String key) {
+        var mark=book.getCompound(key);
+        if (mark.hasUUID("Issuer") && !band.canManage(mark.getUUID("Issuer"))) {
+            pause(key+" 的登记人已失去权限，原单和随身物资保留");
+            return null;
+        }
         if (!reach(key)) return null;
         var pos = site(key);
         var inventory = HandStorage.forOrder(level, band, pos);
@@ -217,12 +222,27 @@ final class CrewOrder {
 
     int reserve(String key, ItemStack sample) {
         int protectedStock=Math.max(reserve(book,key,sample),DockPermit.reserve(this,key,sample));
-        if (key.equals(job.getString("ProtectedSource")) && same(product,sample))
+        // Several labels may point at one physical barrel. Changing the label
+        // cannot release protected stock or duplicate a production source.
+        var site=book.getCompound(key);
+        if (site.contains("At") && (book.contains("Keep") || job.contains("ProtectedSource"))) {
+            for (var alias:List.of("仓库","仓库2","仓库3","原料箱",Workshop.BOX,"交付箱","成品仓","备件箱","工具箱")) {
+                if (alias.equals(key) || !sameSite(site,book.getCompound(alias))) continue;
+                protectedStock=Math.max(protectedStock,reserve(book,alias,sample));
+            }
+        }
+        String origin=job.getString("ProtectedSource");
+        if ((key.equals(origin) || sameSite(site,book.getCompound(origin))) && same(product,sample))
             protectedStock=Math.max(protectedStock,job.getInt("ProtectedQuantity"));
         if (!job.contains("Depot")) return protectedStock;
         if (job.contains("Line") && key.equals(LineOrders.BOX)) protectedStock=Math.max(protectedStock,reserve(book,"仓库",sample));
         else if (!key.equals("仓库")) return protectedStock;
         return Math.max(protectedStock,PlanetSupply.keep(book,job,sample));
+    }
+
+    static boolean sameSite(CompoundTag a,CompoundTag b) {
+        return a.contains("At",4) && b.contains("At",4) && a.contains("World",8)
+                && a.getLong("At")==b.getLong("At") && a.getString("World").equals(b.getString("World"));
     }
 
     static int reserve(CompoundTag book,String key,ItemStack sample) {

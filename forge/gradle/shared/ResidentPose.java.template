@@ -50,6 +50,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public boolean shy() { return (cues & SHY)!=0; }
     public boolean reassuring() { return (cues & SOOTHE)!=0; }
     public boolean inConversation() { return (cues & TALK)!=0; }
+    /** The second speaker keeps this role throughout the exchange, including their listening turn. */
+    public boolean respondent() { return inConversation() && (cues&ANSWER)!=0; }
     public boolean listening() { return inConversation() && !speaking; }
     public boolean proposing() { return gesture.equals("PROPOSE") && !scanning() && !inConversation() && !speaking; }
     public boolean doubtful() { return mood.equals("DOUBT"); }
@@ -61,7 +63,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
     public boolean watchful() { return mood.equals("WATCHFUL"); }
     public int conversationAge() {
-        return !inConversation() ? -1 : gestureAge + (speaking==((cues&ANSWER)!=0) ? TURN_TICKS : 0);
+        return !inConversation() ? -1 : gestureAge + (speaking==respondent() ? TURN_TICKS : 0);
     }
     public boolean hasBearing() { return inConversation() && (cues>>>10)>0 && (cues>>>10)<=32; }
     public float partnerYaw() {
@@ -186,12 +188,17 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
 
     public static ResidentPose read(LivingEntity who) {
-        return readForAnimation(who,false);
+        return readForAnimation(who,0);
+    }
+
+    /** Stagger distant actors over four ticks. A fresh update is always visible immediately. */
+    public static int coarseTick(int now,int id,int arrival) {
+        return Math.max(arrival,now-((now+id)&3));
     }
 
     // A distant model or a HUD read must not pay for sampling the outgoing
     // near-field face and body whenever the server updates the public pose.
-    static ResidentPose readForAnimation(LivingEntity who, boolean near) {
+    static ResidentPose readForAnimation(LivingEntity who,int detail) {
         if (!who.level().isClientSide) {
             if (!(who instanceof PathfinderMob actor) || residents==null) return CALM;
             var mind=residents.apply(actor);
@@ -203,7 +210,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         }
         var entry=Client.states.get(who);
         if (entry==null || entry.owner.get()!=who) return CALM;
-        if (near) entry.lastNear=who.tickCount;
+        if (detail==1) return entry.sample(coarseTick(who.tickCount,who.getId(),entry.tick));
+        if (detail==2) entry.lastNear=who.tickCount;
         return entry.sample(who.tickCount);
     }
 
@@ -304,7 +312,9 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         var book=s.expressionBook();
         long now=self.level().getGameTime();
         String mood=NpcExpression.visibleMood(self,s,book,now);
-        int style=s.reserved()?0:book.getInt("Sociability")>=65 || s.veteran()?2:1;
+        // Use the same learned sociability as visits and conversation. Send only its public style.
+        int sociable=s.character.sociable();
+        int style=sociable<40?0:sociable>=65 || s.veteran()?2:1;
         int power=NpcExpression.power(book,mood,now,style);
         int cues=NpcExpression.cues(self,s,book,now,mood,style);
         int turn="TURN".equals(s.visibleGesture)?NpcConversation.turn(s,now):0;

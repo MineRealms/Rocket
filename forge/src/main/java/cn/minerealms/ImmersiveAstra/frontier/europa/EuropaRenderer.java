@@ -143,7 +143,8 @@ public final class EuropaRenderer<T extends Mob> extends MobRenderer<T, EuropaRe
                 float phase = age * .16f + (mob.getUUID().hashCode() & 31);
                 float pulse = acting.near() ? Mth.sin(phase) * .045f
                         + Mth.sin(phase * 3) * .087f * acting.tension() : 0;
-                float lift = pulse + .095f * acting.spread() + .032f*acting.accent();
+                float lift = pulse + .095f * acting.spread() + .032f*acting.accent()
+                        + .104f*acting.intake() - .069f*acting.acknowledge();
                 var bell = face.getChild("bell");
                 bell.xScale = bell.zScale = 1 + lift;
                 bell.yScale = 1 - .64f * lift;

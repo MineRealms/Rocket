@@ -379,6 +379,10 @@ final class HandBrain {
             cn.minerealms.astracivilization.storage.NpcDeliberation.consider(hand,"等补给","附近没有可取用的食物，请补充口粮。",true);
             return;
         }
+        if (order == Order.WORK && OfficeRelief.approach(level,hand,band)) {
+            stopScavenging();
+            return;
+        }
         if (order == Order.WORK && StockInquiry.visit(level,band,hand)) {
             stopScavenging();
             return;

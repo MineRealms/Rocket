@@ -145,6 +145,7 @@ final class NpcWorkshop {
             if (carried > 0) commitment = new Need(order.need.item(), Math.min(carried, order.need.count()));
         }
         inspections = 0;
+        memory.startOrder();
         solo = false;
         delivering = false;
         failure = Reason.NONE;
@@ -202,7 +203,9 @@ final class NpcWorkshop {
         if (inspecting != null) {
             if (now < nextSourceCheck) return Result.WORKING;
             nextSourceCheck = now + 3;
-            if (!level.hasChunkAt(inspecting) || !boundary.test(inspecting) || !mob.isWithinRestriction(inspecting))
+            if (!NpcSpatial.loaded(level,mob.blockPosition(),inspecting))
+                return retry(inspecting, now, Reason.UNLOADED);
+            if (!boundary.test(inspecting) || !mob.isWithinRestriction(inspecting))
                 return retry(inspecting, now, Reason.DENIED);
             if (!NpcStoragePath.canReachFrom(level, mob, inspecting, mob.getEyePosition())) {
                 if (now >= travelUntil) return retry(inspecting, now, Reason.TIMEOUT);
@@ -237,10 +240,14 @@ final class NpcWorkshop {
         }
         // Preserve the initial joinery request. Before requesting missing raw stock,
         // walk around obstructions instead of waiting at the same blind spot.
-        if (step instanceof Request && manufacture && state.unseenStore() != null && inspections < MAX_INSPECTIONS) {
+        var inquiry = step instanceof Request request && manufacture && !state.unseenStores().isEmpty()
+                && inspections < MAX_INSPECTIONS ? memory.investigate(mob,state,request.need().item()) : null;
+        if (inquiry != null) {
             order.input = null;
-            inspecting = state.unseenStore();
-            NpcReasoning.plan(mob,"查仓",inspecting,"绕到"+inspecting.toShortString()+"查证存货，再决定是否求助",2);
+            inspecting = inquiry.site();
+            String why = inquiry.recalled() ? "先去以前取过这种材料的仓库" : "绕到";
+            NpcReasoning.plan(mob,"查仓",inspecting,why+inspecting.toShortString()+"查证存货，再决定是否求助",
+                    state.unseenStores().size()+1);
             if (mind != null) mind.depart(inspecting);
             inspections++;
             task.action(NpcTask.Action.INSPECT);
@@ -344,7 +351,8 @@ final class NpcWorkshop {
         nextSourceCheck = now + 5;
         if (now >= travelUntil) return retry(pos, now, Reason.TIMEOUT);
         if (!fits(bag, need)) return blocked(Reason.FULL);
-        if (!level.hasChunkAt(pos) || !boundary.test(pos) || !mob.isWithinRestriction(pos))
+        if (!NpcSpatial.loaded(level,mob.blockPosition(),pos)) return retry(pos, now, Reason.UNLOADED);
+        if (!boundary.test(pos) || !mob.isWithinRestriction(pos))
             return retry(pos, now, Reason.DENIED);
         boolean visible = drop == null ? NpcStoragePath.canReachFrom(level, mob, pos, mob.getEyePosition())
                 : mob.hasLineOfSight(drop);
@@ -377,6 +385,7 @@ final class NpcWorkshop {
         if (available - left != need.count()) return blocked(Reason.RESULT_MISMATCH);
         put(bag, need);
         if (count(bag, need.item()) - before != need.count()) return blocked(Reason.RESULT_MISMATCH);
+        if (drop == null) memory.collected(mob,pos,need.item());
         experience.finish(true);
         NpcReasoning.verified(mob,"查仓",pos);
         if (mind != null) mind.arrive(true);

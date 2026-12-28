@@ -77,6 +77,9 @@ public final class HandJobs {
     UUID buildId;
     LinePlan layout;
     long dispatchAfter, nextPowerScan;
+    // A short invitation to meet, never a second owner of the manifest.
+    UUID reliefFor;
+    long reliefUntil;
     int routeTicks;
     BlockPos routeTarget;
     void releaseFreight(HandEntity hand) {

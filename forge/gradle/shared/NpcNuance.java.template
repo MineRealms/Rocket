@@ -56,7 +56,8 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         return (clock + seed%137) % (121+((seed>>>11)&31));
     }
 
-    static Motion motion(ResidentPose p, int seed, float partial, float clock, NpcGaze.Voice voice) {
+    static Motion motion(ResidentPose p, int seed, float partial, float clock,
+                         NpcGaze.Voice voice, NpcGaze.Response response) {
         float dt = p.transitionAge()+partial;
         var last = p.previousGaze();
         if (last!=null && dt==0) return last.motion();
@@ -270,6 +271,16 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 open += .27f*stretch;
                 lift += .31f*stretch;
             }
+        }
+        // The chin dips in the speaker's pause. Keep the intake continuous
+        // when the listener takes over, even though the gesture clock resets.
+        if (response!=NpcGaze.Response.STILL) {
+            float nod=response.nod(), breath=response.inhale();
+            pitch += .18f*nod - .096f*breath;
+            lift += .43f*breath - .09f*nod;
+            lean += .04f*nod - .047f*breath;
+            open += .11f*breath;
+            roll += side*.04f*(nod-breath);
         }
         if (last!=null && !p.scanning() && !paired && (p.prior()&(ResidentPose.SCAN<<15))!=0) {
             // Only someone who saw the alarm sees the breath held and released.

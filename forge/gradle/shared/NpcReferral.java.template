@@ -108,14 +108,28 @@ final class NpcReferral {
     }
 
     static double cost(NpcSocial client,NpcSocial courier,String task) {
-        if (!client.expressionBook().contains(TIP) || client==courier || !(task.equals("联产备料")
+        if (client.speaker()==courier.speaker() || !(task.equals("联产备料")
                 || task.equals("协作补缺") || task.equals("HAUL") || task.equals("SUPPLY")
                 || task.equals("DELIVER"))) return 0;
-        var tip=client.expressionBook().getCompound(TIP);
+        var book=client.expressionBook();
+        if (!book.contains(TIP) && !book.hasUUID("LastCourier")) return 0;
         long now=client.speaker().level().getGameTime();
+        UUID worker=courier.speaker().getUUID();
+        if (client.speaker().level()!=courier.speaker().level() || !willing(client,worker)) return 0;
+        var direct=bond(client,worker).getCompound(DIRECT);
+        if (direct.getInt("Count")>=2 && current(direct,client,now,14*DAY)
+                && worker.equals(direct.getUUID("Worker")) && current(direct,courier,now,14*DAY)
+                && client.friend(worker) && willing(courier,client.speaker().getUUID())) {
+            // A cautious resident leans more on reliable people they have actually worked with.
+            double caution=Mth.clamp(book.getInt("Caution")+book.getInt("Guarded"),0,100)/100.;
+            return -(.55+.12*Math.min(5,direct.getInt("Count"))+.35*caution)
+                    *(1-(now-direct.getLong("When"))/(14.*DAY));
+        }
+        if (!book.contains(TIP)) return 0;
+        var tip=book.getCompound(TIP);
         if (!tip.hasUUID("Adviser") || !current(tip,client,now,3*DAY)
-                || !tip.getUUID("Worker").equals(courier.speaker().getUUID())
-                || !current(tip,courier,now,3*DAY) || !willing(client,courier.speaker().getUUID())) return 0;
+                || !tip.getUUID("Worker").equals(worker)
+                || !current(tip,courier,now,3*DAY)) return 0;
         UUID adviser=tip.getUUID("Adviser");
         if (!client.friend(adviser) || !willing(client,adviser)) return 0;
         return -.45-.1*grade(client,adviser,now);
@@ -125,6 +139,12 @@ final class NpcReferral {
         var d=client.expressionBook();
         long now=client.speaker().level().getGameTime();
         if (current(d.getCompound(TIP),client,now,3*DAY)) return "，有朋友推荐了搬运搭档，等亲自合作确认";
+        if (d.hasUUID("LastCourier")) {
+            var id=d.getUUID("LastCourier");
+            var witness=bond(client,id).getCompound(DIRECT);
+            if (witness.getInt("Count")>=2 && current(witness,client,now,14*DAY) && client.friend(id)
+                    && willing(client,id)) return "，记得有位朋友当面交付过"+witness.getInt("Count")+"批货，搬运时愿意再找他";
+        }
         if (!d.contains("ReferralReviewed") || now<d.getLong("ReferralReviewed")
                 || now-d.getLong("ReferralReviewed")>=3*DAY) return "";
         return d.getBoolean("ReferralWorked")?"，朋友推荐的搬运搭档如约交付":"，推荐的搭档没能交付，下次会谨慎些";

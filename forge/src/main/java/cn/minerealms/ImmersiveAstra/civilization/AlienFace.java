@@ -155,7 +155,8 @@ public final class AlienFace {
             worry = Math.max(worry, frame.focus() * .35f);
         }
         closed = frame.blink();
-        speaking = Math.max(frame.speech(), Math.max(frame.yawn(), .56f * frame.sigh()));
+        boolean talking = frame.pose().inConversation() || frame.pose().speaking();
+        speaking = talking ? frame.speech() : Math.max(frame.yawn(), .56f * frame.sigh());
         dx = frame.gazeX();
         dy = frame.gazeY();
         var n = frame.nuance();
@@ -173,7 +174,13 @@ public final class AlienFace {
         wide = Mth.clamp(wide + .26f*gaze.brow(),0,1);
         soft = Math.max(soft,.42f*gaze.warmth());
         pinch = Mth.clamp(pinch + .18f*gaze.tension() - .13f*gaze.lift(),0,1);
-        if (!machine) speaking = Math.max(speaking,.6f*gaze.jaw());
+        if (!machine && !talking) speaking = Math.max(speaking,.6f*gaze.jaw());
+        var response = gaze.response();
+        if (!machine) {
+            soft = Math.max(soft,.65f*response.cheek());
+            worry = Math.max(worry,.47f*response.press());
+            pinch = Mth.clamp(pinch+.22f*response.press()-.13f*response.inhale(),0,1);
+        }
         if (machine && near()) {
             // A focus motor sweeps to the next notch and settles there.
             // Stagger reads per device. Short power dips replace facial tics.
@@ -181,9 +188,12 @@ public final class AlienFace {
             float step = ((age + (mob.getUUID().hashCode()&31)) % period) / period;
             float read = Mth.clamp(1 - Math.abs(step-.42f)*4,0,1);
             float load = Math.max(frame.focus(),Math.max(frame.tension(),Math.abs(n.study())));
-            alert = Math.max(alert,load*read);
+            // A receiving unit briefly narrows its aperture, then widens it
+            // before transmitting. The housing never takes an organic breath.
+            alert = Math.max(alert,Math.max(load*read,.86f*response.nod()));
             // The focus motor briefly narrows, then opens when the alarm clears.
-            pinch = Mth.clamp(pinch - .61f*motion.open() - .15f*motion.exhale(),0,1);
+            pinch = Mth.clamp(pinch - .61f*motion.open() - .15f*motion.exhale()
+                    + .44f*response.nod() - .27f*response.inhale(),0,1);
             closed = Math.max(closed,.31f*read*(.25f+.75f*load));
             dx = Mth.clamp(dx + .27f*load*(read-.5f) - .14f*gaze.follow(),-1,1);
         }
@@ -230,6 +240,8 @@ public final class AlienFace {
 
     public float tension() { return wide + wrath + pinch + .28f * alert + .16f*frame.nuance().resolve(); }
     public float speech() { return speaking; }
+    public float intake() { return frame.attention().response().inhale(); }
+    public float acknowledge() { return frame.attention().response().nod(); }
     public float gaze() { return dx; }
     /** Asymmetry for paired appendages. The eyes orient before the feelers,
      * fins and gills; the leading side then yields to the approaching torso. */
@@ -280,9 +292,13 @@ public final class AlienFace {
                 pair(2, .94f, 4.2f, 1.9f, 1.5f);
                 mouth(2.19f, 4, 1.7f, .38f, true);
                 if (near() && closed < .5f) {
-                    float glow = .68f + .3f * joy - .38f * droop;
-                    pixel(-3.38f, 1.6f, 4, .54f, .39f, glow);
-                    pixel(3.38f, 1.6f, 4, .54f, .39f, glow);
+                    // The near cheek lights first while listening, then both
+                    // contract with the bell before a reply.
+                    float glow = .68f + .3f * joy - .38f * droop + .28f*acknowledge();
+                    for (int s=-1;s<=1;s+=2) {
+                        float shade = Mth.clamp(glow+s*.21f*orient()-.33f*intake(),.18f,1);
+                        pixel(s*3.38f,1.6f,4,.54f+.22f*acknowledge(),.39f+.24f*intake(),shade);
+                    }
                 }
             }
             case MARS -> {
@@ -304,7 +320,7 @@ public final class AlienFace {
             case VENUS -> {
                 base(0, -4.5f, 4.75f, 9, 2);
                 pair(2.3f, -4.5f, 4.75f, 2.6f, 1);
-                pixel(0, -4.5f, 4.79f, .4f, 2, .65f + speaking * .35f);
+                pixel(0, -4.5f, 4.79f, .4f+.23f*intake(), 2-.64f*acknowledge(), .65f + speaking * .35f);
             }
             case WARDEN -> scanner(-3.5f, 6, 5, 2);
             case SENTRY -> scanner(-2, 3.5f, 11, 2);
@@ -409,6 +425,7 @@ public final class AlienFace {
             // two outer shutters take turns sampling, never forming a smile.
             float lock = side==0 ? 1 : 1 - .36f*alert*(1+side*dx);
             lock *= 1 - .49f*frame.attention().convergence()*Math.abs(side);
+            lock = Mth.clamp(lock+.18f*intake()-.36f*acknowledge()*Math.abs(side),.1f,1);
             float aperture = h * Mth.clamp(lid*lock+.14f*speaking,side==0 && closed<1 ? .45f : .12f,1.15f);
             pixel(x,y,z,w,aperture,.55f+.38f*lock);
             if (aperture>.38f) {
@@ -440,14 +457,17 @@ public final class AlienFace {
 
     private void mouth(float y, float z, float width, float stroke, boolean dark) {
         var n = frame.nuance();
-        float open = Math.max(.78f * wide * (1-.64f*n.resolve()), speaking);
+        float press=frame.attention().response().press();
+        float open = frame.pose().inConversation() || frame.pose().speaking() ? speaking
+                : Math.max(.78f * wide * (1-.64f*n.resolve()), speaking);
+        stroke *= 1-.3f*press*(1-open);
         y += .12f*n.tremor();
         float bend = joy * -.5f + (droop + pinch + wrath * .7f) * .46f - bashful * .25f;
         float crooked = skew * .22f + bashful * .18f;
         float gratitude = frame.grief()*frame.warmth()*n.side()*(.76f+1.25f*n.gratitude());
         float ink = dark ? .23f : .73f;
         float round = frame.speech()>0 ? frame.attention().voice().round() : 0;
-        float w = width * (1 - open * .24f - .22f * Math.abs(skew) - .19f*round);
+        float w = width * (1 - open * .24f - .22f * Math.abs(skew) - .19f*round + .12f*press);
         float u = style == Style.CANOPY ? 13.5f / 128 : style.u;
         float v = style == Style.CANOPY ? 9.5f / 64 : style.v;
         quad(0, y, z + .04f, w * .62f, stroke + open * .8f + frame.yawn() * .23f, u, v, ink);
@@ -470,7 +490,7 @@ public final class AlienFace {
         float aperture = (1 - shutter) * (1 - .45f * droop - .65f * pinch - .4f * wrath + .15f * wide);
         float gy = y + dy * h * .12f;
         float cx = dx * w * .26f;
-        float bright = .24f + aperture * .54f + .12f * speaking;
+        float bright = .24f + aperture * .54f + .12f * speaking + .22f*acknowledge() - .14f*intake();
         float angle = h * .21f * (worry + joy - wrath);
         float band = Math.max(.19f, h * .23f);
         for (int side = -1; side <= 1; side += 2) {
@@ -484,7 +504,7 @@ public final class AlienFace {
             // A narrow rangefinder on alert, a wider, stable band after a
             // successful check. Retain its own lens rather than drawing eyes.
             float width = w*Mth.clamp(.23f - .09f*alert + .13f*frame.nuance().release()
-                    + .095f*frame.attention().motion().exhale() + .09f*accent()
+                    + .095f*frame.attention().motion().exhale() + .09f*accent() + .15f*intake() - .1f*acknowledge()
                     - .14f*frame.attention().convergence() + .055f*frame.attention().warmth(),.07f,.46f);
             float height = h*.76f*aperture;
             pixel(cx,gy,z+.04f,width,height,.96f);

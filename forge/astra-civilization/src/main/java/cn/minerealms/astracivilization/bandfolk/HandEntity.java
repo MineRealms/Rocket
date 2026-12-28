@@ -316,9 +316,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override protected PathNavigation createNavigation(Level level) {
-        return net.minecraftforge.fml.ModList.get().isLoaded("gtceu")
-                ? new NpcGroundNavigation(this, level, LineGT::isPipe)
-                : new NpcGroundNavigation(this, level);
+        var mods=net.minecraftforge.fml.ModList.get();
+        return new NpcGroundNavigation(this,level,mods.isLoaded("gtceu")?LineGT::isPipe:null,
+                level instanceof ServerLevel server && !level.dimension().equals(Level.OVERWORLD)
+                        && mods.isLoaded("immersiveastra")
+                        ? eyes->CrewSpace.call("walkAir",server,eyes,this,null).getBoolean("Safe") : null);
     }
 
     boolean swimFollowing() { return waterNavigation != null && navigation == waterNavigation; }

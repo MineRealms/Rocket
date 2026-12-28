@@ -128,9 +128,11 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
                 var hand = mob.getMainArm() == HumanoidArm.RIGHT ? rightArm : leftArm;
                 hand.xRot -= attackTime * 1.8f;
                 acting.apply(mob, age, head, body, rightArm, leftArm, attackTime > 0 || AlienFace.busy(mob));
-                if (head.hasChild("antenna")) head.getChild("antenna").zRot = .36f * acting.spread();
+                if (head.hasChild("antenna")) head.getChild("antenna").zRot =
+                        .36f*acting.spread() + .14f*acting.orient() - .19f*acting.acknowledge();
                 if (head.hasChild("respirator"))
-                    head.getChild("respirator").y = acting.active() ? -.75f + .25f * acting.speech() : -1;
+                    head.getChild("respirator").y = acting.active() ?
+                            -.75f + .25f*acting.speech() - .19f*acting.intake() : -1;
             } else if (!root.hasChild("tail")) {
                 acting.apply(mob, age, head, null, null, null, true);
             }

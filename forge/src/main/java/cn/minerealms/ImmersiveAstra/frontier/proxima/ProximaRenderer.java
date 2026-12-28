@@ -170,24 +170,27 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
             float orient = acting.orient();
             float accent = acting.accent();
             if (feeler != null) {
-                float sweep = .37f * open + .045f * breath + .073f*accent;
+                float sweep = .37f * open + .045f * breath + .073f*accent
+                        + .21f*acting.intake() - .13f*acting.acknowledge();
                 float turn = .16f * acting.gaze() + .12f * orient;
                 feeler.zRot = -sweep + turn;
                 otherFeeler.zRot = sweep + turn;
-                float bend = .28f * acting.tension() - .25f * open;
+                float bend = .28f * acting.tension() - .25f * open + .24f*acting.acknowledge();
                 feeler.xRot = bend + .115f*orient;
                 otherFeeler.xRot = bend - .115f*orient;
                 jaw.yRot = .16f * acting.speech() + .1f * acting.tension();
                 otherJaw.yRot = -jaw.yRot;
             } else if (cap != null) {
-                float unfurl = .14f * open + .018f * breath + .021f*accent;
+                float unfurl = .14f * open + .018f * breath + .021f*accent
+                        + .08f*acting.intake() - .061f*acting.acknowledge();
                 cap.zRot = .054f*orient;
                 cap.xScale = cap.zScale = 1 + unfurl;
                 cap.yScale = 1 - .58f * unfurl;
                 cap.y = -8 + Math.max(0, -.64f * open);
             } else {
                 crest.zRot = acting.gaze() * .075f + .064f*orient;
-                crest.xRot = -.12f * open + .016f * breath - .046f*accent;
+                crest.xRot = -.12f * open + .016f * breath - .046f*accent
+                        + .17f*acting.acknowledge() - .14f*acting.intake();
             }
         }
     }

@@ -30,14 +30,26 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     final NpcItinerary itinerary = new NpcItinerary();
 
     private final @Nullable Predicate<Block> avoid;
+    private final @Nullable Predicate<BlockPos> air;
 
     public NpcGroundNavigation(Mob mob, Level level) {
         this(mob, level, null);
     }
 
     public NpcGroundNavigation(Mob mob, Level level, @Nullable Predicate<Block> avoid) {
+        this(mob,level,avoid,null);
+    }
+
+    public NpcGroundNavigation(Mob mob,Level level,@Nullable Predicate<Block> avoid,@Nullable Predicate<BlockPos> air) {
         super(mob, level);
         this.avoid = avoid;
+        this.air = air;
+    }
+
+    boolean breathable(BlockPos feet,double floor) {
+        if (air==null || level.isClientSide) return true;
+        var eyes=feet.atY(net.minecraft.util.Mth.floor(floor+mob.getEyeHeight()));
+        return level.hasChunkAt(eyes) && air.test(eyes);
     }
 
     public boolean readyForWorkPath() {
@@ -51,9 +63,10 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     }
 
     @Nullable Path workPath(Set<BlockPos> destinations, boolean extended, @Nullable BlockPos target) {
-        boolean room = target!=null && NpcRooms.known(mob);
-        var back = room ? learnedPath(target, destinations) : spatial.reverse(mob, destinations, avoid);
-        if (back == null) back = room ? spatial.reverse(mob, destinations, avoid) : learnedPath(target, destinations);
+        // Compare whole known approaches before committing to yesterday's
+        // last return. The ordinary local search is still the fallback.
+        var back = learnedPath(target,destinations,true);
+        if (back==null) back=spatial.reverse(mob,destinations,avoid);
         if (back != null) return back;
         // Ordinary errands must allow the worker back out. Keep rescue and
         // combat on vanilla's directional search, and keep its node budget.
@@ -77,34 +90,38 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
 
     public @Nullable Path returnPath(Set<BlockPos> destinations) {
         var recent = spatial.reverse(mob, destinations, avoid);
-        return recent != null ? recent : learnedPath(null, destinations);
+        return recent != null ? recent : learnedPath(null, destinations,true);
     }
 
     public @Nullable Path learnedPath(@Nullable BlockPos target, Set<BlockPos> sites) {
+        return learnedPath(target,sites,false);
+    }
+
+    private @Nullable Path learnedPath(@Nullable BlockPos target,Set<BlockPos> sites,boolean city) {
         if (!(mob instanceof PathfinderMob actor) || !mob.onGround() || sites.isEmpty() || level.isClientSide) return null;
         var resident = ResidentPose.resident(actor);
         if (resident == null || resident.lessons() == null) return null;
         var lessons = resident.lessons();
-        if (NpcRooms.known(mob)) {
-            var viaRoom=NpcItinerary.connect(actor,lessons.journal(false),target,sites,avoid,spatial);
+        if (city || NpcRooms.known(mob)) {
+            var viaRoom=NpcItinerary.connect(actor,lessons.journal(false),target,sites,avoid,spatial,city);
             if (viaRoom!=null) return viaRoom;
             return lessons.remembered(this,target,sites);
         }
         var direct = lessons.remembered(this, target, sites);
         if (direct != null) return direct;
-        return NpcItinerary.connect(actor, lessons.journal(false), target, sites, avoid, spatial);
+        return NpcItinerary.connect(actor, lessons.journal(false), target, sites, avoid, spatial,false);
     }
 
     public @Nullable Path escapeRoom(LivingEntity danger,Predicate<BlockPos> allowed) {
         if (level.isClientSide || !(mob instanceof PathfinderMob actor) || !NpcPassages.walker(mob)
-                || danger.level()!=level) return null;
+                || danger.level()!=level || !NpcPassages.available(level,true)) return null;
         var exits=new java.util.LinkedHashSet<BlockPos>();
-        var plan=NpcRooms.plan(actor,null,exits,danger,allowed);
-        if (plan==null && level.getGameTime()>=nextSurvey) {
+        var plan=NpcRooms.plan(actor,null,exits,danger,allowed,true);
+        if ((plan==null || !plan.floors.containsKey(NpcSpatial.feet(mob))) && level.getGameTime()>=nextSurvey) {
             nextSurvey=level.getGameTime()+80;
-            if (NpcRooms.survey(actor,null,false)) plan=NpcRooms.plan(actor,null,exits,danger,allowed);
+            if (NpcRooms.survey(actor,null,false)) plan=NpcRooms.plan(actor,null,exits,danger,allowed,true);
         }
-        return plan==null ? null : NpcPassages.connect(mob,java.util.List.of(),exits,avoid,spatial,plan);
+        return plan==null ? null : NpcPassages.connect(mob,java.util.List.of(),exits,avoid,spatial,plan,false);
     }
 
     @Nullable Path inspect(CompoundTag form, @Nullable BlockPos target, Set<BlockPos> sites) {
@@ -128,7 +145,10 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         var next = failed.getNextNodePos();
         if (here.equals(next) && failed.getNextNodeIndex()+1 < failed.getNodeCount())
             next = failed.getNode(failed.getNextNodeIndex()+1).asBlockPos();
-        if (!here.equals(next) && here.closerThan(next,2.5)) spatial.avoid(level, here, next, 35);
+        if (!here.equals(next) && here.closerThan(next,2.5)) {
+            spatial.avoid(level, here, next, 35);
+            NpcPassages.traffic(mob,next,true);
+        }
     }
 
     @Override protected PathFinder createPathFinder(int maxNodes) {
@@ -164,7 +184,10 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                     if (roundTrip && !mob.isWithinRestriction(destination) && mob.isWithinRestriction(origin)) continue;
                     if (roundTrip && (spatial.avoids(NpcGroundNavigation.this.level, destination, origin)
                             || NpcSpatial.hazard(level.getBlockState(destination))
+                            || NpcSpatial.hazard(level.getBlockState(destination.above()))
+                            || air!=null && !breathable(destination,getFloorLevel(destination))
                             || NpcSpatial.hazard(level.getBlockState(destination.below())))) continue;
+                    if (roundTrip) candidate.costMalus=Math.max(candidate.costMalus,NpcPassages.delay(mob,destination)*.1f);
                     neighbors[accepted++] = candidate;
                 }
                 return accepted;
@@ -271,6 +294,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         if (!level.hasChunkAt(next) || !level.getWorldBorder().isWithinBounds(next)
                 || mob.isWithinRestriction(from) && !mob.isWithinRestriction(next)) return true;
         var floor = level.getBlockState(next.below());
+        if (air!=null && !breathable(next,WalkNodeEvaluator.getFloorLevel(level,next))) return true;
         var lower = level.getBlockState(next);
         var upper = level.getBlockState(next.above());
         if (!lower.getFluidState().isEmpty() && !NpcSpatial.hazard(lower)) return false;
@@ -311,7 +335,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                 var resident = ResidentPose.resident(actor);
                 if (resident != null && resident.lessons() != null) {
                     replacement = NpcItinerary.connect(actor, resident.lessons().journal(false), null,
-                            Set.of(path.getTarget()), avoid, spatial);
+                            Set.of(path.getTarget()), avoid, spatial,true);
                 }
             }
         }
@@ -341,6 +365,8 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                 && contact.getX() == lastFooting.getX() && contact.getZ() == lastFooting.getZ()
                 && level.hasChunkAt(lastFooting) && level.isEmptyBlock(lastFooting)) contact = null;
         if (contact != null) {
+            if (!contact.equals(lastFooting) || ((level.getGameTime()+mob.getId())&7)==0)
+                NpcPassages.traffic(mob,contact,false);
             if (lastFooting!=null && !lastFooting.equals(contact) && level.getGameTime()>=nextSurvey
                     && level.hasChunkAt(lastFooting) && level.getBlockState(lastFooting).is(net.minecraft.tags.BlockTags.DOORS)
                     && mob instanceof PathfinderMob actor) {

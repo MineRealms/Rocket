@@ -102,6 +102,47 @@ final class FactoryProcess {
         submit(w,state,lot,p);
     }
 
+    private static final class Tally {
+        final ItemStack sample;
+        int count;
+        Tally(ItemStack sample) {this.sample=sample;}
+    }
+
+    // Scan each authorised container once. Preserve exact metadata and the
+    // original slot order, including items with different capabilities.
+    static void observe(CrewOrder w,net.minecraft.world.Container box,String key,ListTag seen) {
+        var site=w.book.getCompound(key);
+        for (var tag:seen) {
+            String source=((CompoundTag)tag).getString("From");
+            if (CrewOrder.sameSite(site,w.book.getCompound(source))) return;
+        }
+        var index=new java.util.IdentityHashMap<net.minecraft.world.item.Item,java.util.List<Tally>>();
+        var order=new java.util.ArrayList<Tally>();
+        for (int i=0;i<box.getContainerSize();i++) {
+            var item=box.getItem(i);
+            if (item.isEmpty()) continue;
+            var group=index.computeIfAbsent(item.getItem(),unused->new java.util.ArrayList<>());
+            Tally found=null;
+            for (var tally:group) if (CrewOrder.same(item,tally.sample)) {found=tally; break;}
+            if (found==null) {
+                found=new Tally(item);
+                group.add(found);
+                order.add(found);
+            }
+            found.count+=item.getCount();
+        }
+        for (var tally:order) {
+            var item=tally.sample;
+            if (key.equals(Workshop.BOX) && !w.job.getBoolean("Adaptive") && Demand.allowance(w,false,item)==null) continue;
+            int free=tally.count-w.reserve(key,item);
+            if (free<=0) continue;
+            var row=item.copyWithCount(1).save(new CompoundTag());
+            row.putString("From",key);
+            row.putInt("Qty",free);
+            seen.add(row);
+        }
+    }
+
     private static void survey(CrewOrder w,CompoundTag state) {
         String hold=StationWatch.pause(w.band.workOrder,w.level,w.level.getGameTime());
         if (!hold.isEmpty()) { w.pause(hold); return; }
@@ -132,19 +173,7 @@ final class FactoryProcess {
                 return;
             }
             WorkFault.clear(w.job,w.level,FactoryReview.SCAN,at);
-            for (int i=0;i<box.getContainerSize();i++) {
-                var item=box.getItem(i);
-                if (item.isEmpty() || key.equals(Workshop.BOX) && !w.job.getBoolean("Adaptive") && Demand.allowance(w,false,item)==null) continue;
-                boolean duplicate=false;
-                for (int j=0;j<i;j++) if (CrewOrder.same(item,box.getItem(j))) { duplicate=true; break; }
-                if (duplicate) continue;
-                int free=CrewOrder.count(box,item)-w.reserve(key,item);
-                if (free<=0) continue;
-                var row=item.copyWithCount(1).save(new CompoundTag());
-                row.putString("From",key);
-                row.putInt("Qty",free);
-                seen.add(row);
-            }
+            observe(w,box,key,seen);
             state.put("Seen",seen);
             state.putInt("Next",index+1);
             return;

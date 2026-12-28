@@ -147,13 +147,15 @@ final class NpcCharacter {
     }
 
     double consult(NpcSocial peer) {
-        if (question()==null || social.lessons()==null || !social.friend(peer.speaker().getUUID())
-                || social.waryOf(peer.speaker().getUUID())) return 0;
+        if (social.lessons()==null || !social.friend(peer.speaker().getUUID())
+                || social.waryOf(peer.speaker().getUUID()) || social.promises.unreliable(peer.speaker().getUUID())) return 0;
+        double inquiry=NpcCasebook.interest(social,peer.speaker().getUUID());
+        if (question()==null && inquiry==0) return 0;
         // Only the learner's own grades, never an unseen peer's inventory or skills.
-        double weight=social.lessons().mentorWeight(peer.speaker().getUUID(),"Plan",
+        double weight=question()==null?0:social.lessons().mentorWeight(peer.speaker().getUUID(),"Plan",
                 social.expressionBook().getString("SeekingAdvice"));
-        double verified=NpcCasebook.trust(social.speaker(),peer.speaker().getUUID(),question());
-        double ask=weight>1?2+6*(weight-1):0;
+        double verified=question()==null?0:NpcCasebook.trust(social.speaker(),peer.speaker().getUUID(),question());
+        double ask=weight>1?2+6*(weight-1):inquiry;
         if (verified>0) ask+=Math.min(2,verified)+.25*Math.max(0,-confidence(question()));
         if (ask>0) ask-=.25*NpcRecollection.tenacity(social.expressionBook(),social.speaker().level().getGameTime());
         return Mth.clamp(ask,0,6);
@@ -209,7 +211,8 @@ final class NpcCharacter {
                 +NpcRecollection.inclination(d,f,social.speaker().level().getGameTime());
         if (f.hobby.equals(social.life.hobby())) learned+=.25;
         if (f==Field.STUDY && question()!=null) learned+=1+.18*Math.max(0,-confidence(question()));
-        if (f!=Field.AID && f!=Field.POWER && f!=Field.GUARD) learned+=confidence(f)*.18;
+        if (f!=Field.AID && f!=Field.POWER && f!=Field.GUARD)
+            learned+=confidence(f)*.18+NpcRecollection.resolve(d,f);
         if (f!=Field.AID && f!=Field.POWER && overcame(f)) learned+=.35;
         if (f==Field.AID) learned+=.16*social.family.level("获救");
         if (f==Field.STUDY) learned+=.12*social.family.level("授业");
@@ -227,6 +230,7 @@ final class NpcCharacter {
         String quality=care()>=70?"热心":patience()>=70?"耐心":book.getInt("Caution")+book.getInt("Guarded")>=60?"谨慎":"好奇";
         return style+"、"+quality+"，喜欢"+social.life.hobby()
                 +(favorite==null?"":"，"+(strength(favorite)>0?"偏爱":"暂缓")+favorite.label)+resolve()+outlook()
-                +NpcRecollection.summary(book,social.speaker().level().getGameTime())+NpcRecollection.precaution(social);
+                +NpcRecollection.summary(book,social.speaker().level().getGameTime())
+                +NpcRecollection.turningPoint(book)+NpcRecollection.precaution(social);
     }
 }

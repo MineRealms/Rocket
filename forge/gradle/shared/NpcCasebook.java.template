@@ -72,59 +72,63 @@ final class NpcCasebook {
         boolean hit=!observed.isEmpty() && (observed.equals(hint.getString("Next"))
                 || observed.equals(hint.getString("Alternative")));
         if (hint.hasUUID("Tutor")) {
-            var record=d.getCompound("Consulted");
-            String id=hint.getUUID("Tutor").toString();
-            if (record.size()>=6 && !record.contains(id))
-                record.getAllKeys().stream().min(java.util.Comparator.comparingLong(k->record.getCompound(k).getLong("Time")))
-                        .ifPresent(record::remove);
-            var r=record.getCompound(id);
-            int score=fresh(r,now,14*24000)?r.getInt("Grade"):0;
-            r.putInt("Grade",Mth.clamp(score+(hit?1:-1),-3,3));
-            r.putLong("Time",now);
-            var subjects=r.getCompound("Subjects");
-            String rule=hint.getString("Rule");
-            if (!subjects.contains(rule) && subjects.size()>=6)
-                subjects.getAllKeys().stream().min(java.util.Comparator.comparingLong(k->subjects.getCompound(k).getLong("Time")))
-                        .ifPresent(subjects::remove);
-            var topic=subjects.getCompound(rule);
-            int prior=fresh(topic,now,14*24000)?topic.getInt("Grade"):0;
-            topic.putInt("Grade",Mth.clamp(prior+(hit?1:-1),-3,3));
-            topic.putLong("Time",now);
-            subjects.put(rule,topic);
-            r.put("Subjects",subjects);
-            record.put(id,r);
-            d.put("Consulted",record);
+            grade(d,hint.getUUID("Tutor"),hint.getString("Rule"),hit,now);
         } else {
             var known=d.getCompound(CASES).getCompound(hint.getString("Rule"));
             if (!known.isEmpty()) NpcHypotheses.review(known,hint,observed,now);
         }
-        d.putString("Reviewed",(hint.hasUUID("Tutor")?"同伴提醒后，":"")
-                +(hit?"已现场证实后续问题是"+NpcReasoning.evidence(observed):"复查推翻了上次推测"));
+        boolean compared=hint.hasUUID("SecondTutor");
+        boolean second=compared && !observed.isEmpty() && observed.equals(hint.getString("SecondOpinion"));
+        if (compared) grade(d,hint.getUUID("SecondTutor"),hint.getString("Rule"),second,now);
+        d.putString("Reviewed",(compared?"核对不同意见后，":hint.hasUUID("Tutor")?"同伴提醒后，":"")
+                +(hit || second?"已现场证实后续问题是"+NpcReasoning.evidence(observed):"复查推翻了上次推测"));
         d.putLong("ReviewedAt",now);
+    }
+
+    private static void grade(CompoundTag d,UUID tutor,String rule,boolean hit,long now) {
+        var record=d.getCompound("Consulted");
+        String id=tutor.toString();
+        if (record.size()>=6 && !record.contains(id))
+            record.getAllKeys().stream().min(java.util.Comparator.comparingLong(k->record.getCompound(k).getLong("Time")))
+                    .ifPresent(record::remove);
+        var r=record.getCompound(id);
+        int score=fresh(r,now,14*24000)?r.getInt("Grade"):0;
+        r.putInt("Grade",Mth.clamp(score+(hit?1:-1),-3,3));
+        r.putLong("Time",now);
+        var subjects=r.getCompound("Subjects");
+        if (!subjects.contains(rule) && subjects.size()>=6)
+            subjects.getAllKeys().stream().min(java.util.Comparator.comparingLong(k->subjects.getCompound(k).getLong("Time")))
+                    .ifPresent(subjects::remove);
+        var topic=subjects.getCompound(rule);
+        int prior=fresh(topic,now,14*24000)?topic.getInt("Grade"):0;
+        topic.putInt("Grade",Mth.clamp(prior+(hit?1:-1),-3,3));
+        topic.putLong("Time",now);
+        subjects.put(rule,topic);
+        r.put("Subjects",subjects);
+        record.put(id,r);
+        d.put("Consulted",record);
     }
 
     static void observe(CompoundTag d,CompoundTag row,String prior,long now) {
         String cause=row.getString("Cause");
         review(d,row,cause,now);
         if (!prior.equals(cause) && eligible(prior)) row.putString("Before",prior);
-        if (d.contains(CASES) && !cause.equals(prior)) propose(d,d,row,now,null);
+        if (d.contains(CASES) && !cause.equals(prior)) propose(d,row,now);
     }
 
-    private static boolean propose(CompoundTag from,CompoundTag to,CompoundTag latest,long now,UUID teacher) {
+    private static void propose(CompoundTag d,CompoundTag latest,long now) {
         String first=latest.getString("Cause");
-        if (!eligible(first) || !fresh(latest,now,1200)) return false;
+        if (!eligible(first) || !fresh(latest,now,1200)) return;
         String rule=key(latest.getString("Task"),first);
-        var record=from.getCompound(CASES).getCompound(rule);
-        if (record.isEmpty()) return false;
+        var record=d.getCompound(CASES).getCompound(rule);
+        if (record.isEmpty()) return;
         var hint=latest.copy();
         hint.remove("Forecast");
-        if (!NpcHypotheses.propose(record,hint,now,teacher!=null)) return false;
+        if (!NpcHypotheses.propose(record,hint,now)) return;
         hint.putString("First",first);
         hint.putString("Rule",rule);
-        if (teacher!=null) hint.putUUID("Tutor",teacher);
         latest.put("Forecast",hint.copy());
-        to.put(HINT,hint);
-        return true;
+        d.put(HINT,hint);
     }
 
     private static CompoundTag memory(Entity resident) {
@@ -152,6 +156,43 @@ final class NpcCasebook {
         return 0;
     }
 
+    // Select a question using only the pupil's memory. A conversation can
+    // provide one new lead. It cannot refresh an earlier forecast or turn a
+    // second opinion into a new entry in the pupil's resolved cases.
+    private static boolean open(CompoundTag d,CompoundTag item,String world,UUID adviser,long now) {
+        if (item.getInt("Strikes")<2 || !eligible(item.getString("Cause"))
+                || !fresh(item,now,1200) || !world.equals(item.getString("World"))
+                || field(item.getString("Task")).isEmpty()) return false;
+        var pending=prediction(d,item);
+        if (!same(pending,item) || !fresh(pending,now,1200)) return true;
+        return !pending.hasUUID("SecondTutor") && (!pending.hasUUID("Tutor")
+                || !pending.getUUID("Tutor").equals(adviser));
+    }
+
+    // Approaching a friend never looks up the friend's knowledge remotely.
+    static double interest(NpcSocial pupil,UUID adviser) {
+        var resident=pupil.speaker();
+        var root=resident.getPersistentData();
+        if (!root.contains("AstraDeliberation")) return 0;
+        var d=memory(resident);
+        if (!d.contains("Evidence")) return 0;
+        var notes=d.getList("Evidence",10);
+        long now=resident.level().getGameTime();
+        String world=resident.level().dimension().location().toString();
+        var tie=pupil.expressionBook().getCompound("Bonds").getCompound(adviser.toString());
+        if (tie.contains("AskedAt") && now>=tie.getLong("AskedAt") && now-tie.getLong("AskedAt")<600) return 0;
+        for (int i=notes.size()-1;i>=0;i--) {
+            var item=notes.getCompound(i);
+            if (!open(d,item,world,adviser,now)) continue;
+            String subject=key(item.getString("Task"),item.getString("Cause"));
+            double prior=trust(d,adviser,subject,now);
+            if (prior<=-2) continue;
+            double curiosity=Mth.clamp(pupil.expressionBook().getInt("Curiosity"),0,100)*.01;
+            return Math.max(.1,.5*item.getInt("Strikes")+curiosity+prior*.5);
+        }
+        return 0;
+    }
+
     // Called after the existing local friendship and community filters. Hearsay cannot be taught.
     static String consult(NpcSocial tutor,NpcSocial pupil) {
         if (tutor.lessons()==null || pupil.lessons()==null
@@ -168,20 +209,47 @@ final class NpcCasebook {
                 || a.isInvisible() || b.isInvisible() || a.isSilent() || b.isSilent()
                 || a.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
                 || b.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
-                || pupil.waryOf(a.getUUID()) || tutor.waryOf(b.getUUID())) return null;
+                || pupil.waryOf(a.getUUID()) || tutor.waryOf(b.getUUID())
+                || pupil.promises.unreliable(a.getUUID()) || tutor.promises.unreliable(b.getUUID())) return null;
         long now=b.level().getGameTime();
-
+        var cases=memory(a).getCompound(CASES);
+        var tie=pupil.expressionBook().getCompound("Bonds").getCompound(a.getStringUUID());
         var notes=to.getList("Evidence",10);
+        CompoundTag best=null,answer=null;
+        double score=Double.NEGATIVE_INFINITY;
         for (int i=notes.size()-1;i>=0;i--) {
             var item=notes.getCompound(i);
-            if (item.getInt("Strikes")<2 || !item.getString("World").equals(b.level().dimension().location().toString())) continue;
+            if (!open(to,item,b.level().dimension().location().toString(),a.getUUID(),now)) continue;
+            String first=item.getString("Cause");
+            String subject=key(item.getString("Task"),first);
+            double prior=trust(to,a.getUUID(),subject,now);
+            if (prior<=-2) continue;
+            tie.putLong("AskedAt",now);
+            if (!cases.contains(subject)) continue;
             var pending=prediction(to,item);
-            if (same(pending,item) && fresh(pending,now,1200)
-                    || trust(to,a.getUUID(),key(item.getString("Task"),item.getString("Cause")),now)<=-2) continue;
-            if (propose(memory(a),to,item,now,a.getUUID()))
-                return "排查"+NpcReasoning.evidence(item.getString("Cause"));
+            boolean extra=same(pending,item) && fresh(pending,now,1200);
+            double value=item.getInt("Strikes")+(extra?0:1)+prior*.25;
+            if (value<=score) continue;
+            String next=NpcHypotheses.other(cases.getCompound(subject),extra?pending:item,now);
+            if (next.isEmpty()) continue;
+            answer=extra?pending.copy():item.copy();
+            answer.remove("Forecast");
+            if (extra) {
+                answer.putUUID("SecondTutor",a.getUUID());
+                answer.putString("SecondOpinion",next);
+            } else {
+                answer.putString("First",first);
+                answer.putString("Rule",subject);
+                answer.putString("Next",next);
+                answer.putUUID("Tutor",a.getUUID());
+            }
+            score=value;
+            best=item;
         }
-        return null;
+        if (best==null) return null;
+        best.put("Forecast",answer.copy());
+        to.put(HINT,answer);
+        return "排查"+NpcReasoning.evidence(best.getString("Cause"));
     }
 
     static double cost(Entity actor,CompoundTag d,CompoundTag item,String task,BlockPos site,long now) {
@@ -190,8 +258,9 @@ final class NpcCasebook {
         if (!fresh(h,now,1200) || !task.equals(h.getString("Task")) || h.getLong("Site")!=site.asLong()
                 || !actor.level().dimension().location().toString().equals(h.getString("World"))) return 0;
         // A suspected second obstacle can break a tie, never veto a job.
-        return h.hasUUID("Tutor") ? .45+.1*trust(d,h.getUUID("Tutor"),h.getString("Rule"),now)
-                : h.contains("Alternative")?1.5:1.25;
+        double extra=h.hasUUID("SecondTutor")?.18+.05*trust(d,h.getUUID("SecondTutor"),h.getString("Rule"),now):0;
+        return extra+(h.hasUUID("Tutor") ? .45+.1*trust(d,h.getUUID("Tutor"),h.getString("Rule"),now)
+                : h.contains("Alternative")?1.5:1.25);
     }
 
     static String report(CompoundTag d,long now) {
@@ -214,6 +283,7 @@ final class NpcCasebook {
         return text+(h.hasUUID("Tutor")?" 同伴提醒":" 根据之前的经历")+"，排除"+NpcReasoning.evidence(h.getString("First"))
                 +"后还要查是否"+NpcReasoning.evidence(h.getString("Next"))
                 +(h.contains("Alternative")?"，另一种可能是"+NpcReasoning.evidence(h.getString("Alternative")):"")
+                +(h.hasUUID("SecondTutor")?"，另有同伴提醒我核实是否"+NpcReasoning.evidence(h.getString("SecondOpinion")):"")
                 +"，尚未证实。";
     }
 }

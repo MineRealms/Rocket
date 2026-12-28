@@ -242,7 +242,7 @@ final class FactoryOffice {
             if (!status.getBoolean("Ready")) return;
             observe(r,status.getInt("Stock"),now);
         }
-        var worker=level.getEntitiesOfClass(HandEntity.class,new AABB(at).inflate(48),h->CrewOrders.eligible(h,band)
+        var worker=level.getEntitiesOfClass(HandEntity.class,new AABB(at).inflate(48),h->!OfficeRelief.invited(h,now) && CrewOrders.eligible(h,band)
                 && (!r.contains("Depot") || h.lastDepotTick>=level.getGameTime()-5 && h.canUpdate()
                     && level.isPositionEntityTicking(h.blockPosition()) && PlanetSupply.safe(level,h)) && !CrewOrder.assigned(level,h) && !h.isSleeping() && !h.isNoAi() && !h.recovery.hungry() && !h.combatReady()
                 && !h.jobs.pursuingWork() && !h.jobs.storingSupplies() && h.getTarget()==null && h.jobs.gatherId==null

@@ -16,7 +16,7 @@ public final class NpcDeliberation {
     private static final int LONG_TERM=14*HORIZON, ARCHIVE_LIMIT=12;
     private NpcDeliberation() {}
 
-    private static CompoundTag data(Entity actor) {
+    static CompoundTag data(Entity actor) {
         var root=actor.getPersistentData();
         if (!root.contains(KEY,Tag.TAG_COMPOUND)) root.put(KEY,new CompoundTag());
         return root.getCompound(KEY);
@@ -211,10 +211,13 @@ public final class NpcDeliberation {
                 && actor.level().dimension().location().toString().equals(row.getString("World"));
         if (prior && skill.equals(row.getString("Example")) && ok==row.getBoolean("OK")
                 && now-row.getLong("When")<40) return;
-        NpcRecollection.trial(d,skill,actor.level().dimension().location().toString(),ok,now);
+        String combined=NpcRecollection.trial(d,skill,actor.level().dimension().location().toString(),ok,now);
         int count=prior?row.getInt("Count"):0;
         boolean transfer=count>=2 && !skill.equals(row.getString("Example"));
-        if (transfer) {
+        if (!combined.isEmpty()) {
+            d.putLong("Learned",now);
+            d.putString("Learning",combined);
+        } else if (transfer) {
             d.putLong("Learned",now);
             d.putString("Learning",ok?"我把之前的"+family+"经验用上了。":"上次的"+family+"办法没奏效，下次得重新判断。");
         }

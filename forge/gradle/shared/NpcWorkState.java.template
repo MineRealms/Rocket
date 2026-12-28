@@ -11,6 +11,9 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
@@ -22,7 +25,7 @@ import static @PACKAGE@.NpcWoodPlan.*;
 
 /** Immutable planning input. Actions resolve ids again in the current server world. */
 record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, BlockPos site, BlockPos destination,
-                    long tick, Map<Item, Integer> inventory, List<Source> sources, @Nullable BlockPos unseenStore) {
+                    long tick, Map<Item, Integer> inventory, List<Source> sources, List<BlockPos> unseenStores) {
     enum Origin { WAREHOUSE, GROUND }
     record Observation(Origin origin, long tick, Map<Item, Integer> stock) {}
 
@@ -39,12 +42,93 @@ record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, Block
         private static final int RANGE = 20;
         private static final int LIMIT = 16;
         private static final int MAX_AGE = 200;
+        private static final String LEADS = "MaterialLeads";
+        private static final long LIFE = 30L * 24000;
+        private final java.util.Set<BlockPos> inspected = new java.util.HashSet<>();
         private final Map<BlockPos, Observation> warehouses = new LinkedHashMap<>();
         private ResourceLocation dimension;
         private long district;
         private Item product;
 
         void forget(BlockPos pos) { warehouses.remove(pos); }
+
+        void startOrder() { inspected.clear(); }
+
+        private boolean local(CompoundTag lead,long now) {
+            long age=now-lead.getLong("At");
+            return lead.contains("At") && age>=0 && age<LIFE && lead.getLong("District")==district
+                    && dimension.toString().equals(lead.getString("World"));
+        }
+
+        // Only verified withdrawals establish a lead. Store the material name,
+        // never a stack, a quantity or a permission. Loose drops do not qualify.
+        void collected(PathfinderMob mob,BlockPos site,Item item) {
+            long now=mob.level().getGameTime();
+            var d=NpcDeliberation.data(mob);
+            var leads=d.getList(LEADS,Tag.TAG_COMPOUND);
+            var material=BuiltInRegistries.ITEM.getKey(item).toString();
+            for (int i=leads.size()-1;i>=0;i--) {
+                var old=leads.getCompound(i);
+                if (local(old,now) && old.getLong("Site")==site.asLong()
+                        && material.equals(old.getString("Material"))) leads.remove(i);
+            }
+            while (leads.size()>=6) leads.remove(0);
+            var note=new CompoundTag();
+            note.putLong("Site",site.asLong());
+            note.putLong("At",now);
+            note.putLong("District",district);
+            note.putString("World",dimension.toString());
+            note.putString("Material",material);
+            leads.add(note);
+            d.put(LEADS,leads);
+        }
+
+        // Choose only among this pass's loaded, unseen candidates. The exact
+        // outstanding ingredient takes precedence over a generic lead.
+        record Inquiry(BlockPos site,boolean recalled) {}
+        @Nullable Inquiry investigate(PathfinderMob mob,NpcWorkState state,Item missing) {
+            var leads=mob.getPersistentData().getCompound("AstraDeliberation").getList(LEADS,Tag.TAG_COMPOUND);
+            String id=BuiltInRegistries.ITEM.getKey(missing).toString();
+            double best=Double.POSITIVE_INFINITY;
+            Inquiry choice=null;
+            for (var pos:state.unseenStores()) {
+                if (inspected.contains(pos)) continue;
+                double bonus=0;
+                for (int i=leads.size()-1;i>=0;i--) {
+                    var lead=leads.getCompound(i);
+                    if (lead.getLong("Site")!=pos.asLong() || !local(lead,state.tick())
+                            || !id.equals(lead.getString("Material"))) continue;
+                    bonus=6*(1-(state.tick()-lead.getLong("At"))/(double)LIFE);
+                    break;
+                }
+                double cost=NpcSpatial.cost(mob.position(),pos)-bonus;
+                if (cost<best) {
+                    best=cost;
+                    choice=new Inquiry(pos,bonus>0);
+                }
+            }
+            if (choice!=null) inspected.add(choice.site());
+            return choice;
+        }
+
+        // Only an authorised look inside can disprove a lead. An unloaded
+        // chunk, a denied box or a route failure says nothing about stock.
+        private void reconcile(PathfinderMob mob,BlockPos site,Map<Item,Integer> stock,long now) {
+            var root=mob.getPersistentData();
+            if (!root.contains("AstraDeliberation")) return;
+            var d=root.getCompound("AstraDeliberation");
+            if (!d.contains(LEADS)) return;
+            var leads=d.getList(LEADS,Tag.TAG_COMPOUND);
+            for (int i=leads.size()-1;i>=0;i--) {
+                var lead=leads.getCompound(i);
+                if (lead.getLong("Site")!=site.asLong() || !local(lead,now)) continue;
+                var id=ResourceLocation.tryParse(lead.getString("Material"));
+                if (id==null) continue;
+                Item item=BuiltInRegistries.ITEM.get(id);
+                if (!stock.containsKey(item) && relevant(product,item.getDefaultInstance())) leads.remove(i);
+            }
+            if (leads.isEmpty()) d.remove(LEADS);
+        }
 
         NpcWorkState observe(ServerLevel level, PathfinderMob mob, long settlement, long posted, BlockPos site,
                              BlockPos destination, Item wanted, Container bag, Predicate<BlockPos> boundary,
@@ -73,18 +157,23 @@ record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, Block
             }
             boxes.sort(Comparator.comparingDouble((BlockPos p) -> NpcSpatial.cost(mob.position(), p))
                     .thenComparingLong(BlockPos::asLong));
-            BlockPos unseenStore = null;
+            var unseenStores = new ArrayList<BlockPos>();
             for (var pos : boxes.stream().limit(LIMIT).toList()) {
                 if (!NpcStoragePath.canReachFrom(level, mob, pos, mob.getEyePosition())) {
                     // A local store's position is a lead, never evidence of its contents.
                     // An empty observation from a previous order may predate a restock.
                     var seen = warehouses.get(pos);
-                    if (unseenStore == null && (seen == null || seen.tick < posted)) unseenStore = pos;
+                    if ((seen == null || seen.tick < posted) && NpcSpatial.loaded(level,here,pos))
+                        unseenStores.add(pos);
                     continue;
                 }
                 var box = permitted.apply(pos);
                 forget(pos);
-                if (box != null) warehouses.put(pos, new Observation(Origin.WAREHOUSE, now, contents(box, wanted)));
+                if (box != null) {
+                    var stock=contents(box,wanted);
+                    reconcile(mob,pos,stock,now);
+                    warehouses.put(pos, new Observation(Origin.WAREHOUSE, now, stock));
+                }
             }
             while (warehouses.size() > LIMIT) warehouses.remove(warehouses.keySet().iterator().next());
             var stock = new ArrayList<Source>();
@@ -102,7 +191,7 @@ record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, Block
                 stock.add(new Source(drop.blockPosition(), drop.getUUID(), stack.getItem(), stack.getCount(), Origin.GROUND, now));
             }
             return new NpcWorkState(mob.getUUID(), world, here, site, destination, now,
-                    contents(bag, wanted), List.copyOf(stock), unseenStore);
+                    contents(bag, wanted), List.copyOf(stock), List.copyOf(unseenStores));
         }
     }
 }

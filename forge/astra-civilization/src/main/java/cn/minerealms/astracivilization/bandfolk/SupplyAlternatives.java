@@ -94,6 +94,12 @@ final class SupplyAlternatives {
             if (c.free<qty || !CrewOrder.same(item,c.sample)) continue;
             if (best==null || c.cost<best.cost) best=c;
         }
+        // Several individually short collection barrels can cover one batch.
+        // Only quote independent physical sources. Wake one at a time and
+        // re-count on the next survey, since an NPC may arrive after a rival.
+        var mixed=split(item,qty);
+        if (mixed!=null && (best==null || mixed.cost()<best.cost)
+                && (alternative==null || mixed.cost()<alternative.cost())) return mixed;
         if (best==null || alternative!=null && alternative.cost()<=best.cost) return alternative;
         var lot=new CompoundTag();
         lot.putUUID("RestockRule",best.rule.getUUID("Id"));
@@ -101,6 +107,42 @@ final class SupplyAlternatives {
         return new ProcessPlanner.Option(lot,best.cost,mode+" "+item.getHoverName().getString()
                 +" ×"+qty+" 预估成本 "+Math.round(best.cost)
                 +(alternative==null?"":"，备选 "+alternative.steps()+" "+Math.round(alternative.cost())));
+    }
+
+    private ProcessPlanner.Option split(ItemStack item,int qty) {
+        if (qty<2 || sources.size()<2) return null;
+        var parts=new ArrayList<Candidate>();
+        for (var c:sources) {
+            if (c.free>=qty || !"采收".equals(c.rule.getString("Mode")) || !CrewOrder.same(item,c.sample)) continue;
+            var site=c.rule.getCompound("Destination");
+            if (!site.contains("At") || !work.level.dimension().location().toString().equals(site.getString("World"))) continue;
+            if (parts.stream().noneMatch(v->CrewOrder.sameSite(site,v.rule.getCompound("Destination")))) parts.add(c);
+        }
+        if (parts.size()<2) return null;
+        // Smaller collection ceilings must be visited first. Their targets are
+        // absolute local counts, not permission to import that many each time.
+        parts.sort(java.util.Comparator.<Candidate>comparingInt(c->c.rule.getInt("Target"))
+                .thenComparingDouble(c->c.cost/c.free));
+        var depot=PlanetSupply.store(work.level,work.band,PlanetSupply.pos(work.job.getCompound("Depot")));
+        if (depot==null || HandJobs.capacity(depot,item)<qty) return null;
+        int base=CrewOrder.count(depot,item);
+        if (base<work.reserve("仓库",item)) return null; // fill the protected floor before making promises
+        int pending=qty,visits=0;
+        double total=0;
+        for (var c:parts) {
+            int amount=Math.min(c.free,c.rule.getInt("Target")-base-(qty-pending));
+            if (amount<=0) continue;
+            pending-=amount;
+            visits++;
+            total+=c.cost;
+            if (pending<=0) {
+                var lot=new CompoundTag();
+                lot.putUUID("RestockRule",parts.get(0).rule.getUUID("Id"));
+                return new ProcessPlanner.Option(lot,total,"分 "+visits+" 个采收口补 "+item.getHoverName().getString()
+                        +" ×"+qty+"，每次实收入库后重算");
+            }
+        }
+        return null;
     }
 
     static void activate(CrewOrder w,ProcessPlanner.Option winner) {

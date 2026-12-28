@@ -430,6 +430,7 @@ final class MethodTrial {
     }
 
     static void result(CrewOrder w,CompoundTag lot,TeachingEvidence.Cause cause) {
+        if (lot.getBoolean("Relieved")) return; // neither worker independently witnessed the full run
         ShopWitness.outcome(w,lot,cause);
         SignedProcess.collected(w,lot,cause);
         if (!lot.hasUUID("Instructor") || lot.getBoolean("ReviewedPractice")) return;

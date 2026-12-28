@@ -121,6 +121,30 @@ final class NpcWoodPlan {
         return step == null ? "" : pattern.grid + "/" + step.output.count;
     }
 
+    // A verified one-plank placement and a two-plank strip can be combined
+    // into a longer row. Work from the actual target grid, including its
+    // empty cells. No sticks, substitute woods or inferred output counts.
+    record Rows(String single,String strip) {}
+    static Rows rows(String key) {
+        String prefix=key.startsWith("wood/")?"wood/":"";
+        String raw=key.substring(prefix.length());
+        if (!raw.startsWith("minecraft:") || raw.length()>96) return null;
+        var name=ResourceLocation.tryParse(raw);
+        if (name==null) return null;
+        var pattern=PATTERNS.get(BuiltInRegistries.ITEM.get(name));
+        if (pattern==null || !TIMBER.containsKey(pattern.ingredient) || pattern.grid.contains("S")) return null;
+        boolean longer=false;
+        for (int i=0;i<pattern.grid.length();i+=3) {
+            String row=pattern.grid.substring(i,Math.min(i+3,pattern.grid.length()));
+            if (row.equals("PPP")) longer=true;
+            else if (!row.equals("PP.") && !row.equals("P..")) return null;
+        }
+        if (!longer) return null;
+        String boards=BuiltInRegistries.ITEM.getKey(pattern.ingredient).toString();
+        String stem=prefix+boards.substring(0,boards.length()-"planks".length());
+        return new Rows(stem+"button",stem+"pressure_plate");
+    }
+
     static boolean relevant(Item product, ItemStack stack) {
         if (stack.isEmpty()) return false;
         var item = stack.getItem();

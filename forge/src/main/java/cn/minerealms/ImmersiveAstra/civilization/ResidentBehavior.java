@@ -301,7 +301,7 @@ public final class ResidentBehavior {
         nextClaim = 0;
     }
     boolean trading() { return mob instanceof AbstractVillager villager && villager.isTrading(); }
-    boolean biological() { return role != Role.CLERK && role != Role.MACHINE && role != Role.GUARD; }
+    public boolean biological() { return role != Role.CLERK && role != Role.MACHINE && role != Role.GUARD; }
 
     boolean sameGroup(ResidentBehavior other) {
         if (other == null || other.community != community || mob.level() != other.mob.level()) return false;
