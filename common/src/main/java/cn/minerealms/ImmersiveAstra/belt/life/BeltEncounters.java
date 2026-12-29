@@ -148,6 +148,13 @@ public final class BeltEncounters {
         var observers = observers(level);
         if (level.players().isEmpty() && !observers.isEmpty()) level.resetEmptyTime();
         var seen = new HashSet<UUID>();
+        if (server.getTickCount()%1800==0 && level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) {
+            var sectors = new HashSet<UUID>();
+            for (var observer : observers) {
+                var id = patrolSector(observer);
+                if (sectors.add(id)) wander(level,observer,id);
+            }
+        }
         for (var pos : observers) {
             var block = BlockPos.containing(pos);
             // Sample the active layout without loading the encounter's chunks.
@@ -159,6 +166,57 @@ public final class BeltEncounters {
                 var id = key(rock);
                 if (seen.add(id)) visit(level, rock, id, observers);
             }
+        }
+    }
+
+    private static UUID patrolSector(Vec3 pos) {
+        var cell=BlockPos.containing(pos);
+        return UUID.nameUUIDFromBytes(("ia:patrol/"+(cell.getX()>>9)+"/"+(cell.getY()>>8)+"/"+(cell.getZ()>>9))
+                .getBytes(StandardCharsets.UTF_8));
+    }
+
+    // Budget by sector, not player. A sector grants a maximum of two recoverable pirate hulls.
+    static void wander(ServerLevel world, Vec3 near, UUID sector) {
+        if (world.getRandom().nextInt(3)!=0) return;
+        var at=BlockPos.containing(near).offset(world.random.nextBoolean()?31:-31,world.random.nextInt(23)-11,0);
+        var area=new AABB(at).inflate(6);
+        if (!loaded(world,area) || !world.noCollision(null,area) || Asteroids.intersects(world,area)
+                || !world.getEntitiesOfClass(LivingEntity.class,area).isEmpty()
+                || world.getEntitiesOfClass(BeltActor.class,area.inflate(70)).size()>=6) return;
+        int roll=world.random.nextInt(10);
+        if (world.getDifficulty()!=Difficulty.PEACEFUL && roll==0 && !BeltLog.sites(world).has(sector,SHIP)) {
+            var sites=BeltLog.sites(world);
+            for(int wing=0;wing<2;wing++){
+                UUID id=UUID.nameUUIDFromBytes((sector+"/wing/"+wing).getBytes(StandardCharsets.UTF_8));
+                // Parallel approach lanes must not intersect the other pilot at the departure end.
+                var end=at.offset(wing==0?-9:9,0,0);
+                var start=end.offset(0,3,18);
+                var sweep=new AABB(Vec3.atCenterOf(start),Vec3.atCenterOf(end)).inflate(5);
+                if (!loaded(world,sweep) || Asteroids.intersects(world,sweep) || !world.noCollision(null,sweep)
+                        || !world.getEntities((Entity)null,sweep,e->!e.isSpectator()).isEmpty()) continue;
+                if(!Salvage.skiff(world,start,Vec3.atBottomCenterOf(end),id))continue;
+                sites.mark(sector,SHIP);
+                spawn(world,sites,id,2,PILOT,start.above(2),end);
+                spawn(world,sites,id,0,BOARDER,end.above(2),end);
+            }
+            return;
+        }
+        if(world.getDifficulty()!=Difficulty.PEACEFUL && roll<4) {
+            if(!world.getEntitiesOfClass(cn.minerealms.ImmersiveAstra.fauna.OuterMob.class,area.inflate(96)).isEmpty())return;
+            var mob=cn.minerealms.ImmersiveAstra.fauna.OuterLife.type(
+                    cn.minerealms.ImmersiveAstra.fauna.OuterKind.LEVIATHAN).create(world);
+            if(mob!=null) {
+                mob.moveTo(at.getX()+.5,at.getY(),at.getZ()+.5,0,0);
+                world.addFreshEntity(mob);
+            }
+            return;
+        }
+        for(int i=-1;i<=1;i++){
+            var ray=BeltLife.type(RAY).create(world);
+            if(ray==null)break;
+            ray.moveTo(at.getX()+i*3,at.getY()+i,at.getZ()+.5,0,0);
+            ray.migrate();
+            world.addFreshEntity(ray);
         }
     }
 

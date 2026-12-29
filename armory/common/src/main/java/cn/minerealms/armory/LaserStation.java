@@ -10,8 +10,12 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -86,8 +90,26 @@ abstract class LaserStation extends BlockEntity implements net.minecraft.world.M
 
     // No IA classes in any signature or field descriptor. An old host cannot fall back to ground mode in a cabin.
     private static final class Bridge {
+        static final boolean IA = Platform.loaded("immersiveastra");
+        static final Method GUARD_POLICY = findGuardPolicy();
         static final Method SERVICE = find();
         static final Method MANAGE = findManage();
+        private static Method findGuardPolicy() {
+            if (!IA) return null;
+            try {
+                return Class.forName("cn.minerealms.ImmersiveAstra.civilization.ThreatPolicy", false,
+                        LaserStation.class.getClassLoader()).getMethod("groundGuardV1",
+                        ServerPlayer.class, BlockPos.class, Mob.class);
+            } catch (ReflectiveOperationException | LinkageError absent) { return null; }
+        }
+        static boolean guard(ServerPlayer owner, BlockPos mount, Mob mob) {
+            if (mob.getTarget() != owner) return false;
+            if (!IA) return !owner.isCreative() && !owner.isInvulnerable() && mob.canAttack(owner)
+                    && (!(mob instanceof NeutralMob neutral) || neutral.isAngryAt(owner));
+            // Never bypass treaties or sanctuary checks if an installed host is incompatible.
+            try { return GUARD_POLICY != null && Boolean.TRUE.equals(GUARD_POLICY.invoke(null, owner, mount, mob)); }
+            catch (ReflectiveOperationException | LinkageError unavailable) { return false; }
+        }
         private static Method findManage() {
             if (SERVICE == null) return null;
             try { return SERVICE.getDeclaringClass().getMethod("manageV1",ServerPlayer.class,BlockPos.class); }
@@ -98,7 +120,7 @@ abstract class LaserStation extends BlockEntity implements net.minecraft.world.M
             catch (ReflectiveOperationException | LinkageError absent) { return false; }
         }
         static Method find() {
-            if (!Platform.loaded("immersiveastra")) return null;
+            if (!IA) return null;
             try {
                 return Class.forName("cn.minerealms.ImmersiveAstra.belt.vessel.VesselWork", false,
                         LaserStation.class.getClassLoader()).getMethod("serviceV1", ServerLevel.class,
@@ -109,7 +131,9 @@ abstract class LaserStation extends BlockEntity implements net.minecraft.world.M
 
     private static boolean affect(ServerPlayer owner, Mob mob) {
         if (!mob.isAlive() || mob.isInvulnerable() || mob.isAlliedTo(owner) || owner.isAlliedTo(mob)
-                || mob instanceof net.minecraft.world.entity.TamableAnimal || mob instanceof Colossus
+                || mob instanceof TamableAnimal pet && pet.isTame()
+                || mob instanceof OwnableEntity owned && owned.getOwnerUUID() != null
+                || mob.getControllingPassenger() instanceof Player || mob instanceof Colossus
                 || GearItem.laserImmune(mob)) return false;
         return mob.hurt(mob.damageSources().magic(), 10);
     }
@@ -154,15 +178,20 @@ abstract class LaserStation extends BlockEntity implements net.minecraft.world.M
     }
 
     void defend(ServerLevel world,ServerPlayer p,Vec3 from) {
-        if (!p.getUUID().equals(owner) || stored<COST || (flags&GUARD)==0) return;
+        if (!p.getUUID().equals(owner) || p.level() != world || !p.isAlive() || p.isSpectator()
+                || stored<COST || (flags&GUARD)==0) return;
+        if (Bridge.IA && Bridge.GUARD_POLICY == null) { status = 7; return; }
         status = 1;
         for (var mob : world.getEntitiesOfClass(Mob.class, new AABB(worldPosition).inflate(16))) {
-            if (!(mob instanceof Enemy) || mob.getTarget() != p || mob.distanceToSqr(from) > 16*16
-                    || !world.hasChunksAt(worldPosition,mob.blockPosition())
-                    || !world.mayInteract(p,mob.blockPosition())) continue;
+            if (mob.distanceToSqr(from) > 16*16 || !world.hasChunksAt(worldPosition,mob.blockPosition())
+                    || !world.mayInteract(p,mob.blockPosition()) || !Bridge.guard(p, worldPosition, mob)) continue;
             var to = mob.getEyePosition();
             if (world.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob))
-                    .getType() != HitResult.Type.MISS || !affect(p, mob)) continue;
+                    .getType() != HitResult.Type.MISS) continue;
+            var blockers = world.getEntitiesOfClass(LivingEntity.class, new AABB(from, to).inflate(.1),
+                    e -> e != mob && e.isAlive() && !e.isSpectator() && (e.getBoundingBox().contains(from)
+                            || e.getBoundingBox().clip(from, to).isPresent()));
+            if (!blockers.isEmpty() || !affect(p, mob)) continue;
             stored -= COST;
             setChanged();
             status = 6;

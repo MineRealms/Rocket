@@ -152,7 +152,7 @@ public final class ThiefGameTests {
     @GameTest(template = "thief_field", batch = "thief_sleeping_villager", timeoutTicks = 650)
     public static void thiefIgnoresSleepingVillagerAndEscapesWithOneStack(GameTestHelper test) {
         var level = test.getLevel();
-        var start = test.absolutePos(new BlockPos(7, 2, 7)).south(192).atY(level.getMinBuildHeight() + 88);
+        var start = test.absolutePos(new BlockPos(7, 2, 7)).south(192).atY(level.getMaxBuildHeight() - 44);
         keepRouteTicking(level, start.offset(-64, -1, -4), start.offset(64, 0, 4));
         for (var air : BlockPos.betweenClosed(start.offset(-62, 0, -4), start.offset(62, 3, 4))) {
             level.setBlock(air, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -266,7 +266,8 @@ public final class ThiefGameTests {
         ChestBlockEntity ownerChest = (ChestBlockEntity) test.getBlockEntity(owned);
         ChestBlockEntity treasure = (ChestBlockEntity) test.getBlockEntity(generated);
         var player = test.makeMockSurvivalPlayer();
-        test.assertTrue(ThiefStorage.available(level, ownedWorld) != null,
+        var available = ThiefStorage.available(level, ownedWorld);
+        test.assertTrue(available != null && available.slots() == ownerChest.getContainerSize(),
                 "An ordinary storage chest should be detectable before any player opens it");
         var locked = ownerChest.saveWithoutMetadata();
         locked.putString("Lock", "warehouse key");
@@ -276,6 +277,9 @@ public final class ThiefGameTests {
         ownerChest.load(locked);
         ownerChest.setItem(0, new ItemStack(Items.DIAMOND, 3));
         ownerChest.setItem(1, new ItemStack(Items.COBBLESTONE, 5));
+        var unlocked = ThiefStorage.available(level, ownedWorld);
+        test.assertTrue(unlocked != null && unlocked.extract(0, 1, true).is(Items.DIAMOND)
+                && ownerChest.getItem(0).getCount() == 3, "Storage preview did not read the chest without taking its contents");
         treasure.setLootTable(ResourceLocation.parse("minecraft:chests/simple_dungeon"), 123);
         test.assertTrue(ThiefStorage.available(level, generatedWorld) == null, "An unopened loot table could be stolen from");
         treasure.unpackLootTable(player);
@@ -1353,7 +1357,7 @@ public final class ThiefGameTests {
     @GameTest(template = "thief_field", batch = "thief_plan_cache", timeoutTicks = 120)
     public static void thiefRetainsWinningPathAfterComparingTwoRoutes(GameTestHelper test) {
         var level = test.getLevel();
-        var start = raidPlatform(test, 34);
+        var start = raidPlatform(test);
         var near = start.east(7);
         var far = start.east(8).south(4);
         level.setBlockAndUpdate(near, Blocks.CHEST.defaultBlockState());
@@ -1376,7 +1380,7 @@ public final class ThiefGameTests {
     @GameTest(template = "thief_field", batch = "thief_choice", timeoutTicks = 110)
     public static void thiefPrefersFastOpenRouteToNearbyExcavation(GameTestHelper test) {
         var level = test.getLevel();
-        var start = raidPlatform(test, 45);
+        var start = raidPlatform(test);
         var slow = start.east(4);
         var fast = start.west(3).north(3);
         for (var p : BlockPos.betweenClosed(slow.offset(-2, 0, -1), slow.offset(1, 2, 1)))
@@ -1431,7 +1435,7 @@ public final class ThiefGameTests {
     @GameTest(template = "thief_field", batch = "thief_river_steps", timeoutTicks = 430)
     public static void thiefHandlesTerracedBanks(GameTestHelper test) {
         var level = test.getLevel();
-        var start = river(test, 48, false);
+        var start = river(test, level.getMaxBuildHeight() - 92, false);
         for (int x = 3; x <= 37; x++) {
             int cut = x <= 6 ? (x - 1) / 2 : x >= 32 ? (39 - x) / 2 : 0;
             for (int z = -4; z <= 4; z++) for (int step = 1; step <= cut; step++)

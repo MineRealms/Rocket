@@ -1,4 +1,8 @@
 {
   "entity.astrathief.thief": "盗贼",
-  "item.astrathief.thief_spawn_egg": "盗贼刷怪蛋"
+  "item.astrathief.thief_spawn_egg": "盗贼刷怪蛋",
+  "entity.astrathief.martian_thief": "火星盗贼",
+  "item.astrathief.martian_thief_spawn_egg": "火星盗贼刷怪蛋",
+  "entity.astrathief.venusian_thief": "金星盗贼",
+  "item.astrathief.venusian_thief_spawn_egg": "金星盗贼刷怪蛋"
 }

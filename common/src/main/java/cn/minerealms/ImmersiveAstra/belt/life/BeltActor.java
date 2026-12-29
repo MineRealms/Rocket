@@ -33,7 +33,9 @@ public final class BeltActor extends BeltActorRig {
     private BlockPos home;
     private int cool, windup, lunge, retreat;
     private int simulationTicks;
-    private boolean carrying;
+    private boolean carrying, migrating;
+    private long departure;
+    void migrate(){ migrating=true; departure=level().getGameTime()+1200; home=blockPosition(); }
     private Vec3 nest;
     private ServerPlayer contact;
     private Vec3 course = Vec3.ZERO;
@@ -70,6 +72,8 @@ public final class BeltActor extends BeltActorRig {
         tag.putInt("Rearm", cool);
         tag.putInt("ContactTime", simulationTicks);
         tag.putBoolean("Haul", carrying);
+        tag.putBoolean("Migrating",migrating);
+        if(migrating) tag.putLong("Departure",departure);
         if (nest != null) {
             tag.putDouble("NestX", nest.x);
             tag.putDouble("NestY", nest.y);
@@ -81,6 +85,8 @@ public final class BeltActor extends BeltActorRig {
         super.readAdditionalSaveData(tag);
         encounter = tag.hasUUID("ExpeditionSite") ? tag.getUUID("ExpeditionSite") : null;
         home = tag.contains("Anchor") ? BlockPos.of(tag.getLong("Anchor")) : null;
+        migrating=kind==RAY && tag.getBoolean("Migrating");
+        departure=tag.getLong("Departure");
         cool = Math.max(15, tag.getInt("Rearm"));
         simulationTicks = tag.getInt("ContactTime");
         carrying = kind == PORTER && tag.getBoolean("Haul");
@@ -190,6 +196,11 @@ public final class BeltActor extends BeltActorRig {
             anchor = nest;
         }
         if (kind == RAY) {
+            if(migrating) {
+                if(simulationTicks>1200 || world.getGameTime()>=departure) { discard(); return Vec3.ZERO; }
+                double wave=world.getGameTime()*.035;
+                return steer(world,anchor.add(6*Math.sin(wave),3*Math.cos(wave),simulationTicks*.16),kind.speed);
+            }
             // School dives toward the lee of the rock together, then fans out.
             double wave = Math.floorMod(world.getGameTime() + home.asLong(), 600) / 600.0;
             double retreat = Math.max(0, 1 - 14*Math.abs(wave - .5));

@@ -182,6 +182,8 @@ final class ThiefTheftGoal extends Goal {
         // Vanilla createPath caches the *last probed* destination for recomputePath.
         // moveTo(Path) does not change that cache when an earlier option wins.
         if (route != null && !route.getTarget().equals(thief.getNavigation().getTargetPos())) {
+            // An active patrol may otherwise be returned for the last cached target.
+            thief.getNavigation().stop();
             route = thief.pathToStorage(Set.of(route.getTarget()), targetBox);
         }
         climb = plan.climb();

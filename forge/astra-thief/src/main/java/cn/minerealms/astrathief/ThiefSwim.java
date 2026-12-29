@@ -261,6 +261,11 @@ final class ThiefSwim {
                 ThiefClimb.release(thief);
                 if (!bankClimb.completed(thief)) return false;
                 bankClimb = null;
+                // The climb already reached the lip. Do not grip the previous riser
+                // again while the thief settles onto the new tread.
+                lastStep = steps.removeFirst();
+                stepDeadline = 0;
+                continue;
             }
             if (!clear(level, p)) return false;
             var target = Vec3.atBottomCenterOf(p);

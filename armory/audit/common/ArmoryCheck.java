@@ -201,8 +201,9 @@ final class ArmoryCheck {
     private static void laser(ServerPlayer p,ServerPlayer guest) {
         var level=p.serverLevel();
         var pos=new net.minecraft.core.BlockPos(8,210,8);
-        p.setPos(8.5,211,10.5);
-        guest.setPos(8.5,211,9.5);
+        p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        p.setPos(10.5,211,10.5);
+        guest.setPos(10.5,211,9.5);
         p.getAbilities().instabuild=false;
         var state=Armory.BLOCKS.get(Gear.LASER_CANNON).get().defaultBlockState();
         level.setBlockAndUpdate(pos,state);
@@ -227,7 +228,17 @@ final class ArmoryCheck {
         var from=net.minecraft.world.phys.Vec3.atCenterOf(pos).add(0,.55,0);
         tile.defend(level,p,from);
         require(tile.stored==100_000,"passive mob ignored");
+        mob.setTarget(guest);
+        tile.defend(level,p,from);
+        require(tile.stored==100_000 && mob.getHealth()==20,"third-party fight ignored");
         mob.setTarget(p);
+        var bystander=EntityType.COW.create(level);
+        bystander.setPos(8.5,211,11.5);
+        require(level.addFreshEntity(bystander),"bystander spawn");
+        tile.defend(level,p,from);
+        require(tile.stored==100_000 && mob.getHealth()==20 && bystander.getHealth()==bystander.getMaxHealth(),
+                "living obstruction must block the beam without spending EU");
+        bystander.discard();
         level.setBlockAndUpdate(pos.south(3).above(),net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(pos.south(3).above(2),net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
         tile.defend(level,p,from);
@@ -245,7 +256,7 @@ final class ArmoryCheck {
         level.removeBlock(pos,false);
         require(!menu.clickMenuButton(p,4),"stale menu");
         p.closeContainer();
-        System.out.println("LASER PASS standalone owner, toggles, GT charge, obstacle, PvE, NBT, stale menu");
+        System.out.println("LASER PASS standalone owner, toggles, GT charge, bystander, outsider, obstacle, PvE, NBT, stale menu");
     }
 
     static void run(ServerPlayer p, ServerPlayer guest) {
