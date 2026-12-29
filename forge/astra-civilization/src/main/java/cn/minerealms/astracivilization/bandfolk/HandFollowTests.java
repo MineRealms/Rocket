@@ -193,7 +193,10 @@ public final class HandFollowTests {
             try {
                 test.assertTrue(level.getPlayerByUUID(owner.getUUID()) == owner
                                 && hand.distanceToSqr(owner) < 25 && hand.getY() >= test.absolutePos(start).getY(),
-                        "The hand did not close an ordinary gap on foot, hand at " + hand.position() + ", owner at " + owner.position());
+                        "The hand did not close an ordinary gap on foot, hand at " + hand.position() + ", owner at " + owner.position()
+                                + ", ticks=" + hand.tickCount + ", onGround=" + hand.onGround()
+                                + ", order=" + band.effectiveOrder(hand.getUUID()) + ", path=" + hand.getNavigation().getPath()
+                                + ", owner tracked=" + (level.getPlayerByUUID(owner.getUUID()) == owner));
                 movePlayer(test, owner, distant.above(7));
             } catch (RuntimeException failure) {
                 cleanup.run();

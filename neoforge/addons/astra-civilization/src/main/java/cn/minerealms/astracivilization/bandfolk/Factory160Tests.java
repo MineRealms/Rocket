@@ -104,7 +104,25 @@ public final class Factory160Tests {
             t.assertTrue(!s.job().getBoolean("Active") && s.sink.countItem(Items.COPPER_INGOT)==10
                     && s.box.countItem(Items.COPPER_INGOT)==1 && !s.lead.getPersistentData().contains(CrewOrders.BAG),
                     "Reserve or receipt mismatch "+s.job());
+            t.assertTrue(cn.minerealms.astracivilization.storage.NpcLifeMap.cost(s.lead,"格雷交货")<0
+                    && cn.minerealms.astracivilization.storage.NpcLifeMap.cost(s.next,"格雷交货")==0,
+                    "Delivery credited the wrong worker");
             com.mojang.logging.LogUtils.getLogger().info("BAND160_STOCK_OK version=neo reserve=1 delivery=10");
+            s.done();
+        });
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory160_stock",timeoutTicks=240)
+    public static void stockAlreadyPresentIsNotAWorkerDelivery(GameTestHelper t) {
+        var s=new Site(t,232);
+        s.sink.setItem(0,new ItemStack(Items.COPPER_INGOT,4));
+        CrewOrders.submit(s.l,s.team,s.team.commander,new ItemStack(Items.COPPER_INGOT),4,0,1);
+        t.assertTrue(s.job().getBoolean("Active"),"Order setup");
+        t.succeedWhen(()->{
+            t.assertTrue(!s.job().getBoolean("Active") && s.job().getInt("Count")==4,"Waiting for stock check");
+            t.assertTrue(s.sink.countItem(Items.COPPER_INGOT)==4 && s.box.isEmpty()
+                    && cn.minerealms.astracivilization.storage.NpcLifeMap.cost(s.lead,"格雷交货")==0,
+                    "A stock check earned delivery experience");
             s.done();
         });
     }
@@ -305,6 +323,9 @@ public final class Factory160Tests {
                     t.assertTrue(j.getUUID("Ticket").equals(FactoryGT.receipt(s.l,at).getUUID("Ticket")),"Receipt absent");
                     s.reload();
                     s.team.workOrder.putBoolean("Paused",true);
+                    // A paused hand otherwise resumes its normal patrol. Keep it on the
+                    // elevated test platform while the independent machine finishes.
+                    s.team.order=Order.STAY;
                     observed[2]=true;
                 }
                 if (observed[2] && !observed[3] && FactoryGT.receipt(s.l,at).getBoolean("Done")) {
@@ -312,6 +333,7 @@ public final class Factory160Tests {
                     t.assertTrue(out.is(bronze) && out.getCount()==1,"No real item available to transfer");
                     outside.setItem(0,out);
                     s.team.workOrder.remove("Paused");
+                    s.team.order=Order.WORK;
                     observed[3]=true;
                 }
                 if (observed[3] && !observed[4] && j.getString("Reason").contains("暂停签收")) {
@@ -382,6 +404,11 @@ public final class Factory160Tests {
                         && !s.lead.getPersistentData().contains(CrewOrders.BAG)
                         && FactoryGT.receipt(s.l,pressAt).isEmpty() && FactoryGT.receipt(s.l,alloyAt).isEmpty(),
                         Arrays.toString(seen)+" "+j);
+                var proof=s.lead.getPersistentData().getCompound("AstraLifeMap").getCompound("Practice");
+                t.assertTrue(proof.getCompound("格雷/机器").getInt("Proved")==1
+                        && proof.getCompound("格雷/机器2").getInt("Proved")==1
+                        && proof.getCompound("格雷交货").getInt("Proved")==1,
+                        "Blackout or surplus credited a second operation "+proof);
                 com.mojang.logging.LogUtils.getLogger().info("BAND160_CASCADE_OK version=neo nuggets=9 copper=3 delivery=3 surplus=1 cycles=2");
                 s.done();
             });

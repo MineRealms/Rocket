@@ -231,6 +231,7 @@ final class HandBrain {
         nextVillageDuty = hand.tickCount + 80 + hand.getRandom().nextInt(40);
         var village = VillageRules.home(hand);
         if (village == null || !village.contains(hand.blockPosition())) return;
+        hand.matchVillageWorkstation();
         var villagerBrain = hand.getBrain();
         if (villagerBrain.isActive(Activity.MEET)) {
             VillageRules.shareMeal(hand, village);
@@ -913,9 +914,9 @@ final class HandBrain {
                 && errands.repath(level,hand,pos,pos.equals(destination) ? directedPath : null)) nextPath=hand.tickCount;
         if (!navigation.isDone() && navigation.getPath() == directedPath && pos.equals(destination)) return true;
         if (hand.tickCount < nextPath || routeDeferred(pos)) return false;
-        // A hop over a machine can leave the worker airborne at the next pickup.
-        // A missing path on this tick says nothing about the route from the landing.
-        if (storage && navigation instanceof NpcGroundNavigation ground && !ground.readyForWorkPath()) return false;
+        // A newly spawned follower or a worker mid-hop cannot start a ground
+        // path yet. Retry on landing instead of blacklisting its destination.
+        if (navigation instanceof NpcGroundNavigation ground && !ground.readyForWorkPath()) return false;
         Path path=storage ? errands.alternate((ServerLevel) hand.level(),hand,pos,other) : null;
         if (!storage && hand.getTarget() == null && navigation instanceof NpcGroundNavigation ground)
             path = ground.returnPath(java.util.Set.of(pos));

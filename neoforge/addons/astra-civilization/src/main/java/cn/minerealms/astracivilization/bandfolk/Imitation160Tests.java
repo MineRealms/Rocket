@@ -114,6 +114,13 @@ final class Observed160 {
         var bag=p.getInventory();
         // A shared machine may be claimed after opening an apparently empty
         // GUI. An empty input bus alone is no proof that a cycle is ours.
+        String interrupted=tell(p,b,"观察");
+        t.assertTrue(interrupted.startsWith("从登记"),interrupted);
+        b.hands.get(h.getUUID()).personalOrder=BandData.Order.STAY;
+        FieldTeaching.tick(p);
+        b.hands.get(h.getUUID()).personalOrder=BandData.Order.WORK;
+        t.assertTrue(tell(p,b,"确认").contains("过期") && !h.getPersistentData().contains(ObservedLine.KEY),
+                "A restored assignment revived an interrupted demonstration");
         tell(p,b,"观察");
         open(p,ChestMenu.threeRows(17,bag,stock));
         bag.setItem(1,stock.removeItem(0,27));
@@ -183,6 +190,9 @@ final class Observed160 {
             close(p);
             String answer=tell(p,b,"确认");
             t.assertTrue(answer.startsWith("已学会"),answer);
+            t.assertTrue(tell(p,b,"确认").contains("过期")
+                    && h.getPersistentData().getList(ObservedLine.KEY,10).size()==1,
+                    "The same demonstration could be confirmed twice");
             t.assertTrue(stock.isEmpty() && sink.getItem(0).getCount()==4 && sink.getItem(0).is(sample.getItem()),"stock");
             for (int i=1;i<=5;i++) t.assertTrue(bag.getItem(i).isEmpty(),"extra "+i);
             var entries=h.getPersistentData().getList(ObservedLine.KEY,10).getCompound(0).getList("Operations",10);
@@ -190,6 +200,12 @@ final class Observed160 {
             String id=join.getString("Recipe");
             t.assertTrue(entries.size()==5 && join.getBoolean("Joined") && join.getBoolean("Linked"),"missing junction");
             t.assertTrue(ObservedLine.preference(h,b,"机器2",id)<0,"no use");
+            var peer=(HandEntity)EntityType.VILLAGER.create(l);
+            var colleague=new BandData.Member("Peer",BandData.Profession.HAULER,BandData.TradeTheme.FIELD);
+            data.addHand(b,peer.getUUID(),colleague);
+            peer.syncBand(b,colleague);
+            t.assertTrue(ObservedLine.preference(peer,b,"机器2",id)==0,"A demonstration leaked to a colleague");
+            data.removeHand(b,peer.getUUID());
             var lead=item("lead_ingot",1);
             String variant=FactoryGT.batches(l,press,lead).stream()
                     .filter(r->r!=null && r.amount()==9 && r.input().test(item("lead_nugget",9)))

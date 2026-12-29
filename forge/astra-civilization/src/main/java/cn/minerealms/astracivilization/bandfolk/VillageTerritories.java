@@ -268,7 +268,7 @@ final class VillageTerritories extends SavedData {
             boolean vengeance = entry.getValue() == Long.MAX_VALUE;
             if ((vengeanceOnly && !vengeance) || !(level.getEntity(entry.getKey()) instanceof LivingEntity suspect)
                     || !targetable(level, territory, suspect) || resident == suspect || resident.isAlliedTo(suspect)
-                    || !VillageRules.canSeeSuspect(resident, suspect)) continue;
+                    || !vengeanceOnly && !VillageRules.canSeeSuspect(resident, suspect)) continue;
             if (nearest == null || resident.distanceToSqr(suspect) < resident.distanceToSqr(nearest)) nearest = suspect;
         }
         return nearest;

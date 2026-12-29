@@ -3,6 +3,8 @@ package cn.minerealms.astracivilization.bandfolk;
 import cn.minerealms.astracivilization.storage.NpcStorageLids;
 import cn.minerealms.astracivilization.storage.NpcErrand;
 import cn.minerealms.astracivilization.storage.NpcSupplyLesson;
+import cn.minerealms.astracivilization.storage.NpcLifeMap;
+import cn.minerealms.astracivilization.storage.NpcDiagnosis;
 import cn.minerealms.astracivilization.storage.NpcLoot;
 import cn.minerealms.astracivilization.storage.NpcMedicine;
 import com.mojang.logging.LogUtils;
@@ -312,7 +314,12 @@ public final class HandJobs {
                 step = source == null ? Step.SEEK_GROUND : Step.GOTO_SOURCE;
             }
             case GOTO_SOURCE -> {
-                if (!accessible(hand,source) || band.marks.get(source)!=ChestMode.INTAKE || !lease(level,source,hand) || travel++>18) reset();
+                if (!accessible(hand,source) || band.marks.get(source)!=ChestMode.INTAKE || !lease(level,source,hand)) reset();
+                else if (travel++>18) {
+                    NpcDiagnosis.failed(hand,source.pos());
+                    NpcLifeMap.learn(hand,"HAUL",false,travel*20);
+                    reset();
+                }
                 else if (HandStorage.inReach(level, hand, source.pos())) step=Step.EXTRACT;
                 else {
                     hand.brain.walkToStorage(source.pos(), 1.0);
@@ -348,6 +355,7 @@ public final class HandJobs {
                 if (cargo.isEmpty()) { reset(); break; }
                 NpcStorageLids.open(level, source.pos(), hand);
                 ZombieChestOwnership.recordUse(level, source.pos());
+                NpcDiagnosis.arrived(hand,source.pos());
                 delivery.observe(level, hand, band, source.pos(), chest);
                 release(level, hand);
                 if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} extracted {} from {}",hand.getUUID(),cargo,source);
@@ -387,8 +395,12 @@ public final class HandJobs {
                 step=Step.GOTO_DEST;
             }
             case GOTO_DEST -> {
-                if (!accessible(hand,destination) || !allowedDestination(band) || travel++>18) returnCargo(hand);
-                else if (HandStorage.inReach(level, hand, destination.pos())) step=Step.INSERT;
+                if (!accessible(hand,destination) || !allowedDestination(band)) returnCargo(hand);
+                else if (travel++>18) {
+                    NpcDiagnosis.failed(hand,destination.pos());
+                    NpcLifeMap.learn(hand,"HAUL",false,travel*20);
+                    returnCargo(hand);
+                } else if (HandStorage.inReach(level, hand, destination.pos())) step=Step.INSERT;
                 else {
                     hand.brain.walkToStorage(destination.pos(), 1.0);
                     if (hand.brain.routeDeferred(destination.pos())) {
@@ -410,6 +422,10 @@ public final class HandJobs {
                     NpcStorageLids.open(level, destination.pos(), hand);
                     insert(dest,cargo);
                     ZombieChestOwnership.recordUse(level, destination.pos());
+                    if (cargo.isEmpty()) {
+                        NpcDiagnosis.arrived(hand,destination.pos());
+                        NpcLifeMap.learn(hand,"HAUL",true,Math.max(1,travel)*20);
+                    }
                 }
                 if (!cargo.isEmpty()) returnCargo(hand); else reset();
             }
@@ -689,7 +705,11 @@ public final class HandJobs {
         if(!HandStorage.inReach(level,hand,pos)) {hand.walkTo(pos,.85);return;}
         // Seed ownership moves before harvesting; only a successful placement consumes it.
         if ((state.isAir() || level.destroyBlock(pos,true,hand)) && level.isEmptyBlock(pos)
-                && replanted.canSurvive(level,pos) && level.setBlockAndUpdate(pos,replanted)) farmSeed.shrink(1);
+                && replanted.canSurvive(level,pos) && level.setBlockAndUpdate(pos,replanted)) {
+            farmSeed.shrink(1);
+            NpcDiagnosis.arrived(hand,pos);
+            NpcLifeMap.learn(hand,"FARM",true,Math.max(1,travel)*20);
+        }
         if(!farmSeed.isEmpty()) returnFarmSeed(hand);
         farmSeedSource=null;
         farmTarget=null;

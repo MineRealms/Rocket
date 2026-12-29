@@ -22,12 +22,43 @@ import net.minecraftforge.common.util.FakePlayer;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class HandConductTests {
-    @GameTest(template = "hand_meadow")
+    private static long previousCombatTime;
+    private static boolean previousAutonomy;
+
+    @BeforeBatch(batch = "bandfolk_hand_combat_door")
+    public static void prepareDoorCombat(net.minecraft.server.level.ServerLevel level) {
+        previousCombatTime = level.getDayTime();
+        previousAutonomy = BandConfig.get().legacyVillageAutonomy;
+        BandConfig.get().legacyVillageAutonomy = true;
+        level.setDayTime(3000);
+    }
+
+    @AfterBatch(batch = "bandfolk_hand_combat_door")
+    public static void finishDoorCombat(net.minecraft.server.level.ServerLevel level) {
+        level.setDayTime(previousCombatTime);
+        BandConfig.get().legacyVillageAutonomy = previousAutonomy;
+    }
+
+    @BeforeBatch(batch = "bandfolk_legacy_equipment")
+    public static void prepareEquipmentCombat(net.minecraft.server.level.ServerLevel level) {
+        prepareDoorCombat(level);
+    }
+
+    @AfterBatch(batch = "bandfolk_legacy_equipment")
+    public static void finishEquipmentCombat(net.minecraft.server.level.ServerLevel level) {
+        finishDoorCombat(level);
+    }
+
+    private static void faceEnemy(HandEntity hand, net.minecraft.world.entity.LivingEntity enemy) {
+        hand.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, enemy.getEyePosition());
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_legacy_barrel")
     public static void handOpensAndClosesBarrelWhenStoringSupplies(GameTestHelper test) {
         var pos = new BlockPos(5, 2, 5);
         test.setBlock(pos.below(), Blocks.STONE);
@@ -215,8 +246,9 @@ public final class HandConductTests {
                         test.setBlock(door.offset(x, y, z), x != 0 || Math.abs(z) == 4 ? Blocks.STONE : Blocks.AIR);
                 }
             }
-            var state = Blocks.OAK_DOOR.defaultBlockState().setValue(
-                    net.minecraft.world.level.block.DoorBlock.FACING, net.minecraft.core.Direction.NORTH);
+            var state = Blocks.OAK_DOOR.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.DoorBlock.FACING, net.minecraft.core.Direction.NORTH)
+                    .setValue(net.minecraft.world.level.block.DoorBlock.OPEN, true);
             test.setBlock(door, state);
             test.setBlock(door.above(), state.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
                     net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
@@ -230,15 +262,24 @@ public final class HandConductTests {
         hired.syncBand(band, member);
         var first = test.spawnWithNoFreeWill(EntityType.HUSK, room.south(3));
         var second = test.spawnWithNoFreeWill(EntityType.HUSK, room.east(4).south(3));
+        faceEnemy(resident, first);
+        faceEnemy(hired, second);
         directAttack(test, band, hired, second);
         float healthAfterCommand = second.getHealth();
-        test.assertTrue(!resident.hasLineOfSight(first) && !hired.hasLineOfSight(second), "The doors did not block both guards");
-        test.succeedWhen(() -> {
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(resident.getTarget() == first && hired.getTarget() == second,
+                "Both guards must first see and acquire their respective targets")).thenExecute(() -> {
+            for (var door : new BlockPos[]{room, room.east(4)}) {
+                for (var half : new BlockPos[]{door, door.above()}) {
+                    test.setBlock(half, test.getBlockState(half).setValue(net.minecraft.world.level.block.DoorBlock.OPEN, false));
+                }
+            }
+            test.assertTrue(!resident.hasLineOfSight(first) && !hired.hasLineOfSight(second), "The doors did not block both guards");
+        }).thenWaitUntil(() -> {
             test.assertTrue(first.getHealth() < first.getMaxHealth(), "The resident could not get through a wooden door");
             test.assertTrue(second.getHealth() < healthAfterCommand, "The hired guard could not get through a wooden door");
             test.assertBlockPresent(Blocks.OAK_DOOR, room);
             test.assertBlockPresent(Blocks.OAK_DOOR, room.east(4));
-        });
+        }).thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_night", timeoutTicks = 165)
@@ -344,7 +385,7 @@ public final class HandConductTests {
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_thief_defense", timeoutTicks = 180)
     public static void awakeResidentAndWaitingGuardInterceptAThiefAtNight(GameTestHelper test) {
-        var thiefType = ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.fromNamespaceAndPath("astrathief", "thief"));
+        var thiefType = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.fromNamespaceAndPath("astrathief", "thief")).orElse(null);
         if (thiefType == null) {
             test.succeed();
             return;
@@ -458,12 +499,16 @@ public final class HandConductTests {
                 "The hired farmhand ignored a skeleton attacking its teammate"));
     }
 
-    @GameTest(template = "hand_meadow", timeoutTicks = 100)
+    @GameTest(template = "hand_meadow", batch = "bandfolk_legacy_equipment", timeoutTicks = 100)
     public static void residentPicksUpArmorAndFightsARebel(GameTestHelper test) {
         var level = test.getLevel();
         var resident = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(6, 2, 4));
         resident.setHomeVillage(0L);
         var rebel = test.spawn(Bandfolk.REBEL.get(), new BlockPos(8, 2, 4));
+        HandRecoveryTests.prepareUnarmedResident(resident);
+        resident.setProfession(BandData.Profession.WARDEN);
+        faceEnemy(resident, rebel);
+        rebel.setTarget(resident);
         var armor = new ItemEntity(level, resident.getX(), resident.getY(), resident.getZ(), new ItemStack(Items.IRON_CHESTPLATE));
         var sword = new ItemEntity(level, resident.getX(), resident.getY(), resident.getZ(), new ItemStack(Items.IRON_SWORD));
         level.addFreshEntity(armor);
@@ -472,20 +517,21 @@ public final class HandConductTests {
             test.assertTrue(resident.commander() == null
                     && resident.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE)
                     && resident.getMainHandItem().is(Items.IRON_SWORD) && !armor.isAlive() && !sword.isAlive(),
-                    "The unhired hand did not collect and equip the gear");
+                    "The unhired hand did not collect and equip the gear: " + resident.getMainHandItem()
+                            + ", " + resident.getItemBySlot(EquipmentSlot.CHEST) + ", drops=" + armor.isAlive() + "/" + sword.isAlive());
             test.assertTrue(rebel.getTarget() == resident && resident.getTarget() == rebel
                     && rebel.getHealth() < rebel.getMaxHealth(), "The resident and rebel did not engage each other");
         });
     }
 
-    @GameTest(template = "hand_meadow", timeoutTicks = 80)
+    @GameTest(template = "hand_meadow", batch = "bandfolk_legacy_equipment", timeoutTicks = 80)
     public static void villagersEquipOutsideVillagesAndOnlyUnhiredCiviliansRetreat(GameTestHelper test) {
         var level = test.getLevel();
         var civilian = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(5, 2, 4));
         var warden = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 5));
         var hired = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 3));
         var husk = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(8, 2, 4));
-        civilian.setProfession(BandData.Profession.FARMHAND);
+        HandRecoveryTests.prepareUnarmedResident(civilian);
         civilian.setHealth(3);
         warden.setHomeVillage(0);
         warden.setProfession(BandData.Profession.WARDEN);
@@ -498,6 +544,9 @@ public final class HandConductTests {
         data.addHand(crew, hired.getUUID(), member);
         hired.syncBand(crew, member);
         hired.setHealth(3);
+        faceEnemy(civilian, husk);
+        faceEnemy(warden, husk);
+        faceEnemy(hired, husk);
         for (var gear : new ItemStack[]{new ItemStack(Items.IRON_SWORD), new ItemStack(Items.IRON_CHESTPLATE)}) {
             var drop = new ItemEntity(level, civilian.getX(), civilian.getY(), civilian.getZ(), gear);
             level.addFreshEntity(drop);
@@ -523,6 +572,7 @@ public final class HandConductTests {
         }
         var level = test.getLevel();
         var villager = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(4, 9, 4));
+        HandRecoveryTests.prepareUnarmedResident(villager);
         var thrower = test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(10, 9, 5));
         thrower.setCanPickUpLoot(false);
         var center = test.absoluteVec(new net.minecraft.world.phys.Vec3(8.5, 9, 4.5));

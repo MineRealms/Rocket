@@ -693,11 +693,11 @@ public final class NpcLife {
         return -5 + journal.get().getInt("Curiosity") * .04;
     }
 
-    boolean approach(NpcLife peer) {
+    boolean approach(NpcLife peer, Runnable recheck) {
         if (duty || canStroll == null || now() < retryVisit || self.distanceToSqr(peer.self) <= REACH_SQ
                 || !opportunity(peer) || !canStroll.getAsBoolean()) return false;
         visitor = peer.self.getUUID();
-        recheckVisit=null;
+        recheckVisit=recheck;
         marketVisit=false;
         interest = peer.self.blockPosition().immutable();
         expires = now() + 90;

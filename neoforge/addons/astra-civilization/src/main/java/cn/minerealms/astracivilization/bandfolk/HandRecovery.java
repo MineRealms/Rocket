@@ -75,7 +75,7 @@ final class HandRecovery {
         if (patient != null && help(level, team, canLeave)) return true;
         // Spawned mobs have no ground contact on the first AI tick. A failed route then
         // consumes both search cooldowns and lets an unrelated WORK errand move the medic away.
-        if (team != null && canLeave && hand.tickCount <= 1 && !hand.onGround() && !hand.isInWater()) return true;
+        if ((team != null || urgent()) && canLeave && hand.tickCount <= 1 && !hand.onGround() && !hand.isInWater()) return true;
         if (hand.tickCount < nextSearch) return false;
         nextSearch = hand.tickCount + 40 + hand.getRandom().nextInt(20);
 

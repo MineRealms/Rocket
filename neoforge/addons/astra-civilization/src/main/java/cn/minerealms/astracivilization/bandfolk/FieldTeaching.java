@@ -1,6 +1,5 @@
 package cn.minerealms.astracivilization.bandfolk;
 
-import cn.minerealms.astracivilization.storage.NpcLifeMap;
 import cn.minerealms.astracivilization.storage.NpcRehearsal;
 import java.util.*;
 import net.minecraft.nbt.CompoundTag;
@@ -37,10 +36,12 @@ public final class FieldTeaching {
         if (b==null || p.isSpectator() || !p.isAlive() || until<l.getGameTime()
                 || !dimension.equals(l.dimension().location().toString())
                 || b.workOrder.getCompound("Job").getBoolean("Active")
+                || b.workOrder.getCompound("Inspection").getBoolean("Active")
                 || !b.workOrder.hasUUID("First") || !worker.equals(b.workOrder.getUUID("First"))
                 || !b.hands.containsKey(worker) || b.effectiveOrder(worker)!=BandData.Order.WORK
                 || !(l.getEntity(worker) instanceof HandEntity h) || !team.equals(h.commander())
                 || !h.isAlive() || h.isPassenger() || h.isSleeping() || h.getTarget()!=null || h.isTrading()
+                || h.jobs.isCarrying() || h.getPersistentData().contains(CrewOrders.BAG)
                 || h.distanceToSqr(p)>100 || !h.hasLineOfSight(p)) return null;
         return h;
     }
@@ -56,6 +57,12 @@ public final class FieldTeaching {
     }
 
     static void logout(ServerPlayer p) { watching.remove(p); }
+
+    // Losing the witness between two menus invalidates the whole demonstration.
+    static void tick(ServerPlayer p) {
+        var lesson=watching.get(p);
+        if (lesson!=null && lesson.witness(p)==null) watching.remove(p);
+    }
 
     static void menu(ServerPlayer p,AbstractContainerMenu menu,boolean open) {
         var lesson=watching.get(p);
@@ -78,13 +85,17 @@ public final class FieldTeaching {
 
     public static String command(ServerPlayer p,Band b,String[] words) {
         String mode=words.length>1?words[1]:"";
-        if (!b.canManage(p.getUUID())) return "需要指挥权";
+        if (!b.canManage(p.getUUID())) {
+            watching.remove(p);
+            return "需要指挥权";
+        }
+        tick(p);
         if (mode.equals("取消")) {watching.remove(p);return "已取消示范";}
         if (mode.equals("流程说明") || mode.isBlank()) return HELP;
         if (!CrewOrders.gt()) return "需要 GTCEu";
         var book=b.workOrder;
         if (!book.hasUUID("First") || !(p.serverLevel().getEntity(book.getUUID("First")) instanceof HandEntity h)
-                || !b.commander.equals(h.commander())) return "先指定在场的已雇佣主办";
+                || !b.commander.equals(h.commander()) || !b.hands.containsKey(h.getUUID())) return "先指定在场的已雇佣主办";
         if (mode.equals("签收")) return SignedProcess.confirm(p,b,h);
         if (mode.equals("技能") || mode.equals("复盘")) {
             var result=new StringBuilder("已核实的工序");

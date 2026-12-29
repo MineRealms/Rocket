@@ -4,6 +4,7 @@ import cn.minerealms.astracivilization.storage.NpcDiagnosis;
 import cn.minerealms.astracivilization.storage.NpcStorageLids;
 import cn.minerealms.astracivilization.storage.NpcErrand;
 import cn.minerealms.astracivilization.storage.NpcSupplyLesson;
+import cn.minerealms.astracivilization.storage.NpcLifeMap;
 import com.mojang.logging.LogUtils;
 import java.util.*;
 import net.minecraft.core.BlockPos;
@@ -197,7 +198,12 @@ public final class HandJobs {
                 step = source == null ? Step.SEEK_GROUND : Step.GOTO_SOURCE;
             }
             case GOTO_SOURCE -> {
-                if (!accessible(hand,source) || band.marks.get(source)!=ChestMode.INTAKE || !lease(level,source,hand) || travel++>18) reset();
+                if (!accessible(hand,source) || band.marks.get(source)!=ChestMode.INTAKE || !lease(level,source,hand)) reset();
+                else if (travel++>18) {
+                    NpcDiagnosis.failed(hand,source.pos());
+                    NpcLifeMap.learn(hand,"HAUL",false,travel*20);
+                    reset();
+                }
                 else if (HandStorage.inReach(level, hand, source.pos())) step=Step.EXTRACT;
                 else hand.walkTo(source.pos(),1.0);
             }
@@ -214,6 +220,7 @@ public final class HandJobs {
                 if (cargo.isEmpty()) { reset(); break; }
                 NpcStorageLids.open(level, source.pos(), hand);
                 ZombieChestOwnership.recordUse(level, source.pos());
+                NpcDiagnosis.arrived(hand,source.pos());
                 if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} extracted {} from {}",hand.getUUID(),cargo,source);
                 dispatch(level,hand,band);
             }
@@ -241,8 +248,12 @@ public final class HandJobs {
                 step=Step.GOTO_DEST;
             }
             case GOTO_DEST -> {
-                if (!accessible(hand,destination) || !allowedDestination(band) || travel++>18) returnCargo(hand);
-                else if (HandStorage.inReach(level, hand, destination.pos())) step=Step.INSERT;
+                if (!accessible(hand,destination) || !allowedDestination(band)) returnCargo(hand);
+                else if (travel++>18) {
+                    NpcDiagnosis.failed(hand,destination.pos());
+                    NpcLifeMap.learn(hand,"HAUL",false,travel*20);
+                    returnCargo(hand);
+                } else if (HandStorage.inReach(level, hand, destination.pos())) step=Step.INSERT;
                 else hand.walkTo(destination.pos(),1.0);
             }
             case INSERT -> {
@@ -254,6 +265,10 @@ public final class HandJobs {
                     NpcStorageLids.open(level, destination.pos(), hand);
                     insert(dest,cargo);
                     ZombieChestOwnership.recordUse(level, destination.pos());
+                    if (cargo.isEmpty()) {
+                        NpcDiagnosis.arrived(hand,destination.pos());
+                        NpcLifeMap.learn(hand,"HAUL",true,Math.max(1,travel)*20);
+                    }
                 }
                 if (!cargo.isEmpty()) returnCargo(hand); else reset();
             }
@@ -299,7 +314,7 @@ public final class HandJobs {
     }
 
     private static GlobalPos storageFor(ServerLevel level, HandEntity hand, Band band, ItemStack stack, int needed) {
-        GlobalPos vacant=null;
+        GlobalPos vacant=null, blocked=null;
         for (GlobalPos p:nearbyMarks(hand,band,category(stack))) {
             Container c=HandStorage.available(level,band,p.pos());
             if (c==null) {
@@ -307,14 +322,19 @@ public final class HandJobs {
                 continue;
             }
             if (capacity(c,stack)<needed || HandStorage.locked(level,p.pos())) continue;
+            // A known obstruction outweighs the preference for merging into a partial stack.
+            if (NpcDiagnosis.extra(hand,p.pos())>0) {
+                if (blocked==null) blocked=p;
+                continue;
+            }
             if (contains(c,stack)) return p;
             if (vacant==null) vacant=p;
         }
         if (vacant != null) return vacant;
-        if (!accessible(hand,band.strongbox)) return null;
+        if (!accessible(hand,band.strongbox)) return blocked;
         Container common = HandStorage.available(level, band, band.strongbox.pos());
         return common != null && capacity(common,stack)>=needed && !HandStorage.locked(level,band.strongbox.pos())
-                ? band.strongbox : null;
+                ? band.strongbox : blocked;
     }
 
     private static boolean contains(Container container, ItemStack stack) {
@@ -505,7 +525,11 @@ public final class HandJobs {
         if(!HandStorage.inReach(level,hand,pos)) {hand.walkTo(pos,.85);return;}
         // Seed ownership moves before harvesting; only a successful placement consumes it.
         if ((state.isAir() || level.destroyBlock(pos,true,hand)) && level.isEmptyBlock(pos)
-                && replanted.canSurvive(level,pos) && level.setBlockAndUpdate(pos,replanted)) farmSeed.shrink(1);
+                && replanted.canSurvive(level,pos) && level.setBlockAndUpdate(pos,replanted)) {
+            farmSeed.shrink(1);
+            NpcDiagnosis.arrived(hand,pos);
+            NpcLifeMap.learn(hand,"FARM",true,Math.max(1,travel)*20);
+        }
         if(!farmSeed.isEmpty()) returnFarmSeed(hand);
         farmSeedSource=null;
         farmTarget=null;

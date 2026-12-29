@@ -74,6 +74,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     void setHomeVillage(long key) { homeVillage = key; }
     void identifyVillage() {
         if (surveyedHome) return;
+        if (level() instanceof ServerLevel server && !server.hasChunkAt(blockPosition())) return;
         VillageRules.assignHome(this);
         surveyedHome = true;
     }

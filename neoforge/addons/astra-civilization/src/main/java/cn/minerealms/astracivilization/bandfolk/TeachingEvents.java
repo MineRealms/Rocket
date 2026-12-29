@@ -15,6 +15,9 @@ public final class TeachingEvents {
     @SubscribeEvent public static void closed(PlayerContainerEvent.Close e) {
         if (e.getEntity() instanceof ServerPlayer p && CrewOrders.gt()) FieldTeaching.menu(p,e.getContainer(),false);
     }
+    @SubscribeEvent public static void tick(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post e) {
+        if (e.getEntity() instanceof ServerPlayer p && CrewOrders.gt()) FieldTeaching.tick(p);
+    }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer p && CrewOrders.gt()) FieldTeaching.logout(p);
     }

@@ -119,6 +119,8 @@ final class CrewOrder {
 
     String stage() { return job.getString("Stage"); }
     void stage(String next) {
+        if (!next.equals("巡检") && !next.equals("看机") && !next.equals("联产清查"))
+            job.remove("StockSurvey");
         job.putString("Stage", next);
         actor.remove("Message");
         hand.jobs.routeTicks = 0;
@@ -475,6 +477,10 @@ final class CrewOrder {
                         pause("实领数量发生变化，保留已领物资并复查");
                         return null;
                     }
+                    // The same visit can supply an ingredient quote if no finished stock was taken.
+                    if (need==SupplyPlan.Need.STOCK && job.getBoolean("Adaptive") && job.getBoolean("Process")
+                            && !book.contains("维护仓") && ModList.get().isLoaded("gtceu"))
+                        FactoryProcess.quoteStock(this,key,box);
                     boolean loan=need==SupplyPlan.Need.CUTTER && ToolReturn.out(level,pos);
                     if (loan) hand.jobs.traffic.waitFor(level,hand,pos,DockTraffic.Kind.CUTTER);
                     planner.fail(choice,loan?SupplyPlan.Failure.LOAN:SupplyPlan.Failure.EMPTY);
@@ -485,6 +491,7 @@ final class CrewOrder {
         planner.endSweep();
         // Don't order another batch when stock in an inaccessible store is unverified.
         if (planner.unknown()!=null) {
+            if (need==SupplyPlan.Need.STOCK) job.remove("StockSurvey");
             pause(planner.report()+"，保留原单等候复查");
             return null;
         }

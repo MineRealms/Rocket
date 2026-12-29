@@ -29,7 +29,7 @@ final class CrewOrders {
         SITES=List.copyOf(list);
     }
     static final String BAG="BandfolkIndustrial";
-    private static final String HELP="对准受雇伙计登记 主办 或 协办。对准容器登记 仓库、原料箱、交付箱、成品仓，对准机器输入面登记 机器 至 机器8。手持样品 联产 16 32 或 常备 格雷 8 16。另有 保留 仓库 1、推演 4、进度、复盘、教学、巡检、暂停、继续、撤单";
+    private static final String HELP="对准受雇伙计登记 主办 或 协办。对准容器登记 仓库、原料箱、交付箱、成品仓，对准机器输入面登记 机器 至 机器8。手持样品 联产 16 32 或 常备 格雷 8 16。另有 保留 仓库 1、推演 4、进度、复盘、心声、教学、巡检、暂停、继续、撤单";
     private CrewOrders() {}
 
     static boolean gt() { return ModList.get().isLoaded("gtceu"); }
@@ -92,9 +92,13 @@ final class CrewOrders {
     }
 
     private static HandEntity selected(ServerPlayer player,BandData.Band team) {
+        return selected(player,team,6);
+    }
+
+    private static HandEntity selected(ServerPlayer player,BandData.Band team,int range) {
         var eye=player.getEyePosition();
-        var end=eye.add(player.getViewVector(1).scale(6));
-        return player.serverLevel().getEntitiesOfClass(HandEntity.class,player.getBoundingBox().inflate(6),
+        var end=eye.add(player.getViewVector(1).scale(range));
+        return player.serverLevel().getEntitiesOfClass(HandEntity.class,player.getBoundingBox().inflate(range),
                 h->team.commander.equals(h.commander()) && team.hands.containsKey(h.getUUID()) && h.isAlive()
                 && player.hasLineOfSight(h) && h.getBoundingBox().inflate(.15).clip(eye,end).isPresent()).stream()
                 .min(Comparator.comparingDouble(h->player.distanceToSqr(h))).orElse(null);
@@ -109,6 +113,12 @@ final class CrewOrders {
         String key=words[0];
         if (key.equals("进度") || key.equals("复盘") || key.equals("诊断")) return report(team);
         if (key.equals("推演")) return gt()?FactoryAdvice.preview(l,p.getMainHandItem(),words):"配方推演需要 GTCEu";
+        if (key.equals("心声")) {
+            var hand=selected(p,team,10);
+            if (hand==null) return "请在十格内对准本队伙计";
+            var memory=cn.minerealms.astracivilization.storage.NpcLifeMap.describe(hand);
+            return hand.getName().getString()+(memory.isEmpty()?" 暂无经历":memory);
+        }
         if (key.equals("教学")) return FieldTeaching.command(p,team,words);
         if (key.equals("巡检")) return gt()?MachineWatch.command(p,team,words):"巡检需要 GTCEu";
         if (key.equals("暂停") || key.equals("继续") || key.equals("撤单")) {

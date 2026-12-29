@@ -1,6 +1,5 @@
 package cn.minerealms.astracivilization.bandfolk;
 
-import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -53,6 +52,11 @@ public final class HandOccupationGameTests {
         GlobalPos point(BlockPos pos) { return GlobalPos.of(level.dimension(),pos); }
     }
 
+    private static int proved(HandEntity hand,String skill) {
+        return hand.getPersistentData().getCompound("AstraLifeMap").getCompound("Practice")
+                .getCompound(skill).getInt("Proved");
+    }
+
     private static Container barrel(ServerLevel level,BlockPos pos) {
         level.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
         var storage = BandService.container(level,GlobalPos.of(level.dimension(),pos));
@@ -94,6 +98,7 @@ public final class HandOccupationGameTests {
                 crew.band.farmCenter = crew.point(center);
                 crew.hand.jobs.work(crew.hand);
                 assertWheat(test, crop, 7, "a farmhand without seed harvested anyway");
+                test.assertTrue(proved(crew.hand,"GATHER")==0,"Missing seed counted as a harvest");
             }
 
             try (var crew = new Crew(test, Profession.FARMHAND, crop)) {
@@ -109,6 +114,8 @@ public final class HandOccupationGameTests {
 
                 crew.hand.jobs.work(crew.hand);
                 assertWheat(test, crop, 0, "mature wheat was not replanted");
+                test.assertTrue(proved(crew.hand,"GATHER")==1 && proved(wild,"GATHER")==0,
+                        "Harvest recorded for the wrong worker");
                 test.assertTrue(box.countItem(Items.WHEAT_SEEDS) == 1 && level.getBlockState(crop.below()).is(Blocks.FARMLAND),
                         "seed debit or farmland was incorrect");
                 assertWheat(test, immature, 3, "immature wheat was changed");
@@ -264,6 +271,7 @@ public final class HandOccupationGameTests {
                     crew.hand.jobs.work(crew.hand);
                     if(step==2) {
                         test.assertTrue(intake.countItem(Items.BREAD)==12 && food.isEmpty(),"first extraction must carry eight");
+                        test.assertTrue(proved(crew.hand,"HAUL")==0,"Pickup counted as a delivery");
                         crew.hand.jobs.interrupt(crew.hand);
                         test.assertTrue(crew.hand.jobs.isCarrying() && intake.countItem(Items.BREAD) == 12 && food.isEmpty(),
                                 "Interrupting the job sent the carried shipment back to the intake");
@@ -282,6 +290,13 @@ public final class HandOccupationGameTests {
                                         + " at the guarded box. Hauler at " + crew.hand.position() + ", job " + info
                                         + ", source within reach " + HandStorage.inReach(level, crew.hand, source)
                                         + ", destination within reach " + HandStorage.inReach(level, crew.hand, dest));
+                        test.assertTrue(proved(crew.hand,"HAUL")==3 && proved(crew.hand,"GATHER")==0,
+                                "Interrupt or reload credited the wrong work");
+                        var remembered=(HandEntity)EntityType.VILLAGER.create(level);
+                        remembered.load(crew.hand.saveWithoutId(new CompoundTag()));
+                        test.assertTrue(proved(remembered,"HAUL")==3
+                                && cn.minerealms.astracivilization.storage.NpcLifeMap.cost(remembered,"HAUL")<0,
+                                "Completed trips did not survive reload");
                         crew.close();
                         test.succeed();
                     }
@@ -290,8 +305,53 @@ public final class HandOccupationGameTests {
         }
     }
 
+    @GameTest(template="job_yard",batch="haul_memory",timeoutTicks=760)
+    public static void blockedDeliveryReturnsCargoAndLearnsAlternateBin(GameTestHelper test) {
+        var level=test.getLevel();
+        var source=test.absolutePos(new BlockPos(3,1,3));
+        var blocked=source.east(4);
+        var alternate=source.east().south(2);
+        var intake=barrel(level,source);
+        var first=barrel(level,blocked);
+        var second=barrel(level,alternate);
+        var crew=new Crew(test,Profession.HAULER,source.east());
+        crew.band.marks.put(crew.point(source),ChestMode.INTAKE);
+        crew.band.marks.put(crew.point(blocked),ChestMode.SORT_FOOD);
+        crew.band.marks.put(crew.point(alternate),ChestMode.SORT_FOOD);
+        intake.setItem(0,new ItemStack(Items.BREAD,8));
+        first.setItem(0,new ItemStack(Items.BREAD,1));
+        for (var pos:BlockPos.betweenClosed(source.east(2).north(),source.east(2).south().above(2)))
+            level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        // The hand stays at the intake, so only the second bin is in reach.
+        for (int i=0;i<=28;i++) {
+            int step=i;
+            test.runAfterDelay(1+21L*i,()->{
+                try {
+                    crew.hand.jobs.work(crew.hand);
+                    if (step==22) {
+                        test.assertTrue(intake.countItem(Items.BREAD)==8 && second.isEmpty()
+                                && proved(crew.hand,"HAUL")==0
+                                && cn.minerealms.astracivilization.storage.NpcLifeMap.cost(crew.hand,"HAUL")>0,
+                                "Blocked trip failed to return or credited a delivery");
+                    }
+                    if (step==28) {
+                        test.assertTrue(intake.isEmpty() && first.countItem(Items.BREAD)==1
+                                && second.countItem(Items.BREAD)==8 && proved(crew.hand,"HAUL")==1
+                                && cn.minerealms.astracivilization.storage.NpcLifeMap.cost(crew.hand,"HAUL")<0,
+                                "Did not use the reachable alternative or recover from the setback");
+                        crew.close();
+                        test.succeed();
+                    }
+                } catch (RuntimeException | AssertionError e) {
+                    crew.close();
+                    throw e;
+                }
+            });
+        }
+    }
+
     private static FakePlayer player(ServerLevel level,String name,BlockPos pos) {
-        var p=new FakePlayer(level,new GameProfile(UUID.randomUUID(),name));
+        var p=BandLedgerTests.menuPlayer(level,name);
         p.moveTo(pos.getX()+0.5,pos.getY(),pos.getZ()+0.5,0,0);
         return p;
     }
@@ -307,6 +367,7 @@ public final class HandOccupationGameTests {
             var trader=crew.hand;
             trader.trades.open(stranger);
             test.assertTrue(!(stranger.containerMenu instanceof MerchantMenu),"outsider opened the merchant");
+            test.assertTrue(proved(trader,"交易")==0,"Rejected visitor counted as a sale");
             trader.trades.open(member);
             test.assertTrue(member.containerMenu instanceof MerchantMenu && trader.getTradingPlayer()==member,
                     "crew player could not open real merchant menu");
@@ -321,6 +382,7 @@ public final class HandOccupationGameTests {
             }
             test.assertTrue(offer.isOutOfStock() && member.getInventory().countItem(offer.getResult().getItem()) ==
                     offer.getMaxUses()*offer.getResult().getCount(),"merchant menu did not deliver exact purchased quantity");
+            test.assertTrue(proved(trader,"交易")>0 && proved(trader,"HAUL")==0,"Missing trade experience");
             crew.band.playerMembers.remove(member.getUUID());
             test.assertTrue(!menu.stillValid(member),"revoked member could still trade");
             trader.trades.tick();

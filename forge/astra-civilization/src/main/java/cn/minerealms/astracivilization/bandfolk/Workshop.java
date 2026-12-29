@@ -304,6 +304,7 @@ final class Workshop {
 
     private boolean atBench(BlockPos pos,boolean smelting) {
         var stands=new LinkedHashSet<BlockPos>();
+        BlockPos furnace=null;
         for (var dir:Direction.Plane.HORIZONTAL) {
             var p=pos.relative(dir);
             if (!w.level.hasChunkAt(p) || !w.level.getBlockState(p).is(smelting ? Blocks.FURNACE : Blocks.CRAFTING_TABLE)
@@ -312,6 +313,7 @@ final class Workshop {
             if (HandStorage.inReach(w.level,w.hand,pos) && p.closerToCenterThan(w.hand.position(),2.75)
                     && (HandStorage.inReach(w.level,w.hand,p)
                     || HandTerrain.canTouch(w.level,w.hand,p,p.getCenter().add(0,.49,0)))) return true;
+            if (smelting) furnace=p;
             // The barrel itself may hide the table. Approach the side that exposes both faces.
             for (var side:Direction.Plane.HORIZONTAL) for (var tile:List.of(pos,p)) {
                 var feet=tile.relative(side);
@@ -324,7 +326,7 @@ final class Workshop {
                         && NpcStoragePath.canReachFrom(w.level,w.hand,p,eyes)) stands.add(feet);
             }
         }
-        if (!stands.isEmpty() && w.now-w.actor.getCompound("Claim").getLong("Since")<200) {
+        if ((furnace!=null || !stands.isEmpty()) && w.now-w.actor.getCompound("Claim").getLong("Since")<200) {
             var nav=w.hand.getNavigation();
             if (!nav.isDone()) return false;
             if (stands.remove(w.hand.blockPosition())) {
@@ -334,8 +336,12 @@ final class Workshop {
                     return false;
                 }
             }
-            if (stands.isEmpty()) return false;
-            var path=nav.createPath(stands,0);
+            if (furnace==null && stands.isEmpty()) return false;
+            // Use the inventory transfer planner for the two required contact points.
+            // Its second ring handles a return from the side hidden by the box.
+            if (smelting && !w.hand.onGround()) return false;
+            var path=furnace!=null ? NpcStoragePath.approach(w.level,w.hand,pos,furnace)
+                    : nav.createPath(stands,0);
             if (path!=null && path.canReach() && nav.moveTo(path,1.0)) return false;
         }
         request.putString("Issue","协作箱侧面需要可够到的"+(smelting ? "授权熔炉 " : "工作台 ")+pos.toShortString());

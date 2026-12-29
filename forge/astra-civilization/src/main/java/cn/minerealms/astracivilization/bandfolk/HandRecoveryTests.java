@@ -163,6 +163,7 @@ public final class HandRecoveryTests {
         var residentPos = new BlockPos(4, 45, 3);
         var hiredPos = residentPos.east(5);
         var resident = patient(test, residentPos);
+        prepareUnarmedResident(resident);
         var hired = patient(test, hiredPos);
         var team = hire(test, hired);
         var residentChest = pantry(test, residentPos.south(2));
@@ -276,7 +277,8 @@ public final class HandRecoveryTests {
             }
         }
         var trapped = stillPatient(test, trappedPos, 2);
-        var reachable = stillPatient(test, pos.north(3), 6);
+        // The west entrance must be visible from the first treatment position.
+        var reachable = stillPatient(test, pos.west(3), 6);
         var crew = hire(test, helper);
         crew.order = BandData.Order.WORK;
         helper.setHealth(helper.getMaxHealth());
@@ -292,8 +294,10 @@ public final class HandRecoveryTests {
                                 && helper.provisions.countItem(Items.POTION) == 1,
                         "The medic did not skip the enclosed patient and reach the exposed teammate"))
                 .thenExecute(() -> {
+                    test.assertTrue(!helper.hasLineOfSight(trapped), "The sealed patient was visible through the wall");
                     test.setBlock(trappedPos.west(), Blocks.AIR);
                     test.setBlock(trappedPos.west().above(), Blocks.AIR);
+                    test.assertTrue(helper.hasLineOfSight(trapped), "The opening did not expose the patient to the medic");
                 })
                 .thenWaitUntil(() -> test.assertTrue(trapped.getHealth() == 6 && reachable.getHealth() == 10
                                 && helper.provisions.countItem(Items.POTION) == 0,
@@ -374,6 +378,13 @@ public final class HandRecoveryTests {
         hand.setNoAi(true);
         hand.setHealth(health);
         return hand;
+    }
+
+    static void prepareUnarmedResident(HandEntity resident) {
+        // This resident lost its issued kit before the test. The first AI tick must not replace it.
+        resident.setProfession(BandData.Profession.FARMHAND);
+        resident.getPersistentData().putBoolean("AstraNpcEquipmentIssued", true);
+        resident.getPersistentData().putBoolean("BandfolkTradeWeaponRepaired", true);
     }
 
     private static HandEntity patient(GameTestHelper test, BlockPos start) {

@@ -368,6 +368,7 @@ final class FactoryPlan {
             if (tag.getBoolean("DifferentRecipe") && tag.hasUUID("Ticket")
                     && tag.getUUID("Ticket").equals(w.job.getUUID("Ticket")) && !lot.getBoolean("Reported")
                     && !lot.getBoolean("Relieved")) {
+                NpcLifeMap.learn(w.actor,"格雷/"+lot.getString("Key"),false,1);
                 FieldTeaching.result(w.actor,w.team,lot.getString("Key"),lot.getString("Recipe"),ItemStack.EMPTY,false);
                 lot.putBoolean("Reported",true);
             }
@@ -402,7 +403,9 @@ final class FactoryPlan {
             var actual=port.extractItem(slot,output.getCount(),false);
             if (actual.isEmpty()) break;
             var bag=w.cargo();
-            bag.add(row(w.l,"仓库",actual));
+            var shipment=row(w.l,"仓库",actual);
+            shipment.putLong("Taken",w.l.getGameTime());
+            bag.add(shipment);
             w.pack(bag);
             if (!same(actual,output) || actual.getCount()!=output.getCount()) {
                 tag.putBoolean("Mismatch",true);

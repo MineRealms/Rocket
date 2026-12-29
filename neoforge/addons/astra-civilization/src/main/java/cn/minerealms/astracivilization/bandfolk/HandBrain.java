@@ -519,6 +519,7 @@ final class HandBrain {
         if(pos==null || !hand.blockPosition().closerThan(pos,48.01) || !hand.level().hasChunkAt(pos)) return false;
         if (!hand.getNavigation().isDone() && pos.equals(destination)) return true;
         if (hand.tickCount<nextPath) return false;
+        if (!hand.onGround() && !hand.isInWater() && !hand.isPassenger()) return false;
         var path=hand.getNavigation().createPath(pos,1);
         if (path == null || !path.canReach())
             path=cn.minerealms.astracivilization.storage.NpcWayfinder.detour(hand,pos,1);

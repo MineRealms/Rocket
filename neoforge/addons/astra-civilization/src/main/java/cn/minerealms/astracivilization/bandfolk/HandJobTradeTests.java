@@ -40,8 +40,20 @@ public final class HandJobTradeTests {
         work.save(persisted, test.getLevel().registryAccess());
         var resumed=new HandJobs();
         resumed.load(persisted, test.getLevel().registryAccess());
-        resumed.returnCargo(resident);
-        resumed.returnCargo(resident);
+        // Returning cargo is a crew job. A free resident cannot access containers in protected mode.
+        var data=BandData.get(level);
+        var band=new BandData.Band(java.util.UUID.randomUUID());
+        data.add(band);
+        var member=new BandData.Member("Cargo recovery",BandData.Profession.HAULER,BandData.TradeTheme.FIELD);
+        data.addHand(band,resident.getUUID(),member);
+        try {
+            resident.syncBand(band,member);
+            resumed.returnCargo(resident);
+            resumed.returnCargo(resident);
+        } finally {
+            data.removeHand(band,resident.getUUID());
+            data.removeEmptyBand(band);
+        }
         test.assertTrue(barrel.countItem(Items.BREAD)==7 && ItemStack.isSameItemSameComponents(custom,barrel.getItem(0)),
                 "resumed/interrupted delivery must return the exact tagged stack once");
         test.succeed();

@@ -186,11 +186,27 @@ public final class WorkshopTests {
     @GameTest(template="hand_meadow",batch="team_hopper",timeoutTicks=1500)
     public static void splitStoresCraftHopperAndReload(GameTestHelper t) {
         var s=new Site(t,258);
-        s.store.setItem(0,new ItemStack(Items.OAK_LOG,3));
-        s.second.setItem(0,new ItemStack(Items.IRON_INGOT,6));
-        s.keep("仓库",Items.OAK_LOG);
-        s.keep("仓库2",Items.IRON_INGOT);
-        s.order(Items.HOPPER,1);
+        var recipes=new WorkshopRecipes(s.level,s.lead.mind.lessons);
+        var hopper=recipes.plan(Items.HOPPER,1,Map.of(),Map.of(Items.OAK_LOG,2,Items.IRON_INGOT,5));
+        boolean vanilla=s.level.getRecipeManager().byKey(net.minecraft.resources.ResourceLocation.parse("minecraft:hopper")).isPresent();
+        Item first=vanilla ? Items.OAK_LOG : Items.OAK_PLANKS;
+        Item second=vanilla ? Items.IRON_INGOT : Items.OAK_LOG;
+        Item product=vanilla ? Items.HOPPER : Items.OAK_STAIRS;
+        int count=vanilla ? 1 : 12;
+        if (!vanilla) {
+            t.assertTrue(hopper.missing!=null,"Crafted a hopper from the removed vanilla recipe");
+            // GTCEu can also remove paper. Use the same plank and stair recipes as team_stairs.
+            // Eight staged planks, six fetched planks and one log supply three sets of stairs.
+            s.bench.setItem(0,new ItemStack(Items.OAK_PLANKS,8));
+            var stairs=recipes.plan(product,count,Map.of(first,8),Map.of(first,14,second,1));
+            t.assertTrue(stairs.missing==null && stairs.cycles==4 && stairs.pull.equals(Map.of(first,6,second,1)),
+                    "Expected three stair batches and one plank batch from two stores");
+        }
+        s.store.setItem(0,new ItemStack(first,vanilla ? 3 : 7));
+        s.second.setItem(0,new ItemStack(second,vanilla ? 6 : 2));
+        s.keep("仓库",first);
+        s.keep("仓库2",second);
+        s.order(product,count);
         var id=s.job().getUUID("Id");
         boolean[] flags=new boolean[3];
         t.onEachTick(()->{
@@ -214,10 +230,10 @@ public final class WorkshopTests {
             if (claims==2) flags[2]=true;
         });
         t.succeedWhen(()->{
-            t.assertTrue(!s.job().getBoolean("Active"),"Hopper stalled "+CrewOrders.summary(s.band.workOrder)+" "+s.job().getCompound("Workshop"));
+            t.assertTrue(!s.job().getBoolean("Active"),product+" stalled "+CrewOrders.summary(s.band.workOrder)+" "+s.job().getCompound("Workshop"));
             t.assertTrue(flags[0] && flags[1] && flags[2] && id.equals(s.job().getUUID("Id")),"No collaboration "+Arrays.toString(flags));
-            t.assertTrue(s.store.countItem(Items.OAK_LOG)==1 && s.second.countItem(Items.IRON_INGOT)==1
-                    && s.sink.countItem(Items.HOPPER)==1 && s.bench.isEmpty() && s.job().getInt("Crafted")==4
+            t.assertTrue(s.store.countItem(first)==1 && s.second.countItem(second)==1
+                    && s.sink.countItem(product)==count && s.bench.isEmpty() && s.job().getInt("Crafted")==4
                     && s.job().getInt("Hauled")==7,"Wrong bill "+CrewOrders.summary(s.band.workOrder));
             s.done();
         });

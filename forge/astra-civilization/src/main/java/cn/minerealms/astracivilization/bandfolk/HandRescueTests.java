@@ -444,6 +444,11 @@ public final class HandRescueTests {
         enemy.setPos(Vec3.atBottomCenterOf(ledge.above(4)));
         enemy.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         level.addFreshEntity(enemy);
+        // At night, a villager will defend against an immediate threat instead
+        // of hunting an idle monster just because it is visible.
+        enemy.setTarget(worker);
+        worker.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, enemy.getEyePosition());
+        test.assertTrue(worker.brain.canAcquire(enemy), "The ledge must leave the attacker's head visible");
         test.onEachTick(() -> {
             if (worker.getTarget() == null) worker.getLookControl().setLookAt(enemy, 30, 30);
         });

@@ -237,7 +237,9 @@ final class FactoryLine {
             if (held.isEmpty()) held=one; else held.grow(one.getCount());
         }
         if (held.isEmpty()) return false;
-        bag.add(row(l,key,held));
+        var shipment=row(l,key,held);
+        shipment.putLong("Taken",l.getGameTime());
+        bag.add(shipment);
         pack(bag);
         box.setChanged();
         return held.getCount()==amount;
@@ -360,6 +362,12 @@ final class FactoryLine {
         pack(rows);
         if (before>held.getCount() && !row.getBoolean("Shell") && job.getCompound("Lot").contains("SignedObservation")
                 && gt()) SignedProcess.deposited(this,key,delivered,before-held.getCount());
+        if (delivering && before>held.getCount()) {
+            // Only inventory accepted from this actor counts, including a partial delivery.
+            long start=row.contains("Taken")?row.getLong("Taken"):l.getGameTime();
+            int elapsed=(int)Math.max(1,Math.min(72000,l.getGameTime()-start));
+            NpcLifeMap.learn(actor,"格雷交货",true,elapsed);
+        }
         if (delivering && count(dst,goal)>=job.getInt("Target")) stage("归库");
         else if (before==held.getCount()) why(key+" 已满或有过滤，保留货物");
     }
@@ -368,7 +376,7 @@ final class FactoryLine {
         job.putBoolean("Active",false);
         stage(cancelled?"已撤单":"已核对交付");
         job.remove("Seen");
-        NpcLifeMap.learn(actor,"格雷交货",!cancelled,Math.max(1,job.getInt("Cycles")));
+
         team.workOrder.putLong("NextSurvey",l.getGameTime()+100);
     }
 }

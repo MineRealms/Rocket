@@ -102,14 +102,19 @@ final class FactoryProcess {
         Tally(ItemStack sample) {this.sample=sample;}
     }
 
-    // Scan each authorised container once. Preserve exact metadata and the
-    // original slot order, including items with different capabilities.
-    static void observe(CrewOrder w,net.minecraft.world.Container box,String key,ListTag seen) {
+    private static boolean observed(CrewOrder w,String key,ListTag seen) {
         var site=w.book.getCompound(key);
         for (var tag:seen) {
             String source=((CompoundTag)tag).getString("From");
-            if (CrewOrder.sameSite(site,w.book.getCompound(source))) return;
+            if (CrewOrder.sameSite(site,w.book.getCompound(source))) return true;
         }
+        return false;
+    }
+
+    // Scan each authorised container once. Preserve exact metadata and the
+    // original slot order, including items with different capabilities.
+    static void observe(CrewOrder w,net.minecraft.world.Container box,String key,ListTag seen) {
+        if (observed(w,key,seen)) return;
         var index=new java.util.IdentityHashMap<net.minecraft.world.item.Item,java.util.List<Tally>>();
         var order=new java.util.ArrayList<Tally>();
         for (int i=0;i<box.getContainerSize();i++) {
@@ -137,6 +142,35 @@ final class FactoryProcess {
         }
     }
 
+    // "现货" already visited these stores on foot. Reuse just that sweep for the
+    // immediately following quote. load() still revisits and checks every withdrawal.
+    static void quoteStock(CrewOrder w,String key,net.minecraft.world.Container box) {
+        if (!ProductionChain.permitted(w,key)) return;
+        var survey=w.job.getCompound("StockSurvey");
+        var quote=new CompoundTag();
+        var rows=new ListTag();
+        observe(w,box,key,rows);
+        quote.put("Rows",rows);
+        quote.put("Site",w.book.getCompound(key).copy());
+        quote.putLong("Tick",w.now);
+        survey.put(key,quote);
+        w.job.put("StockSurvey",survey);
+    }
+
+    private static boolean reuseStock(CrewOrder w,String key,ListTag seen) {
+        var survey=w.job.getCompound("StockSurvey");
+        if (!survey.contains(key)) return false;
+        var quote=survey.getCompound(key);
+        survey.remove(key);
+        var at=w.site(key);
+        long age=w.now-quote.getLong("Tick");
+        if (age<0 || age>200 || !quote.getCompound("Site").equals(w.book.getCompound(key))
+                || at==null || !w.level.hasChunkAt(at) || !CrewSpace.mayUse(w.level,at,w.band.commander)
+                || !DockPermit.valid(w.level,at,w.band) || !HandStorage.unlocks(w.level,at,w.hand)) return false;
+        if (!observed(w,key,seen)) seen.addAll(quote.getList("Rows",10));
+        return true;
+    }
+
     private static void survey(CrewOrder w,CompoundTag state) {
         String hold=StationWatch.pause(w.band.workOrder,w.level,w.level.getGameTime());
         if (!hold.isEmpty()) { w.pause(hold); return; }
@@ -152,6 +186,12 @@ final class FactoryProcess {
                 if (key.equals(Workshop.BOX)) state.putBoolean("BenchUnavailable",true);
                 FactoryReview.skip(w,state,index,key,at,"等待复查");
                 return;
+            }
+            if (reuseStock(w,key,seen)) {
+                WorkFault.clear(w.job,w.level,FactoryReview.SCAN,at);
+                state.put("Seen",seen);
+                state.putInt("Next",index+1);
+                continue;
             }
             var box=w.box(key);
             if (box==null) {
@@ -172,6 +212,7 @@ final class FactoryProcess {
             state.putInt("Next",index+1);
             return;
         }
+        w.job.remove("StockSurvey");
         var server=w.level.getServer();
         if (!WINDOWS.computeIfAbsent(server,ignored->new Window()).admit(server.getTickCount(),System.nanoTime())) {
             w.hand.jobs.dispatchAfter=w.now+1+Math.floorMod(w.hand.getUUID().hashCode(),4);

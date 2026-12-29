@@ -3,8 +3,11 @@ package cn.minerealms.astracivilization.bandfolk;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
@@ -21,6 +24,19 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class HandRecoveryTests {
+    private static long previousPotionTime;
+
+    @BeforeBatch(batch = "bandfolk_potion_recovery")
+    public static void preparePotionRecovery(ServerLevel level) {
+        previousPotionTime = level.getDayTime();
+        level.setDayTime(3000);
+    }
+
+    @AfterBatch(batch = "bandfolk_potion_recovery")
+    public static void finishPotionRecovery(ServerLevel level) {
+        level.setDayTime(previousPotionTime);
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_food_recovery", timeoutTicks = 280)
     public static void hiredAndUnhiredHandsEatFromNearbyChests(GameTestHelper test) {
         var residentPos = new BlockPos(4, 45, 3);
@@ -53,8 +69,14 @@ public final class HandRecoveryTests {
         var harmful = drop(test, residentPos.south(2), PotionContents.createItemStack(Items.POTION, Potions.HARMING));
         var health = drop(test, residentPos.south(5), PotionContents.createItemStack(Items.POTION, Potions.HEALING));
         var regeneration = drop(test, hiredPos.south(5), PotionContents.createItemStack(Items.POTION, Potions.REGENERATION));
+        test.assertTrue(cn.minerealms.astracivilization.storage.NpcMedicine.treatmentScore(health.getItem(), resident, false) > 0,
+                "The healing potion must be eligible for the injured resident");
+        test.assertTrue(cn.minerealms.astracivilization.storage.NpcMedicine.treatmentScore(harmful.getItem(), resident, false) == 0,
+                "The harming potion must never count as a treatment");
         test.succeedWhen(() -> {
-            test.assertTrue(!health.isAlive() && resident.getHealth() == 12, "The resident did not drink the healing potion");
+            test.assertTrue(!health.isAlive() && resident.getHealth() == 12, "The resident did not drink the healing potion: "
+                    + resident.getHealth() + ", position=" + resident.position() + ", potion=" + health.position()
+                    + ", present=" + health.isAlive() + ", route=" + resident.getNavigation().getPath());
             test.assertTrue(!regeneration.isAlive() && hired.hasEffect(MobEffects.REGENERATION) && hired.getHealth() > 8,
                     "The hired hand did not gain and benefit from regeneration");
             test.assertTrue(harmful.isAlive(), "A hand drank a harming potion");
@@ -227,7 +249,8 @@ public final class HandRecoveryTests {
             }
         }
         var trapped = stillPatient(test, trappedPos, 2);
-        var reachable = stillPatient(test, pos.north(3), 6);
+        // The west entrance must be visible from the first treatment position.
+        var reachable = stillPatient(test, pos.west(3), 6);
         var crew = hire(test, helper);
         crew.order = BandData.Order.WORK;
         helper.setHealth(helper.getMaxHealth());
@@ -243,8 +266,10 @@ public final class HandRecoveryTests {
                                 && helper.provisions.countItem(Items.POTION) == 1,
                         "The medic did not skip the enclosed patient and reach the exposed teammate"))
                 .thenExecute(() -> {
+                    test.assertTrue(!helper.hasLineOfSight(trapped), "The sealed patient was visible through the wall");
                     test.setBlock(trappedPos.west(), Blocks.AIR);
                     test.setBlock(trappedPos.west().above(), Blocks.AIR);
+                    test.assertTrue(helper.hasLineOfSight(trapped), "The opening did not expose the patient to the medic");
                 })
                 .thenWaitUntil(() -> test.assertTrue(trapped.getHealth() == 6 && reachable.getHealth() == 10
                                 && helper.provisions.countItem(Items.POTION) == 0,

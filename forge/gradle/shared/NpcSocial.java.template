@@ -844,14 +844,15 @@ public final class NpcSocial {
             return;
         }
         if (choice != null) {
+            var who=choice.self.getUUID();
+            Runnable recheck=()->{
+                if (self.level()==level)
+                    idle(level,kind,peer->who.equals(peer.getUUID()) && self.distanceToSqr(peer)<=9
+                            ?neighbor.apply(peer):null);
+            };
             if (visits.due(choice)) {
-                var who=choice.self.getUUID();
                 if (self.distanceToSqr(choice.self)>9) {
-                    life.approachFriend(choice.life,()->{
-                        if (self.level()==level)
-                            idle(level,kind,peer->who.equals(peer.getUUID()) && self.distanceToSqr(peer)<=9
-                                    ?neighbor.apply(peer):null);
-                    });
+                    life.approachFriend(choice.life,recheck);
                     return;
                 }
                 visits.check(choice);
@@ -861,7 +862,7 @@ public final class NpcSocial {
                 return;
             }
             if (gather && discussion!=null && discussion.size()>=2 && circle.gather(discussion,choice)) return;
-            if (life.approach(choice.life)) return;
+            if (life.approach(choice.life,recheck)) return;
             calling.met(choice.self,false);
             choice.calling.met(self,false);
             life.meet(choice.life);

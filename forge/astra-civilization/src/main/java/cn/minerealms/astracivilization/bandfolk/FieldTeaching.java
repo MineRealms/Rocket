@@ -56,6 +56,12 @@ final class FieldTeaching {
         return h;
     }
 
+    @SubscribeEvent public static void tick(net.minecraftforge.event.TickEvent.PlayerTickEvent e) {
+        if (e.phase!=net.minecraftforge.event.TickEvent.Phase.END || !(e.player instanceof ServerPlayer p)) return;
+        var lesson=watching.get(p);
+        if (lesson!=null && lesson.witness(p)==null) watching.remove(p);
+    }
+
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer p) watching.remove(p);
     }

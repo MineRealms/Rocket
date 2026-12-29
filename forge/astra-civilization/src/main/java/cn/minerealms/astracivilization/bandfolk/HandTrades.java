@@ -117,6 +117,8 @@ public final class HandTrades {
         stock.put(key,offer.getUses());
         HandTradeCatalog.Entry.price(offer);
         if(completed<Integer.MAX_VALUE) completed++;
+        if (currentCustomer()!=null)
+            cn.minerealms.astracivilization.storage.NpcLifeMap.learn(hand,"交易",true,1);
         if(customer instanceof ServerPlayer p)
             p.sendMerchantOffers(p.containerMenu.containerId,offers,menuSkilled?2:1,0,false,true);
     }

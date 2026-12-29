@@ -207,16 +207,14 @@ public final class NpcCombat {
         var shot = ProjectileUtil.getMobArrow(mob, arrows.copyWithCount(1), .9f);
         if (infinite) shot.pickup = AbstractArrow.Pickup.DISALLOWED;
         var delta = aim.subtract(shot.position());
-        if (delta.y > 8 || delta.horizontalDistanceSqr() > 18 * 18) {
-            var velocity = raisedShotVelocity(delta);
-            if (velocity == null) {
-                stopBow();
-                return false;
-            }
-            shot.shoot(velocity.x, velocity.y, velocity.z, (float)velocity.length(), .5f);
-        } else {
-            shot.shoot(delta.x, delta.y + delta.horizontalDistance() * .14, delta.z, 1.55f, 1.5f);
+        // Even a short elevated shot needs vertical compensation based on
+        // flight time. A fixed angle can carry it over the target's head.
+        var velocity = shotVelocity(delta);
+        if (velocity == null) {
+            stopBow();
+            return false;
         }
+        shot.shoot(velocity.x, velocity.y, velocity.z, (float)velocity.length(), .5f);
         // Check the actual launch velocity (including spread) before spending ammunition.
         if (!safeTrajectory(level, shot, target)) {
             blockedShot = mob.blockPosition();
@@ -248,7 +246,7 @@ public final class NpcCombat {
                 ClipContext.Fluid.NONE, attacker)).getType() == HitResult.Type.MISS;
     }
 
-    @Nullable private static Vec3 raisedShotVelocity(Vec3 delta) {
+    @Nullable private static Vec3 shotVelocity(Vec3 delta) {
         // Account for the arrow's drag and gravity over each candidate flight time.
         double drag = .99, gravity = .05, travel = 0;
         Vec3 best = null;
@@ -613,6 +611,15 @@ public final class NpcCombat {
         if (mob.tickCount >= dropUntil || mob.isInWater() || mob.onGround() && mob.getY() <= dropLanding.getY() + .25) {
             dropLanding = null;
             return false;
+        }
+        if (mob.onGround() && mob.getNavigation() instanceof NpcGroundNavigation ground) {
+            var level = (ServerLevel) mob.level();
+            if (!clearDropCell(level, dropLanding) || !level.getBlockState(dropLanding.below())
+                    .isFaceSturdy(level, dropLanding.below(), Direction.UP)) {
+                dropLanding = null;
+                return false;
+            }
+            ground.permitControlledStep(dropLanding);
         }
         mob.getNavigation().stop();
         var delta = Vec3.atBottomCenterOf(dropLanding).subtract(mob.position());

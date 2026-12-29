@@ -41,6 +41,11 @@ public final class HandGuardTests {
         BlockPos left=test.absolutePos(new BlockPos(0,1,0));
         BlockPos right=left.east();
         actor.setPos(right.getX() + 0.5, right.getY() + 1, right.getZ() + 1.5);
+        // Stand where the warden can see both the visitor and the marked half.
+        guard.setPos(Vec3.atBottomCenterOf(right.south(3).above()));
+        guard.setYHeadRot(180);
+        guard.setYRot(180);
+        guard.setXRot(20);
         var chest=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.NORTH);
         level.setBlock(left,chest.setValue(ChestBlock.TYPE,ChestType.LEFT),2);
         level.setBlock(right,chest.setValue(ChestBlock.TYPE,ChestType.RIGHT),2);
@@ -58,6 +63,7 @@ public final class HandGuardTests {
         HandGuard.clicked(click); HandGuard.opened(opened);
         test.assertTrue(anger(guard)==0,"team member opened other chest half");
         band.playerMembers.remove(actor.getUUID());
+        test.assertTrue(VillageRules.canWitness(guard, actor, right), "The guard cannot see the other chest half");
         HandGuard.clicked(click); HandGuard.opened(opened);
         test.assertTrue(anger(guard)==BandConfig.get().wardDurationTicks,"outsider opening right half must alert");
         test.assertTrue(anger(wanderer)==0,"unhired warden must ignore ward event");

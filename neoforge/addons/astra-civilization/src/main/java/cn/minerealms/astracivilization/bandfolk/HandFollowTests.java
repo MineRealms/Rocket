@@ -91,7 +91,10 @@ public final class HandFollowTests {
             try {
                 test.assertTrue(level.getPlayerByUUID(owner.getUUID()) == owner
                                 && hand.distanceToSqr(owner) < 25 && hand.getY() >= test.absolutePos(start).getY(),
-                        "The hand did not close an ordinary gap on foot, hand at " + hand.position() + ", owner at " + owner.position());
+                        "The hand did not close an ordinary gap on foot, hand at " + hand.position() + ", owner at " + owner.position()
+                                + ", ticks=" + hand.tickCount + ", onGround=" + hand.onGround()
+                                + ", order=" + band.effectiveOrder(hand.getUUID()) + ", path=" + hand.getNavigation().getPath()
+                                + ", owner tracked=" + (level.getPlayerByUUID(owner.getUUID()) == owner));
                 movePlayer(test, owner, distant.above(7));
             } catch (RuntimeException failure) {
                 cleanup.run();
@@ -134,17 +137,20 @@ public final class HandFollowTests {
         floor(test, start.offset(-2, -1, -2), start.offset(3, -1, 2));
         var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
         var owner = player(test, "MonsterFightCaptain", start.north(2));
+        hand.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         var band = recruit(test, hand, owner);
         test.assertTrue(BandService.quickFollowCombat(owner, hand.getId()) && band.followCombat,
                 "The captain could not enable follower combat");
         var skeleton = test.spawnWithNoFreeWill(EntityType.SKELETON, start.east(1));
         skeleton.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        hand.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, skeleton.getEyePosition());
         test.assertTrue(skeleton.hurt(test.getLevel().damageSources().playerAttack(owner), 1),
                 "The captain could not hit the test skeleton");
         float healthAfterOwnerHit = skeleton.getHealth();
         test.succeedWhen(() -> {
             test.assertTrue(hand.getTarget() == skeleton && skeleton.getHealth() < healthAfterOwnerHit,
-                    "The following farmhand did not join its captain's attack");
+                    "The following farmhand did not join its captain's attack: " + hand.getTarget()
+                            + ", health=" + skeleton.getHealth() + ", position=" + hand.position() + ", ticks=" + hand.tickCount);
             test.assertTrue(hand.getAttackAnim(1.0F) > 0, "The farmhand hit without advancing its arm swing");
         });
     }

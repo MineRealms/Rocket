@@ -86,6 +86,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private PathNavigation landNavigation;
     private MoveControl landMoveControl;
     private WaterBoundPathNavigation waterNavigation;
+    private float landWaterMalus;
     private SmoothSwimmingMoveControl waterMoveControl;
     final HandJobs jobs = new HandJobs();
     final HandMind mind = new HandMind(this);
@@ -173,7 +174,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     Long homeVillage() { return homeVillage; }
     void setHomeVillage(long key) { homeVillage = key; }
     void identifyVillage() {
-        if (homeVillage != null || wasHired) return;
+        if (surveyedHome || homeVillage != null || wasHired) return;
+        if (level() instanceof ServerLevel server && !server.hasChunkAt(blockPosition())) return;
         VillageRules.assignHome(this);
         surveyedHome = true;
     }
@@ -212,6 +214,14 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     public void setProfession(Profession value) {
         entityData.set(JOB, value.ordinal());
         if (entityData.get(HIRED)) applyCrewStats(value);
+    }
+
+    void matchVillageWorkstation() {
+        if (!availableForRetraining()) return;
+        var trade = getVillagerData().getProfession();
+        if (trade == VillagerProfession.FARMER) setProfession(Profession.FARMHAND);
+        else if (profession() == Profession.FARMHAND && trade != VillagerProfession.NONE
+                && trade != VillagerProfession.NITWIT) setProfession(Profession.TRADER);
     }
 
     private void applyCrewStats(@Nullable Profession role) {
@@ -337,12 +347,17 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         navigation = enabled ? waterNavigation : landNavigation;
         moveControl = enabled ? waterMoveControl : landMoveControl;
+        var water = net.minecraft.world.level.pathfinder.BlockPathTypes.WATER;
+        if (enabled) landWaterMalus = getPathfindingMalus(water);
+        setPathfindingMalus(water, enabled ? 0 : landWaterMalus);
         setSwimming(enabled);
     }
 
     @Override public void travel(Vec3 input) {
         if (isEffectiveAi() && swimFollowing() && isInWater()) {
-            moveRelative(getSpeed(), input);
+            // SmoothSwimmingMoveControl has already scaled the input by movement
+            // speed. Keep a fixed stroke strength for slower hired villagers.
+            moveRelative(.12f, input);
             move(MoverType.SELF, getDeltaMovement());
             setDeltaMovement(getDeltaMovement().scale(.85));
         } else super.travel(input);
@@ -401,7 +416,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         if (emergency.isEvading()) emergency.stopEvading();
         if (commander == null) {
-            if (!surveyedHome || homeVillage == null && (tickCount + getId()) % 60 == 0) identifyVillage();
+            if (!surveyedHome) identifyVillage();
             // Existing villagers and villagers loaded from a structure may never have run finalizeSpawn.
             if (!checkedVillageGear && !isBaby() && !wasHired) {
                 checkedVillageGear = true;

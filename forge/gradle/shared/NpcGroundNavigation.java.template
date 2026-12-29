@@ -20,6 +20,7 @@ import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 public final class NpcGroundNavigation extends GroundPathNavigation {
     private static final double MAX_STEP_DOWN = 1.25;
     private BlockPos lastFooting, intended;
+    private BlockPos controlledLanding;
     private double groundedY;
     private boolean roundTrip, multiFloor;
     private @Nullable Path stairRoute;
@@ -251,7 +252,15 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         return level.getBlockCollisions(mob,column).iterator().hasNext();
     }
 
+    // Combat authorizes a single step toward a checked landing. A subsequent
+    // steering change or a removed floor must still trigger ordinary braking.
+    void permitControlledStep(BlockPos landing) {
+        controlledLanding = landing;
+    }
+
     private void checkFooting() {
+        var landing = controlledLanding;
+        controlledLanding = null;
         if (!mob.onGround() || mob.isPassenger() || mob.isInWater()
                 || mob.isNoGravity() || mob.hurtTime>0 || mob.isSleeping()) return;
         var v=mob.getDeltaMovement();
@@ -268,6 +277,10 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         if (net.minecraft.util.Mth.floor(x)==net.minecraft.util.Mth.floor(x+dx)
                 && net.minecraft.util.Mth.floor(z)==net.minecraft.util.Mth.floor(z+dz)) return;
         if (mob.onClimbable() || supported(x+dx,z+dz)) return;
+        if (landing != null && net.minecraft.util.Mth.floor(x + dx) == landing.getX()
+                && net.minecraft.util.Mth.floor(z + dz) == landing.getZ()
+                && level.hasChunkAt(landing) && level.getBlockState(landing.below())
+                    .isFaceSturdy(level, landing.below(), net.minecraft.core.Direction.UP)) return;
         if (!isDone()) {
             spatial.avoid(level, mob.blockPosition(), BlockPos.containing(x+dx,mob.getY(),z+dz), 80);
             spatial.avoid(level, mob.blockPosition(), path.getNextNodePos(), 80);

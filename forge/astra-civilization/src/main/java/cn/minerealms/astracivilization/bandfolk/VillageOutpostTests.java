@@ -792,8 +792,10 @@ public final class VillageOutpostTests {
         var local = resident(test, store.south());
         var otherLord = resident(test, store.offset(32, 0, 0));
         var buyer = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "VillageBuyer"));
+        buyer.setGameMode(GameType.SURVIVAL);
         buyer.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(store.west()));
         var visitor = (HandEntity)EntityType.VILLAGER.create(level);
+        level.getChunkAt(store.offset(16, 0, 0));
         visitor.setPos(store.offset(16, 0, 0).getCenter());
         visitor.identifyVillage();
         visitor.setPos(store.getCenter());
@@ -837,7 +839,14 @@ public final class VillageOutpostTests {
                 test.assertTrue(level.getEntitiesOfClass(HandEntity.class, new AABB(store).inflate(16)).contains(local),
                         "The resident was not tracked in the test village");
                 var attacker = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "VillageAttacker"));
+                attacker.setGameMode(GameType.SURVIVAL);
                 attacker.setPos(buyer.position());
+                for (var witness : new HandEntity[]{lord, local}) {
+                    witness.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
+                            attacker.getEyePosition().lerp(store.getCenter(), .35));
+                }
+                test.assertTrue(VillageRules.canSeeSuspect(lord, attacker) && VillageRules.canSeeSuspect(local, attacker),
+                        "The lord and local witness must see the visitor before the assault");
                 test.assertTrue(!VillageRules.canPursue(lord, attacker) && !VillageRules.canPursue(local, attacker),
                         "Neutral residents targeted a visitor before any attack");
                 test.assertTrue(local.hurt(level.damageSources().playerAttack(attacker), 1),
@@ -856,6 +865,7 @@ public final class VillageOutpostTests {
 
                 var mining = store.offset(1, 0, 1);
                 var miner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "WitnessedMiner"));
+                miner.setGameMode(GameType.SURVIVAL);
                 miner.setPos(buyer.position());
                 level.setBlockAndUpdate(mining, Blocks.OAK_PLANKS.defaultBlockState());
                 VillageRules.beginMining(miner, mining).finish(mining, false);
@@ -917,19 +927,21 @@ public final class VillageOutpostTests {
         test.assertTrue(worldgen.getOptional(id).isPresent()
                 && level.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).getOptional(id).isPresent(),
                 "Research outpost was not registered for world generation");
-        // The GameTest structure block places the template one block above its own origin.
-        var min = test.absolutePos(BlockPos.ZERO.above());
-        var rebels = level.getEntitiesOfClass(RebelEntity.class, new AABB(min).expandTowards(29, 14, 23));
-        test.assertTrue(rebels.size() == 4 && rebels.stream().allMatch(RebelEntity::isPersistenceRequired),
-                "Expected four persistent independent rebels from the placed outpost template");
+        // The template spans several chunks. Wait for its entities to enter the level's lookup.
+        var bounds = new AABB(test.absolutePos(BlockPos.ZERO.above())).expandTowards(29, 14, 23);
         test.assertTrue(EntityType.VILLAGER.create(level) instanceof HandEntity, "Rebels replaced the vanilla villager type");
         test.assertBlockPresent(Blocks.LADDER, new BlockPos(14, 6, 16));
         test.assertBlockPresent(Blocks.LADDER, new BlockPos(2, 6, 18));
         var archivePosition = new BlockPos(23, 2, 7);
         var archive = test.absolutePos(archivePosition);
         var raider = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "OutpostRaider"));
+        raider.setGameMode(GameType.SURVIVAL);
         raider.setPos(archive.getCenter());
         test.succeedWhen(() -> {
+            var rebels = level.getEntitiesOfClass(RebelEntity.class, bounds);
+            test.assertTrue(rebels.size() == 4 && rebels.stream().allMatch(RebelEntity::isPersistenceRequired),
+                    "Expected four persistent independent rebels from the placed outpost template, found "
+                            + rebels.stream().map(rebel -> rebel.position() + " persistent=" + rebel.isPersistenceRequired()).toList());
             test.assertBlockPresent(Blocks.BARREL, archivePosition);
             var cabinet = level.getBlockEntity(archive);
             test.assertTrue(cabinet instanceof Container, "Archive cabinet has not loaded its inventory");

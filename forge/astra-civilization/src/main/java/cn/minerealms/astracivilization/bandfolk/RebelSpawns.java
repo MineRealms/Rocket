@@ -58,21 +58,28 @@ final class RebelSpawns {
     record Scouts() implements BiomeModifier {
         @Override public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder info) {
             if (phase != Phase.AFTER_EVERYTHING || !biome.is(BiomeTags.IS_OVERWORLD)) return;
-            addScouts(info.getMobSpawnSettings().getSpawner(MobCategory.CREATURE));
+            var spawns = info.getMobSpawnSettings();
+            addScouts(spawns.getSpawner(MobCategory.CREATURE), spawns.getSpawner(MobCategory.MONSTER));
         }
 
         @Override public Codec<? extends BiomeModifier> codec() { return SCOUTS.get(); }
     }
 
-    static void addScouts(List<MobSpawnSettings.SpawnerData> pool) {
-        int chickens = pool.stream().filter(s -> s.type == EntityType.CHICKEN).mapToInt(s -> s.getWeight().asInt()).sum();
-        if (chickens == 0) return;
-        // Weights are integers. Use the smallest common multiplier for fractional tenths.
+    static void addScouts(List<MobSpawnSettings.SpawnerData> creatures, List<MobSpawnSettings.SpawnerData> monsters) {
+        int chickens = creatures.stream().filter(spawn -> spawn.type == EntityType.CHICKEN)
+                .mapToInt(spawn -> spawn.getWeight().asInt()).sum();
+        if (chickens == 0 || monsters.stream().anyMatch(spawn -> spawn.type == Bandfolk.REBEL.get())) return;
+        // Chicken weight is the reference only. Scouts draw against the hostile cap like their registered type.
+        // Scale both lists equally when one tenth cannot be represented as an integer.
         int scale = CHICKEN_WEIGHT_PER_SQUAD / IntMath.gcd(chickens, CHICKEN_WEIGHT_PER_SQUAD);
         if (scale != 1) {
-            pool.replaceAll(s -> new MobSpawnSettings.SpawnerData(s.type, s.getWeight().asInt() * scale, s.minCount, s.maxCount));
+            for (var pool : List.of(creatures, monsters)) {
+                pool.replaceAll(spawn -> new MobSpawnSettings.SpawnerData(spawn.type,
+                        spawn.getWeight().asInt() * scale, spawn.minCount, spawn.maxCount));
+            }
         }
-        pool.add(new MobSpawnSettings.SpawnerData(Bandfolk.REBEL.get(), chickens * scale / CHICKEN_WEIGHT_PER_SQUAD, 1, 1));
+        monsters.add(new MobSpawnSettings.SpawnerData(Bandfolk.REBEL.get(),
+                chickens * scale / CHICKEN_WEIGHT_PER_SQUAD, 1, 1));
     }
 
     static boolean outsideSettlement(ServerLevel level, BlockPos at) {

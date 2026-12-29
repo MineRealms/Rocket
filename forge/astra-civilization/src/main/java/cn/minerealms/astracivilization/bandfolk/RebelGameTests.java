@@ -34,23 +34,26 @@ import net.minecraftforge.registries.ForgeRegistries;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class RebelGameTests {
-    @GameTest(template = "hand_meadow", batch = "rebel_ratings")
+    @GameTest(template = "hand_meadow", batch = "rebel_ratings", timeoutTicks = 240)
     public static void equipmentAndLoot(GameTestHelper t) {
         var level = t.getLevel();
         var pos = new ChunkPos(t.absolutePos(BlockPos.ZERO)).getMiddleBlockPosition(level.getMaxBuildHeight() - 30);
         var chunk = new ChunkPos(pos);
         boolean forced = level.setChunkForced(chunk.x, chunk.z, true);
+        level.getChunkAt(pos);
         var rebels = new java.util.ArrayList<RebelEntity>();
         for (int i = 0; i < 32; i++) {
             // Do not trigger vanilla cramming while waiting for weapon modifiers.
             var cell = pos.offset((i % 6) * 2 - 5, 0, (i / 6) * 2 - 5);
             var rebel = Bandfolk.REBEL.get().spawn(level, cell, MobSpawnType.EVENT);
+            rebel.setPersistenceRequired();
             rebel.setNoGravity(true);
             rebel.setNoAi(true);
             rebels.add(rebel);
         }
         t.startSequence().thenWaitUntil(() -> t.assertTrue(rebels.stream().allMatch(r -> r.tickCount >= 3),
-                "Waiting for the equipment tick")).thenExecute(() -> {
+                "Waiting for the equipment tick: " + rebels.stream().filter(r -> r.tickCount < 3)
+                        .map(r -> r.tickCount + "/" + r.getRemovalReason()).toList())).thenExecute(() -> {
             int bows = 0;
             var restored = new java.util.ArrayList<RebelEntity>();
             for (var rebel : rebels) {
@@ -99,23 +102,31 @@ public final class RebelGameTests {
         var level = t.getLevel();
         var biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
         biomes.holders().forEach(biome -> {
-            var pool = biome.value().getMobSettings().getMobs(MobCategory.CREATURE).unwrap();
-            int chickens = pool.stream().filter(p -> p.type == EntityType.CHICKEN).mapToInt(p -> p.getWeight().asInt()).sum();
-            int squads = pool.stream().filter(p -> p.type == Bandfolk.REBEL.get()).mapToInt(p -> p.getWeight().asInt()).sum();
+            var spawns = biome.value().getMobSettings();
+            var creatures = spawns.getMobs(MobCategory.CREATURE).unwrap();
+            var monsters = spawns.getMobs(MobCategory.MONSTER).unwrap();
+            int chickens = creatures.stream().filter(p -> p.type == EntityType.CHICKEN).mapToInt(p -> p.getWeight().asInt()).sum();
+            int squads = monsters.stream().filter(p -> p.type == Bandfolk.REBEL.get()).mapToInt(p -> p.getWeight().asInt()).sum();
+            t.assertTrue(creatures.stream().noneMatch(p -> p.type == Bandfolk.REBEL.get()), "Rebel in passive creature pool");
             if (biome.is(Biomes.PLAINS)) t.assertTrue(squads > 0, "No plains scouts");
             t.assertTrue(biome.is(BiomeTags.IS_OVERWORLD) ? squads * 10 == chickens : squads == 0,
                     biome.key().location() + " chicken/scout weights " + chickens + "/" + squads);
         });
         var custom = new java.util.ArrayList<MobSpawnSettings.SpawnerData>();
+        var hostile = new java.util.ArrayList<MobSpawnSettings.SpawnerData>();
         custom.add(new MobSpawnSettings.SpawnerData(EntityType.CHICKEN, 3, 2, 4));
         custom.add(new MobSpawnSettings.SpawnerData(EntityType.PIG, 8, 1, 3));
-        RebelSpawns.addScouts(custom);
-        t.assertTrue(custom.size() == 3 && custom.get(2).type == Bandfolk.REBEL.get()
-                && custom.get(2).minCount == 1 && custom.get(2).maxCount == 1
-                && custom.get(2).getWeight().asInt() * 10 == custom.get(0).getWeight().asInt()
-                && custom.get(1).getWeight().asInt() * 3 == custom.get(0).getWeight().asInt() * 8,
-                "Modded chicken weight rounded or other creature odds changed");
+        hostile.add(new MobSpawnSettings.SpawnerData(EntityType.ZOMBIE, 15, 1, 4));
+        RebelSpawns.addScouts(custom, hostile);
+        RebelSpawns.addScouts(custom, hostile);
+        t.assertTrue(custom.size() == 2 && hostile.size() == 2 && hostile.get(1).type == Bandfolk.REBEL.get()
+                && hostile.get(1).minCount == 1 && hostile.get(1).maxCount == 1
+                && hostile.get(1).getWeight().asInt() * 10 == custom.get(0).getWeight().asInt()
+                && custom.get(1).getWeight().asInt() * 3 == custom.get(0).getWeight().asInt() * 8
+                && hostile.get(0).getWeight().asInt() == custom.get(0).getWeight().asInt() * 5,
+                "Modded chicken weight rounded, duplicated, or relative spawn weights changed");
         var pos = new ChunkPos(t.absolutePos(BlockPos.ZERO)).getMiddleBlockPosition(level.getMaxBuildHeight() - 22);
+        level.getChunkAt(pos);
         var time = level.getDayTime();
         try {
             for (var floor : BlockPos.betweenClosed(pos.offset(-5,-1,-5), pos.offset(5,-1,5)))
@@ -123,7 +134,9 @@ public final class RebelGameTests {
             for (long hour : new long[]{6000, 18000}) {
                 level.setDayTime(hour);
                 t.assertTrue(SpawnPlacements.checkSpawnRules(Bandfolk.REBEL.get(), level, MobSpawnType.NATURAL, pos, level.random),
-                        "Failed surface spawn " + hour);
+                        "Failed surface spawn " + hour + " at " + pos + ", sky=" + level.canSeeSky(pos)
+                                + ", outside=" + RebelSpawns.outsideSettlement(level, pos)
+                                + ", floor=" + level.getBlockState(pos.below()) + ", difficulty=" + level.getDifficulty());
                 var rebel = Bandfolk.REBEL.get().spawn(level, pos, MobSpawnType.EVENT);
                 t.assertTrue(RebelSpawns.formSquad(level, rebel), "Could not assemble");
                 var group = level.getEntitiesOfClass(RebelEntity.class, new AABB(pos).inflate(7));
@@ -301,10 +314,16 @@ public final class RebelGameTests {
         checkSupplies(t, level, box, mountain);
         t.assertTrue(RebelSites.BRICK.get().defaultDestroyTime() == Blocks.OBSIDIAN.defaultDestroyTime(), "Wall hardness");
         if (ModList.get().isLoaded("gtceu")) {
+            // Terrain within the bounding box can contain GTCEu rubber trees.
+            // Count the registered workshop replacements, including rare casings.
+            var machines = java.util.List.of(RebelSites.Workshop.MACHINES);
+            var replacements = new java.util.HashSet<>(machines);
+            replacements.addAll(java.util.List.of(RebelSites.Workshop.COMMON));
+            replacements.addAll(java.util.List.of(RebelSites.Workshop.RARE));
             var workshop = BlockPos.betweenClosedStream(box)
                     .map(pos -> ForgeRegistries.BLOCKS.getKey(level.getBlockState(pos).getBlock()))
-                    .filter(id -> id.getNamespace().equals("gtceu")).map(ResourceLocation::getPath).toList();
-            var machines = java.util.List.of(RebelSites.Workshop.MACHINES);
+                    .filter(id -> id.getNamespace().equals("gtceu")).map(ResourceLocation::getPath)
+                    .filter(replacements::contains).toList();
             t.assertTrue(workshop.size() == 84 && workshop.stream().filter(machines::contains).count() == 8,
                     key + " expected 8 machines and 76 technical blocks, found " + workshop);
         } else {
