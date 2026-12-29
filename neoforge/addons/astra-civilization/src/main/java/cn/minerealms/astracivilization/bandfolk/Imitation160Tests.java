@@ -35,7 +35,9 @@ public final class Imitation160Tests {
 // The player transfers real stacks. All five cycles, power draw, recipe
 // selection and output are performed by the installed GT machines.
 final class Observed160 {
-    static void run(GameTestHelper t) {
+    static void run(GameTestHelper t) { run(t,false); }
+
+    static void run(GameTestHelper t,boolean extended) {
         var l=t.getLevel();
         var center=t.absolutePos(new BlockPos(2,0,2)).atY(281);
         var site=center.offset(7-Math.floorMod(center.getX(),16),0,7-Math.floorMod(center.getZ(),16));
@@ -43,7 +45,7 @@ final class Observed160 {
         boolean forced=l.setChunkForced(chunk.x,chunk.z,true);
         t.startSequence().thenWaitUntil(()->t.assertTrue(l.isPositionEntityTicking(site)
                 && l.areEntitiesLoaded(chunk.toLong()),"Teaching section not ticking"))
-            .thenExecute(()->Observed160.check(t,site,()->{
+            .thenExecute(()->Observed160.check(t,site,extended,()->{
                 if (forced) l.setChunkForced(chunk.x,chunk.z,false);
             }));
     }
@@ -62,7 +64,9 @@ final class Observed160 {
     private static ItemStack item(String name,int n) {
         return new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:"+name)),n);
     }
-    static void check(GameTestHelper t,BlockPos at,Runnable release) {
+    static void check(GameTestHelper t,BlockPos at,Runnable release) { check(t,at,false,release); }
+
+    private static void check(GameTestHelper t,BlockPos at,boolean extended,Runnable release) {
         var l=t.getLevel();
         for (var pos:BlockPos.betweenClosed(at.offset(-3,-1,-1),at.offset(3,-1,3))) {
             l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
@@ -128,8 +132,12 @@ final class Observed160 {
         stock.setItem(0,bag.removeItem(1,27));
         String start=tell(p,b,"观察");
         t.assertTrue(start.startsWith("从登记"),start);
+        if (extended) {
+            open(p,ChestMenu.threeRows(19,bag,sink));
+            close(p);
+        }
         open(p,ChestMenu.threeRows(20,bag,stock));
-        bag.setItem(1,stock.removeItem(0,27));
+        if (!extended) bag.setItem(1,stock.removeItem(0,27));
         bag.setItem(2,stock.removeItem(1,9));
         close(p);
         String next=tell(p,b,"预览");
@@ -137,12 +145,20 @@ final class Observed160 {
         var seq=t.startSequence();
         for (int i=0;i<5;i++) {
             int step=i;
+            boolean tin=i==(extended?0:3);
             var machine=i==4?mill:press;
             String key=i==4?"机器2":"机器";
             seq.thenWaitUntil(()->t.assertTrue(WitnessGT.idle(l,b,key,machine),"unready "+step))
                 .thenExecute(()->{
+                    if (extended && step==1) {
+                        open(p,new ModularUIContainer(new ModularUI(176,166,machine,p),41));
+                        close(p);
+                        open(p,ChestMenu.threeRows(42,bag,stock));
+                        bag.setItem(1,stock.removeItem(0,27));
+                        close(p);
+                    }
                     open(p,new ModularUIContainer(new ModularUI(176,166,machine,p),21+step));
-                    var input=bag.removeItem(step==4?3:step==3?2:1,step==4?3:9);
+                    var input=bag.removeItem(step==4?3:tin?2:1,step==4?3:9);
                     t.assertTrue(!input.isEmpty() && machine.importItems.insertItem(0,input,false).isEmpty(),"rejected "+step);
                     if (step==4) t.assertTrue(machine.importItems.insertItem(1,bag.removeItem(4,1),false).isEmpty(),"rejected tin");
                 }).thenWaitUntil(()->t.assertTrue(!machine.exportItems.getStackInSlot(0).isEmpty(),"cycle "+step
@@ -150,7 +166,7 @@ final class Observed160 {
                         +" status="+machine.getRecipeLogic().getStatus()+" demo="+tell(p,b,"预览")))
                 .thenExecute(()->{
                     var out=machine.exportItems.extractItem(0,64,false);
-                    int slot=step==4?5:step==3?4:3;
+                    int slot=step==4?5:tin?4:3;
                     if (bag.getItem(slot).isEmpty()) bag.setItem(slot,out);
                     else {
                         t.assertTrue(bag.getItem(slot).is(out.getItem()),"mixed material");
@@ -192,7 +208,12 @@ final class Observed160 {
             t.assertTrue(ObservedLine.preference(h,b,"机器2",id)==0,"ignored counterexample");
             ObservedLine.result(h,b,"机器2",id,true);
             t.assertTrue(ObservedLine.preference(h,b,"机器2",id)<0,"failed recovery");
-            System.out.println("OBSERVED160 steps="+entries.size()+" join="+id+" delivered=4 transfer="+variant+" revoke=true recovery=true");
+            if (extended) Transfer170.prepare(t,at,h,b,variant,id);
+            else System.out.println("OBSERVED160 steps="+entries.size()+" join="+id+" delivered=4 transfer="+variant+" revoke=true recovery=true");
+        });
+        if (extended) seq.thenExecuteAfter(2,()->Transfer170.select(t,at,h,b,"机器3"))
+                .thenExecuteAfter(2,()->Transfer170.select(t,at,h,b,"机器"));
+        seq.thenExecute(()->{
             h.discard();
             release.run();
         }).thenSucceed();

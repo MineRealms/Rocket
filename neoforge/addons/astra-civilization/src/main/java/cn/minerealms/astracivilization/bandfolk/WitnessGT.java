@@ -29,7 +29,7 @@ final class WitnessGT {
         return CrewOrders.MACHINES.contains(key) && FactoryGT.machine(l,at,b.commander)!=null;
     }
 
-    private static SimpleTieredMachine machine(ServerLevel l,Band b,String key) {
+    static SimpleTieredMachine machine(ServerLevel l,Band b,String key) {
         if (!authorized(l,b,key)) return null;
         return FactoryGT.machine(l,pos(b,key),b.commander);
     }
@@ -52,6 +52,10 @@ final class WitnessGT {
         if (side==m.getOutputFacingItems() && !m.isAllowInputFromOutputSideItems()
                 || FactoryGT.port(l,pos(b,key),side)==null || FactoryGT.port(l,pos(b,key),m.getOutputFacingItems())==null) return "";
         return ProductionLesson.setup(m,face);
+    }
+
+    static boolean sameCircuit(ItemStack from,ItemStack to) {
+        return from.isEmpty()?to.isEmpty():!to.isEmpty() && ItemStack.isSameItemSameComponents(from,to);
     }
 
     static boolean empty(SimpleTieredMachine mill) {

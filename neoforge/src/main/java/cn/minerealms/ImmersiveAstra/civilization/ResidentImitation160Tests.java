@@ -68,7 +68,7 @@ public final class ResidentImitation160Tests {
         for (var type:BuiltInRegistries.ENTITY_TYPE) {
             var id=BuiltInRegistries.ENTITY_TYPE.getKey(type);
             if (!id.getNamespace().equals("immersiveastra") || !DefaultAttributes.hasSupplier(type)
-                    || !(type.create(l) instanceof PathfinderMob m) || ResidentBehavior.of(m)==null) continue;
+                    || !(type.create(l) instanceof PathfinderMob m) || ResidentBehavior.social(m)==null) continue;
             m.moveTo(site.east(2),-90,0);
             m.setYHeadRot(-90);
             m.setOnGround(true);
@@ -102,7 +102,7 @@ public final class ResidentImitation160Tests {
                 total++;
             } finally {m.discard();}
         }
-        t.assertTrue(total>=22 && venus>0,"Missing residents "+total);
+        t.assertTrue(total>=33 && venus>0,"Missing residents "+total);
         System.out.println("RESIDENT160_SUPPLIES count="+total+" venus="+venus+" seen=true corrected=true revokedByEmptiness=true");
     }
 }

@@ -57,6 +57,8 @@ public final class NpcDiagnosis {
     }
 
     public static void arrived(Entity actor,BlockPos site) {
+        if (actor instanceof net.minecraft.world.entity.Mob mob && actor.distanceToSqr(site.getCenter())<=12.25)
+            NpcErrand.revise(mob,site,true);
         if (!actor.getPersistentData().contains(KEY) || actor.distanceToSqr(site.getCenter())>12.25) return;
         var d=actor.getPersistentData().getCompound(KEY);
         if (!actor.level().dimension().location().toString().equals(d.getString("World"))) return;

@@ -253,7 +253,9 @@ final class CrewOrders {
         String state=b.getBoolean("Paused")?"暂停":j.getBoolean("Active")?"执行中":"已结算";
         return state+" "+j.getString("Stage")+" 交付箱 "+j.getInt("Count")+"/"+j.getInt("Target")
                 +" 批次 "+j.getInt("Cycles")+"/"+j.getInt("Limit")+" 交接 "+j.getInt("Shifts")
-                +"\n"+j.getString("Reason")+"\n"+j.getString("Plan")+"\n"+j.getString("BatchEvidence");
+                +"\n"+j.getString("Reason")+"\n"+j.getString("Plan")+"\n"+j.getString("BatchEvidence")
+                +(j.contains("Alternatives")?"\n"+j.getString("Alternatives"):"")
+                +(j.contains("PlantChecks")?"\n"+FactoryScenario.report(j):"");
     }
 
     static boolean tick(ServerLevel l,HandEntity hand,BandData.Band team) {

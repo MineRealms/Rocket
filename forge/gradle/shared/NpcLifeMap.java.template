@@ -291,9 +291,24 @@ public final class NpcLifeMap {
         return true;
     }
 
+    static void keepName(CompoundTag page,Mob other) {
+        if (!other.hasCustomName()) return;
+        String label=other.getName().getString().replaceAll("[\\p{Cntrl}§]","").strip();
+        if (!label.isEmpty())
+            page.putString("Name",label.substring(0,label.offsetByCodePoints(0,Math.min(12,label.codePointCount(0,label.length())))));
+    }
+
     public static void aided(Mob helper,Mob patient,int ticks) {
         if (helper.level()!=patient.level() || helper==patient) return;
         book(helper,true).putLong("Aided",helper.level().getGameTime());
+        var d=book(patient,true);
+        if (!d.contains("FirstAid")) {
+            var page=new CompoundTag();
+            page.putUUID("Who",helper.getUUID());
+            page.putLong("At",patient.level().getGameTime());
+            keepName(page,helper);
+            d.put("FirstAid",page);
+        }
         bond(patient,helper,"AID",true);
         learn(helper,"AID",true,ticks);
     }
@@ -324,14 +339,20 @@ public final class NpcLifeMap {
         };
     }
 
-    public static String describe(Mob actor) {
+    public static String describe(Mob actor) { return describe(actor,true); }
+
+    static String describe(Mob actor,boolean includeRescue) {
         var d=book(actor,false);
-        if (d==null) return "";
+        if (d==null) return NpcErrand.explain(actor);
         String event=d.getString("Important");
         var chapter=d.getCompound("Chapters").getCompound(event);
         StringBuilder s=new StringBuilder();
         if (!event.isEmpty()) s.append("\n难忘的事　").append(event).append(" · ").append(title(chapter.getString("Topic")))
                 .append("　").append(chapter.getString("Level")).append(" ").append(BlockPos.of(chapter.getLong("Place")).toShortString());
+        if (includeRescue && d.contains("FirstAid")) {
+            var name=d.getCompound("FirstAid").getString("Name");
+            s.append("　首次获救").append(name.isEmpty()?"":"（"+name+"）");
+        }
         if (d.contains("Calling")) s.append("　擅长").append(title(d.getString("Calling")));
         var tips=d.getCompound("Tips");
         for (String task:tips.getAllKeys()) {
@@ -342,6 +363,6 @@ public final class NpcLifeMap {
                     .append(tip.getInt("Mean")).append(" 刻");
             break;
         }
-        return s.toString();
+        return s.toString()+NpcErrand.explain(actor);
     }
 }

@@ -65,7 +65,9 @@ public final class Life160Tests {
             t.assertTrue(!NpcLifeMap.consult(student,mentor) && NpcLifeMap.cost(student,"HAUL")>0,
                     "Rejected advice immediately returned");
             int stressed=NpcLifeMap.tension(student);
+            mentor.setCustomName(net.minecraft.network.chat.Component.literal("远山"));
             NpcLifeMap.aided(mentor,student,45);
+            mentor.setCustomName(net.minecraft.network.chat.Component.literal("新名字"));
             NpcLifeMap.aided(mentor,student,45);
             t.assertTrue(NpcLifeMap.supported(student) && NpcLifeMap.tension(student)<stressed,"Help had no effect");
             t.assertTrue(!NpcLifeMap.consult(student,mentor),"Making peace revived stale evidence");
@@ -75,6 +77,7 @@ public final class Life160Tests {
             t.assertTrue(NpcLifeMap.cost(copy,"DELIVER")<0 && NpcLifeMap.cost(copy,"MINE")==0,
                     "Recovery lost its domain or did not survive reload");
             for (int i=0;i<42;i++) NpcLifeMap.learn(copy,"unrelated"+i,true,45);
+            t.assertTrue(NpcLifeMap.describe(copy).contains("首次获救（远山）"),"Rescuer name changed or was evicted");
             var history=copy.getPersistentData().getCompound("AstraLifeMap");
             t.assertTrue(history.getCompound("Practice").size()<=12 && history.getCompound("Chapters").contains("克服困难")
                     && history.getCompound("Chapters").contains("和解"),"Lost the turning point during compaction");

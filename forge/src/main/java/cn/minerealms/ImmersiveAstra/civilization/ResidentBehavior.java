@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
 import cn.minerealms.ImmersiveAstra.storage.NpcSupplyLesson;
+import cn.minerealms.ImmersiveAstra.storage.NpcErrand;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.diplomacy.Envoys;
 import cn.minerealms.ImmersiveAstra.frontier.raid.StarRaider;
@@ -942,12 +943,13 @@ public final class ResidentBehavior {
         }
 
         private boolean findMedicine(ServerLevel level, List<BlockPos> stores, ResidentBehavior care) {
+            purpose=NpcErrand.CARE;
             var choices = aid.supplies(level, stores, pos -> local(pos) ? storage(level, pos, false) : null,
                     candidate -> {
                         int i = care.medicine(candidate);
                         return i >= 0 && inventory().canAddItem(candidate.getItem(i).copyWithCount(1)) ? i : -1;
                     }, point -> learning.storeCost(point) + .23 * NpcStoragePath.delay(level, mob, point)
-                            + NpcSpatial.floorCost(mob.position(), point) + NpcSupplyLesson.rank(mob,point,true));
+                            + NpcSpatial.floorCost(mob.position(), point) + NpcSupplyLesson.rank(mob,point,true) + NpcErrand.cost(mob,point,purpose));
             int attempts = 0;
             for (var at : choices) {
                 if (!reaches(level, at)) {
@@ -974,7 +976,20 @@ public final class ResidentBehavior {
                     && NpcLoot.available(item, mob);
         }
 
+        private String purpose=NpcErrand.FETCH;
+
+        private double intention(BlockPos at, ItemStack carried) {
+            return NpcErrand.cost(mob,at,purpose)+(purpose.equals(NpcErrand.STORE)
+                    ? NpcSupplyLesson.destination(mob,at,carried,null):0);
+        }
+
         private boolean findBox(ServerLevel level, List<BlockPos> stores, Predicate<Container> useful) {
+            var carried=ItemStack.EMPTY;
+            for (int i=0;i<inventory().getContainerSize();i++) {
+                var item=inventory().getItem(i);
+                if (!item.isEmpty() && valuable(item)) { carried=item; break; }
+            }
+            purpose=patient!=null || needsCare()?NpcErrand.CARE:carried.isEmpty()?NpcErrand.FETCH:NpcErrand.STORE;
             int routes = 0;
             record Stop(BlockPos pos,double cost) {}
             var ranked=new ArrayList<Stop>();
@@ -983,7 +998,7 @@ public final class ResidentBehavior {
                 int delay=NpcStoragePath.delay(level,mob,point);
                 double stairs = NpcSpatial.floorCost(mob.position(), point);
                 ranked.add(new Stop(point,learning.storeCost(point)+.23*delay+stairs
-                        + NpcSupplyLesson.rank(mob,point,patient!=null || needsCare())));
+                        + NpcSupplyLesson.rank(mob,point,patient!=null || needsCare()) + intention(point,carried)));
             }
             ranked.sort(Comparator.comparingDouble(Stop::cost));
             for (var candidate:ranked) {
@@ -1024,6 +1039,7 @@ public final class ResidentBehavior {
             busy = true;
             if (drop != null) NpcLoot.reserve(drop, mob);
             deadline = mob.tickCount + 145;
+            if (box!=null) NpcErrand.depart(mob,box,purpose);
             if (box != null) learning.depart(box);
             if (route != null && !mob.getNavigation().moveTo(route, .85)) {
                 learning.arrive(false);
@@ -1055,6 +1071,7 @@ public final class ResidentBehavior {
                         progress.failed(level,mob,box);
                         if (!progress.congested(box)) {
                             learning.arrive(false);
+                            NpcErrand.fail(mob,box,purpose,true);
                             NpcSupplyLesson.blocked(mob,box);
                         }
                     }
@@ -1088,6 +1105,8 @@ public final class ResidentBehavior {
                         return;
                     }
                 }
+                if (used) NpcErrand.finish(mob,box,purpose);
+                else NpcErrand.fail(mob,box,purpose,false);
                 NpcSupplyLesson.arrived(mob,box,container,supply,used,mob.tickCount+145-deadline);
                 if (used) NpcStorageLids.open(level, box, mob);
                 releaseRoute();
@@ -1118,6 +1137,7 @@ public final class ResidentBehavior {
         }
 
         private void replaceSource(ServerLevel level) {
+            if (box!=null) NpcErrand.fail(mob,box,purpose,false);
             if (patient == null || redirected || deadline - mob.tickCount < 15) { done = true; return; }
             redirected = true;
             var previous = box;
@@ -1131,6 +1151,7 @@ public final class ResidentBehavior {
                 done = true;
                 return;
             }
+            NpcErrand.depart(mob,box,purpose);
             learning.depart(box);
             if (route != null && !mob.getNavigation().moveTo(route, .85)) {
                 learning.arrive(false);
@@ -1152,6 +1173,7 @@ public final class ResidentBehavior {
         }
 
         private void releaseRoute() {
+            NpcErrand.release(mob,box);
             if (route != null && mob.getNavigation().getPath() == route) mob.getNavigation().stop();
             route = null;
         }

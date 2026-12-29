@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib.gui.modular.ModularUIContainer;
 import java.lang.ref.WeakReference;
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -39,7 +40,7 @@ final class ObservedLine {
     private final Map<String,Long> durations=new HashMap<>();
     private long started;
     private String problem="",station="",recipe="",product="";
-    private int menu=-1,amount;
+    private int menu=-1,amount,inspections;
     private Map<String,Integer> bag,box,spent;
     private CompoundTag proof;
 
@@ -111,9 +112,29 @@ final class ObservedLine {
 
     String preview() {
         if (!problem.isEmpty()) return problem;
-        if (proof!=null) return "已核对 "+graph.size()+" 道工序，交付 "+target+" ×"+proof.getInt("Count")+"。输入 教学 确认";
-        if (!graph.taken()) return "从登记仓库一次取足普通原料并关箱。每次打开一台已登记机器，投入一批，等完成后取净再关闭。可分支加工，合流后把全部目标成品放进交付箱关箱。主办须在六格内看得见";
-        return "已核对 "+graph.size()+" 道工序，待加工或交付 "+graph.left();
+        if (proof!=null) return "已核对 "+proof.getList("Operations",10).size()+" 道工序，"+goal(proof)+"。输入 教学 确认";
+        if (!graph.taken()) return "从登记仓库分次或一次取料，余料可另行退库。每开一台登记机器只做一批，取净再关。可先做任一分支，最后将全部 "+target+" 交至交付箱。主办须在六格内看得见";
+        return "已核对 "+graph.size()+" 道工序，取料 "+graph.trips()+" 次，待加工或交付 "+graph.left();
+    }
+
+    private static String goal(CompoundTag note) {
+        int ignored=note.getInt("Inspections"),other=note.getInt("Excluded");
+        return "交付 "+note.getString("Target")+" ×"+note.getInt("Count")
+                +"，取料 "+note.getInt("Trips")+" 次"
+                +(ignored==0?"":"，忽略查看 "+ignored+" 次")
+                +(other==0?"":"，排除已退库的旁支 "+other+" 批");
+    }
+
+    private String chestKey(ServerPlayer p,Container storage) {
+        String found="";
+        for (String key:List.of("仓库","交付箱")) {
+            if (p.level().getBlockEntity(at(key)) instanceof Container half
+                    && (storage==half || storage instanceof CompoundContainer whole && whole.contains(half))) {
+                if (!found.isEmpty()) return ""; // same double chest bound to both ends
+                found=key;
+            }
+        }
+        return found;
     }
 
     void menu(ServerPlayer p,AbstractContainerMenu screen,boolean open,Band b,HandEntity h) {
@@ -122,16 +143,13 @@ final class ObservedLine {
         if (open) {
             if (menu>=0) {problem("未能核对上一界面");return;}
             if (screen instanceof ChestMenu chest) {
-                String key=graph.taken()?"交付箱":"仓库";
                 var storage=chest.getContainer();
-                if (!(p.level().getBlockEntity(at(key)) instanceof Container half)
-                        || !(half==storage || storage instanceof CompoundContainer whole && whole.contains(half))) {
-                    problem("观察期间请只用登记的起点仓库和终点交付箱");return;
-                }
+                String key=chestKey(p,storage);
+                if (key.isEmpty()) {problem("请用彼此独立的登记仓库和交付箱");return;}
                 if (!storage.stillValid(p) || !sees(p,h,key)) {problem("主办没看清箱子");return;}
                 station=key;
                 box=counts(storage);
-            } else if (graph.taken() && screen instanceof ModularUIContainer ui
+            } else if (screen instanceof ModularUIContainer ui
                     && ui.getModularUI().holder instanceof SimpleTieredMachine mill) {
                 String name=WitnessGT.station(p.serverLevel(),b,mill);
                 if (name.isEmpty() || !WitnessGT.idle(p.serverLevel(),b,name,mill)) {problem("非授权机台或机器未清空、通电");return;}
@@ -156,11 +174,16 @@ final class ObservedLine {
         if (screen instanceof ChestMenu chest) {
             var storage=chest.getContainer();
             var after=counts(storage);
-            if (!storage.stillValid(p) || !change(box,after).equals(change(counts(p.getInventory()),bag))) {
+            var taken=change(box,after);
+            if (!storage.stillValid(p) || !station.equals(chestKey(p,storage))
+                    || !taken.equals(change(counts(p.getInventory()),bag))) {
                 problem("仓库和背包变化不符");return;
             }
-            if (!graph.taken()) {
-                var taken=change(box,after);
+            if (taken.isEmpty()) {
+                inspections++;
+            } else if (station.equals("仓库") && taken.values().stream().allMatch(n->n<0)) {
+                if (!graph.putBack(change(after,box),target)) {problem(graph.problem());return;}
+            } else if (station.equals("仓库")) {
                 for (var item:taken.keySet()) {
                     var sample=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(item)));
                     if (after.getOrDefault(item,0)<WitnessGT.reserve(p.serverLevel(),b,sample)) {problem("动用了保留物资");return;}
@@ -171,9 +194,15 @@ final class ObservedLine {
                 var result=graph.snapshot(target,delivered.getOrDefault(target,0));
                 if (delivered.size()!=1 || result.isEmpty()) {problem("有剩余原料、遗漏步骤或交付量不符");return;}
                 proof=result;
+                proof.putInt("Inspections",inspections);
             }
         } else if (screen instanceof ModularUIContainer ui && ui.getModularUI().holder instanceof SimpleTieredMachine mill) {
             ACTIVE.remove(mill);
+            if (recipe.isEmpty() && product.isEmpty() && bag.equals(counts(p.getInventory()))
+                    && WitnessGT.idle(p.serverLevel(),b,station,mill)) {
+                inspections++;
+                return;
+            }
             if (product.isEmpty() || !WitnessGT.empty(mill)) {problem("须在同一界面完成一批并取空设备");return;}
             var expected=new HashMap<>(spent);
             expected.merge(product,-amount,Integer::sum);
@@ -234,8 +263,16 @@ final class ObservedLine {
         proof.putUUID("Teacher",p.getUUID());
         proof.putUUID("Worker",worker);
         proof.putUUID("Team",team);
-        proof.put("Stations",stations.copy());
-        proof.put("Settings",settings.copy());
+        var used=new CompoundTag();
+        var layout=new CompoundTag();
+        for (String key:List.of("仓库","交付箱")) used.put(key,stations.getCompound(key).copy());
+        for (var raw:proof.getList("Operations",10)) {
+            String key=((CompoundTag)raw).getString("Key");
+            used.put(key,stations.getCompound(key).copy());
+            layout.putString(key,settings.getString(key));
+        }
+        proof.put("Stations",used);
+        proof.put("Settings",layout);
         proof.putLong("At",p.level().getGameTime());
         proof.putString("Path",describe(proof));
         for (var entry:proof.getList("Operations",10)) {
@@ -249,7 +286,7 @@ final class ObservedLine {
         if (book.size()>=4) book.remove(0);
         book.add(proof.copy());
         h.getPersistentData().put(KEY,book);
-        return "已学会 "+proof.getString("Path")+"。仅在实际订单允许时采用";
+        return "已学会 "+goal(proof)+"。"+proof.getString("Path")+"。仅在实际订单允许时采用";
     }
 
     private static String describe(CompoundTag course) {
@@ -269,7 +306,8 @@ final class ObservedLine {
             var note=(CompoundTag)raw;
             if (note.hasUUID("Team") && b.commander.equals(note.getUUID("Team"))
                     && note.hasUUID("Teacher") && b.canManage(note.getUUID("Teacher")))
-                out.append("\n实操  ").append(note.getString("Path"));
+                out.append("\n实操  ").append(note.contains("Trips")?goal(note)+"。":"").append(note.getString("Path"))
+                        .append(note.contains("LastUse")?"\n最近应用  "+note.getString("LastUse"):"");
         }
         return out.toString();
     }
@@ -279,6 +317,7 @@ final class ObservedLine {
                 || !h.getUUID().equals(proof.getUUID("Worker")) || !b.commander.equals(h.commander())
                 || !b.commander.equals(proof.getUUID("Team")) || !b.canManage(proof.getUUID("Teacher"))) return false;
         var sites=proof.getCompound("Stations");
+        if (!sites.contains("仓库") || !sites.contains("交付箱") || !NpcRehearsal.balanced(proof)) return false;
         for (var key:sites.getAllKeys()) {
             if (!sites.getCompound(key).equals(b.workOrder.getCompound(key)) || !WitnessGT.authorized(l,b,key)) return false;
             var layout=proof.getCompound("Settings");
@@ -290,18 +329,22 @@ final class ObservedLine {
         for (var raw:trace) {
             var step=(CompoundTag)raw;
             String station=step.getString("Key"),recipe=step.getString("Recipe");
-            var inputs=new HashMap<String,Integer>();
-            var tag=step.getCompound("Debit");
-            for (var name:tag.getAllKeys()) inputs.put(name,tag.getInt(name));
-            if (!checked.add(station+"/"+recipe+"/"+inputs)) continue;
+            if (!sites.contains(station) || proof.getCompound("Settings").getString(station).isEmpty()) return false;
+            var inputs=debit(step);
+            if (!checked.add(station+"/"+recipe+"/"+inputs+"/"+step.getString("Made")+"/"+step.getInt("Amount"))) continue;
             if (!WitnessGT.matches(l,b,station,recipe,inputs,step.getString("Made"),step.getInt("Amount"))) return false;
         }
         return true;
     }
 
-    record Form(Object prefix,Object material,int count) {
-        boolean sameRole(Form item) { return count==item.count && prefix==item.prefix; }
+    private static Map<String,Integer> debit(CompoundTag step) {
+        var inputs=new HashMap<String,Integer>();
+        var tag=step.getCompound("Debit");
+        for (var name:tag.getAllKeys()) inputs.put(name,tag.getInt(name));
+        return inputs;
     }
+
+    record Form(Object prefix,Object material,int count) {}
 
     record Pattern(List<Form> inputs,Form product) {
         private static Form form(String id,int count) {
@@ -309,68 +352,113 @@ final class ObservedLine {
             return key==null?null:WitnessGT.form(new ItemStack(BuiltInRegistries.ITEM.get(key)),count);
         }
 
-        // One-to-one material substitution (e.g. compression), or one changed
-        // alloying element with every other ingredient and exact ratio retained.
+        // Compare roles per unit of output. Batch sizes may change, but not
+        // the ratio or the mapping of an ingot back to its own material.
         boolean fits(CompoundTag step) {
             var parts=step.getCompound("Debit");
             if (parts.size()!=inputs.size()) return false;
             var to=form(step.getString("Made"),step.getInt("Amount"));
-            if (to==null || !to.sameRole(product)) return false;
+            if (to==null || to.prefix!=product.prefix || to.material==product.material) return false;
             var remaining=new ArrayList<>(inputs);
             Form changed=null;
             for (var part:parts.getAllKeys()) {
                 var old=form(part,parts.getInt(part));
-                if (old==null) return false;
-                if (remaining.remove(old)) continue;
+                if (old==null || old.count*product.count%to.count!=0) return false;
+                var scaled=new Form(old.prefix,old.material,old.count*product.count/to.count);
+                if (remaining.remove(scaled)) continue;
                 if (changed!=null) return false;
-                changed=old;
+                changed=scaled;
             }
-            if (changed==null || remaining.size()!=1 || !changed.sameRole(remaining.get(0))) return false;
-            if (inputs.size()==1) return changed.material==to.material && remaining.get(0).material==product.material;
-            return changed.material!=to.material && remaining.get(0).material!=product.material;
+            if (changed==null || remaining.size()!=1) return false;
+            var replacement=remaining.get(0);
+            if (changed.count!=replacement.count || changed.prefix!=replacement.prefix) return false;
+            if (inputs.size()==1) return changed.material==to.material && replacement.material==product.material;
+            return changed.material!=to.material && replacement.material!=product.material
+                    && inputs.stream().noneMatch(in->in.material==product.material);
         }
     }
 
-    // Prefer a direct match over any analogy. Only compare machines present in
-    // an eyewitness account. Duplicate runs count as one candidate operation.
-    private record Match(CompoundTag course,double score) {}
-    private static Match find(ServerLevel l,HandEntity actor,Band b,String key,String recipe) {
+    private static ItemStack circuit(SimpleTieredMachine machine) {
+        var slots=machine.getCircuitInventory();
+        return slots==null || slots.getSlots()==0?ItemStack.EMPTY:slots.getStackInSlot(0);
+    }
+
+    private static int relative(Direction front,Direction port) {
+        if (port==null) return -1;
+        if (port.getAxis().isVertical()) return port.get3DDataValue()+4;
+        return Math.floorMod(port.get2DDataValue()-front.get2DDataValue(),4);
+    }
+
+    // A whole machine can turn, a reversed inlet or an altered circuit cannot.
+    // The new machine's voltage is checked against the actual candidate below.
+    private static boolean transferable(ServerLevel l,Band b,String source,String key,SimpleTieredMachine dest) {
+        var from=WitnessGT.machine(l,b,source);
+        if (from==null || from==dest || from.getRecipeType()!=dest.getRecipeType()
+                || from.isAllowInputFromOutputSideItems()!=dest.isAllowInputFromOutputSideItems()
+                || !WitnessGT.sameCircuit(circuit(from),circuit(dest))) return false;
+        var a=from.getFrontFacing();
+        var z=dest.getFrontFacing();
+        if (a==null || z==null || a.getAxis().isVertical() || z.getAxis().isVertical()) return false;
+        var inlet=Direction.from3DDataValue(b.workOrder.getCompound(source).getInt("Face"));
+        var next=Direction.from3DDataValue(b.workOrder.getCompound(key).getInt("Face"));
+        return relative(a,inlet)==relative(z,next)
+                && relative(a,from.getOutputFacingItems())==relative(z,dest.getOutputFacingItems());
+    }
+
+    private record Match(CompoundTag course,double score,String source) {}
+    private static Match find(ServerLevel l,HandEntity actor,Band b,String key,String recipe,boolean planning) {
         var courses=actor.getPersistentData().getList(KEY,10);
+        if (courses.isEmpty() || courses.size()>4 || !b.hands.containsKey(actor.getUUID())) return null;
+        var dest=WitnessGT.machine(l,b,key);
+        if (dest==null || WitnessGT.setup(l,b,key).isEmpty()
+                || planning && (!dest.getRecipeLogic().isWorkingEnabled() || dest.energyContainer.getEnergyStored()<=0
+                        || !WitnessGT.unclaimed(l,dest.getPos()))) return null;
         Pattern live=null;
-        for (int pass=0;pass<=1;pass++) {
-            for (int i=courses.size()-1;i>=0;i--) {
-                var course=courses.getCompound(i);
-                if (!course.getCompound("Stations").contains(key)) continue;
-                var tried=new HashSet<String>();
-                for (var raw:course.getList("Operations",10)) {
-                    var step=(CompoundTag)raw;
-                    if (!key.equals(step.getString("Key")) || !tried.add(step.getString("Recipe"))) continue;
-                    boolean exact=recipe.equals(step.getString("Recipe"));
-                    if (exact!=(pass==0)) continue;
-                    if (!exact) {
-                        if (live==null) live=WitnessGT.pattern(l,b,key,recipe);
-                        if (live==null) return null;
-                        if (!live.fits(step)) continue;
-                    }
-                    if (!valid(l,b,actor,course)) break;
-                    return new Match(course,exact?(step.getBoolean("Joined")?-12:-7):-2);
+        boolean lookedUp=false;
+        Match best=null;
+        var transferable=new HashMap<String,Boolean>();
+        for (int i=courses.size()-1;i>=0;i--) {
+            var course=courses.getCompound(i);
+            if (!valid(l,b,actor,course)) continue;
+            var tried=new HashSet<String>();
+            var analogies=new HashSet<String>();
+            for (var raw:course.getList("Operations",10)) {
+                var step=(CompoundTag)raw;
+                String source=step.getString("Key"),example=step.getString("Recipe");
+                boolean moved=!key.equals(source),exact=recipe.equals(example);
+                if (!tried.add(source+"/"+example)) continue;
+                if (moved && !transferable.computeIfAbsent(source,s->transferable(l,b,s,key,dest))) continue;
+                double score;
+                if (exact) {
+                    if (moved && !WitnessGT.matches(l,b,key,recipe,debit(step),step.getString("Made"),step.getInt("Amount"))) continue;
+                    score=(step.getBoolean("Joined")?-12:-8)*(moved?.60:1);
+                } else {
+                    if (best!=null && best.score<=-4) continue;
+                    if (!lookedUp) {live=WitnessGT.pattern(l,b,key,recipe);lookedUp=true;}
+                    if (live==null || !live.fits(step)) continue;
+                    // Seeing copper three times teaches one example. Seeing tin as
+                    // well gives stronger evidence for an unseen metal.
+                    analogies.add(example);
+                    score=(analogies.size()>1?-4:-2)*(moved?.60:1);
                 }
+                if (best==null || score<best.score) best=new Match(course,score,source);
             }
         }
-        return null;
+        return best;
     }
 
     static double preference(HandEntity actor,Band b,String key,String recipe) {
         if (!(actor.level() instanceof ServerLevel l) || !actor.getPersistentData().contains(KEY)) return 0;
-        var match=find(l,actor,b,key,recipe);
+        var match=find(l,actor,b,key,recipe,true);
         return match==null?0:match.score*NpcRehearsal.confidence(match.course,key+"/"+recipe,l.getGameTime());
     }
 
     static void result(HandEntity h,Band b,String key,String recipe,boolean success) {
         if (!(h.level() instanceof ServerLevel l) || !h.getPersistentData().contains(KEY)) return;
-        var match=find(l,h,b,key,recipe);
+        var match=find(l,h,b,key,recipe,false);
         if (match==null) return;
         NpcRehearsal.trial(match.course,key+"/"+recipe,l.getGameTime(),success);
+        match.course.putString("LastUse",match.source+" → "+key+" "+recipe+(success?" 已核实":" 未通过，暂缓采用"));
         if (success && !match.course.getBoolean("Credited")) {
             var teacher=l.getPlayerByUUID(match.course.getUUID("Teacher"));
             if (teacher!=null) {

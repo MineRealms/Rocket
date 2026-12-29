@@ -103,6 +103,8 @@ final class MachineWatch {
         route.put("Signed",new ListTag());
         route.putString("State","等待主办到场");
         route.remove("Read");
+        route.remove("PlantChecks");
+        route.remove("Rejected");
         route.remove("Next");
         BandData.get(l).setDirty();
         return report(route);
@@ -112,6 +114,7 @@ final class MachineWatch {
         if (route.isEmpty()) return HELP;
         var text=new StringJoiner("\n");
         text.add("只读巡检 "+route.getInt("Step")+"/"+route.getList("Sites",10).size()+" "+route.getString("State"));
+        if (route.contains("PlantChecks")) text.add(FactoryScenario.report(route));
         for (var raw:route.getList("Signed",10)) text.add(((CompoundTag)raw).getString("Text"));
         return text.toString();
     }
@@ -131,8 +134,56 @@ final class MachineWatch {
         return machine(l,pos,b.commander);
     }
 
-    private static boolean formed(MetaMachine m) {
-        return !(m instanceof MultiblockControllerMachine controller) || controller.isFormed();
+    // No force-loading or pattern rebuild. Read GT's own last result under
+    // its pattern lock, then validate the attached parts before reading them.
+    private static String structure(ServerLevel l,MetaMachine m,UUID owner) {
+        if (!(m instanceof MultiblockControllerMachine controller)) return "";
+        if (!controller.isFormed()) {
+            String note="多方块未成型，等待玩家修复";
+            var lock=controller.getPatternLock();
+            if (!lock.tryLock()) return note;
+            try {
+                var state=controller.getMultiblockState();
+                if (state!=null && state.error!=null) {
+                    if (state.error==com.gregtechceu.gtceu.api.multiblock.MultiblockState.UNLOAD_ERROR)
+                        return "多方块未成型，等待相邻区块加载";
+                    if (state.error!=com.gregtechceu.gtceu.api.multiblock.MultiblockState.UNINIT_ERROR && state.getPos()!=null)
+                        return note+"，GT 最近检查位置 "+state.getPos().toShortString();
+                }
+            } finally {lock.unlock();}
+            return note;
+        }
+        for (var part:controller.getParts()) {
+            if (!(part instanceof MetaMachine attached) || !part.hasController(controller.getPos())
+                    || !l.hasChunkAt(attached.getPos()) || MetaMachine.getMachine(l,attached.getPos())!=attached
+                    || attached.getOwnerUUID()!=null && !owner.equals(attached.getOwnerUUID()))
+                return "关联仓口离线、未授权或结构已改变";
+            if (part instanceof com.gregtechceu.gtceu.api.machine.feature.multiblock.IMaintenanceMachine maintenance
+                    && maintenance.hasMaintenanceProblems()) return "维护仓 "+attached.getPos().toShortString()+" 需检修";
+        }
+        return "";
+    }
+
+    // Standing flush against a controller can put the casing above it
+    // between the inspector's eyes and the input face. A path to the solid
+    // controller with radius one would then report "arrived" forever.
+    private static boolean approach(ServerLevel l,HandEntity h,MetaMachine m) {
+        var at=m.getPos();
+        var front=m.getFrontFacing();
+        if (!(m instanceof MultiblockControllerMachine) || front==null || front.getAxis().isVertical()
+                || !at.closerToCenterThan(h.position(),12)) return h.walkTo(at,1.08);
+        var nav=h.getNavigation();
+        if (!nav.isDone()) return true;
+        for (int offset:new int[]{0,-1,1}) {
+            var stand=at.relative(front,2).relative(front.getClockWise(),offset);
+            if (!l.hasChunkAt(stand) || !l.hasChunkAt(stand.relative(front.getOpposite()))
+                    || !l.getBlockState(stand.below()).isFaceSturdy(l,stand.below(),net.minecraft.core.Direction.UP)
+                    || !l.noCollision(h,h.getBoundingBox().move(net.minecraft.world.phys.Vec3.atBottomCenterOf(stand).subtract(h.position()))))
+                continue;
+            var path=nav.createPath(stand,0);
+            if (path!=null && path.canReach() && nav.moveTo(path,1.08)) return true;
+        }
+        return h.walkTo(at,1.08);
     }
 
     static boolean tick(ServerLevel l,HandEntity h,BandData.Band b) {
@@ -146,14 +197,16 @@ final class MachineWatch {
         var m=visit(l,b,mark,at);
         if (m==null) {r.putString("State","授权失效、设备变更或区块未加载 "+at.toShortString());return true;}
         if (!HandStorage.inReach(l,h,at)) {
-            r.putString("State",(h.walkTo(at,1.08)?"前往 ":"未找到安全通路，不拆障碍 ")+at.toShortString());
+            r.putString("State",(approach(l,h,m)?"前往 ":"未找到安全通路，不拆障碍 ")+at.toShortString());
             return true;
         }
         h.getNavigation().stop();
         BandData.get(l).setDirty();
         String prefix=at.toShortString()+" ";
-        if (!formed(m)) {
-            r.putString("State",prefix+"多方块未成型，等待玩家修复");
+        String obstruction=structure(l,m,b.commander);
+        FactoryScenario.inspect(r,at.asLong(),"结构与仓口",obstruction,now);
+        if (!obstruction.isEmpty()) {
+            r.putString("State",prefix+obstruction);
             r.remove("Read");
             return true;
         }
@@ -163,7 +216,11 @@ final class MachineWatch {
                 :m instanceof WorkableElectricMultiblockMachine multi && multi.getEnergyContainer()!=null
                 ?multi.getEnergyContainer().getEnergyStored():-1;
         var read=r.getCompound("Read");
-        if (recipe!=null) read.putLong("EU",recipe.getInputEUt().voltage());
+        long needed=recipe==null?0:recipe.getInputEUt().getTotalEU();
+        read.putLong("EU",needed);
+        FactoryScenario.inspect(r,at.asLong(),"开关",logic.isWorkingEnabled()?"":"设备已关闭",now);
+        if (power>=0 && needed>0) FactoryScenario.inspect(r,at.asLong(),"启动 "+needed+" EU",
+                power<needed && !logic.isWorking()?"储能不足 "+power+" EU":"",now);
         FactoryOutlook.observe(read,power,logic.getProgress(),logic.isWorkingEnabled(),logic.isWorking(),now);
         r.put("Read",read);
         String why=logic.getWaitingReason()==null?"":logic.getWaitingReason().getString();
@@ -248,7 +305,7 @@ final class MachineWatch {
         var r=b.workOrder.getCompound(KEY);
         if (!authorized(l,b,h,r) || !r.hasUUID("Run") || !lease.run.equals(r.getUUID("Run"))
                 || r.getInt("Step")!=lease.step || !HandStorage.inReach(l,h,pos)
-                || visit(l,b,r.getList("Sites",10).getCompound(lease.step),pos)!=m || !formed(m)) return;
+                || visit(l,b,r.getList("Sites",10).getCompound(lease.step),pos)!=m || !structure(l,m,b.commander).isEmpty()) return;
         var contents=read(logic.machine);
         if (contents==null) {r.putString("Rejected","输出超过巡检上限");return;}
         if (!done) {

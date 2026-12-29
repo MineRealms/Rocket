@@ -27,6 +27,12 @@ final class NpcFamily {
 
     // Preserve one first milestone and cumulative count for each supported domain indefinitely.
     void record(String type, UUID who) {
+        record(type,who,null);
+    }
+
+    // A witness still knows the name while a chunk is changing tracking state.
+    // Only fall back to the index for events reported by UUID alone.
+    void record(String type, UUID who, net.minecraft.world.entity.LivingEntity participant) {
         var b=book();
         String field=switch(type) {
             case "LOSS" -> "离别";
@@ -81,11 +87,10 @@ final class NpcFamily {
             page.putLong("Place",self.blockPosition().asLong());
             if (who!=null) {
                 page.putUUID("With",who);
-                if (self.level() instanceof net.minecraft.server.level.ServerLevel level
-                        && level.getEntity(who) instanceof PathfinderMob other && other.hasCustomName()) {
-                    String label=other.getName().getString().replaceAll("[\\p{Cntrl}§]","").strip();
-                    page.putString("Name",label.substring(0,label.offsetByCodePoints(0,Math.min(12,label.codePointCount(0,label.length())))));
-                }
+                if (participant==null && self.level() instanceof net.minecraft.server.level.ServerLevel level
+                        && level.getEntity(who) instanceof PathfinderMob resident) participant=resident;
+                if (participant instanceof PathfinderMob other && who.equals(other.getUUID()))
+                    NpcLifeMap.keepName(page,other);
             }
         }
         page.putLong("Last",now());

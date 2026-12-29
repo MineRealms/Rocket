@@ -92,6 +92,8 @@ final class FactoryOutlook {
     static void close(CompoundTag job,CompoundTag lot,int actual) {
         String note=lot.getString("Forecast")+"；本批预计投 "+lot.getLong("ExpectedUnits")+" 件，实投 "
                 +lot.getInt("Debited")+" 件"+(lot.contains("ExpectedMB")?"，实注入 "+lot.getLong("DebitedMB")+" mB":"")
+                +(lot.contains("DemandMB")?"，罐内原有 "+lot.getInt("PriorMB")+" mB，配方需 "+lot.getInt("DemandMB")
+                    +" mB，实余 "+(lot.getLong("PriorMB")+lot.getLong("DebitedMB")-lot.getLong("DemandMB"))+" mB":"")
                 +"，目标实收 "+actual+(lot.contains("CollectedMB")?" mB":" 件")
                 +"，本批基础耗电估计 "+lot.getLong("ExpectedEU")+" EU";
         if (lot.contains("Flow")) note+="；"+lot.getString("Flow");

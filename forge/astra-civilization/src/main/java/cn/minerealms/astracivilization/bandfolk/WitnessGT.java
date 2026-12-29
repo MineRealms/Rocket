@@ -32,7 +32,7 @@ final class WitnessGT {
         return FactoryFleet.machine(key) && FactoryGT.allowed(l,at,b.commander);
     }
 
-    private static SimpleTieredMachine machine(ServerLevel l,Band b,String key) {
+    static SimpleTieredMachine machine(ServerLevel l,Band b,String key) {
         if (!authorized(l,b,key)) return null;
         return com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(l,pos(b,key)) instanceof SimpleTieredMachine m?m:null;
     }
@@ -55,6 +55,10 @@ final class WitnessGT {
         if (side==m.getOutputFacingItems() && !m.isAllowInputFromOutputSideItems()
                 || FactoryGT.port(l,pos(b,key),side)==null || FactoryGT.port(l,pos(b,key),m.getOutputFacingItems())==null) return "";
         return MethodTrial.setup(m,face);
+    }
+
+    static boolean sameCircuit(ItemStack from,ItemStack to) {
+        return from.isEmpty()?to.isEmpty():!to.isEmpty() && ItemStack.isSameItemSameTags(from,to);
     }
 
     static boolean empty(SimpleTieredMachine mill) {

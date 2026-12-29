@@ -23,10 +23,8 @@ final class FactoryReview {
         return units/Math.max(1,Math.ceil(units/expected));
     }
 
-    static void compare(CrewOrder w,int choices,double cost,String steps,String next) {
-        String forecast="比较 "+choices+" 个可行方案，预计单位成本 "+Math.round(cost)+"，采用 "+steps;
-        if (!next.isEmpty()) forecast+="，备选 "+next;
-        w.job.putString("Alternatives",forecast.substring(0,Math.min(360,forecast.length())));
+    static void compare(CrewOrder w,int choices,String steps,String forecast) {
+        w.job.putString("Alternatives",forecast);
         cn.minerealms.astracivilization.storage.NpcReasoning.plan(w.hand,"联产",w.hand.blockPosition(),
                 steps.substring(0,Math.min(128,steps.length()))+"，再清点实际产出",choices);
     }
@@ -134,6 +132,7 @@ final class FactoryReview {
             text.add((task.getBoolean("Active")?"正在":"上次")+stage+" · "+CrewOrders.describe(task));
             if (task.contains("Reason")) text.add("最近调查  "+task.getString("Reason"));
             if (task.contains("Investigation")) text.add(task.getString("Investigation"));
+            if (task.contains("PlantChecks")) text.add(FactoryScenario.report(task));
             if (task.contains("Alternatives")) text.add(task.getString("Alternatives"));
             if (task.contains("SupplyChain")) text.add("最近核查 "+task.getString("SupplyChain"));
             if (task.contains("Apprentice")) text.add("现场带教 "+task.getString("Apprentice"));

@@ -23,7 +23,7 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class Factory160Tests {
-    private static final class Site {
+    static final class Site {
         final Band team=new Band(UUID.randomUUID());
         final ServerLevel l;
         final BlockPos pad;
@@ -61,7 +61,7 @@ public final class Factory160Tests {
             bind(key,at);
             return BandService.container(l,GlobalPos.of(l.dimension(),at));
         }
-        private void bind(String key,BlockPos at) {
+        void bind(String key,BlockPos at) {
             CrewOrders.bind(team.workOrder,key,l,at,Direction.UP);
             team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
         }
@@ -144,6 +144,10 @@ public final class Factory160Tests {
     private static final class Machines {
         static void oven(GameTestHelper t) {
             var s=new Site(t,281);
+            // Only one inspector is assigned. Keep the idle relief hand
+            // out of the sight line during the asynchronous structure test.
+            s.next.moveTo(s.pad.west(3).south(3),0,0);
+            s.next.setNoAi(true);
             var pos=s.pad.east(2);
             s.l.setBlockAndUpdate(pos,com.gregtechceu.gtceu.data.machine.GTMultiMachines.COKE_OVEN.defaultBlockState());
             var oven=(com.gregtechceu.gtceu.common.machine.multiblock.primitive.CokeOvenMachine)
@@ -170,7 +174,8 @@ public final class Factory160Tests {
                     steps[1]=true;
                     long started=s.l.getGameTime();
                     t.runAfterDelay(1100,()->t.assertTrue(route.getInt("Step")==1,
-                            "Formed oven cycle did not sign within 1100 ticks "+started+" "+route+" "+oven.getRecipeLogic().getStatus()));
+                            "Formed oven cycle did not sign within 1100 ticks "+started+" "+route+" "+oven.getRecipeLogic().getStatus()
+                                    +" inspector="+s.lead.position()+" inReach="+HandStorage.inReach(s.l,s.lead,pos)));
                 }
             });
             t.succeedWhen(()->{
@@ -178,6 +183,7 @@ public final class Factory160Tests {
                 var out=oven.exportItems.getStackInSlot(0);
                 var liquid=oven.exportFluids.getFluidInTank(0);
                 t.assertTrue(steps[1] && oven.isFormed() && route.getInt("Step")==1 && !route.getBoolean("Active")
+                        && MachineWatch.report(route).contains("复查通过")
                         && !out.isEmpty() && !liquid.isEmpty() && sign.getList("Products",10).size()==2
                         && sign.getString("Text").contains(liquid.getAmount()+" mB") && s.l.getBlockState(hole).is(brick.getBlock())
                         && !s.lead.getPersistentData().contains(CrewOrders.BAG),"Oven "+route+" formed="+oven.isFormed()

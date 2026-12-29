@@ -1,0 +1,188 @@
+package @PACKAGE@;
+
+import java.lang.ref.WeakReference;
+import java.util.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
+
+/**
+ * One unfinished errand per need. Remembers intentions, never block access,
+ * inventory contents or a transferable right to withdraw. Callers must still
+ * select from live, authorized, useful candidates before setting off.
+ */
+public final class NpcErrand {
+    private NpcErrand() {}
+    public static final String CARE="Aid", STORE="Put", FETCH="Fetch";
+    private static final String KEY="AstraErrands";
+    private static final int MAX_AGE=48000, MAX_LEASES=512;
+
+    // Short, advisory queue for the approach to a container. A second worker
+    // can still reach the only medicine chest. Never save a lease to disk.
+    private record Claim(WeakReference<Mob> actor, int priority, long until) {}
+    private static final Map<ServerLevel,Map<Long,Claim>> LANES=new WeakHashMap<>();
+
+    private static Claim ahead(Mob m,BlockPos pos) {
+        if (!(m.level() instanceof ServerLevel l)) return null;
+        var lanes=LANES.get(l);
+        if (lanes==null) return null;
+        var c=lanes.get(pos.asLong());
+        if (c==null) return null;
+        var who=c.actor.get();
+        if (who==null || who.level()!=l || !who.isAlive() || who.isRemoved() || who.isSleeping()
+                || who.getTarget()!=null || c.until<=l.getGameTime()) {
+            lanes.remove(pos.asLong());
+            return null;
+        }
+        return c;
+    }
+
+    public static void release(Mob actor,BlockPos pos) {
+        if (pos==null) return;
+        var c=ahead(actor,pos);
+        if (c!=null && actor==c.actor.get()) LANES.get(actor.level()).remove(pos.asLong());
+    }
+
+    private static CompoundTag active(Mob actor,String need) {
+        var data=actor.getPersistentData();
+        if (!data.contains(KEY)) return null;
+        var row=data.getCompound(KEY).getCompound(need);
+        long age=actor.level().getGameTime()-row.getLong("When");
+        if (age<0 || age>MAX_AGE || !row.contains("At")
+                || !row.getString("World").equals(actor.level().dimension().location().toString())) return null;
+        return row;
+    }
+
+    // Score a real alternative, without reading the world or forcing a chunk.
+    // Care beats an unimportant queue. Wrong floors and repeated fruitless
+    // approaches are expensive, but become viable again after a revision.
+    public static double cost(Mob m,BlockPos at,String need) {
+        var c=ahead(m,at);
+        double score=c==null || c.actor.get()==m ? 0 : CARE.equals(need) ? (c.priority==2?3:0) : 8;
+        var row=active(m,need);
+        if (row==null) return score;
+        long now=m.level().getGameTime();
+        if (row.getLong("At")==at.asLong()) score-=now-row.getLong("When")<1200 ? 2.25 : .75;
+        var misses=row.getList("Failed",10);
+        for (var raw:misses) {
+            var fail=(CompoundTag)raw;
+            if (fail.getLong("At")!=at.asLong()) continue;
+            long left=fail.getLong("Retry")-now;
+            if (left>0) score+=6+Math.min(12,fail.getInt("Misses")*2);
+        }
+        return score;
+    }
+
+    public static void depart(Mob actor,BlockPos pos,String need) {
+        record(actor,pos,need,true);
+    }
+
+    private static void record(Mob actor,BlockPos pos,String need,boolean reserve) {
+        if (!(actor.level() instanceof ServerLevel l) || !l.hasChunkAt(pos)) return;
+        var data=actor.getPersistentData();
+        if (!data.contains(KEY)) data.put(KEY,new CompoundTag());
+        var book=data.getCompound(KEY);
+        var r=active(actor,need);
+        if (r==null) {
+            r=new CompoundTag();
+            r.putLong("Original",pos.asLong());
+            r.putString("World",l.dimension().location().toString());
+            book.put(need,r);
+        } else if (r.getLong("At")!=pos.asLong()) {
+            release(actor,BlockPos.of(r.getLong("At")));
+            r.putInt("Changes",Math.min(255,1+r.getInt("Changes")));
+        }
+        long now=l.getGameTime();
+        r.putLong("At",pos.asLong());
+        r.putLong("When",now);
+        if (!reserve) return;
+        var lanes=LANES.computeIfAbsent(l,k->new LinkedHashMap<>());
+        var c=ahead(actor,pos);
+        int priority=CARE.equals(need)?2:1;
+        if (c!=null && c.actor.get()!=actor && priority<=c.priority) return;
+        if (lanes.size()>=MAX_LEASES) {
+            // At most sixteen stale leases inspected on any one request.
+            var iter=lanes.values().iterator();
+            for (int i=0;i<16 && iter.hasNext();i++) {
+                var v=iter.next();
+                if (v.until<=now || v.actor.get()==null) iter.remove();
+            }
+            if (lanes.size()>=MAX_LEASES) return;
+        }
+        lanes.remove(pos.asLong());
+        lanes.put(pos.asLong(),new Claim(new WeakReference<>(actor),priority,now+150));
+    }
+
+    public static void fail(Mob m,BlockPos pos,String need,boolean path) {
+        release(m,pos);
+        if (!m.level().hasChunkAt(pos)) return;
+        var r=active(m,need);
+        if (r==null) {
+            record(m,pos,need,false);
+            r=active(m,need);
+        }
+        if (r==null) return;
+        long now=m.level().getGameTime();
+        var failed=r.getList("Failed",10);
+        int misses=0;
+        for (int i=failed.size()-1;i>=0;i--) {
+            var f=failed.getCompound(i);
+            if (pos.asLong()!=f.getLong("At") || f.getBoolean("Path")!=path) continue;
+            if (f.getLong("Retry")>now) return;
+            if (now-f.getLong("Retry")<1200) misses=f.getInt("Misses");
+            failed.remove(i);
+        }
+        var note=new CompoundTag();
+        note.putLong("At",pos.asLong());
+        note.putBoolean("Path",path);
+        note.putInt("Misses",Math.min(5,misses+1));
+        note.putLong("Retry",now+((path?40L:100L)<<Math.min(3,misses)));
+        while (failed.size()>=4) failed.remove(0);
+        failed.add(note);
+        r.put("Failed",failed);
+    }
+
+    /** A new delivery corrects stock evidence only. Reaching the box corrects path evidence only. */
+    public static void revise(Mob m,BlockPos at,boolean path) {
+        if (!m.getPersistentData().contains(KEY)) return;
+        for (String key:List.of(CARE,STORE,FETCH)) revise(m,at,path,key);
+    }
+
+    static void revise(Mob m,BlockPos at,boolean path,String key) {
+        var row=active(m,key);
+        if (row!=null) row.getList("Failed",10).removeIf(raw->{
+            var r=(CompoundTag)raw;
+            return r.getLong("At")==at.asLong() && r.getBoolean("Path")==path;
+        });
+    }
+
+    public static void finish(Mob m,BlockPos at,String need) {
+        release(m,at);
+        var r=active(m,need);
+        if (r==null) return;
+        release(m,BlockPos.of(r.getLong("At")));
+        var book=m.getPersistentData().getCompound(KEY);
+        book.remove(need);
+        if (book.isEmpty()) m.getPersistentData().remove(KEY);
+    }
+
+    public static String explain(Mob actor) {
+        for (String key:List.of(CARE,STORE,FETCH)) {
+            var r=active(actor,key);
+            if (r==null) continue;
+            String intent=key.equals(CARE)?"取急救物资":key.equals(STORE)?"收纳物资":"取用物资";
+            var dest=BlockPos.of(r.getLong("At"));
+            var failed=r.getList("Failed",10);
+            String why="";
+            if (!failed.isEmpty()) {
+                var f=failed.getCompound(failed.size()-1);
+                why="，上次在 "+BlockPos.of(f.getLong("At")).toShortString()
+                        +(f.getBoolean("Path")?" 走不通":" 没能完成存取");
+                if (f.getLong("Retry")>actor.level().getGameTime()) why+="，先看其他可用仓口";
+            }
+            return "\n上次未完成的打算　"+intent+"　"+dest.toShortString()+why;
+        }
+        return "";
+    }
+}

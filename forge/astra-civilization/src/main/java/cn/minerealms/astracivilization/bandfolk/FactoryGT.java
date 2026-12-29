@@ -23,6 +23,20 @@ final class FactoryGT {
     record Batch(Ingredient input, int amount, int produced, String id, long voltage, int ticks) {}
     record Line(Batch batch, IItemHandler input, IItemHandler output, boolean busy, String problem) {}
 
+    static void probe(net.minecraft.nbt.CompoundTag job,IndustryPort port,long now) {
+        long at=port.at.asLong();
+        FactoryScenario.inspect(job,at,"结构与仓口",port.error,now);
+        if (!port.error.isEmpty()) return;
+        // The recovered destination may wait through several upstream lots
+        // before receiving its own ticket. Reconcile the visible diagnosis
+        // on this authorised reading, even if another machine runs first.
+        PowerInquiry.recheck(job,port.at,port.energy);
+        var logic=port.machine.getRecipeLogic();
+        FactoryScenario.inspect(job,at,"开关",logic.isWorkingEnabled()?"":"设备已关闭",now);
+        FactoryScenario.inspect(job,at,"电源",port.energy==0?"储能为零":"",now);
+        if (!port.busy()) FactoryScenario.inspect(job,at,"清仓",port.outputOccupied()?"输出占用":"",now);
+    }
+
     static boolean allowed(ServerLevel level, BlockPos pos, UUID owner) {
         var machine = MetaMachine.getMachine(level, pos);
         return machine != null && (machine.getOwnerUUID() == null || machine.getOwnerUUID().equals(owner));

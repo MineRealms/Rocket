@@ -1,0 +1,109 @@
+package cn.minerealms.ImmersiveAstra.civilization;
+
+import cn.minerealms.ImmersiveAstra.storage.NpcSupplyLesson;
+import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("immersiveastra")
+@PrefixGameTestTemplate(false)
+public final class ResidentErrand170Tests {
+    @GameTest(template="drift_empty",batch="resident170_transfers",timeoutTicks=400)
+    public static void recognizeRepeatedTransfer(GameTestHelper t) {
+        var level=t.getLevel();
+        var center=t.absolutePos(new BlockPos(18,3,15)).atY(251);
+        var site=center.offset(6-Math.floorMod(center.getX(),16),0,7-Math.floorMod(center.getZ(),16));
+        var chunk=new ChunkPos(site);
+        boolean forced=level.setChunkForced(chunk.x,chunk.z,true);
+        t.startSequence().thenWaitUntil(()->t.assertTrue(level.isPositionEntityTicking(site)
+                && level.areEntitiesLoaded(chunk.toLong()),"Delivery section not ticking"))
+            .thenExecute(()->{
+                try {
+                    for (var p:BlockPos.betweenClosed(site.offset(-2,-1,-2),site.offset(4,-1,2))) {
+                        level.setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());
+                        for (int h=1;h<=4;h++) level.setBlockAndUpdate(p.above(h),Blocks.AIR.defaultBlockState());
+                    }
+                    verify(t,site);
+                } finally {
+                    if (forced) level.setChunkForced(chunk.x,chunk.z,false);
+                }
+            }).thenSucceed();
+    }
+
+    private static void move(FakePlayer p, Container from,Container to,Item item,boolean loseOne) {
+        from.clearContent();
+        to.clearContent();
+        from.setItem(0,new ItemStack(item,3));
+        var menu=ChestMenu.threeRows(40,p.getInventory(),from);
+        p.containerMenu=menu;
+        NeoForge.EVENT_BUS.post(new PlayerContainerEvent.Open(p,menu));
+        p.getInventory().setItem(1,from.removeItem(0,3));
+        NeoForge.EVENT_BUS.post(new PlayerContainerEvent.Close(p,menu));
+        if (loseOne) p.getInventory().removeItem(1,1);
+        var sink=ChestMenu.threeRows(41,p.getInventory(),to);
+        p.containerMenu=sink;
+        NeoForge.EVENT_BUS.post(new PlayerContainerEvent.Open(p,sink));
+        to.setItem(0,p.getInventory().removeItem(1,3));
+        NeoForge.EVENT_BUS.post(new PlayerContainerEvent.Close(p,sink));
+        p.containerMenu=p.inventoryMenu;
+    }
+
+    private static void verify(GameTestHelper t,BlockPos site) {
+        var l=t.getLevel();
+        var p=new FakePlayer(l,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"Steward"));
+        p.moveTo(site,-90,0);
+        var at=site.west();
+        l.setBlockAndUpdate(at,Blocks.BARREL.defaultBlockState());
+        var barrel=(Container)l.getBlockEntity(at);
+        var dest=site.south();
+        l.setBlockAndUpdate(dest,Blocks.BARREL.defaultBlockState());
+        var other=(Container)l.getBlockEntity(dest);
+        int total=0;
+        for (var type:BuiltInRegistries.ENTITY_TYPE) {
+            var id=BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            if (!id.getNamespace().equals("immersiveastra") || !DefaultAttributes.hasSupplier(type)
+                    || !(type.create(l) instanceof PathfinderMob m) || ResidentBehavior.social(m)==null) continue;
+            m.moveTo(site.east(2),-90,0);
+            m.setYHeadRot(-90);
+            m.setOnGround(true);
+            t.assertTrue(l.addFreshEntity(m),"Could not index "+id);
+            try {
+                m.setYHeadRot(90);
+                var oak=new ItemStack(Items.OAK_LOG);
+                var birch=new ItemStack(Items.BIRCH_LOG);
+                var spruce=new ItemStack(Items.SPRUCE_LOG);
+                var actor=p.getUUID();
+                move(p,barrel,other,Items.OAK_LOG,true);
+                t.assertTrue(NpcSupplyLesson.destination(m,dest,oak,actor)==0,"Changed cargo was accepted "+id);
+                move(p,barrel,other,Items.OAK_LOG,false);
+                t.assertTrue(NpcSupplyLesson.destination(m,dest,oak,actor)<0
+                        && NpcSupplyLesson.destination(m,dest,birch,actor)==0
+                        && NpcSupplyLesson.destination(m,dest,oak,UUID.randomUUID())==0,"Invalid inference "+id);
+                move(p,barrel,other,Items.BIRCH_LOG,false);
+                t.assertTrue(NpcSupplyLesson.destination(m,dest,spruce,actor)<0
+                        && NpcSupplyLesson.destination(m,dest,new ItemStack(Items.OAK_PLANKS),actor)==0,
+                        "Inapplicable category "+id);
+                t.assertTrue(other.countItem(Items.BIRCH_LOG)==3 && barrel.isEmpty() && p.getInventory().getItem(1).isEmpty(),
+                        "Observation changed the transfer");
+                total++;
+            } finally { m.discard(); }
+        }
+        t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT170_TRANSFER count="+total+" witnessed=2 gapRejected=true related=true");
+    }
+}

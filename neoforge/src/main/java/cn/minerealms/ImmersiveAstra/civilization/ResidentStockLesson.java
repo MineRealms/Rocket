@@ -15,7 +15,7 @@ public final class ResidentStockLesson {
     public static void closed(PlayerContainerEvent.Close e) { observe(e,false); }
     private static void observe(PlayerContainerEvent e,boolean open) {
         if (e.getEntity() instanceof ServerPlayer p) NpcSupplyLesson.menu(p,e.getContainer(),open,
-                m->ResidentBehavior.of(m)!=null,
+                ResidentBehavior::canObserve,
                 stack->stack.has(net.minecraft.core.component.DataComponents.FOOD));
     }
 }

@@ -60,6 +60,13 @@ public final class SocialEightyTests {
     public static void lifeStoryOutlastsRecentEvents(GameTestHelper t) {
         var s=site(t,235);
         var person=s.lead.mind.social;
+        // Do not depend on whether the neighbouring chunk has started tracking s.one yet.
+        var helper=(HandEntity)EntityType.VILLAGER.create(s.level);
+        var patient=(HandEntity)EntityType.VILLAGER.create(s.level);
+        helper.setCustomName(Component.literal("云杉"));
+        helper.mind.social.helped(patient.mind.social);
+        helper.setCustomName(Component.literal("已改名"));
+        t.assertTrue(patient.mind.social.biography().contains("获救（云杉）"),"Unindexed witness lost a name");
         double before=person.disposition("EXPLORE");
         s.one.setCustomName(Component.literal("青松"));
         s.one.mind.social.helped(person);

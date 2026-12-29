@@ -97,7 +97,9 @@ final class FactoryLine {
             var receipt=FactoryGT.receipt(l,at);
             if (!receipt.hasUUID("Ticket") || !receipt.getUUID("Ticket").equals(j.getUUID("Ticket"))
                     || !receipt.hasUUID("Id") || !receipt.getUUID("Id").equals(j.getUUID("Id"))
-                    || !receipt.getString("Recipe").equals(lot.getString("Recipe")) || receipt.getBoolean("Mismatch")) return false;
+                    || !receipt.getString("Recipe").equals(lot.getString("Recipe")) || receipt.getBoolean("Mismatch")
+                    || !receipt.getCompound("Reagent").equals(lot.getCompound("Reagent"))
+                    || !receipt.getCompound("Output").equals(lot.getCompound("Output"))) return false;
         }
         if (j.getBoolean("Lost")) {
             if (!j.hasUUID("Ticket")) {
@@ -178,7 +180,7 @@ final class FactoryLine {
             var held=stack(l,row,"Item");
             var from=row.getString("From");
             if (held.isEmpty() || held.getCount()>held.getMaxStackSize() || !SOURCES.contains(from)) return false;
-            if ("交货".equals(job.getString("Stage")) && !same(held,goal)) return false;
+            if ("交货".equals(job.getString("Stage")) && !same(held,goal) && !row.getBoolean("Shell")) return false;
             if (!"退库".equals(job.getString("Stage")) && store(l,team,site(l,team,from))==null) return false;
             if (inputs && (i>=planned.size() || !from.equals(planned.getCompound(i).getString("From"))
                     || !same(held,stack(l,planned.getCompound(i),"Item"))
@@ -336,9 +338,9 @@ final class FactoryLine {
         }
         var row=rows.getCompound(rows.size()-1);
         var held=stack(l,row,"Item");
-        boolean delivering="交货".equals(job.getString("Stage"));
+        boolean delivering="交货".equals(job.getString("Stage")) && !row.getBoolean("Shell");
         String key=delivering?"交付箱":row.getString("From");
-        if (!delivering && same(goal,held) && team.workOrder.contains("成品仓") && !job.getBoolean("Cancel")) key="成品仓";
+        if (!delivering && !row.getBoolean("Shell") && same(goal,held) && team.workOrder.contains("成品仓") && !job.getBoolean("Cancel")) key="成品仓";
         var dst=box(key);
         if (dst==null) return;
         int before=held.getCount();

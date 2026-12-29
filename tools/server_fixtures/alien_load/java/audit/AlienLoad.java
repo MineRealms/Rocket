@@ -5,6 +5,7 @@ import cn.minerealms.ImmersiveAstra.civilization.Civilization;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import cn.minerealms.ImmersiveAstra.civilization.PracticeTrial;
 import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
+import cn.minerealms.ImmersiveAstra.storage.NpcErrand;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import cn.minerealms.ImmersiveAstra.storage.NpcReasoning;
 import cn.minerealms.ImmersiveAstra.storage.NpcTask;
@@ -300,7 +301,7 @@ public final class AlienLoad {
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
-            int resumed=0, reconciled=0, failedPickups=0, learnedRoads=0, patterns=0, breakthroughs=0, recoveries=0;
+            int resumed=0, reconciled=0, failedPickups=0, learnedRoads=0, patterns=0, breakthroughs=0, recoveries=0, errands=0;
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0, corrected = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
@@ -350,6 +351,14 @@ public final class AlienLoad {
                                 if (solved.getInt("Turns")!=1 || solved.getInt("Mean")!=56 || solved.getInt("Proved")!=1
                                         || NpcLifeMap.cost(mob,"trial160")>=0)
                                     throw new AssertionError("Lost independent recovery across restart "+mob.getUUID());
+                                NpcErrand.finish(mob,site.above(),"TrialCare");
+                                var saved=mob.getPersistentData().getCompound("AstraErrands").getCompound("TrialWork");
+                                if (saved.getLong("At")!=site.asLong() || saved.getList("Failed",10).size()!=1
+                                        || !saved.getList("Failed",10).getCompound(0).getBoolean("Path")
+                                        || mob.getPersistentData().getCompound("AstraErrands").contains("TrialCare"))
+                                    throw new AssertionError("Lost paused errand, cause or interruption");
+                                NpcErrand.finish(mob,site,"TrialWork");
+                                errands++;
                                 recoveries++;
                                 breakthroughs++;
                             }
@@ -443,6 +452,7 @@ public final class AlienLoad {
             LogUtils.getLogger().info("DECISION130_RELOAD learnedRoads={}",learnedRoads);
             LogUtils.getLogger().info("DECISION140_RELOAD patterns={}",patterns);
             LogUtils.getLogger().info("DECISION150_RELOAD breakthroughs={}",breakthroughs);
+            LogUtils.getLogger().info("DECISION170_RELOAD errands={}",errands);
             LogUtils.getLogger().info("DECISION160_RELOAD recoveries={}",recoveries);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
@@ -608,6 +618,12 @@ public final class AlienLoad {
                 PracticeTrial.prepare(mob);
                 NpcLifeMap.learn(mob,"trial160",false,45);
                 NpcLifeMap.learn(mob,"trial160",true,56);
+                // A deferred job and a higher-priority interruption. No real container
+                // or transport reservation is created by the persistence fixture.
+                NpcErrand.depart(mob,site,"TrialWork");
+                NpcErrand.fail(mob,site,"TrialWork",true);
+                NpcErrand.depart(mob,site.above(),"TrialCare");
+                NpcErrand.release(mob,site.above());
                 for (int j=1;j<=7;j++) work.begin("REPAIR",site.above(j),"trial100");
                 work.end(NpcTask.Outcome.INTERVENED,NpcTask.Reason.PLAYER);
                 holder.remove(NpcTask.KEY);

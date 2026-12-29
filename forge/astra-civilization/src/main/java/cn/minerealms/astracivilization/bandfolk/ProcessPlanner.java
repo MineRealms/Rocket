@@ -56,9 +56,19 @@ final class ProcessPlanner {
     private record Reagent(FluidStack kind,int amount) {}
     private final List<Ingredient> shortages=new ArrayList<>();
     private IndustryPort starved;
+    private long supplyThreshold;
     private final FactoryInquiry inquiry=new FactoryInquiry();
     record Stock(String key,ItemStack kind,int amount) {}
-    record Option(CompoundTag lot,double cost,String steps) {}
+    record Option(CompoundTag lot,double cost,String steps,FactoryScenario scenario) {
+        Option(CompoundTag lot,double cost,String steps) {this(lot,cost,steps,null);}
+    }
+    private final int[] available;
+    private int left() {return Math.max(0,w.job.getInt("Batches")-w.job.getInt("Cycles"));}
+    private String describe(Option o) {
+        if (o==null) return "";
+        String label=o.steps().substring(0,Math.min(116,o.steps().length()));
+        return label+"，单位成本 "+Math.round(o.cost())+(o.scenario()==null?"":"，"+o.scenario().describe(available,left()));
+    }
 
     ProcessPlanner(CrewOrder w,ListTag observed) {
         this.w=w;
@@ -87,6 +97,7 @@ final class ProcessPlanner {
             if (n>0) stock.add(new Stock(key,offer.stock().copyWithCount(1),n));
         }
         stock.sort(Comparator.comparingDouble(s->bids.getOrDefault(s.key(),0.0)));
+        available=stock.stream().mapToInt(Stock::amount).toArray();
         workshop=w.job.getBoolean("Adaptive") && w.book.contains(Workshop.BOX)
                 && !w.job.getCompound("Industrial").getBoolean("BenchUnavailable") ? new AdaptiveMethods(w,stock):null;
         for (var key:FactoryFleet.machines(w.book)) {
@@ -94,6 +105,11 @@ final class ProcessPlanner {
             var p=IndustryPort.open(w,key);
             if (p==null) { faults.add(key+" 未加载、未授权或设备不支持"); continue; }
             var reason=p.blocked();
+            FactoryGT.probe(w.job,p,w.now);
+            if (!p.error.isEmpty() && p.error.contains("未成型")) {
+                var finding=GregTechInspection.inspect(w.level,p.at);
+                if (finding!=null) reason+=" "+finding.getString();
+            }
             if (!reason.isEmpty()) {
                 faults.add(key+" "+reason);
                 inquiry.blocked(p,reason);
@@ -141,19 +157,25 @@ final class ProcessPlanner {
                 return new Option(lot,0,src.key()+" 现货转运 "+amount+" mB");
             }
         }
+        w.job.remove("Alternatives");
         var result=find(w.product,liquid,new ArrayList<>(),w.job.getInt("Need"));
         inquiry.conclude(w,result);
         if (result==null) {
             if (exhausted) faults.add("本轮规划预算已用完，请缩小范围或直接提供中间件");
             if (starved==null && unknown.isEmpty() && !exhausted) ColonyCycle.request(w,shortages);
-            if (starved!=null) { inspect(w,starved.key,FactoryOffice.minimum(w,starved,128)); w.job.putBoolean("Blackout",true); }
+            if (starved!=null) { inspect(w,starved.key,supplyThreshold); w.job.putBoolean("Blackout",true); }
             String detail=faults.stream().limit(4).collect(java.util.stream.Collectors.joining("，"));
             String why=!unknown.isEmpty()?unknown+" → 库存未查清，暂停采购和跨星调货":
                     starved!=null?starved.key+" 储能 "+starved.energy+" EU → 查供电和可用互助电池":detail;
             if (starved!=null && starved.machine instanceof SimpleTieredMachine)
-                PowerInquiry.inspect(w,starved.at,starved.energy,FactoryOffice.minimum(w,starved,128));
+                PowerInquiry.inspect(w,starved.at,starved.energy,supplyThreshold);
             else if (!why.isEmpty()) w.job.putString("Reason","生产未开始 → "+why);
-            w.pause("联产等待 "+(detail.isEmpty()?"未找到匹配规格的可执行配方，检查机器、电路与原料":detail));
+            // Rejected recipes describe alternatives, not a combined shopping list.
+            // Report the same controller and threshold used by the power investigation.
+            String notice=starved!=null ? starved.key+"（"+starved.at.toShortString()+"）缺电 "
+                    +starved.energy+"/"+supplyThreshold+" EU，请先检查供电"
+                    : !unknown.isEmpty() ? why : detail.isEmpty() ? "未找到匹配规格的可执行配方，检查机器、电路与原料" : detail;
+            w.pause("联产等待 "+notice);
         }
         return result;
     }
@@ -194,8 +216,8 @@ final class ProcessPlanner {
                 else if (second==null || alternative.cost()<second.cost()) second=alternative;
             }
         }
-        if (path.size()==1 && best!=null) FactoryReview.compare(w,count,best.cost(),best.steps(),
-                second==null?"":second.steps()+" 成本 "+Math.round(second.cost()));
+        if (path.size()==1 && best!=null) FactoryReview.compare(w,count,best.steps(),
+                FactoryScenario.compare(count,describe(best),describe(second)));
         path.remove(path.size()-1);
         return best;
     }
@@ -244,7 +266,11 @@ final class ProcessPlanner {
         if (eu<=0 || r.getInputEUt().voltage()>p.voltage || !r.conditions.isEmpty() || r.tickInputs.size()!=1 || !r.tickOutputs.isEmpty()
                 || r.inputs.keySet().stream().anyMatch(k->k!=ITEM && k!=FLUID)
                 || r.outputs.keySet().stream().anyMatch(k->k!=ITEM && k!=FLUID)) return null;
-        if (r.getOutputContents(ITEM).size()>p.itemOutputs() || !drainReady(p,r)) {
+        long minimum=FactoryOffice.minimum(w,p,eu);
+        FactoryScenario.inspect(w.job,p.at.asLong(),"启动 "+minimum+" EU",p.energy<minimum?"储能不足 "+p.energy+" EU":"",w.now);
+        boolean room=r.getOutputContents(ITEM).size()<=p.itemOutputs() && drainReady(p,r);
+        FactoryScenario.inspect(w.job,p.at.asLong(),"输出 "+r.id,room?"":"输出槽或流体输出空间不足",w.now);
+        if (!room) {
             faults.add(p.key+" 输出槽或流体输出空间不足"); return null;
         }
         var ingredients=new ArrayList<Ingredient>();
@@ -259,10 +285,17 @@ final class ProcessPlanner {
             } else if (entry.chance!=entry.maxChance || p.inputs.isEmpty()) return null;
             else ingredients.add(ingredient);
         }
-        if (p.energy<FactoryOffice.minimum(w,p,eu)) { inquiry.low(p,r,FactoryOffice.minimum(w,p,eu),stock); starved=p; faults.add(p.key+" 缺电 "+p.energy+"/"+FactoryOffice.minimum(w,p,eu)+" EU"); return null; }
+        long threshold=FactoryOffice.minimum(w,p,eu);
+        if (p.energy<threshold) {
+            inquiry.low(p,r,threshold,stock);
+            starved=p;
+            supplyThreshold=threshold;
+            faults.add(p.key+" 缺电 "+p.energy+"/"+threshold+" EU");
+            return null;
+        }
         // Constrained inputs first so that a broad tag doesn't take a unique material.
         ingredients.sort(Comparator.comparingInt(i->i.getItems().length));
-        var free=stock.stream().mapToInt(Stock::amount).toArray();
+        var free=available.clone();
         var rows=new ListTag();
         var reagents=new ArrayList<Reagent>();
         if (!liquids(p,r,rows,free,reagents)) return null;
@@ -308,6 +341,26 @@ final class ProcessPlanner {
                 +CrewBrain.route(w.hand,p.at))/useful;
         var estimate=FactoryOutlook.estimate(rows,quantity,expected,eu,r.duration,p.energy);
         cost+=estimate.effort();
+        var scenario=new FactoryScenario(estimate,p.at.asLong(),p.energy,r.duration,available,free);
+        if (r.getInputContents(FLUID).size()==1 && reagents.isEmpty() && !rows.isEmpty()
+                && rows.getCompound(0).contains("mB") && (rows.size()==1 || !rows.getCompound(1).contains("mB"))
+                && r.getInputContents(FLUID).get(0).content instanceof FluidIngredient feed) {
+            var first=rows.getCompound(0);
+            var sample=ItemStack.of(first);
+            var kind=FluidUtil.getFluidContained(sample).orElse(FluidStack.EMPTY);
+            long initial=0;
+            for (var tanks:p.tanks(true)) for (int i=0;i<tanks.getTanks();i++) {
+                var value=tanks.getFluidInTank(i);
+                if (kind.isFluidEqual(value)) initial+=value.getAmount();
+            }
+            for (int i=0;i<stock.size();i++) {
+                var src=stock.get(i);
+                if (src.key().equals(first.getString("From")) && CrewOrder.same(src.kind(),sample)) {
+                    scenario.singleReagent(feed.getAmount(),initial,i,first.getInt("mB"));
+                    break;
+                }
+            }
+        }
         StringJoiner partners=new StringJoiner("、");
         for (var raw:rows) {
             var row=(CompoundTag)raw;
@@ -340,17 +393,20 @@ final class ProcessPlanner {
                             +variants[0].getHoverName().getString()+" 缺 "+part.amount()+"，没有可用上游");
                     return null;
                 }
+                scenario.include(leaf.scenario());
                 next=FactoryInquiry.first(next,leaf);
                 cost+=(leaf.cost()*part.amount()+100)/useful;
             }
             for (var reagent:reagents) {
                 var upstream=find(ItemStack.EMPTY,reagent.kind(),path,reagent.amount());
                 if (upstream==null) return null;
+                scenario.include(upstream.scenario());
                 next=FactoryInquiry.first(next,upstream);
                 cost+=(upstream.cost()*reagent.amount()+100)/useful;
             }
             next.lot().putInt("Depth",Math.max(path.size()+1,next.lot().getInt("Depth")));
-            return new Option(next.lot(),cost,next.steps()+" → "+name);
+            if (path.size()==1) cost+=scenario.penalty(available,left())/useful;
+            return new Option(next.lot(),cost,next.steps()+" → "+name,scenario);
         }
         if (rows.isEmpty() || rows.size()>7) return null;
         var lot=new CompoundTag();
@@ -377,6 +433,7 @@ final class ProcessPlanner {
             if (!lot.contains("Carrier")) { faults.add("缺能装 "+carry+" mB 的空桶或储液单元"); return null; }
         }
         FactoryOutlook.plan(lot,estimate);
+        if (!r.getInputContents(FLUID).isEmpty()) lot.put("TankRead",FactoryLiquid.snapshot(p));
         lot.putLongArray("Locks",p.locks.stream().mapToLong(Long::longValue).toArray());
         lot.putInt("Depth",path.size());
         lot.putString("Key",p.key);
@@ -398,8 +455,9 @@ final class ProcessPlanner {
         }
         lot.put("Goal",target.copyWithCount(1).save(new CompoundTag()));
         lot.put("Rows",rows);
+        if (path.size()==1) cost+=scenario.penalty(available,left())/useful;
         return new Option(lot,cost,name+" 预计每批 "+String.format(Locale.ROOT,"%.2f",expected)
-                +(fluid?" mB，基础 ":" 件，基础 ")+eu+" EU/t，储能 "+p.energy+" EU");
+                +(fluid?" mB，基础 ":" 件，基础 ")+eu+" EU/t，储能 "+p.energy+" EU",scenario);
     }
 
     private static CompoundTag row(Stock src,int amount) {

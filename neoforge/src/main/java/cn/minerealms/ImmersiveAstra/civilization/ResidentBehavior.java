@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.storage.NpcDiagnosis;
 import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
 import cn.minerealms.ImmersiveAstra.storage.NpcSupplyLesson;
+import cn.minerealms.ImmersiveAstra.storage.NpcErrand;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.diplomacy.Envoys;
 import cn.minerealms.ImmersiveAstra.frontier.raid.StarRaider;
@@ -306,9 +307,14 @@ public final class ResidentBehavior {
         return true;
     }
 
+    // Exchange staff keep their own posts and inventory rules. They can
+    // witness a transfer without acquiring a resident job or access to stock.
+    static boolean canObserve(PathfinderMob mob) {
+        return of(mob) != null || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant;
+    }
+
     @Nullable static ResidentSocial social(PathfinderMob mob) {
-        return of(mob) != null || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant
-                ? new ResidentSocial(mob) : null;
+        return canObserve(mob) ? new ResidentSocial(mob) : null;
     }
 
     boolean canShareFood() { return active() && biological() && role != Role.TERRITORY_ONLY; }
@@ -558,9 +564,26 @@ public final class ResidentBehavior {
                     && acceptsDrop(item.getItem());
         }
 
+        private String purpose=NpcErrand.FETCH;
+
+        private double intention(BlockPos at, ItemStack carried) {
+            return NpcErrand.cost(mob,at,purpose)+(purpose.equals(NpcErrand.STORE)
+                    ? NpcSupplyLesson.destination(mob,at,carried,null):0);
+        }
+
         private boolean findBox(ServerLevel level, List<BlockPos> stores, Predicate<Container> useful) {
+            var carried=ItemStack.EMPTY;
+            for (int i=0;i<inventory().getContainerSize();i++) {
+                var item=inventory().getItem(i);
+                if (!item.isEmpty() && valuable(item)) { carried=item; break; }
+            }
+            purpose=patient!=null || needsCare()?NpcErrand.CARE:carried.isEmpty()?NpcErrand.FETCH:NpcErrand.STORE;
             int routes = 0;
-            for (var pos : stores.stream().limit(12).toList()) {
+            var ranked=new ArrayList<>(stores.stream().limit(12).toList());
+            var cargo=carried;
+            NpcSupplyLesson.sort(mob,ranked,purpose.equals(NpcErrand.CARE),
+                    pos->NpcDiagnosis.rank(mob,pos)+intention(pos,cargo));
+            for (var pos : ranked) {
                 var inventory = storage(level, pos, false);
                 if (inventory == null || !useful.test(inventory)) continue;
                 if (reaches(level, pos)) {
@@ -593,6 +616,7 @@ public final class ResidentBehavior {
             done = false;
             busy = true;
             deadline = mob.tickCount + 145;
+            if (box!=null) NpcErrand.depart(mob,box,purpose);
             if (route != null && !mob.getNavigation().moveTo(route, .85)) done = true;
         }
 
@@ -606,12 +630,19 @@ public final class ResidentBehavior {
             if (box != null) {
                 if (!reaches(level, box)) {
                     done = mob.getNavigation().isDone();
-                    if (done && level.hasChunkAt(box)) NpcSupplyLesson.blocked(mob,box);
+                    if (done && level.hasChunkAt(box)) {
+                        NpcErrand.fail(mob,box,purpose,true);
+                        NpcSupplyLesson.blocked(mob,box);
+                    }
                     return;
                 }
                 NpcDiagnosis.arrived(mob,box);
                 var container = storage(level, box, true);
-                if (container == null || !EventHooks.canEntityGrief(level, mob)) { done = true; return; }
+                if (container == null || !EventHooks.canEntityGrief(level, mob)) {
+                    if (container==null) NpcErrand.fail(mob,box,purpose,false);
+                    done = true;
+                    return;
+                }
                 int supply=NpcSupplyLesson.amount(mob,box,container);
                 boolean used;
                 if (patient == null) {
@@ -630,6 +661,8 @@ public final class ResidentBehavior {
                         container.setChanged();
                     } else done = true;
                 }
+                if (used) NpcErrand.finish(mob,box,purpose);
+                else NpcErrand.fail(mob,box,purpose,false);
                 NpcSupplyLesson.arrived(mob,box,container,supply,used,mob.tickCount+145-deadline);
                 if (used) NpcStorageLids.open(level, box, mob);
                 releaseRoute();
@@ -669,6 +702,7 @@ public final class ResidentBehavior {
         }
 
         private void releaseRoute() {
+            NpcErrand.release(mob,box);
             if (route != null && mob.getNavigation().getPath() == route) mob.getNavigation().stop();
             route = null;
         }

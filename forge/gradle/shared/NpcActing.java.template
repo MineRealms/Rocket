@@ -137,6 +137,12 @@ public final class NpcActing {
         float prev = pose.priorIntensity();
         // A later cue change (for example, deciding how to answer) must not retrigger the onset.
         float faceOnset = ease(age, 1, 5), bodyOnset = ease(age, 5, 13);
+        if (pose.workingThrough() && !pose.doubtful()) {
+            // A successful retry is checked before it earns a smile. Delay
+            // the broad pose on both the human face and alien appendages.
+            faceOnset = ease(age,11,23);
+            bodyOnset = ease(age,16,28);
+        }
         boolean continuing = blend < 1 && pose.mood().equals(pose.priorMood());
         float expression = Mth.lerp(blend, prev * (continuing ? faceOnset : ease(pose.priorAge(),1,5)), strength * faceOnset);
         float posture = Mth.lerp(blend, prev * (continuing ? bodyOnset : ease(pose.priorAge(),5,13)), strength * bodyOnset);
@@ -209,7 +215,7 @@ public final class NpcActing {
             }
             // Ambient inspection only. A real decision, discovery or doubt has
             // its own clock, including the hand moving away from the chin.
-            if (focus > 0 && !pose.proposing() && !insight && !pose.doubtful() && !pose.mood().equals("THINKING")
+            if (focus > 0 && !pose.proposing() && !insight && !pose.workingThrough() && !pose.doubtful() && !pose.mood().equals("THINKING")
                     && !pose.inConversation() && handsFree && !attention.motion().usesArms()) {
                 float study = pulse(cycle % 72, 1, 6, 25, 31);
                 gazeX += side * focus * (.75f - 1.5f * study);

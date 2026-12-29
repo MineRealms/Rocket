@@ -45,6 +45,8 @@ final class FactoryProcess {
             return;
         }
         var p=IndustryPort.open(w,lot.getString("Key"));
+        if (p!=null && !lot.getBoolean("Checked") && (!lot.hasUUID("Ticket") || !CycleReceipt.read(p).getBoolean("Done")))
+            FactoryGT.probe(job,p,w.now);
         if (p!=null && p.error.isEmpty() && p.matches(lot) && lot.hasUUID("Ticket"))
             PowerInquiry.inspect(w,p.at,p.energy,lot.getLong("EU"));
         if (p==null || !p.error.isEmpty() || !p.matches(lot)) {
@@ -61,7 +63,8 @@ final class FactoryProcess {
                 PlantDiagnosis.observe(w,"Power",wait?"在机电源不足 "+p.at.toShortString():"");
                 PlantDiagnosis.observe(w,"Switch",!p.machine.getRecipeLogic().isWorkingEnabled()?"设备已关闭，保留在机物料":"");
             }
-            if (!CycleReceipt.owns(lot,receipt) || receipt.getBoolean("Mismatch")) {
+            if (!CycleReceipt.owns(lot,receipt) || receipt.getBoolean("Mismatch")
+                    || !receipt.getString("Recipe").equals(lot.getString("Recipe"))) {
                 MethodTrial.result(w,lot,CycleReceipt.owns(lot,receipt) && receipt.getBoolean("Mismatch")
                         && lot.getBoolean("Sent") && receipt.contains("ActualRecipe")
                         ?TeachingEvidence.Cause.METHOD:TeachingEvidence.Cause.UNKNOWN);
@@ -269,6 +272,10 @@ final class FactoryProcess {
                     || p.busy() || !CrewOrder.same(held,ItemStack.of(row)) || held.getCount()!=row.getInt("Qty")) {
                 issue(w,state,lot,"请复核能源、机器和余料"); return;
             }
+            if (!FactoryLiquid.matches(p,lot)) {
+                issue(w,state,lot,"输入罐在运输期间发生变化，请隔离外部管路");
+                return;
+            }
             if (!lot.hasUUID("Ticket")) {
                 if (w.job.contains("Trial") && !PlantDiagnosis.maySubmit(w,p)) return;
                 if (w.job.contains("Trial") && !CommissionGT.isolated(lot,p)) {
@@ -280,9 +287,16 @@ final class FactoryProcess {
                 w.stage("联产投料");
             }
             if (amount>0) {
+                var liquid=FluidUtil.getFluidContained(held.copy()).orElse(net.minecraftforge.fluids.FluidStack.EMPTY);
                 var result=FluidUtil.tryEmptyContainer(held,p.sources.get(dock),amount,null,true);
                 if (!result.isSuccess()) { issue(w,state,lot,"注液失败"); return; }
                 w.bag.setItem(i+1,result.getResult());
+                if (!FactoryLiquid.verifyFill(p,lot,liquid,amount)) {
+                    CycleReceipt.read(p).putBoolean("Mismatch",true);
+                    w.level.getBlockEntity(p.at).setChanged();
+                    issue(w,state,lot,"注液净增量与容器不符，请核对原批，不再注液");
+                    return;
+                }
                 lot.putLong("DebitedMB",lot.getLong("DebitedMB")+amount);
                 w.job.putLong("LiquidIn",w.job.getLong("LiquidIn")+amount);
             } else {

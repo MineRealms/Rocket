@@ -1,6 +1,8 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcStorageLids;
+import cn.minerealms.astracivilization.storage.NpcErrand;
+import cn.minerealms.astracivilization.storage.NpcSupplyLesson;
 import cn.minerealms.astracivilization.storage.NpcLoot;
 import cn.minerealms.astracivilization.storage.NpcMedicine;
 import com.mojang.logging.LogUtils;
@@ -205,6 +207,7 @@ public final class HandJobs {
                 if (storeAt(level, hand, band, supplySlot, supplyStorage, false)) return true;
             } else if (canWalk && hand.getNavigation().getPath() == supplyPath) {
                 if (!supplyPath.isDone()) return true;
+                NpcErrand.fail(hand,supplyStorage,NpcErrand.STORE,true);
                 storageRetries.put(supplyStorage, now + 100);
             }
             stopStoring(hand);
@@ -215,7 +218,7 @@ public final class HandJobs {
         if (!ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
         var nearby = new LinkedHashSet<BlockPos>();
         HandStorage.nearby(level, hand, canWalk ? NpcLoot.STORAGE_RADIUS : 3, nearby);
-        var boxes = nearby.stream().sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(hand.position()))).toList();
+        var owner=band==null?null:band.commander;
         for (int i = 0; i < hand.valuables.getContainerSize(); i++) {
             ItemStack item = hand.valuables.getItem(i);
             if (item.isEmpty() || hand.keepsArrows(item)) continue;
@@ -223,7 +226,8 @@ public final class HandJobs {
                 var assigned = storageFor(level, hand, band, item, 1);
                 if (assigned != null && storeAt(level, hand, band, i, assigned.pos(), canWalk)) return true;
             }
-            for (var pos : boxes) if (storeAt(level, hand, band, i, pos, canWalk)) return true;
+            for (var pos : NpcSupplyLesson.storageOrder(hand,nearby,item,owner))
+                if (storeAt(level, hand, band, i, pos, canWalk)) return true;
         }
         return false;
     }
@@ -240,9 +244,13 @@ public final class HandJobs {
             if (mark != null && mark != category(item) && !key.equals(band.strongbox)) return false;
         }
         var storage = HandStorage.available(level, band, pos);
-        if (storage == null || capacity(storage, item) == 0 || HandStorage.locked(level, pos)) return false;
+        if (storage == null || capacity(storage, item) == 0 || HandStorage.locked(level, pos)) {
+            if (pos.equals(supplyStorage) && inReach) NpcErrand.fail(hand,pos,NpcErrand.STORE,false);
+            return false;
+        }
         if (!inReach) {
             if (!hand.brain.walkToStorage(pos, 0.9)) return false;
+            NpcErrand.depart(hand,pos,NpcErrand.STORE);
             supplyStorage = pos;
             supplySlot = slot;
             supplyPath = hand.getNavigation().getPath();
@@ -252,7 +260,10 @@ public final class HandJobs {
         if (!turn(level,pos,hand)) return false;
         hand.brain.arrived(pos);
         NpcStorageLids.open(level, pos, hand);
+        int before=item.getCount();
         insert(storage, item);
+        if (item.getCount()<before) NpcErrand.finish(hand,pos,NpcErrand.STORE);
+        else NpcErrand.fail(hand,pos,NpcErrand.STORE,false);
         hand.valuables.setChanged();
         ZombieChestOwnership.recordUse(level, pos);
         stopStoring(hand);
@@ -262,6 +273,7 @@ public final class HandJobs {
     boolean storingSupplies() { return supplyStorage != null; }
 
     void stopStoring(HandEntity hand) {
+        NpcErrand.release(hand,supplyStorage);
         if (supplyPath != null && hand.getNavigation().getPath() == supplyPath) hand.getNavigation().stop();
         supplyPath = null;
         supplyStorage = null;

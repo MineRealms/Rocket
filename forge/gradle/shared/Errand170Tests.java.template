@@ -1,0 +1,84 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import cn.minerealms.astracivilization.storage.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.block.Blocks;
+import java.util.Set;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("bandfolk")
+@PrefixGameTestTemplate(false)
+public final class Errand170Tests {
+    private static HandEntity at(GameTestHelper t, BlockPos pos) {
+        var mob=new HandEntity(EntityType.VILLAGER,t.getLevel());
+        mob.setPos(Vec3.atBottomCenterOf(pos));
+        mob.setOnGround(true);
+        return mob;
+    }
+
+    @GameTest(template="hand_meadow",batch="stairs170")
+    public static void oneSearchPicksAUsableFloorAndHonorsItsBudget(GameTestHelper t) {
+        var start=t.absolutePos(new BlockPos(3,1,3)).atY(217);
+        var l=t.getLevel();
+        var high=start.west(5).above(2);
+        var close=start.east(2);
+        for (int i=0;i<=5;i++) l.setBlockAndUpdate(start.west(i).above(Math.min(i,2)).below(),Blocks.STONE.defaultBlockState());
+        l.setBlockAndUpdate(close.below(),Blocks.STONE.defaultBlockState());
+        l.setBlockAndUpdate(start.east(),Blocks.GLASS.defaultBlockState());
+        l.setBlockAndUpdate(start.east().above(),Blocks.GLASS.defaultBlockState());
+        var choices=Set.of(close,high);
+        var path=NpcWayfinder.approach(at(t,start),choices);
+        t.assertTrue(path!=null && path.canReach() && high.equals(path.getTarget())
+                && path.getNodePos(1).equals(start.west().above()),"Chose the sealed landing");
+        l.setBlockAndUpdate(start.west(3).above(),Blocks.MAGMA_BLOCK.defaultBlockState());
+        t.assertTrue(NpcWayfinder.approach(at(t,start),choices)==null,"Hazard or broken stair crossed");
+        l.setBlockAndUpdate(start.west(3).above(),Blocks.STONE.defaultBlockState());
+        var waiter=at(t,start);
+        t.assertTrue(NpcWayfinder.approach(waiter,choices)==null,"Extra path budget bypassed");
+        t.runAfterDelay(1,()->{
+            t.assertTrue(NpcWayfinder.approach(waiter,choices)!=null && l.getBlockState(start.east()).is(Blocks.GLASS),
+                    "Waiting worker did not retry safely");
+            t.succeed();
+        });
+    }
+
+    @GameTest(template="hand_meadow",batch="priority170")
+    public static void retainTheErrandButNeverTheLease(GameTestHelper t) {
+        var start=t.absolutePos(new BlockPos(3,1,2));
+        var first=at(t,start);
+        var other=at(t,start);
+        var a=start.east(2);
+        var b=start.south(2);
+        NpcErrand.depart(first,a,NpcErrand.STORE);
+        t.assertTrue(NpcErrand.cost(other,a,NpcErrand.STORE)>NpcErrand.cost(other,b,NpcErrand.STORE)
+                && NpcErrand.cost(other,a,NpcErrand.CARE)==0,"Crowding or urgent trip blocked");
+        NpcErrand.depart(other,a,NpcErrand.CARE);
+        NpcErrand.release(first,a);
+        t.assertTrue(NpcErrand.cost(first,a,NpcErrand.STORE)>0,"Lost urgent claim to earlier user");
+        NpcErrand.finish(other,a,NpcErrand.CARE);
+        NpcErrand.depart(first,b,NpcErrand.CARE);
+        var restored=at(t,start);
+        restored.load(first.saveWithoutId(new CompoundTag()));
+        NpcErrand.finish(restored,b,NpcErrand.CARE);
+        t.assertTrue(NpcErrand.cost(restored,a,NpcErrand.STORE)<0 && NpcErrand.cost(other,a,NpcErrand.STORE)==0,
+                "Resumption forgot original goal or inherited a lease");
+        NpcErrand.fail(restored,a,NpcErrand.STORE,true);
+        NpcErrand.revise(restored,a,false);
+        t.assertTrue(NpcErrand.cost(restored,a,NpcErrand.STORE)>0,"Stock change opened a blocked door");
+        NpcErrand.revise(restored,a,true);
+        t.assertTrue(NpcErrand.cost(restored,a,NpcErrand.STORE)<0,"Recovered path stayed blocked");
+        NpcErrand.fail(restored,a,NpcErrand.STORE,false);
+        NpcErrand.revise(restored,a,true);
+        t.assertTrue(NpcErrand.cost(restored,a,NpcErrand.STORE)>0,"Open door fabricated missing goods");
+        NpcErrand.depart(restored,b,NpcErrand.STORE);
+        NpcErrand.finish(restored,b,NpcErrand.STORE);
+        t.assertTrue(NpcErrand.explain(restored).isEmpty(),"Completed job still pending");
+        t.succeed();
+    }
+}

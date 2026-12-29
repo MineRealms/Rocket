@@ -20,8 +20,8 @@ public final class ResidentLife160Tests {
         for (var type:BuiltInRegistries.ENTITY_TYPE) {
             var id=BuiltInRegistries.ENTITY_TYPE.getKey(type);
             if (!id.getNamespace().equals("immersiveastra") || !DefaultAttributes.hasSupplier(type)
-                    || !(type.create(t.getLevel()) instanceof PathfinderMob actor) || ResidentBehavior.of(actor)==null) continue;
-            boolean before=((ResidentBehavior.Resident)actor).protectsTerritory();
+                    || !(type.create(t.getLevel()) instanceof PathfinderMob actor) || ResidentBehavior.social(actor)==null) continue;
+            boolean before=actor instanceof ResidentBehavior.Resident r && r.protectsTerritory();
             var name=actor.getName();
             double strength=actor.getMaxHealth();
             NpcLifeMap.learn(actor,"HAUL",false,38);
@@ -33,11 +33,12 @@ public final class ResidentLife160Tests {
                     && NpcLifeMap.tension(loaded)<stress && NpcLifeMap.describe(loaded).contains("克服困难"),
                     "Failed to recall a verified recovery for "+id);
             t.assertTrue(loaded.getType()==type && loaded.getName().equals(name) && loaded.getMaxHealth()==strength
-                    && before==(((ResidentBehavior.Resident)loaded).protectsTerritory()),"Lessons changed role or ability "+id);
+                    && before==(loaded instanceof ResidentBehavior.Resident r && r.protectsTerritory()),"Lessons changed role or ability "+id);
             seen.add(id.getPath());
         }
         com.mojang.logging.LogUtils.getLogger().info("RESIDENT160_LIFE count={} ids={}",seen.size(),seen);
-        t.assertTrue(seen.size()>=10 && seen.contains("interstellar_banker"),"Incomplete adapter coverage "+seen);
+        t.assertTrue(seen.size()>=33 && seen.containsAll(java.util.List.of("interstellar_banker",
+                "exchange_guard","interstellar_trader","ceres_black_marketeer")),"Incomplete adapter coverage "+seen);
         t.succeed();
     }
 }

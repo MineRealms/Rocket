@@ -15,12 +15,14 @@ public final class NpcRehearsal {
     private final Map<String,Integer> stock=new LinkedHashMap<>();
     private final Set<String> products=new HashSet<>();
     private final ListTag operations=new ListTag();
-    private boolean opened;
+    private final Set<String> returned=new HashSet<>();
+    private int trips;
     private String problem="";
 
     public String problem() { return problem; }
     public int size() { return operations.size(); }
-    public boolean taken() { return opened; }
+    public boolean taken() { return trips>0; }
+    public int trips() { return trips; }
     public boolean tracks(String key) { return stock.containsKey(key) || products.contains(key); }
     public Map<String,Integer> left() { return Map.copyOf(stock); }
 
@@ -34,16 +36,36 @@ public final class NpcRehearsal {
     }
 
     public boolean take(Map<String,Integer> debit) {
-        if (!problem.isEmpty() || opened || !sane(debit)) return reject("取料记录不完整");
-        opened=true;
-        stock.putAll(debit);
+
+        if (!problem.isEmpty() || trips>=LIMIT || !sane(debit)) return reject("取料记录不完整");
+        for (var part:debit.entrySet()) {
+            String key=part.getKey();
+            if (products.contains(key) || returned.contains(key) || stock.getOrDefault(key,0)>1_000_000-part.getValue())
+                return reject("取料混入已加工或退回的物品");
+        }
+        if (stock.size()+debit.keySet().stream().filter(k->!stock.containsKey(k)).count()>16+products.size())
+            return reject("示范原料过多");
+        trips++;
+        debit.forEach((key,n)->stock.merge(key,n,Integer::sum));
+        return true;
+    }
+
+    // Only a witnessed return to the same warehouse closes a side branch.
+    // Once returned, those units must never be used as a source a second time.
+    public boolean putBack(Map<String,Integer> credit,String target) {
+        if (!problem.isEmpty() || !taken() || !sane(credit) || credit.containsKey(target))
+            return reject("只能退回已取原料或旁支产物");
+        for (var part:credit.entrySet())
+            if (stock.getOrDefault(part.getKey(),0)<part.getValue()) return reject("退库物品来源不明");
+        credit.forEach((key,n)->stock.compute(key,(k,v)->v-n));
+        returned.addAll(credit.keySet());
         return true;
     }
 
     public boolean append(String station,String recipe,Map<String,Integer> inputs,String product,int quantity) {
-        if (!problem.isEmpty() || !opened || size()>=LIMIT || station.isBlank() || station.length()>64 || recipe.isBlank()
+        if (!problem.isEmpty() || !taken() || size()>=LIMIT || station.isBlank() || station.length()>64 || recipe.isBlank()
                 || recipe.length()>256 || !sane(inputs) || !sane(Map.of(product,quantity))) return reject("工序过多或账目不全");
-        if (inputs.containsKey(product) || stock.containsKey(product) && !products.contains(product))
+        if (inputs.containsKey(product) || returned.contains(product) || stock.containsKey(product) && !products.contains(product))
             return reject("原料与成品混存，无法核实来源");
         for (var part:inputs.entrySet())
             if (stock.getOrDefault(part.getKey(),0)<part.getValue()) return reject("缺少已见证的投入 "+part.getKey());
@@ -71,23 +93,83 @@ public final class NpcRehearsal {
         if (!problem.isEmpty() || size()==0 || !products.contains(target) || count<=0 || stock.getOrDefault(target,0)!=count)
             return new CompoundTag();
         for (var part:stock.entrySet()) if (!part.getKey().equals(target) && part.getValue()!=0) return new CompoundTag();
-        // Backwards demand excludes unrelated cycles, even if they net to zero.
+
+        // Trace the actual delivery backwards. A fully returned, disjoint job
+        // may be interleaved with the lesson. Never choose between two possible
+        // origins of a unit or credit half a batch.
+        var kept=new ListTag();
+        var required=new HashSet<String>();
+        var side=new HashSet<String>();
+        required.add(target);
         var demand=new HashMap<String,Integer>();
         demand.put(target,count);
         for (int i=size()-1;i>=0;i--) {
             var step=operations.getCompound(i);
             String out=step.getString("Made");
             int need=demand.getOrDefault(out,0);
+
+            if (need==0) {
+                side.add(out);
+                side.addAll(step.getCompound("Debit").getAllKeys());
+                continue;
+            }
             if (need<step.getInt("Amount")) return new CompoundTag();
+            kept.add(0,step.copy());
+            required.add(out);
+            required.addAll(step.getCompound("Debit").getAllKeys());
             demand.put(out,need-step.getInt("Amount"));
             var parts=step.getCompound("Debit");
             for (String key:parts.getAllKeys()) demand.merge(key,parts.getInt(key),Integer::sum);
         }
+
+        if (kept.isEmpty() || !Collections.disjoint(required,side) || !side.isEmpty() && Collections.disjoint(side,returned))
+            return new CompoundTag();
+        var sources=new CompoundTag();
+        for (var part:demand.entrySet()) if (part.getValue()>0) {
+            if (products.contains(part.getKey())) return new CompoundTag();
+            sources.putInt(part.getKey(),part.getValue());
+        }
         var proof=new CompoundTag();
-        proof.put("Operations",operations.copy());
+        proof.put("Operations",kept);
+        proof.put("Sources",sources);
+        proof.putInt("Trips",trips);
+        proof.putInt("Excluded",size()-kept.size());
         proof.putString("Target",target);
         proof.putInt("Count",count);
         return proof;
+    }
+
+    // Rebuild requirements from saved operations, including legacy demonstrations
+    // without a Sources field. Replaying inventory here never touches the world.
+    public static boolean balanced(CompoundTag proof) {
+        var trace=proof.getList("Operations",10);
+        if (trace.isEmpty() || trace.size()>LIMIT) return false;
+        var demand=new HashMap<String,Integer>();
+        String target=proof.getString("Target");
+        int count=proof.getInt("Count");
+        if (target.isBlank() || target.length()>256 || count<1 || count>1_000_000) return false;
+        demand.put(target,count);
+        for (int i=trace.size()-1;i>=0;i--) {
+            var op=trace.getCompound(i);
+            String made=op.getString("Made");
+            int need=demand.getOrDefault(made,0),amount=op.getInt("Amount");
+            if (amount<1 || need<amount || amount>1_000_000 || made.isBlank() || made.length()>256) return false;
+            demand.put(made,need-amount);
+            var debit=op.getCompound("Debit");
+            if (debit.isEmpty() || debit.size()>16 || debit.contains(made)
+                    || op.getBoolean("Joined")!=(debit.size()>1)) return false;
+            for (var key:debit.getAllKeys()) {
+                int n=debit.getInt(key);
+                if (n<1 || n>1_000_000 || key.isBlank() || key.length()>256) return false;
+                demand.merge(key,n,Integer::sum);
+            }
+        }
+        for (var raw:trace) if (demand.get(((CompoundTag)raw).getString("Made"))!=0) return false;
+        demand.values().removeIf(n->n==0);
+        if (!sane(demand)) return false;
+        if (!proof.contains("Sources")) return true;
+        var sources=proof.getCompound("Sources");
+        return sources.size()==demand.size() && demand.entrySet().stream().allMatch(e->sources.getInt(e.getKey())==e.getValue());
     }
 
     // Infer likely links from observed inputs and still unspent earlier outputs.

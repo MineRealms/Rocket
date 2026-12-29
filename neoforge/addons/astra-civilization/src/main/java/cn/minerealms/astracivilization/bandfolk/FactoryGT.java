@@ -1,6 +1,8 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
+import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
+import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
@@ -28,9 +30,9 @@ public final class FactoryGT {
     private FactoryGT() {}
 
     public record Batch(Ingredient input,int amount,ItemStack output,String id,long voltage,int ticks) {}
-    record Formula(List<SizedIngredient> inputs,ItemStack product,String id,long voltage,int ticks) {
+    record Formula(List<SizedIngredient> inputs,ItemStack product,String id,long voltage,int ticks,SizedFluidIngredient liquid) {
         Batch single() {
-            if (inputs.size()!=1) return null;
+            if (inputs.size()!=1 || liquid!=null) return null;
             var item=inputs.getFirst();
             return new Batch(item.ingredient(),item.count(),product.copy(),id,voltage,ticks);
         }
@@ -58,7 +60,9 @@ public final class FactoryGT {
         for (var holder:manager.getAllRecipesFor(type)) {
             var r=holder.value();
             var outputs=r.getOutputContents(ItemRecipeCapability.CAP);
-            if (outputs.size()!=1 || r.outputs.size()!=1 || r.inputs.size()!=1 || !r.conditions.isEmpty()
+            if (outputs.size()!=1 || r.outputs.size()!=1 || !r.inputs.containsKey(ItemRecipeCapability.CAP)
+                    || r.inputs.keySet().stream().anyMatch(k->k!=ItemRecipeCapability.CAP && k!=FluidRecipeCapability.CAP)
+                    || !r.conditions.isEmpty()
                     || !r.tickOutputs.isEmpty() || r.tickInputs.size()!=1 || r.duration<1
                     || !r.getTickInputContents(ItemRecipeCapability.CAP).isEmpty() || r.getInputEUt().voltage()<=0) continue;
             var out=outputs.getFirst();
@@ -71,6 +75,11 @@ public final class FactoryGT {
     }
 
     static List<Formula> formulas(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons) {
+        return production(l,m,target,reasons).stream().filter(f->f.liquid()==null).toList();
+    }
+
+    // Solid-only teaching must not infer a wet method from the visible item slots.
+    static List<Formula> production(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons) {
         var manager=l.getRecipeManager();
         var recipes=INDEX.computeIfAbsent(manager,k->new IdentityHashMap<>())
                 .computeIfAbsent(m.getRecipeType(),type->index(manager,type)).getOrDefault(target.getItem(),List.of());
@@ -82,7 +91,17 @@ public final class FactoryGT {
             var out=(SizedIngredient)recipe.getOutputContents(ItemRecipeCapability.CAP).getFirst().content;
             var product=out.getItems()[0].copyWithCount(out.count());
             if (!ItemStack.isSameItemSameComponents(product,target)) continue;
+            var fluids=recipe.getInputContents(FluidRecipeCapability.CAP);
+            SizedFluidIngredient liquid=null;
+            if (!fluids.isEmpty()) {
+                var entry=fluids.getFirst();
+                if (fluids.size()!=1 || entry.chance<=0 || entry.chance!=entry.maxChance
+                        || !(entry.content instanceof SizedFluidIngredient f) || f.amount()<=0) continue;
+                liquid=f;
+            }
             long voltage=recipe.getInputEUt().voltage();
+            long eu=recipe.getInputEUt().getTotalEU();
+            if (eu<=0) continue;
             var raw=new ArrayList<SizedIngredient>();
             boolean bad=voltage>m.getOverclockVoltage();
             if (bad && reasons!=null) reasons.add("电压不足 "+voltage+" EU/t");
@@ -98,7 +117,7 @@ public final class FactoryGT {
             }
             if (!bad && !raw.isEmpty() && raw.size()<=7) {
                 raw.sort(Comparator.comparingInt(i->i.getItems().length));
-                result.add(new Formula(List.copyOf(raw),product,recipe.id.toString(),voltage,recipe.duration));
+                result.add(new Formula(List.copyOf(raw),product,recipe.id.toString(),eu,recipe.duration,liquid));
             }
         }
         return result;
@@ -113,7 +132,7 @@ public final class FactoryGT {
         var errors=new StringJoiner("、");
         if (!m.getRecipeLogic().isWorkingEnabled()) errors.add("手动停机");
         if (!idle(m)) errors.add("正在加工或等待");
-        if (m.isAutoOutputItems()) errors.add("关闭自动输出再接单");
+        if (m.isAutoOutputItems() || f.liquid()!=null && m.isAutoOutputFluids()) errors.add("关闭自动输出再接单");
         if (input(l,m,side)==null || port(l,m.getPos(),m.getOutputFacingItems())==null) errors.add("检查登记面和输出面");
         if (m.energyContainer.getEnergyStored()<f.voltage) errors.add("储能不足 "+m.energyContainer.getEnergyStored()+"/"+f.voltage+" EU");
         for (int i=0;i<m.importItems.getSlots();i++) if (!m.importItems.getStackInSlot(i).isEmpty()) {errors.add("输入口仍有其他原料");break;}
@@ -158,6 +177,7 @@ public final class FactoryGT {
                 || !(m.getLevel() instanceof ServerLevel l)) return;
         var tag=receipt(l,m.getPos());
         if (!tag.hasUUID("Ticket")) return;
+        if (!FactoryLiquid.verified(l,m,tag)) tag.putBoolean("Mismatch",true);
         // onRecipeFinish may clear or advance the recipe before RETURN.
         // Identify the completed job at HEAD and only acknowledge that same callback at RETURN.
         if (done) {

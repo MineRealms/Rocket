@@ -9,6 +9,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.fluids.FluidStack;
 import static cn.minerealms.astracivilization.bandfolk.CrewOrders.*;
 import static cn.minerealms.astracivilization.bandfolk.FactoryLine.*;
 
@@ -16,7 +17,14 @@ import static cn.minerealms.astracivilization.bandfolk.FactoryLine.*;
  * round. Commit one executable leaf and re-count after every delivery. */
 final class FactoryPlan {
     private record Source(String key,ItemStack kind,int free) {}
-    private record Plan(CompoundTag lot,double cost,String steps) {}
+    private record Plan(CompoundTag lot,double cost,String steps,FactoryScenario scenario) {}
+    private final int[] available;
+    private int left() {return w.job.getInt("Limit")-w.job.getInt("Cycles");}
+    private String describe(Plan plan) {
+        if (plan==null) return "";
+        return plan.steps.substring(0,Math.min(120,plan.steps.length()))+"，成本 "+Math.round(plan.cost)
+                +"，"+plan.scenario.describe(available,left());
+    }
     private final List<Source> stock=new ArrayList<>();
     private final Set<String> faults=new LinkedHashSet<>();
     private final FactoryLine w;
@@ -28,6 +36,7 @@ final class FactoryPlan {
             var row=(CompoundTag)raw;
             if (row.getInt("Free")>0) stock.add(new Source(row.getString("From"),stack(w.l,row,"Item"),row.getInt("Free")));
         }
+        available=stock.stream().mapToInt(Source::free).toArray();
     }
 
     static void choose(FactoryLine w,ListTag seen) {
@@ -37,6 +46,8 @@ final class FactoryPlan {
             return;
         }
         var planner=new FactoryPlan(w,seen);
+        w.job.remove("Alternatives");
+        w.job.remove("Plan");
         var choice=planner.find(w.goal,w.job.getInt("Target")-w.job.getInt("Count"),new HashSet<>());
         w.job.remove("Seen");
         if (choice==null) {
@@ -56,7 +67,8 @@ final class FactoryPlan {
 
     private Plan find(ItemStack target,int amount,Set<Item> path) {
         if (path.size()>=8 || !path.add(target.getItem())) return null;
-        Plan best=null;
+        Plan best=null,second=null;
+        int feasible=0;
         for (String key:MACHINES) {
             if (probes--<=0) break;
             var pos=site(w.l,w.team,key);
@@ -65,7 +77,12 @@ final class FactoryPlan {
             if (m==null) continue;
             var f=face(w.team,key);
             var reasons=new LinkedHashSet<String>();
-            var options=FactoryGT.formulas(w.l,m,target,reasons);
+            var options=FactoryGT.production(w.l,m,target,reasons);
+            if (!options.isEmpty() || !reasons.isEmpty()) {
+                FactoryScenario.inspect(w.job,pos.asLong(),"开关",m.getRecipeLogic().isWorkingEnabled()?"":"设备已关闭",w.l.getGameTime());
+                FactoryScenario.inspect(w.job,pos.asLong(),"电源",m.energyContainer.getEnergyStored()==0?"储能为零":"",w.l.getGameTime());
+                FactoryScenario.inspect(w.job,pos.asLong(),"清仓",m.exportItems.isEmpty()?"":"输出占用",w.l.getGameTime());
+            }
             if (options.isEmpty() && !reasons.isEmpty()) {
                 if (!m.getRecipeLogic().isWorkingEnabled()) reasons.add("已停机");
                 if (m.energyContainer.getEnergyStored()==0) reasons.add("无电");
@@ -73,11 +90,42 @@ final class FactoryPlan {
             }
             for (var recipe:options) {
                 if (--probes<0) break;
+                FactoryScenario.inspect(w.job,pos.asLong(),"启动 "+recipe.voltage()+" EU",m.energyContainer.getEnergyStored()<recipe.voltage()?
+                        "储能不足 "+m.energyContainer.getEnergyStored()+" EU":"",w.l.getGameTime());
                 String obstacle=FactoryGT.check(w.l,m,f,recipe);
                 if (!obstacle.isBlank()) {fault(key+" "+pos.toShortString()+" "+obstacle);continue;}
                 var input=FactoryGT.input(w.l,m,f);
                 var rows=new ListTag();
-                var free=stock.stream().mapToInt(Source::free).toArray();
+                var free=available.clone();
+                var liquid=FluidStack.EMPTY;
+                int inject=0,container=-1;
+                if (recipe.liquid()!=null) {
+                    var need=recipe.liquid();
+                    liquid=FactoryLiquid.available(m,need);
+                    if (liquid.isEmpty()) {
+                        for (int i=0;i<free.length;i++) {
+                            var src=stock.get(i);
+                            if (free[i]<=0) continue;
+                            var feed=FactoryLiquid.preview(w.l,m,f,need,src.kind.copyWithCount(1));
+                            if (feed.isEmpty()) continue;
+                            inject=feed.getAmount();
+                            container=i;
+                            liquid=feed.copyWithAmount(need.amount());
+                            var row=row(w.l,src.key,src.kind.copyWithCount(1));
+                            row.putInt("Qty",1);
+                            row.putInt("mB",inject);
+                            rows.add(row);
+                            free[i]--;
+                            break;
+                        }
+                    }
+                    if (liquid.isEmpty() || !m.exportFluids.isEmpty()) {
+                        String kind=need.getFluids().length==0?"介质":need.getFluids()[0].getHoverName().getString();
+                        fault(key+" 需 "+kind+" "+need.amount()+" mB，核对罐内余量、空余容量、注液面或整桶供应");
+                        continue;
+                    }
+                }
+                var children=new ArrayList<FactoryScenario>();
                 boolean possible=true;
                 Plan upstream=null;
                 double extra=0;
@@ -111,11 +159,12 @@ final class FactoryPlan {
                             break;
                         }
                         if (upstream==null || upstream.cost<first.cost) upstream=first;
+                        children.add(first.scenario);
                         extra+=first.cost;
                     }
                 }
                 if (!possible || rows.size()>7) continue;
-                if (upstream==null && !fits(w,input,rows)) {
+                if (upstream==null && !fits(w,input,solids(rows,inject))) {
                     fault(key+" 混合原料竞争同一输入槽，改选工位");
                     continue;
                 }
@@ -124,9 +173,13 @@ final class FactoryPlan {
                 double learned=FieldTeaching.score(w.actor,w.team,key,recipe);
                 double cost=extra+estimate.effort()+Math.max(1,recipe.ticks()*estimate.runs()+Math.min(60,Math.max(-60,learned)))
                         +Math.sqrt(pos.distToCenterSqr(w.actor.position()))+NpcLifeMap.cost(w.actor,"格雷/"+key);
-                if (best!=null && best.cost<=cost) continue;
+                var scenario=new FactoryScenario(estimate,pos.asLong(),m.energyContainer.getEnergyStored(),recipe.ticks(),available,free);
+                if (!liquid.isEmpty()) scenario.singleReagent(liquid.getAmount(),FactoryLiquid.stored(m,liquid),container,inject);
+                children.forEach(scenario::include);
+                if (path.size()==1) cost+=scenario.penalty(available,left());
                 String name=key+" "+recipe.id();
-                if (upstream!=null) best=new Plan(upstream.lot,cost,upstream.steps+" → "+name);
+                Plan candidate;
+                if (upstream!=null) candidate=new Plan(upstream.lot,cost,upstream.steps+" → "+name,scenario);
                 else if (!rows.isEmpty()) {
                     var lot=new CompoundTag();
                     lot.putString("Key",key);
@@ -136,12 +189,30 @@ final class FactoryPlan {
                     lot.put("Output",recipe.product().save(w.l.registryAccess()));
                     lot.put("Rows",rows);
                     FactoryOutlook.plan(lot,estimate);
-                    best=new Plan(lot,cost,name);
-                }
+                    if (!liquid.isEmpty()) {
+                        lot.put("Reagent",liquid.save(w.l.registryAccess()));
+                        lot.putInt("PriorMB",FactoryLiquid.stored(m,liquid));
+                        lot.putInt("DemandMB",liquid.getAmount());
+                        lot.putInt("Inject",inject);
+                    }
+                    candidate=new Plan(lot,cost,name,scenario);
+                } else continue;
+                feasible++;
+                if (best==null || cost<best.cost) {second=best;best=candidate;}
+                else if (second==null || cost<second.cost) second=candidate;
             }
         }
+        if (path.size()==1 && best!=null)
+            w.job.putString("Alternatives",FactoryScenario.compare(feasible,describe(best),describe(second)));
         path.remove(target.getItem());
         return best;
+    }
+
+    private static ListTag solids(ListTag rows,int inject) {
+        if (inject<=0) return rows;
+        var entries=rows.copy();
+        entries.remove(0);
+        return entries;
     }
 
     static void process(FactoryLine w) {
@@ -154,7 +225,7 @@ final class FactoryPlan {
         var goal=stack(w.l,lot,"Output");
         if (goal.isEmpty()) {w.why("产品规格无法核实");return;}
         if (w.job.hasUUID("Ticket")) {collect(w,lot,m,goal);return;}
-        var recipe=FactoryGT.formulas(w.l,m,goal,null).stream().filter(f->f.id().equals(lot.getString("Recipe"))
+        var recipe=FactoryGT.production(w.l,m,goal,null).stream().filter(f->f.id().equals(lot.getString("Recipe"))
                 && f.product().getCount()==goal.getCount()).findFirst().orElse(null);
         var side=face(w.team,key);
         String why=recipe==null?"电路、配方或电压已变":FactoryGT.check(w.l,m,side,recipe);
@@ -165,9 +236,9 @@ final class FactoryPlan {
             return;
         }
         var rows=w.cargo();
-        if (!fits(w,input,rows)) {
+        if (!FactoryLiquid.validate(w,m,recipe,lot,side) || !fits(w,input,solids(rows,lot.getInt("Inject")))) {
             w.stage("退库");
-            w.why("工位过滤或容量已变，重新选择");
+            w.why("介质余量、工位过滤或容量已变，退库重新选择");
             return;
         }
         var receipt=new CompoundTag();
@@ -176,11 +247,18 @@ final class FactoryPlan {
         receipt.putUUID("Id",w.job.getUUID("Id"));
         receipt.putString("Recipe",recipe.id());
         receipt.put("Output",goal.save(w.l.registryAccess()));
+        FactoryLiquid.sign(lot,receipt);
         FactoryGT.mark(w.l,at,receipt);
         w.job.putUUID("Ticket",ticket);
         lot.putLong("Start",w.l.getGameTime());
         w.stage("验收");
-        while (!rows.isEmpty()) {
+        if (!FactoryLiquid.submit(w,m,side,lot,rows)) {
+            receipt.putBoolean("Mismatch",true);
+            FactoryGT.mark(w.l,at,receipt);
+            w.why("实注量未通过复核，请检查罐和容器，禁止重复注液");
+            return;
+        }
+        while (!rows.isEmpty() && !rows.getCompound(0).getBoolean("Shell")) {
             var row=rows.getCompound(0);
             var item=stack(w.l,row,"Item");
             int before=item.getCount();
@@ -233,7 +311,8 @@ final class FactoryPlan {
         var planned=lot.getList("Rows",10);
         var held=w.cargo();
         if (recipe==null || planned.size()!=held.size() || planned.isEmpty()) return false;
-        int index=0;
+        int index=lot.getInt("Inject")>0?1:0;
+        if (index>0 && (planned.getCompound(0).getInt("mB")!=lot.getInt("Inject") || held.size()<2)) return false;
         for (var in:recipe.inputs()) {
             int left=in.count();
             while (left>0 && index<held.size()) {
@@ -253,6 +332,7 @@ final class FactoryPlan {
     private static void collect(FactoryLine w,CompoundTag lot,SimpleTieredMachine m,ItemStack output) {
         var tag=FactoryGT.receipt(w.l,m.getPos());
         if (!tag.hasUUID("Ticket") || !tag.getUUID("Ticket").equals(w.job.getUUID("Ticket"))
+                || !tag.getCompound("Reagent").equals(lot.getCompound("Reagent"))
                 || !tag.hasUUID("Id") || !tag.getUUID("Id").equals(w.job.getUUID("Id"))
                 || tag.getBoolean("Mismatch") || !tag.getString("Recipe").equals(lot.getString("Recipe"))) {
             if (tag.getBoolean("DifferentRecipe") && tag.hasUUID("Ticket")
@@ -265,6 +345,10 @@ final class FactoryPlan {
             return;
         }
         var logic=m.getRecipeLogic();
+        if (!tag.getBoolean("Done")) {
+            FactoryScenario.inspect(w.job,m.getPos().asLong(),"开关",logic.isWorkingEnabled()?"":"设备已关闭",w.l.getGameTime());
+            FactoryScenario.inspect(w.job,m.getPos().asLong(),"电源",m.energyContainer.getEnergyStored()==0?"储能为零":"",w.l.getGameTime());
+        }
         FactoryOutlook.observe(lot,m.energyContainer.getEnergyStored(),logic.getProgress(),logic.isWorkingEnabled(),
                 logic.isWorking(),w.l.getGameTime());
         if (!tag.getBoolean("Done") || !FactoryGT.idle(m)) {
@@ -272,7 +356,8 @@ final class FactoryPlan {
             return;
         }
         var expected=stack(w.l,tag,"Output");
-        if (!same(expected,output) || expected.getCount()!=output.getCount() || !FactoryGT.exact(m,expected)) {
+        if (!same(expected,output) || expected.getCount()!=output.getCount() || !FactoryGT.exact(m,expected)
+                || !FactoryLiquid.verified(w.l,m,tag)) {
             lot.putBoolean("OutputChanged",true);
             w.why("完工后输入或输出发生变化，暂停签收，请核实机器槽位和自动输出");
             return;
@@ -283,7 +368,7 @@ final class FactoryPlan {
             if (!same(preview,output) || preview.getCount()!=output.getCount()) continue;
             var actual=port.extractItem(slot,output.getCount(),false);
             if (actual.isEmpty()) break;
-            var bag=new ListTag();
+            var bag=w.cargo();
             bag.add(row(w.l,"仓库",actual));
             w.pack(bag);
             if (!same(actual,output) || actual.getCount()!=output.getCount()) {
@@ -298,7 +383,7 @@ final class FactoryPlan {
             FactoryOutlook.close(w.job,lot,actual.getCount());
             w.stage(same(w.goal,actual)?"交货":"归库");
             var key=lot.getString("Key");
-            if (!lot.getBoolean("Relieved") && !lot.getBoolean("OutputChanged") && !w.job.getBoolean("Cancel")) {
+            if (!lot.contains("Reagent") && !lot.getBoolean("Relieved") && !lot.getBoolean("OutputChanged") && !w.job.getBoolean("Cancel")) {
                 NpcLifeMap.learn(w.actor,"格雷/"+key,true,(int)Math.max(1,Math.min(24000,w.l.getGameTime()-lot.getLong("Start"))));
                 FieldTeaching.result(w.actor,w.team,key,lot.getString("Recipe"),actual.copy(),true);
             }

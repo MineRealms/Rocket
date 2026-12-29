@@ -60,7 +60,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
     public record Response(float press,float cheek,float inhale,float nod) {
         public static final Response STILL = new Response(0,0,0,0);
 
-        private static Response at(ResidentPose p,int seed,float partial,float clock) {
+        private static Response at(ResidentPose p,int seed,float partial,float clock,NpcNuance.Attempt attempt) {
             if (p.scanning() || p.proposing()) return STILL;
             float press=0, cheek=0, inhale=0, nod=0;
             boolean mixed = p.grieving() || p.tense();
@@ -83,6 +83,14 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                     nod = pulse(t,8,12,13,18) + (p.style()==2?.54f*pulse(t,17,20,21,24):0);
                     if (p.style()==0) nod *= .63f;
                     cheek += (p.grateful() || p.reassuring() ? .52f : .22f)*pulse(t,10,16,20,26);
+                    if (p.tense() && p.grateful()) {
+                        // An uneasy listener takes in a familiar voice before
+                        // answering it. Keep this on the listener's own turn.
+                        float pause=pulse(t,1,4,7,13);
+                        press=Math.max(press,.79f*pause);
+                        nod=nod*(1-.55f*pause)+.41f*pulse(t,18,21,22,26);
+                        cheek+=.24f*pulse(t,14,18,21,27);
+                    }
                 }
                 if (p.respondent()) {
                     float t = p.conversationAge()+partial - ResidentPose.TURN_TICKS - hesitation(p,seed);
@@ -90,6 +98,10 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                     press = Math.max(press,hold);
                     inhale = pulse(t,-7,-3,-1,3);
                 }
+            }
+            if (attempt!=NpcNuance.Attempt.STILL) {
+                press=Math.max(press,.92f*attempt.hold());
+                if (!p.doubtful()) cheek=Math.max(cheek,.76f*attempt.check());
             }
             if (press==0 && cheek==0 && inhale==0 && nod==0) return STILL;
             return new Response(press,Math.min(1,cheek),inhale,nod);
@@ -226,7 +238,8 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         float tension = p.tense() ? 1 : 0;
         float warmth = alarm ? 0 : p.grateful() ? 1 : p.reassuring() ? .83f : 0;
         var voice = Voice.at(p,seed,beat);
-        var response = Response.at(p,seed,partial,clock);
+        var attempt = NpcNuance.Attempt.at(p,phase);
+        var response = Response.at(p,seed,partial,clock,attempt);
         var regulation = Regulation.at(p,seed,partial,clock);
         float x=0, y=0, follow=0, depth=0, brow=0, arch=0, lift=0, curl=0, jaw=0;
         float first=0, second=0;
@@ -251,7 +264,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         }
         // Old danger is a brief second look, not a perpetual flinch. Company
         // can soften this response without cancelling the memory itself.
-        if (!alarm && !proposing && !p.fatigued() && !p.thinking() && (p.tense() || shy || warmth>0)) {
+        if (!alarm && !proposing && !p.workingThrough() && !p.fatigued() && !p.thinking() && (p.tense() || shy || warmth>0)) {
             float t = NpcNuance.uneasyBeat(seed,clock);
             if (p.tense()) tension = (.28f+.42f*pulse(t,1,4,15,30))*(1-.38f*warmth);
             if (!talking && (p.mood().equals("CALM") || p.mood().equals("DELAY"))) {
@@ -292,6 +305,37 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             curl = side*(.33f*pause-.27f*back);
             lift = -.23f*pause + (p.tense()?.11f:.37f)*back;
             jaw = -.26f*pause;
+        } else if (p.workingThrough()) {
+            float look=attempt.look(), hold=attempt.hold(), check=attempt.check();
+            float release=attempt.release(), reach=attempt.reach();
+            depth=.41f*look+.14f*hold;
+            brow=.44f*look-.23f*hold;
+            arch=side*(.62f*look-.51f*check);
+            tension=Math.max(tension*.64f,.9f*hold)*(1-.88f*release);
+            if (p.doubtful()) {
+                x=side*(.79f*look-.87f*check);
+                y=.78f*look-.39f*hold+.56f*check;
+                follow=side*(.61f*reach-.63f*check*ease(check,.39f,1));
+                depth+=.33f*check;
+                first=.78f*pulse(phase,12,13,14,17);
+                second=.63f*pulse(phase-delay,12,13,14,17);
+                lift=.17f*attempt.nod()-.31f*hold;
+                curl=side*(.37f*hold-.19f*check);
+            } else {
+                // Keep a witnessed fixation until the result registers. A
+                // newly tracking viewer sees a check, never a borrowed target.
+                var fixed=p.previousGaze();
+                boolean witnessed=fixed!=null && p.priorMood().equals("DOUBT")
+                        && (p.prior()&(ResidentPose.SCAN<<15))==0;
+                x=(witnessed?fixed.x:side*.43f)*look;
+                y=(witnessed?fixed.y:.77f)*look-.44f*check;
+                follow=(witnessed?fixed.follow:side*.23f)*look;
+                if (witnessed) depth=Math.max(depth,fixed.convergence*look);
+                brow+=.52f*check;
+                lift=.45f*check-.16f*hold;
+                curl=side*(.33f*check-.17f*hold);
+                jaw=.63f*release;
+            }
         } else switch (p.mood()) {
             case "HURT","FEAR","WITNESS","WATCHFUL","ANGER" -> {
                 // Locate the disturbance before recoiling. The brow returns
@@ -503,7 +547,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             jaw += .41f*settle-.22f*brace;
             tension *= 1-.48f*settle;
         }
-        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation);
+        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt);
         if (motion.exhale()>0 && !alarm && !talking) {
             first = Math.max(first,.86f*motion.exhale());
             second = Math.max(second,.73f*motion.exhale());

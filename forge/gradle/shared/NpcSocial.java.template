@@ -69,7 +69,7 @@ public final class NpcSocial {
     public String biography() {
         return calling.tradition()+"　"+character.summary()+"\n"+ambition.summary()+"\n"+circle.summary()+NpcDemonstration.status(this)
                 +"　经历 "+family.brief()+feelings.summary()+relations.summary()+NpcReferral.summary(this)
-                +(lessons==null?"":NpcItinerary.landmarks(self,lessons.journal(false)))+NpcLifeMap.describe(self);
+                +(lessons==null?"":NpcItinerary.landmarks(self,lessons.journal(false)))+NpcLifeMap.describe(self,false);
     }
 
     String reflect(String topic) {
@@ -332,7 +332,7 @@ public final class NpcSocial {
         if (!event.equals("REST") && !event.equals("TALK"))
             NpcExpression.notice(self,d,event,other,event.equals("LOSS") && (kin(other.getUUID()) || friend(other.getUUID())));
         if (!lasting) return;
-        family.record(event,other.getUUID());
+        family.record(event,other.getUUID(),other);
         NpcLifeMap.remember(self,other,event,kin(other.getUUID()));
         var story = d.getList("SocialHistory", Tag.TAG_COMPOUND);
         while (story.size() >= 12) story.remove(0);

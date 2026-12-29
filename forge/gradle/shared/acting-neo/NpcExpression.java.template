@@ -55,9 +55,7 @@ final class NpcExpression {
         if (!row.contains("At") || row.getLong("At") != at
                 || !mob.level().dimension().location().toString().equals(row.getString("Level"))) return null;
         return switch (reason) {
-            case "受阻" -> "DOUBT";
             case "独立完成", "异地实践" -> "LEARNED";
-            case "克服困难" -> "PRIDE";
             case "亲人离世", "离别" -> "LOSS";
             default -> null;
         };
@@ -121,12 +119,13 @@ final class NpcExpression {
             long comfort = supported ? recent(d, "Together", now, 260) : -1;
             long talk = recent(d, "Talked", now, 2*ResidentPose.TURN_TICKS);
             long important = recent(d, "ImportantAt", now, 80);
-            String reaction = chapter(mob, d, important);
             if (talk >= 0 && !lesson(mob, d, talk, now)) {
                 // Never resume a half-spoken lesson after its partner leaves.
                 interrupted = Math.max(interrupted, talk);
                 talk = -1;
             }
+            var work = d == null ? null : ResidentPose.work(mob, now, interrupted);
+            String reaction = work == null ? chapter(mob, d, important) : work.mood();
             if (safeAt >= 0 && safeAt <= now && now - safeAt < 60) {
                 mood = "RELIEVED";
                 onset = safeAt;
@@ -138,7 +137,7 @@ final class NpcExpression {
                 onset = comfort;
             } else if (reaction != null && talk < 0) {
                 mood = reaction;
-                onset = important;
+                onset = work == null ? important : work.at();
                 if (reaction.equals("LOSS")) cues |= ResidentPose.GRIEF;
                 if (reaction.equals("LEARNED") || reaction.equals("DOUBT")) cues |= ResidentPose.THINK;
             } else if (health < .5f || tension >= 78) mood = "TIRED";
@@ -159,6 +158,11 @@ final class NpcExpression {
             } else if (onset >= 0 && now - onset < 36 && (mood.equals("HELP") || mood.equals("COMFORT"))) {
                 gesture = mood.equals("HELP") ? "COMFORT" : "NOD";
                 motionAt = onset;
+            }
+            if (work != null && (cues & ResidentPose.GRIEF) == 0 && !mood.equals("RELIEVED")
+                    && !mood.equals("HELP") && !mood.equals("COMFORT")) {
+                if (voiced) cues |= work.social();
+                else if (gesture.equals("NONE") && mood.equals(work.mood())) cues |= work.effort();
             }
         }
         if (onset >= 0) since = onset;

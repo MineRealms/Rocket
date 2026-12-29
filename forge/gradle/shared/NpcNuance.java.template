@@ -56,8 +56,39 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         return (clock + seed%137) % (121+((seed>>>11)&31));
     }
 
+    /** A failed reach and the check after a successful retry have different
+     * endings. Their common clock also drives the lids and the lip corners.
+     * Experienced residents check sooner. Reserved ones wait before committing. */
+    record Attempt(float look,float reach,float hold,float check,float release,float nod) {
+        static final Attempt STILL = new Attempt(0,0,0,0,0,0);
+
+        static Attempt at(ResidentPose p,float t) {
+            if (!p.workingThrough() || t<=0 || t>=56) return STILL;
+            float wait = (p.style()==0?5:p.style()==1?2:0) + (p.tense()?3:0);
+            if (p.grateful()) wait *= .6f;
+            if (p.practiced()) wait = .4f*wait-2;
+            float u = t-wait;
+            float effort = (p.practiced()?.56f:1)*(p.grateful()?.78f:1);
+            if (p.doubtful()) {
+                float look = pulse(t,0,2,9,14);
+                float reach = pulse(t,3,8,10,18);
+                float hold = effort*pulse(t,7,12,16+wait,24+wait);
+                float check = pulse(u,16,19,26,38);
+                float nod = pulse(u,26,30,31,38);
+                return new Attempt(look,reach,hold,check,0,nod);
+            }
+            float look = pulse(t,0,2,6+wait,14+wait);
+            float hold = effort*pulse(t,0,4,7+wait,15+wait);
+            float release = pulse(u,7,14,18,30);
+            float check = pulse(u,18,25,31,46);
+            float nod = pulse(u,23,27,28,34);
+            return new Attempt(look,0,hold,check,release,nod);
+        }
+    }
+
     static Motion motion(ResidentPose p, int seed, float partial, float clock,
-                         NpcGaze.Voice voice, NpcGaze.Response response, NpcGaze.Regulation regulation) {
+                         NpcGaze.Voice voice, NpcGaze.Response response, NpcGaze.Regulation regulation,
+                         Attempt attempt) {
         float dt = p.transitionAge()+partial;
         var last = p.previousGaze();
         if (last!=null && dt==0) return last.motion();
@@ -128,6 +159,32 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             far = 1.09f*offer;
             fold = .47f*weigh;
             open = .31f*offer;
+        } else if (p.workingThrough()) {
+            // A hand starts out, stalls, then folds in while the other hand
+            // takes over. The counter-turn follows the eyes, never the reverse.
+            float reach=attempt.reach, hold=attempt.hold, check=attempt.check, nod=attempt.nod;
+            if (p.doubtful()) {
+                float offer=check*ease(check,.08f,.96f)*(1-.76f*hold);
+                near=1.12f*reach + .75f*hold*(1-reach);
+                far=.21f*hold + 1.03f*offer;
+                fold=.63f*hold;
+                lift=.56f*hold+.19f*reach-.12f*nod;
+                turn=side*(.13f*reach-.15f*offer);
+                lean=.11f*reach-.074f*hold+.068f*offer;
+                roll=side*(.12f*hold-.085f*offer);
+                pitch=.19f*reach-.09f*hold+.13f*nod;
+                open=.18f*offer-.16f*hold;
+            } else {
+                exhale=attempt.release;
+                lift=.41f*hold-.49f*exhale+.19f*check;
+                pitch=.12f*hold+.09f*exhale-.17f*check+.21f*nod;
+                roll=side*(.085f*hold-.081f*check);
+                lean=.068f*hold-.09f*check;
+                near=.53f*hold+.71f*check;
+                fold=.47f*hold+.29f*check;
+                turn=side*(.102f*check-.06f*hold);
+                open=.23f*check-.09f*hold;
+            }
         } else switch (p.mood()) {
             case "CALM" -> {
                 if (!p.tense() || p.thinking() || p.fatigued() || p.speaking()) break;

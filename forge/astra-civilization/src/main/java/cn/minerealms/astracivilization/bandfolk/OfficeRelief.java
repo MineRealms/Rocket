@@ -129,7 +129,7 @@ final class OfficeRelief {
         if ("联产备料".equals(job.getString("Stage")))
             return receipt.isEmpty() && material(order,lot)?Kind.MATERIAL:null;
         if (!lot.hasUUID("Ticket") || !lot.getBoolean("Sent") || !CycleReceipt.owns(lot,receipt)
-                || receipt.getBoolean("Mismatch")) return null;
+                || !receipt.getString("Recipe").equals(lot.getString("Recipe")) || receipt.getBoolean("Mismatch")) return null;
         if ("联产归库".equals(job.getString("Stage")) && lot.getBoolean("Checked") && receipt.getBoolean("Done")
                 && !bag.isEmpty() && snapshot(order).equals(lot.getList("Manifest",10))) return Kind.OUTPUT;
         return "联产加工".equals(job.getString("Stage")) && !lot.getBoolean("Checked") && bag.isEmpty()?Kind.RECEIPT:null;
@@ -178,6 +178,10 @@ final class OfficeRelief {
                     rule.putString("Shift","持货人受伤，"+replacement.getName().getString()+" 正前往当面接货");
                     return;
                 }
+                // Even without a physical transfer, an unverified machine
+                // receipt or a loaded replacement cannot change custody.
+                if (kind==Kind.RECEIPT && (!ForgeEventFactory.getMobGriefingEvent(level,h)
+                        || !replacement.jobs.freight.isEmpty() || kind(level,h,team,job)!=kind)) return;
                 replacement.jobs.reliefFor=null;
                 replacement.jobs.interrupt(replacement);
                 replacement.getNavigation().stop();

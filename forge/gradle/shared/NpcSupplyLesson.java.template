@@ -27,6 +27,8 @@ import net.minecraft.world.phys.HitResult;
 public final class NpcSupplyLesson {
     private NpcSupplyLesson() {}
     private static final String KEY="AstraSeenDelivery";
+    private static final String TRANSIT="AstraCarryObservation";
+    private static final String DEST="AstraShelves";
     private record Watch(int menu,BlockPos pos,String world,long tick,List<UUID> witnesses,
                          Map<Item,Integer> before,Map<Item,Integer> carried) {}
     private static final Map<ServerPlayer,Watch> active=new WeakHashMap<>();
@@ -47,7 +49,7 @@ public final class NpcSupplyLesson {
         Map<Item,Integer> items=new HashMap<>();
         for (int i=0;i<bag.getContainerSize();i++) {
             var stack=bag.getItem(i);
-            if (!stack.isEmpty()) items.merge(stack.getItem(),stack.getCount(),Integer::sum);
+            if (!stack.isEmpty() && plain(stack)) items.merge(stack.getItem(),stack.getCount(),Integer::sum);
         }
         return items;
     }
@@ -79,18 +81,51 @@ public final class NpcSupplyLesson {
         var after=count(chest.getContainer());
         var bag=count(p.getInventory());
         Item first=null;
+        int delta=0;
         var keys=new HashSet<>(event.before().keySet());
         keys.addAll(after.keySet());
         for (Item item:keys) {
             int gain=after.getOrDefault(item,0)-event.before().getOrDefault(item,0);
             if (gain==0) continue;
-            if (first!=null || gain<1 || gain!=event.carried().getOrDefault(item,0)-bag.getOrDefault(item,0)) return;
+            if (first!=null || gain!=event.carried().getOrDefault(item,0)-bag.getOrDefault(item,0)) return;
+            delta=gain;
             first=item;
         }
         if (first==null || first==Items.ENCHANTED_GOLDEN_APPLE) return;
         for (UUID id:event.witnesses()) {
             if (!(l.getEntity(id) instanceof PathfinderMob m) || !resident.test(m) || !visible(m,p,at)) continue;
-            var notes=m.getPersistentData().getList(KEY,10);
+            var data=m.getPersistentData();
+            var transfer=data.getCompound(TRANSIT);
+            boolean same=transfer.hasUUID("Who") && p.getUUID().equals(transfer.getUUID("Who"));
+            String itemId=BuiltInRegistries.ITEM.getKey(first).toString();
+            if (delta<0) {
+                var seen=new CompoundTag();
+                seen.putUUID("Who",p.getUUID());
+                seen.putLong("From",at.asLong());
+                seen.putString("World",world);
+                seen.putLong("At",now);
+                seen.putString("Item",itemId);
+                seen.putInt("Qty",-delta);
+                seen.putInt("Total",bag.getOrDefault(first,0));
+                data.put(TRANSIT,seen);
+                NpcErrand.revise(m,at,false,NpcErrand.STORE);
+                var note=memory(m,at);
+                if (note!=null && itemId.equals(note.getString("What")) && after.getOrDefault(first,0)==0)
+                    NpcRehearsal.trial(note,"Supply",now,false);
+                continue;
+            }
+            if (same) {
+                long age=now-transfer.getLong("At");
+                if (age>=0 && age<=600 && transfer.getString("World").equals(world)
+                        && at.asLong()!=transfer.getLong("From") && transfer.getString("Item").equals(itemId)
+                        && delta==transfer.getInt("Qty") && transfer.getInt("Total")==event.carried().getOrDefault(first,0))
+                    observeTransfer(m,transfer,at,first,now);
+                data.remove(TRANSIT);
+            }
+            NpcErrand.revise(m,at,false,NpcErrand.FETCH);
+            if (first instanceof PotionItem || edible.test(first.getDefaultInstance()))
+                NpcErrand.revise(m,at,false,NpcErrand.CARE);
+            var notes=data.getList(KEY,10);
             notes.removeIf(raw->((CompoundTag)raw).getLong("At")==at.asLong() && world.equals(((CompoundTag)raw).getString("World")));
             if (notes.size()>=4) notes.remove(0);
             var note=new CompoundTag();
@@ -103,6 +138,74 @@ public final class NpcSupplyLesson {
             notes.add(note);
             m.getPersistentData().put(KEY,notes);
         }
+    }
+
+    private static boolean plain(ItemStack stack) {
+        return !stack.isEmpty() && ItemStack.matches(stack.copyWithCount(1),stack.getItem().getDefaultInstance());
+    }
+
+    private static String family(ItemStack stack) {
+        if (stack.is(net.minecraft.tags.ItemTags.LOGS)) return "logs";
+        if (stack.is(net.minecraft.tags.ItemTags.PLANKS)) return "planks";
+        if (stack.is(net.minecraft.tags.ItemTags.WOOL)) return "wool";
+        if (stack.is(net.minecraft.tags.ItemTags.SAPLINGS)) return "saplings";
+        return stack.getTags().map(k->k.location().getPath())
+                .filter(k->k.equals("ingots") || k.equals("gems") || k.equals("ores") || k.equals("nuggets"))
+                .sorted().findFirst().orElse("");
+    }
+
+    // Only two concordant observations of different items can suggest a
+    // category. Exact item evidence from the same player takes precedence.
+    private static void observeTransfer(Mob mob,CompoundTag seen,BlockPos at,Item item,long now) {
+        var data=mob.getPersistentData();
+        var list=data.getList(DEST,10);
+        list.removeIf(raw->{
+            var r=(CompoundTag)raw;
+            return r.getString("Item").equals(seen.getString("Item")) && r.getString("World").equals(seen.getString("World"))
+                    && r.hasUUID("Who") && r.getUUID("Who").equals(seen.getUUID("Who"));
+        });
+        var record=seen.copy();
+        record.putLong("To",at.asLong());
+        record.putLong("At",now);
+        record.putString("Family",family(item.getDefaultInstance()));
+        while (list.size()>=8) list.remove(0);
+        list.add(record);
+        data.put(DEST,list);
+    }
+
+    public static double destination(Mob m,BlockPos at,ItemStack item,UUID owner) {
+        var data=m.getPersistentData();
+        if (!data.contains(DEST) || !plain(item)) return 0;
+        String key=BuiltInRegistries.ITEM.getKey(item.getItem()).toString();
+        String kind=family(item);
+        String world=m.level().dimension().location().toString();
+        String related=null;
+        boolean pattern=false;
+        var list=data.getList(DEST,10);
+        for (int i=list.size()-1;i>=0;i--) {
+            var r=list.getCompound(i);
+            long age=m.level().getGameTime()-r.getLong("At");
+            if (age<0 || age>24000 || !world.equals(r.getString("World"))
+                    || owner!=null && (!r.hasUUID("Who") || !r.getUUID("Who").equals(owner))) continue;
+            boolean here=r.getLong("To")==at.asLong();
+            if (key.equals(r.getString("Item"))) return here?-5:r.getLong("From")==at.asLong()?3:0;
+            if (!here || kind.isEmpty() || !kind.equals(r.getString("Family"))) continue;
+            if (related!=null && !related.equals(r.getString("Item"))) pattern=true;
+            related=r.getString("Item");
+        }
+        return pattern?-2:0;
+    }
+
+    public static List<BlockPos> storageOrder(Mob m,Collection<BlockPos> sites,ItemStack item,UUID owner) {
+        // No inventory reads. The caller still checks claims, locks, capacity,
+        // reserve policy, item compatibility and actual path at the point of use.
+        var ranked=new ArrayList<>(sites);
+        if (ranked.size()<2) return ranked;
+        var costs=new HashMap<BlockPos,Double>();
+        for (var pos:ranked) costs.put(pos,NpcDiagnosis.rank(m,pos)+NpcErrand.cost(m,pos,NpcErrand.STORE)
+                +destination(m,pos,item,owner));
+        ranked.sort(Comparator.comparingDouble(costs::get));
+        return ranked;
     }
 
     private static CompoundTag memory(Mob m,BlockPos at) {
@@ -121,6 +224,7 @@ public final class NpcSupplyLesson {
         var note=memory(m,at);
         if (note==null || urgent && !note.getBoolean("Care")) return 0;
         long now=m.level().getGameTime();
+        if (note.getLong("RouteRetry")>now) return 3;
         double certainty=NpcRehearsal.confidence(note,"Supply",now);
         if (certainty==0) return 3;
         return -certainty*(urgent?3:1.9)*(1-(now-note.getLong("When"))/16000d)*(1-.18*NpcLifeMap.cost(m,"HAUL"));
@@ -143,8 +247,7 @@ public final class NpcSupplyLesson {
 
     public static void blocked(Mob actor,BlockPos at) {
         var note=memory(actor,at);
-        if (note!=null && NpcRehearsal.confidence(note,"Supply",actor.level().getGameTime())>0)
-            NpcRehearsal.trial(note,"Supply",actor.level().getGameTime(),false);
+        if (note!=null) note.putLong("RouteRetry",actor.level().getGameTime()+160);
     }
 
     public static void arrived(Mob actor,BlockPos at,Container box,int before,boolean worked,int ticks) {
@@ -152,8 +255,9 @@ public final class NpcSupplyLesson {
         if (before<0) return;
         var note=memory(actor,at);
         if (note==null) return;
+        note.remove("RouteRetry");
         int after=amount(actor,at,box);
-        boolean used=worked && after>=0 && before!=after;
+        boolean used=worked && after>=0 && after<before;
         if (!used && before>0) return;
         NpcRehearsal.trial(note,"Supply",actor.level().getGameTime(),used);
         if (!used || note.getBoolean("Credited") || !note.hasUUID("Who")) return;
