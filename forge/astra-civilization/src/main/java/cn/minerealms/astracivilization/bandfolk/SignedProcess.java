@@ -4,6 +4,7 @@ import cn.minerealms.astracivilization.storage.NpcRehearsal;
 import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
@@ -15,8 +16,7 @@ import net.minecraftforge.fluids.FluidUtil;
  * No lock, probability or quantity is inferred from another controller.
  */
 final class SignedProcess {
-    private static final String JOURNAL="SignedProcesses", BATCH="SignedObservation", SKILL="SignedMethod";
-    private static final int CAP=6;
+    private static final String JOURNAL=SignedHistory.JOURNAL, BATCH="SignedObservation", SKILL="SignedMethod";
 
     private static String setup(CrewOrder w,IndustryPort p) {
         var face=w.book.getCompound(p.key).getInt("Face");
@@ -40,9 +40,14 @@ final class SignedProcess {
         } catch (IllegalArgumentException unsupported) { return ""; }
     }
 
+    private static boolean permitted(CrewOrder w,String key) {
+        if (key.isEmpty() || key.startsWith("@") || !ProductionChain.permitted(w,key)) return false;
+        var at=net.minecraft.core.BlockPos.of(w.book.getCompound(key).getLong("At"));
+        return w.level.hasChunkAt(at) && CrewSpace.mayUse(w.level,at,w.band.commander);
+    }
+
     private static boolean stamp(CrewOrder w,CompoundTag scopes,String key) {
-        if (key.isEmpty() || key.startsWith("@")) return true; // A donor's consent is never learned.
-        if (!ProductionChain.permitted(w,key)) return false;
+        if (!permitted(w,key)) return false;
         scopes.put(key,w.book.getCompound(key).copy());
         return true;
     }
@@ -80,13 +85,15 @@ final class SignedProcess {
     }
 
     static void begin(CrewOrder w,CompoundTag lot) {
-        if (w.job.contains("Trial") || !w.job.hasUUID("Id") || !w.job.hasUUID("Issuer") || !w.job.getBoolean("Active")
+        if (w.job.contains("Trial") || w.job.contains("Freight") || !w.job.hasUUID("Id")
+                || !w.job.hasUUID("Issuer") || !w.band.canManage(w.job.getUUID("Issuer")) || !w.job.getBoolean("Active")
                 || !CrewOrder.matches(w.job,"A",w.hand.getUUID()) || !lot.contains("Ports")) return;
         var port=IndustryPort.open(w,lot.getString("Key"));
         if (port==null || !port.error.isEmpty() || !port.matches(lot)) return;
         var rows=lot.getList("Rows",10);
         boolean fluid=lot.contains("Reagent") || lot.contains("CarryMB");
         for (var raw:rows) if (((CompoundTag)raw).contains("mB")) fluid=true;
+        fluid|=lot.contains("TankRead");
         if (!fluid && !(port.machine instanceof WorkableElectricMultiblockMachine)
                 && rows.size()<2 && lot.getInt("Depth")<2 && !w.job.contains(JOURNAL)) return;
         var scopes=new CompoundTag();
@@ -109,6 +116,11 @@ final class SignedProcess {
         if (!form.isEmpty() && form.length()<=1024) note.putString("Arrangement",form);
         note.putBoolean("Fluid",lot.contains("CarryMB"));
         manifest(note,lot,lot.contains("CarryMB")?liquid(FluidDelivery.outputKind(w,lot)):MethodTrial.material(ItemStack.of(lot.getCompound("Goal"))));
+        if (lot.contains("TankRead")) {
+            var before=lot.getList("TankRead",10);
+            if (before.size()>64 || !FactoryLiquid.matches(port,lot)) return;
+            note.put("BeforeFeed",before.copy());
+        }
         note.putLong("Start",w.now);
         lot.put(BATCH,note);
     }
@@ -119,9 +131,10 @@ final class SignedProcess {
                 || !p.key.equals(note.getString("Key")) || !note.getString("Recipe").equals(id)
                 || !note.getString("Ports").equals(p.fingerprint()) || !note.getString("Setup").equals(setup(w,p))) return false;
         var scopes=note.getCompound("Scopes");
-        if (!scopes.contains(p.key) || !scopes.contains("仓库")) return false;
+        if (!scopes.contains(p.key) || !scopes.contains("仓库") || !w.band.hands.containsKey(w.hand.getUUID())
+                || !w.band.commander.equals(w.hand.commander())) return false;
         for (String key:scopes.getAllKeys())
-            if (!ProductionChain.permitted(w,key) || !w.book.getCompound(key).equals(scopes.getCompound(key))) return false;
+            if (!permitted(w,key) || !w.book.getCompound(key).equals(scopes.getCompound(key))) return false;
         return (!note.contains("Arrangement") || note.getString("Arrangement").equals(arrangement(w,p)))
                 && !note.getString("Definition").isEmpty() && note.getString("Definition").equals(definition(w,id));
     }
@@ -132,27 +145,71 @@ final class SignedProcess {
         if (!lot.contains(BATCH)) return;
         var note=lot.getCompound(BATCH);
         lot.remove(BATCH);
+        var port=IndustryPort.open(w,note.getString("Key"));
+        if (!w.job.hasUUID("Issuer") || !note.hasUUID("Teacher") || !w.job.getUUID("Issuer").equals(note.getUUID("Teacher"))
+                || !CrewOrder.matches(w.job,"A",w.hand.getUUID()) || !valid(w,port,lot.getString("Recipe"),note)) return;
         if (cause==TeachingEvidence.Cause.METHOD && lot.hasUUID("Ticket") && lot.getBoolean("Sent"))
             feedback(w,note,false);
         if (cause!=TeachingEvidence.Cause.PASS || !lot.getBoolean("Checked") || !lot.hasUUID("Ticket")
                 || !lot.getBoolean("Sent") || lot.getInt("Actual")<=0 || !w.job.getBoolean("Active")
-                || !w.job.hasUUID("Id") || !w.job.getUUID("Id").equals(note.getUUID("Order"))
-                || !valid(w,IndustryPort.open(w,note.getString("Key")),lot.getString("Recipe"),note)) return;
-        var book=w.job.getList(JOURNAL,10);
-        for (var raw:book) {
-            var row=(CompoundTag)raw;
-            if (row.getUUID("Ticket").equals(lot.getUUID("Ticket"))) return;
-        }
+                || !w.job.hasUUID("Id") || !note.hasUUID("Order") || !w.job.getUUID("Id").equals(note.getUUID("Order"))
+                || !note.contains("Made") || !note.contains("Debit")) return;
+        if (note.getBoolean("Fluid") && lot.getInt("Actual")!=lot.getInt("CollectedMB")) return;
+        if (note.contains("BeforeFeed") && (!reconcile(note,lot,FactoryLiquid.snapshot(port))
+                || !matchesFeed(w,note))) return;
         note.putUUID("Ticket",lot.getUUID("Ticket"));
         note.putInt("Actual",lot.getInt("Actual"));
-        note.putInt("Amount",lot.getInt("Actual"));
-        note.putLong("End",w.now);
-        if (book.size()>=CAP) book.remove(0);
-        int links=NpcRehearsal.parents(book,note);
-        if (links>0) note.putInt("InputsSeen",links);
-        book.add(note);
-        w.job.put(JOURNAL,book);
-        feedback(w,note,true);
+        if (SignedHistory.record(w.job,note,w.now)) feedback(w,note,true);
+    }
+
+    private static boolean matchesFeed(CrewOrder w,CompoundTag note) {
+        var expected=new CompoundTag();
+        var recipe=WetDesignGT.byId(w.level,note.getString("Recipe"));
+        for (var fluid:WetDesignGT.describe(recipe).feeds())
+            if (!adjust(expected,fluid,fluid.getAmount())) return false;
+        var debit=note.getCompound("Debit");
+        for (var key:debit.getAllKeys()) if (key.startsWith("mB/") && !expected.contains(key)) return false;
+        for (var key:expected.getAllKeys()) if (expected.getInt(key)!=debit.getInt(key)) return false;
+        return !expected.isEmpty();
+    }
+
+    // Compare the actual input tank change and the verified container fills.
+    // A full bucket can supply many cycles, including a later tank-only draw.
+    static boolean reconcile(CompoundTag note,CompoundTag lot,ListTag after) {
+        var before=note.getList("BeforeFeed",10);
+        if (after.size()!=before.size()) return false;
+        var used=note.getCompound("Debit").copy();
+        long injected=0;
+        for (var key:used.getAllKeys()) if (key.startsWith("mB/")) injected+=used.getInt(key);
+        if (injected!=lot.getLong("DebitedMB")) return false;
+        for (int i=0;i<before.size();i++) {
+            var original=FluidStack.loadFluidStackFromNBT(before.getCompound(i));
+            var remaining=FluidStack.loadFluidStackFromNBT(after.getCompound(i));
+            if (!original.isEmpty() && !adjust(used,original,original.getAmount())) return false;
+            if (!remaining.isEmpty() && !adjust(used,remaining,-remaining.getAmount())) return false;
+        }
+        long total=0;
+        for (var key:used.getAllKeys()) {
+            if (!key.startsWith("mB/")) continue;
+            int n=used.getInt(key);
+            if (n<0) return false;
+            if (n==0) used.remove(key);
+            total+=n;
+        }
+        if (total<=0) return false;
+        note.put("Debit",used);
+        note.putLong("UsedMB",total);
+        note.putLong("InjectedMB",injected);
+        note.remove("BeforeFeed");
+        return true;
+    }
+
+    private static boolean adjust(CompoundTag parts,FluidStack fluid,int delta) {
+        String key=liquid(fluid);
+        long n=(long)parts.getInt(key)+delta;
+        if (key.isEmpty() || n>Integer.MAX_VALUE || n<Integer.MIN_VALUE) return false;
+        parts.putInt(key,(int)n);
+        return true;
     }
 
     private static void feedback(CrewOrder w,CompoundTag note,boolean success) {
@@ -179,7 +236,7 @@ final class SignedProcess {
             return "只接受本人下达并由这位主办正式完成的订单，需在主办身边复核";
         if (job.getBoolean("SignedTaught")) return "这张订单已经签收教学，不能重复使用";
         var observations=job.getList(JOURNAL,10);
-        if (observations.isEmpty()) return "未找到可复核的多级、合流、多方块或流体实收记录，试车请用 教学 试车";
+        if (observations.isEmpty() || observations.size()>SignedHistory.CAP) return "未找到可复核的多级、合流、多方块或流体实收记录，试车请用 教学 试车";
         var old=h.getPersistentData().getCompound(FieldTeaching.SKILLS);
         var skills=old.hasUUID("Team") && b.commander.equals(old.getUUID("Team"))?old.copy():new CompoundTag();
         skills.putUUID("Team",b.commander);
@@ -192,10 +249,7 @@ final class SignedProcess {
             if (!note.hasUUID("Ticket") || !note.hasUUID("Order") || !note.getUUID("Order").equals(job.getUUID("Id"))
                     || !note.hasUUID("Teacher") || !p.getUUID().equals(note.getUUID("Teacher")) || note.getInt("Actual")<=0
                     || !valid(w,IndustryPort.open(w,key),id,note)) return "批次、控制器、仓口、电路、权限或配方变化，未写入";
-            String index=key+"/"+id;
-            if (saved.size()>=CAP && !saved.contains(index)) saved.getAllKeys().stream()
-                    .min(java.util.Comparator.comparingLong(k->saved.getCompound(k).getLong("End"))).ifPresent(saved::remove);
-            saved.put(index,note.copy());
+            SignedHistory.save(saved,note);
             summary.add(describe(note));
         }
         skills.put(SKILL,saved);
@@ -207,7 +261,7 @@ final class SignedProcess {
 
     private static String describe(CompoundTag note) {
         return note.getString("Key")+" "+note.getString("Recipe")+" 实收 "+note.getInt("Actual")
-                +(note.getBoolean("Fluid")?" mB":" 件")+"，历时 "+Math.max(1,note.getLong("End")-note.getLong("Start"))+" 刻"
+                +(note.getBoolean("Fluid")?" mB":" 件")+(note.contains("UsedMB")?"，实耗 "+note.getLong("UsedMB")+" mB":"")+"，历时 "+Math.max(1,note.getLong("End")-note.getLong("Start"))+" 刻"
                 +(note.getInt("InputsSeen")>0?"，可对应 "+note.getInt("InputsSeen")+" 种前道实收物资":"");
     }
 
@@ -227,6 +281,25 @@ final class SignedProcess {
         return result.toString();
     }
 
+    static double continuation(CrewOrder w,IndustryPort p,String recipe,ListTag rows) {
+        var skills=w.hand.getPersistentData().getCompound(FieldTeaching.SKILLS);
+        if (!skills.hasUUID("Team") || !w.band.commander.equals(skills.getUUID("Team"))
+                || !w.job.getBoolean("Active") || !w.job.hasUUID("Id") || !CrewOrder.matches(w.job,"A",w.hand.getUUID())) return 0;
+        var note=skills.getCompound(SKILL).getCompound(p.key+"/"+recipe);
+        if (note.getInt("InputsSeen")<=0 || !valid(w,p,recipe,note)) return 0;
+        var planned=new CompoundTag();
+        var lot=new CompoundTag();
+        lot.put("Rows",rows);
+        manifest(planned,lot,note.getString("Made"));
+        var history=w.job.getList(JOURNAL,10);
+        for (var raw:history) {
+            var prior=(CompoundTag)raw;
+            if (!prior.hasUUID("Order") || !w.job.getUUID("Id").equals(prior.getUUID("Order"))
+                    || !valid(w,IndustryPort.open(w,prior.getString("Key")),prior.getString("Recipe"),prior)) return 0;
+        }
+        return SignedHistory.continuation(history,note,planned,w.now);
+    }
+
     static double cost(CrewOrder w,IndustryPort p,String recipe) {
         var data=w.hand.getPersistentData().getCompound(FieldTeaching.SKILLS);
         if (!data.contains(SKILL) || !data.hasUUID("Team") || !w.band.commander.equals(data.getUUID("Team"))) return 0;
@@ -235,12 +308,7 @@ final class SignedProcess {
         if (book.contains(key)) {
             var note=book.getCompound(key);
             if (!valid(w,p,recipe,note)) return 0;
-            double confidence=NpcRehearsal.confidence(note,"Repeat",w.now);
-            if (confidence==0) return 0;
-            // A completed earlier run of the original lesson alone cannot
-            // justify continuation. Match fresh receipts for this active job.
-            int links=note.getInt("InputsSeen")>0 ? NpcRehearsal.parents(w.job.getList(JOURNAL,10),note):0;
-            return -confidence*(Math.min(2,links)+Math.max(.5,4.0/(1+Math.max(0,note.getLong("End")-note.getLong("Start"))/600.0)));
+            return SignedHistory.preference(note,w.now);
         }
         // A signed order is already first-hand practice. Retain the original
         // permission scope and compare only a live, independently opened port.

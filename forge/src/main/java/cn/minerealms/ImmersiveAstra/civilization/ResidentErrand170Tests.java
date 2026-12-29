@@ -99,6 +99,9 @@ public final class ResidentErrand170Tests {
         var dest=site.south();
         l.setBlockAndUpdate(dest,Blocks.BARREL.defaultBlockState());
         var other=(Container)l.getBlockEntity(dest);
+        var extra=site.north();
+        l.setBlockAndUpdate(extra,Blocks.BARREL.defaultBlockState());
+        var secondSource=(Container)l.getBlockEntity(extra);
         int total=0;
         for (var type:BuiltInRegistries.ENTITY_TYPE) {
             var id=BuiltInRegistries.ENTITY_TYPE.getKey(type);
@@ -164,10 +167,25 @@ public final class ResidentErrand170Tests {
                         "Contradictory demonstrators or leaked preference "+id);
                 barrel.clearContent();
                 other.clearContent();
+                var food=new ItemStack(Items.BREAD);
+                barrel.setItem(6,food.copyWithCount(2));
+                secondSource.setItem(7,food.copyWithCount(3));
+                transferLeg(p,barrel,false,6,2);
+                transferLeg(p,secondSource,false,7,3);
+                transferLeg(p,other,true,6,2);
+                t.assertTrue(NpcSupplyLesson.destination(m,dest,food,actor)==0,"Half delivery inferred "+id);
+                transferLeg(p,other,true,7,3);
+                t.assertTrue(NpcSupplyLesson.destination(m,dest,food,actor)==-5
+                        && NpcSupplyLesson.destination(m,at,food,actor)>0
+                        && NpcSupplyLesson.destination(m,extra,food,actor)>0
+                        && other.countItem(Items.BREAD)==5 && secondSource.isEmpty() && barrel.isEmpty(),
+                        "Could not reconstruct two sources "+id);
+                other.clearContent();
                 total++;
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT200_MERGE twoSources=true partial=false delivered=5 count="+total);
         System.out.println("RESIDENT190_MIXED balanced=true conflict=true count="+total);
         System.out.println("RESIDENT180_INTERLEAVED split=true count="+total+" witnessed=2 gapRejected=true related=true");
     }

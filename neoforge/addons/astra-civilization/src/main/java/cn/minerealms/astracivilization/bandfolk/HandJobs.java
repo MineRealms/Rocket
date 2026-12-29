@@ -132,6 +132,7 @@ public final class HandJobs {
 
     private boolean storeAt(ServerLevel level, HandEntity hand, Band band, int slot, BlockPos pos, boolean canWalk) {
         boolean inReach = HandStorage.inReach(level, hand, pos);
+        if (NpcErrand.defer(hand,pos,NpcErrand.STORE)) return false;
         var item = hand.valuables.getItem(slot);
         if ((!inReach && !canWalk) || item.isEmpty()) return false;
         if (band != null) {

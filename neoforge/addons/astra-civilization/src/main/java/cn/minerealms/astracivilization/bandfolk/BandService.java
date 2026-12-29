@@ -35,8 +35,16 @@ public final class BandService {
             if (level.getEntity(id) instanceof HandEntity hand) return hand;
         return null;
     }
+    // The team can be assigned before the entity index publishes a newly
+    // loaded section. Only use the exact live hire, within its two-tick window.
+    private static HandEntity assigned(ServerLevel level,Band b,UUID id) {
+        var worker=loaded(level,id);
+        if (worker!=null || b==null) return worker;
+        var member=b.hands.get(id);
+        return member==null?null:member.newcomer(level,id,b.commander);
+    }
     private static void sync(ServerLevel level, Band b, UUID id) {
-        HandEntity hand=loaded(level,id);
+        HandEntity hand=assigned(level,b,id);
         if (hand!=null) hand.syncBand(b,b==null?null:b.hands.get(id));
     }
     public static boolean hire(ServerPlayer player, HandEntity hand, InteractionHand side) {
@@ -67,7 +75,9 @@ public final class BandService {
         if (b!=null) loyalty(level,b,hand.getUUID(),b.hands.get(hand.getUUID()).loyalty-20);
     }
     private static void leave(ServerLevel level,Band b,UUID id) {
-        BandData.get(level).removeHand(b,id); sync(level,null,id);
+        var hand=assigned(level,b,id);
+        BandData.get(level).removeHand(b,id);
+        if (hand!=null && b.commander.equals(hand.commander())) hand.syncBand(null,null);
     }
     private static void loyalty(ServerLevel level,Band b,UUID id,int amount) {
         if (amount<=0) { leave(level,b,id); return; }

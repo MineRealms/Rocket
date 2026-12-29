@@ -139,6 +139,13 @@ public final class NpcSupplyLesson {
 
     // Up to six interleaved kinds of cargo. Inventory deltas must balance on every
     // leg, including split deliveries. A partial or ambiguous trail is not a lesson.
+    private static boolean source(CompoundTag leg,long pos) {
+        if (leg.getLong("From")==pos) return true;
+        if (leg.contains("Additional")) for (long value:leg.getLongArray("Additional"))
+            if (value==pos) return true;
+        return false;
+    }
+
     private static void carry(Mob m,ServerPlayer p,Watch event,BlockPos at,Item item,int delta,int held,long now) {
         var data=m.getPersistentData();
         var legs=data.getList("AstraObservedLoads",10);
@@ -161,7 +168,16 @@ public final class NpcSupplyLesson {
         }
         data.remove(TRANSIT); // Pre-upgrade single-leg observation, not yet a confirmed delivery.
         if (delta<0) {
-            if (leg!=null && (leg.getLong("From")!=at.asLong() || leg.contains("To"))) leg=null;
+            if (leg!=null && leg.contains("To")) return;
+            // A multi-store collection is a single delivery. Keep the first
+            // observed time, so visiting another barrel cannot renew it.
+            if (leg!=null && !source(leg,at.asLong())) {
+                long[] sources=leg.getLongArray("Additional");
+                if (sources.length>=3) return;
+                long[] more=Arrays.copyOf(sources,sources.length+1);
+                more[sources.length]=at.asLong();
+                leg.putLongArray("Additional",more);
+            }
             if (leg==null) {
                 leg=new CompoundTag();
                 leg.putUUID("Who",who);
@@ -172,7 +188,7 @@ public final class NpcSupplyLesson {
             }
             leg.putInt("Qty",leg.getInt("Qty")-delta);
         } else {
-            if (leg==null || leg.getLong("From")==at.asLong()
+            if (leg==null || source(leg,at.asLong())
                     || leg.contains("To") && leg.getLong("To")!=at.asLong()) return;
             int given=leg.getInt("Given")+delta;
             if (given>=leg.getInt("Qty")) {
@@ -244,7 +260,7 @@ public final class NpcSupplyLesson {
             if (key.equals(r.getString("Item"))) {
                 if (exact!=null && exact.getLong("To")!=r.getLong("To")) return 0;
                 exact=r;
-                origin|=r.getLong("From")==at.asLong();
+                origin|=source(r,at.asLong());
             } else if (!kind.isEmpty() && kind.equals(r.getString("Family"))) {
                 if (r.getLong("To")!=at.asLong()) {conflict=true;continue;}
                 // observeTransfer keeps just one row per teacher/item/world.

@@ -164,7 +164,8 @@ final class StockInquiry {
         var mark=q.getCompound("Mark");
         if (!valid(team,q) || now>=q.getLong("Expires")) {
             q.putBoolean("Active",false);
-            q.putString("State","未能核实，已停止");
+            String last=q.getString("State");
+            q.putString("State",valid(team,q)?"未能核实，已停止。超时前"+last:"登记或指挥权限已变，停止核实");
             q.remove("Worker");
             BandData.get(level).setDirty();
             return;

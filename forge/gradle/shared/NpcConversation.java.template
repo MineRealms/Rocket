@@ -15,10 +15,25 @@ final class NpcConversation {
 
     // Ephemeral, server-thread only. Pair identity is never saved or sent to spectators.
     private static final WeakHashMap<NpcSocial,Exchange> conversations=new WeakHashMap<>();
+    private record Reply(long at,boolean familiar) {}
+    private static final WeakHashMap<NpcSocial,Reply> replies=new WeakHashMap<>();
+
+    private static boolean familiar(NpcSocial mind,LivingEntity other) {
+        var id=other.getUUID();
+        int trust=NpcLifeMap.trust(mind.speaker(),id);
+        return trust>=0 && !mind.waryOf(id) && (trust>=2 || mind.friend(id) || mind.kin(id));
+    }
+
+    static int replyCues(NpcSocial mind,int cues) {
+        var reply=replies.get(mind);
+        return reply!=null && reply.at==mind.gestureAt ? ResidentPose.addressed(cues,reply.familiar) : cues;
+    }
+
     private static final class Exchange {
         final WeakReference<NpcSocial> speaker,listener;
         final long start;
         final boolean comfort;
+        final boolean warmSpeaker,warmListener;
         long checkAt;
         int sector;
 
@@ -28,6 +43,8 @@ final class NpcConversation {
             start=now;
             checkAt=now+10;
             this.comfort=comfort;
+            warmSpeaker=comfort || familiar(first,second.speaker());
+            warmListener=comfort || familiar(second,first.speaker());
             orient(first.speaker(),second.speaker());
         }
         // One coarse bearing for both actors. Update only after a real change of direction,
@@ -107,6 +124,7 @@ final class NpcConversation {
                     exchange.orient(a,b);
                 }
                 return ResidentPose.TALK | (mind==second?ResidentPose.ANSWER:exchange.comfort?ResidentPose.SOOTHE:0)
+                        | ((mind==second?exchange.warmListener:exchange.warmSpeaker)?ResidentPose.WARMTH:0)
                         | exchange.bearing(mind==second)<<10;
             }
         }
@@ -236,6 +254,13 @@ final class NpcConversation {
                     topic.equals("我能帮忙吗") && !social.reserved()?"WAVE":"NOD";
             interrupt(social);
             ResidentPose.act(self,action,true);
+            var owner=ResidentPose.resident(self);
+            if (owner!=null && owner.gestureAt==now) {
+                // A stranger who actually consoled the resident earns this
+                // acknowledgement, without granting a lasting friendship.
+                boolean accepted=topic.equals("安慰") && d.contains("TalkSupport") && d.getLong("TalkSupport")==now;
+                replies.put(owner,new Reply(now,accepted || familiar(owner,player)));
+            }
         }
         return line;
     }

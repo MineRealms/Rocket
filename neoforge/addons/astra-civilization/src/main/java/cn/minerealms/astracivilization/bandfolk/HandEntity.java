@@ -307,6 +307,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             getBrain().eraseMemory(MemoryModuleType.HOME);
         }
         commander = band.commander;
+        if (joining && !level().isClientSide) member.joined(this);
         wasHired = true;
         loyalty = member.loyalty;
         if (!entityData.get(HIRED) || member.profession != profession()) {

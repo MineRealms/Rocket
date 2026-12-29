@@ -134,12 +134,22 @@ final class FactoryPlan {
                 boolean possible=true;
                 Plan upstream=null;
                 double extra=0;
+                int[][] planned=null;
+                if (recipe.inputs().size()>1 && free.length<=128) {
+                    int[] sizes=recipe.inputs().stream().mapToInt(i->i.count()).toArray();
+                    planned=FactoryTrace.Allocation.tryPlan(free,sizes,(role,i)->
+                            recipe.inputs().get(role).ingredient().test(stock.get(i).kind)
+                            && ItemHandlerHelper.insertItemStacked(input,stock.get(i).kind.copyWithCount(1),true).isEmpty());
+                }
+                int role=-1;
                 for (var ingredient:recipe.inputs()) {
+                    role++;
                     int missing=ingredient.count();
                     for (int i=0;i<stock.size() && missing>0;i++) {
                         var src=stock.get(i);
                         if (free[i]<=0 || !ingredient.ingredient().test(src.kind)) continue;
-                        int n=Math.min(Math.min(free[i],missing),src.kind.getMaxStackSize());
+                        int n=Math.min(planned==null?Math.min(free[i],missing):planned[role][i],src.kind.getMaxStackSize());
+                        if (n==0) continue;
                         var item=src.kind.copyWithCount(n);
                         if (!ItemHandlerHelper.insertItemStacked(input,item.copy(),true).isEmpty()) {
                             fault(key+" 存在原料但输入面或过滤器拒收");
@@ -181,6 +191,7 @@ final class FactoryPlan {
                 var estimate=FactoryOutlook.estimate(rows,amount,recipe.product().getCount(),recipe.voltage(),
                         recipe.ticks(),m.energyContainer.getEnergyStored());
                 double learned=FieldTeaching.score(w.actor,w.team,key,recipe);
+                learned=Math.min(learned,SignedProcess.cost(w,key,m,recipe,rows,liquid));
                 double cost=extra+estimate.effort()+Math.max(1,recipe.ticks()*estimate.runs()+Math.min(60,Math.max(-60,learned)))
                         +Math.sqrt(pos.distToCenterSqr(w.actor.position()))+NpcLifeMap.cost(w.actor,"格雷/"+key);
                 var scenario=new FactoryScenario(estimate,pos.asLong(),m.energyContainer.getEnergyStored(),recipe.ticks(),pool,free);
@@ -269,6 +280,7 @@ final class FactoryPlan {
         w.job.putUUID("Ticket",ticket);
         FactoryTrace.armed(w.job,lot,ticket);
         lot.putLong("Start",w.l.getGameTime());
+        SignedProcess.begin(w,lot,m,recipe);
         w.stage("验收");
         if (!FactoryLiquid.submit(w,m,side,lot,rows)) {
             receipt.putBoolean("Mismatch",true);
@@ -400,6 +412,7 @@ final class FactoryPlan {
             }
             FactoryGT.mark(w.l,m.getPos(),new CompoundTag());
             FactoryTrace.received(w.job,lot,w.job.getUUID("Ticket"),actual.getCount(),w.l.getGameTime());
+            SignedProcess.collected(w,lot,m,tag,actual);
             FactoryDelays.finish(w.team.workOrder,w.l.dimension().location().toString(),lot,w.job.getUUID("Ticket"),w.l.getGameTime());
             w.job.remove("Ticket");
             w.job.putInt("Cycles",w.job.getInt("Cycles")+1);

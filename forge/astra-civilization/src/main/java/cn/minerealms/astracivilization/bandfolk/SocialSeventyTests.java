@@ -111,7 +111,11 @@ public final class SocialSeventyTests {
 
     @GameTest(template="hand_meadow",batch="social70_responder")
     public static void cautiousAndExperiencedResponders(GameTestHelper t) {
-        var s=new Site(t,224);
+        // A ticket for the high platform is not sufficient for an entity search.
+        SocialNinetyTests.whenReady(t,224,()->new Site(t,224),s->triage(t,s));
+    }
+
+    private static void triage(GameTestHelper t,Site s) {
         var p=s.pad.south();
         position(s.lead,p.west(4),-90);
         position(s.one,p.east(4),90);
@@ -143,8 +147,6 @@ public final class SocialSeventyTests {
                 && s.one.mind.social.nextStep().contains("交战") && s.one.getTarget()==null,
                 "Approached an active threat or acquired an unauthorized target");
         enemy.discard();
-        s.done();
-        t.succeed();
     }
 
     @GameTest(template="hand_meadow",batch="social70_signal")

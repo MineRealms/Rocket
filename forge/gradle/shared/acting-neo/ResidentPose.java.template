@@ -77,13 +77,17 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
     }
 
     public static void greet(PathfinderMob mob) {
+        greet(mob,null);
+    }
+
+    private static void greet(PathfinderMob mob,ServerPlayer player) {
         if (mob.level().isClientSide || !resident(mob) || !mob.isAlive() || mob.isSleeping()) return;
-        state(mob).greet(mob);
+        state(mob).greet(mob,player!=null && NpcLifeMap.trust(mob,player.getUUID())>=2);
     }
 
     @SubscribeEvent public static void interact(PlayerInteractEvent.EntityInteract event) {
         if (event.getEntity() instanceof ServerPlayer player && !(player instanceof FakePlayer)
-                && !player.isSpectator() && event.getTarget() instanceof PathfinderMob mob) greet(mob);
+                && !player.isSpectator() && event.getTarget() instanceof PathfinderMob mob) greet(mob,player);
     }
 
     @SubscribeEvent public static void track(PlayerEvent.StartTracking event) {

@@ -65,6 +65,90 @@ public final class NpcPassage {
         return Math.abs(a.getY()-b.getY())<=1 && a.distSqr(b)<=25;
     }
 
+    // Lasting habits are compact personal observations, never live routes.
+    // A separate global limit covers all worlds, even when changing ships often.
+    private static final String HABITS="AstraKnownApproaches";
+    private static final long RETENTION=DAY*45L;
+
+    private static CompoundTag habit(Mob m,BlockPos from,BlockPos to,long now) {
+        var data=m.getPersistentData();
+        if (!data.contains(HABITS)) return null;
+        var entries=data.getList(HABITS,10);
+        for (int i=entries.size()-1;i>=0;i--) {
+            var e=entries.getCompound(i);
+            if (e.getLong("To")==to.asLong() && fresh(now,e,"At",RETENTION)
+                    && room(from,BlockPos.of(e.getLong("From")))
+                    && m.level().dimension().location().toString().equals(e.getString("World"))) return e;
+        }
+        return null;
+    }
+
+    private static void consolidate(Mob m,BlockPos from,BlockPos to,CompoundTag row,long now,boolean passed) {
+        var data=m.getPersistentData();
+        var previous=habit(m,from,to,now);
+        if (!passed && previous==null) return;
+        if (previous==null && row.getInt("Good")<3) return;
+        var entries=data.getList(HABITS,10);
+        entries.removeIf(raw->raw==previous || !fresh(now,(CompoundTag)raw,"At",RETENTION));
+        if (passed) {
+            var e=new CompoundTag();
+            e.putString("World",m.level().dimension().location().toString());
+            e.putLong("At",now);
+            e.putLong("From",from.asLong());
+            e.putLong("To",to.asLong());
+            e.putDouble("Cost",row.getDouble("Cost"));
+            var steps=row.getLongArray("Steps");
+            e.putLongArray("Steps",java.util.Arrays.copyOf(steps,Math.min(6,steps.length)));
+            while (entries.size()>=12) entries.remove(0);
+            entries.add(e);
+        }
+        if (entries.isEmpty()) data.remove(HABITS);
+        else data.put(HABITS,entries);
+    }
+
+    // Adjacent deliveries can imply a shared staircase only if they agree on
+    // an observed landing. Do not join opposite flights or lend another floor.
+    static void infer(Mob actor,java.util.List<BlockPos> goals,Set<Long> known) {
+        long now=actor.level().getGameTime();
+        var book=map(actor,false);
+        var from=actor.blockPosition();
+        if (book!=null) for (var raw:book.getList("Trips",10)) {
+            var r=(CompoundTag)raw;
+            if (!fresh(now,r,"Failure",600) || !room(from,BlockPos.of(r.getLong("From")))) continue;
+            var target=BlockPos.of(r.getLong("To"));
+            for (var g:goals) if (target.distManhattan(g)<=1) return;
+        }
+        for (var g:goals) {
+            var familiar=habit(actor,from,g,now);
+            if (familiar!=null) for (long point:familiar.getLongArray("Steps")) known.add(point);
+        }
+        if (book==null || !known.isEmpty()) return;
+        var rows=book.getList("Trips",10);
+        for (int i=rows.size()-1;i>0;i--) {
+            var one=rows.getCompound(i);
+            if (!witnessed(one,from,now)) continue;
+            var a=BlockPos.of(one.getLong("To"));
+            for (int j=i-1;j>=0;j--) {
+                var two=rows.getCompound(j);
+                if (!witnessed(two,from,now)) continue;
+                var b=BlockPos.of(two.getLong("To"));
+                if (a.equals(b) || !room(a,b)) continue;
+                for (var g:goals) {
+                    if (!room(g,a) || !room(g,b)) continue;
+                    for (long first:one.getLongArray("Steps"))
+                        for (long second:two.getLongArray("Steps"))
+                            if (first==second) known.add(first);
+                    if (!known.isEmpty()) return;
+                }
+            }
+        }
+    }
+
+    private static boolean witnessed(CompoundTag r,BlockPos from,long now) {
+        return r.getInt("Good")>0 && !r.contains("Failure") && fresh(now,r,"At",DAY)
+                && room(from,BlockPos.of(r.getLong("From")));
+    }
+
     static void begin(Mob actor,BlockPos dest) {
         if (!(actor.level() instanceof ServerLevel level) || actor.distanceToSqr(dest.getCenter())<=12.25
                 || !level.hasChunkAt(dest) || actor.isPassenger()) return;
@@ -139,6 +223,7 @@ public final class NpcPassage {
             row.putUUID("LastGuide",row.getUUID("Guide"));
             row.putBoolean("Helped",reached);
             row.putLong("Checked",now);
+            NpcLifeMap.guided(m,row.getUUID("Guide"),reached,now);
         }
         if (reached) {
             long elapsed=now-trip.getLong("Start");
@@ -161,6 +246,7 @@ public final class NpcPassage {
                 row.remove("Tip");
             }
         }
+        consolidate(m,from,dest,row,now,reached);
         while (rows.size()>=CAP) rows.remove(0);
         rows.add(row);
         map.put("Trips",rows);
@@ -177,6 +263,7 @@ public final class NpcPassage {
         if (!book.getString("World").equals(places.getString("World"))) return false;
         var visited=places.getLongArray("Visited");
         if (visited.length==0) return false;
+        int proofNeeded=NpcLifeMap.guidance(pupil,other.getUUID())<0?3:2;
         var mine=book.getList("Trips",10);
         var theirs=source.getList("Trips",10);
         for (int i=mine.size()-1;i>=0;i--) {
@@ -184,7 +271,7 @@ public final class NpcPassage {
             if (!fresh(now,stuck,"Failure",1200) || fresh(now,stuck,"Tip",400)) continue;
             for (var t:theirs) {
                 var proof=(CompoundTag)t;
-                if (proof.getInt("Good")<2 || proof.contains("Failure") || !fresh(now,proof,"At",2400)
+                if (proof.getInt("Good")<proofNeeded || proof.contains("Failure") || !fresh(now,proof,"At",2400)
                         || proof.getLong("To")!=stuck.getLong("To")
                         || !room(BlockPos.of(proof.getLong("From")),BlockPos.of(stuck.getLong("From")))) continue;
                 // A failed western staircase says nothing about a different
@@ -210,7 +297,12 @@ public final class NpcPassage {
     // Only apply to a bound work target, not an arbitrary neighbouring room.
     static Set<Long> guidance(Mob m,java.util.List<BlockPos> goals) {
         var book=map(m,false);
-        if (book==null || !book.contains("Trips")) return Set.of();
+        if (book==null || !book.contains("Trips")) {
+            if (!m.getPersistentData().contains(HABITS)) return Set.of();
+            var saved=new HashSet<Long>();
+            infer(m,goals,saved);
+            return saved;
+        }
         var result=new HashSet<Long>();
         long now=m.level().getGameTime();
         for (var entry:book.getList("Trips",10)) {
@@ -224,6 +316,7 @@ public final class NpcPassage {
                 break;
             }
         }
+        if (result.isEmpty()) infer(m,goals,result);
         return result;
     }
 
@@ -232,7 +325,7 @@ public final class NpcPassage {
     public static double detour(Mob m,BlockPos start,BlockPos dest) {
         if (m==null || start.equals(dest)) return 0;
         var book=map(m,false);
-        if (book==null || !book.contains("Trips")) return 0;
+        if (book==null || !book.contains("Trips")) return recalled(m,start,dest,false);
         var list=book.getList("Trips",10);
         long now=m.level().getGameTime();
         for (int i=list.size()-1;i>=0;i--) {
@@ -247,12 +340,20 @@ public final class NpcPassage {
             double cost=r.getDouble("Cost");
             return Double.isFinite(cost)?Math.max(0,Math.min(8,cost)):0;
         }
-        return 0;
+        return recalled(m,start,dest,false);
+    }
+
+    private static double recalled(Mob m,BlockPos from,BlockPos dest,boolean preference) {
+        long now=m.level().getGameTime();
+        var e=habit(m,from,dest,now);
+        if (e==null || !Double.isFinite(e.getDouble("Cost"))) return 0;
+        double fading=1-(now-e.getLong("At"))/(double)RETENTION;
+        return (Math.max(0,Math.min(8,e.getDouble("Cost")))-(preference?1:0))*.65*fading;
     }
 
     public static double estimate(Mob m,BlockPos dest) {
         var book=map(m,false);
-        if (book==null || !book.contains("Trips")) return 0;
+        if (book==null || !book.contains("Trips")) return recalled(m,m.blockPosition(),dest,true);
         long now=m.level().getGameTime();
         int similar=0;
         double sum=0;
@@ -271,7 +372,8 @@ public final class NpcPassage {
             }
         }
         // Require two different deliveries before inferring the price of a floor change.
-        return similar>=2 ? (sum/similar-1)*.4 : 0;
+        double learned=recalled(m,m.blockPosition(),dest,true);
+        return learned!=0 ? learned : similar>=2 ? (sum/similar-1)*.4 : 0;
     }
 
     static String describe(Mob m) {

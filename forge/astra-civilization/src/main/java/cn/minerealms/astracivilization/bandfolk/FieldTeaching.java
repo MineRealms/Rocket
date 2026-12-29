@@ -123,9 +123,9 @@ final class FieldTeaching {
         if (Set.of("取消","开始","忘记","合成","流程","连续","推断","观察","建造","调机","试车","签收","清除工艺").contains(mode))
             watching.remove(p);
         var lesson=watching.get(p);
-        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库按提示取足关箱 → 每台保持界面打开，逐批投入、取净，做完该机全部批次再关界面 → 存交付箱关箱 → 教学 预览、教学 确认。工序间可以查看其他箱子，不能更改示范物料。教学 推断 可乱序列出工位，目标样品决定工序。主办须能看清全程，教学 取消 可退出。多原料合流用 教学 观察，允许分次取料、同箱退旧取新、误放中间件后 30 秒内原数取回和空看登记机箱，同机可连做，等出料后取净再换机，中断可在原机续看，少交可回原箱补齐，最多64批。已完成的多级、多方块或流体订单可在换单前用 教学 签收";
+        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库按提示取足关箱 → 每台保持界面打开，逐批投入、取净，做完该机全部批次再关界面 → 存交付箱关箱 → 教学 预览、教学 确认。工序间可以查看其他箱子，不能更改示范物料。教学 推断 可乱序列出工位，目标样品决定工序。主办须能看清全程，教学 取消 可退出。多原料合流用 教学 观察，允许分次取料、同箱退旧取新、误放中间件后 30 秒内原数取回和空看登记机箱，同机可连做，等出料后取净再换机，中断可在原机续看，少交可回原箱补齐，最多64批。关机台界面、取净成品后可用 教学 暂存，两天内手持原样品用 教学 续学。已完成的多级、多方块或流体订单可在换单前用 教学 签收";
         boolean novel=Set.of("流程","连续","推断","观察","合成","建造","调机","试车","签收","技能","复盘","清除工艺").contains(mode);
-        if (!novel && !(lesson!=null && (mode.equals("确认") || mode.equals("预览")))) return HaulLesson.command(p,b,args);
+        if (!mode.equals("暂存") && !mode.equals("续学") && !novel && !(lesson!=null && (mode.equals("确认") || mode.equals("预览")))) return HaulLesson.command(p,b,args);
         var book=b.workOrder;
         if (!book.hasUUID("First") || !(p.serverLevel().getEntity(book.getUUID("First")) instanceof HandEntity h)
                 || !b.commander.equals(h.commander())) return "先指定在场的已雇佣主办";
@@ -135,10 +135,27 @@ final class FieldTeaching {
                 +(ModList.get().isLoaded("gtceu")?SignedProcess.summary(h,b)+ObservedLine.summary(h,b):"");
         if (mode.equals("签收")) return ModList.get().isLoaded("gtceu")?SignedProcess.confirm(p,b,h):"需要 GTCEu";
         if (mode.equals("试车")) return ModList.get().isLoaded("gtceu")?MethodTrial.teachReceipt(p,b,h):"需要 GTCEu";
+        if (mode.equals("暂存") || mode.equals("续学")) {
+            if (!ModList.get().isLoaded("gtceu")) return "需要 GTCEu";
+            var current=watching.get(p);
+            if (mode.equals("暂存")) {
+                if (current==null || current.observed==null || current.witness(p)!=h || !current.observed.pause(p,b,h))
+                    return "须在观察中完成至少一道加工，取净关机台界面，交货前暂存。核对授权与其他示范者的草稿";
+                watching.remove(p);
+                return "已暂存，保留物品，两游戏日内手持样品用 教学 续学";
+            }
+            if (current!=null) return "请先结束当前示范";
+            var back=new FieldTeaching(p,b,h,"观察");
+            if (back.witness(p)!=h || (back.observed=ObservedLine.resume(p,b,h))==null)
+                return "未能续学。请核对原主办、样品、背包、工位、电路、时限和授权";
+            watching.put(p,back);
+            return "已续学。"+back.observed.preview();
+        }
         if (mode.equals("清除工艺")) {
             watching.remove(p);
             h.getPersistentData().remove(SKILLS);
             h.getPersistentData().remove(ObservedLine.KEY);
+            h.getPersistentData().remove(ObservedLine.DRAFT);
             TeachingEvidence.forget(h,b,TeachingEvidence.MACHINE);
             return "已清除个人工艺示范，原有队伍图纸保留";
         }

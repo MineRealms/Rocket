@@ -12,7 +12,14 @@ import net.minecraft.util.Mth;
 public record NpcGaze(float x, float y, float follow, float convergence,
                       float rightLid, float leftLid, float brow, float arch,
                       float lift, float curl, float jaw, float tension, float warmth,
-                      NpcNuance.Motion motion, Voice voice, Response response, Regulation regulation) {
+                      NpcNuance.Motion motion, Voice voice, Response response, Regulation regulation,
+                      Reaction reaction) {
+    public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
+                   float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
+                   NpcNuance.Motion motion,Voice voice,Response response,Regulation regulation) {
+        this(x,y,follow,convergence,rightLid,leftLid,brow,arch,lift,curl,jaw,tension,warmth,
+                motion,voice,response,regulation,Reaction.STILL);
+    }
     public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
                    float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
                    NpcNuance.Motion motion,Voice voice,Response response) {
@@ -54,6 +61,64 @@ public record NpcGaze(float x, float y, float follow, float convergence,
     private static float hesitation(ResidentPose p,int seed) {
         return (p.style()==0 ? 3.5f : p.style()==1 ? 1.5f : .25f)
                 + ((seed>>>17)&3)*.23f + (p.grieving()?1.38f:p.tense()?.86f:0);
+    }
+
+    /** Short-lived involuntary changes around a result or a conversation.
+     * The pupils react first, the cheeks last. Both organic and optical rigs
+     * sample these values, even when their visible landmarks differ. */
+    public record Reaction(float surprise,float inspect,float soften,float retreat) {
+        public static final Reaction STILL = new Reaction(0,0,0,0);
+
+        private static Reaction at(ResidentPose p,int seed,float partial,float phase,NpcNuance.Attempt attempt) {
+            if (p.scanning() || p.proposing()) return STILL;
+            float surprise=0, inspect=0, soften=0, retreat=0;
+            if (p.inConversation() || p.speaking()) {
+                if (p.gesture().equals("SHAKE") || p.gesture().equals("FLINCH") || p.gesture().equals("POINT"))
+                    return STILL;
+                // Use one clock for the exchange. A change of speaker must not
+                // introduce another greeting or cut the return to eye contact.
+                float t=(p.inConversation()?p.conversationAge():p.gestureAge())+partial-((seed>>>8)&7)*.22f;
+                boolean warm=p.grateful() || p.reassuring();
+                boolean guarded=p.grieving() || p.tense() || p.embarrassed();
+                float lag=p.style()==0?2:p.style()==2?-1:0;
+                if (guarded) {
+                    // Once the polite smile slips, press one corner inward.
+                    // Company makes it easier to look up again after the lapse.
+                    retreat=(warm?.55f:1)*pulse(t,17,21,23+lag,32);
+                    soften=(warm?.74f:.22f)*(p.grieving()?.55f:1)*pulse(t,20+lag,26,28,34);
+                } else if (warm) {
+                    surprise=.52f*pulse(t,0,3,5,10);
+                    soften=pulse(t,3+lag,9+lag,15,26);
+                } else {
+                    // Read an unfamiliar face before returning a small smile.
+                    inspect=.83f*pulse(t,0,4,8+lag,15+lag);
+                    soften=.33f*pulse(t,11+lag,17+lag,20,27);
+                }
+            } else if (p.workingThrough() && !p.doubtful()) {
+                // Inspect the same result that stopped the hand. The exhale
+                // releases the fixation before the first hint of a smile.
+                surprise=(p.practiced()?.53f:1)*pulse(phase,0,3,5,10);
+                inspect=pulse(phase,4,8,12,19)*(1-attempt.release());
+                soften=attempt.check()*(1-.61f*attempt.release());
+            } else if (p.mood().equals("LEARNED")) {
+                surprise=pulse(phase,9,12,16,22);
+                inspect=pulse(phase,17,22,26,33);
+                soften=pulse(phase,26,33,37,51);
+            } else if (p.rechecking()) {
+                surprise=.69f*pulse(phase,0,2,3,6);
+                inspect=.72f*pulse(phase,2,4,6,10);
+            }
+            if (surprise==0 && inspect==0 && soften==0 && retreat==0) return STILL;
+            return new Reaction(surprise,inspect,soften,retreat);
+        }
+
+        private Reaction blend(Reaction last,float dt,boolean alarm) {
+            if (this==last || dt>=(alarm?3:8)) return this;
+            if (dt==0) return last;
+            float eyes=ease(dt,0,alarm?2:4), lips=ease(dt,0,alarm?3:8);
+            return new Reaction(Mth.lerp(eyes,last.surprise,surprise),Mth.lerp(eyes,last.inspect,inspect),
+                    Mth.lerp(lips,last.soften,soften),Mth.lerp(lips,last.retreat,retreat));
+        }
     }
 
     /** Independent lower-lid and lip compression, cheek lift, intake of breath and acknowledgement. */
@@ -140,6 +205,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 float guard = p.style()==0 ? 1 : p.style()==1 ? .79f : .53f;
                 float slip = pulse(t,0,1.5f,2.5f,6) + .8f*pulse(t,14,16,17,21);
                 float mask = guard*pulse(t,2,7,p.style()==0?19:13,25)*(1-.43f*slip);
+                if (p.grateful() || p.reassuring()) mask*=.55f;
                 if (slip==0 && mask==0) return STILL;
                 return new Regulation(mask,slip,0,0);
             }
@@ -247,6 +313,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         float warmth = alarm ? 0 : p.grateful() ? 1 : p.reassuring() ? .83f : 0;
         var voice = Voice.at(p,seed,beat);
         var attempt = NpcNuance.Attempt.at(p,phase);
+        var reaction = Reaction.at(p,seed,partial,phase,attempt);
         var response = Response.at(p,seed,partial,clock,attempt);
         var regulation = Regulation.at(p,seed,partial,clock);
         float x=0, y=0, follow=0, depth=0, brow=0, arch=0, lift=0, curl=0, jaw=0;
@@ -375,6 +442,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 lift=.45f*check-.16f*hold;
                 curl=side*(.33f*check-.17f*hold);
                 jaw=.63f*release;
+                warmth*=ease(phase,17,26);
             }
         } else switch (p.mood()) {
             case "HURT","FEAR","WITNESS","WATCHFUL","ANGER" -> {
@@ -550,6 +618,25 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 if (!talking) jaw = joy*(.36f*pulse(phase,4,8,10,15)+.25f*pulse(phase,15,19,20,25));
             }
         }
+        if (reaction!=Reaction.STILL) {
+            float surprise=reaction.surprise, check=reaction.inspect;
+            float soften=reaction.soften, back=reaction.retreat;
+            if (talking) {
+                // A stranger draws a measuring glance. With a familiar face
+                // eye contact returns sooner, even for a reserved listener.
+                x=Mth.lerp(.76f*soften,x,0)+side*(.41f*check+.49f*back);
+                y=Mth.lerp(.61f*soften,y,-.18f)+.37f*back;
+                follow+=side*(.24f*back+.13f*check);
+            }
+            depth=Math.max(depth,.57f*check);
+            brow+=.64f*surprise-.41f*check-.35f*back;
+            arch+=side*(.39f*surprise-.36f*check+.23f*back);
+            lift+=.29f*soften-.42f*back;
+            curl+=side*(.21f*soften-.31f*back);
+            jaw+=.44f*surprise-.18f*check;
+            first=Math.max(first,.23f*check+.31f*back);
+            second=Math.max(second,.11f*check+.12f*back);
+        }
         if (response!=Response.STILL) {
             // Acknowledgement starts in the eyes. The mouth can stay guarded
             // while the cheeks soften, and the chin follows a few ticks later.
@@ -587,14 +674,14 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             jaw += .41f*settle-.22f*brace;
             tension *= 1-.48f*settle;
         }
-        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt);
+        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt,reaction);
         if (motion.exhale()>0 && !alarm && !talking) {
             first = Math.max(first,.86f*motion.exhale());
             second = Math.max(second,.73f*motion.exhale());
             y += .44f*motion.exhale();
             brow -= .3f*motion.exhale();
         }
-        float natural = 1-startle;
+        float natural = 1-Math.max(startle,Math.max(reaction.surprise,.72f*reaction.inspect));
         first = Math.max(first,natural*blink(clock,seed,0));
         second = Math.max(second,natural*blink(clock,seed,delay));
         float right = side<0 ? first : second, left = side<0 ? second : first;
@@ -630,11 +717,12 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         if (last!=null && dt<36) {
             response = response.blend(last.response,dt,alarm);
             regulation = regulation.blend(last.regulation,dt,alarm);
+            reaction = reaction.blend(last.reaction,dt,alarm);
             float relax=p.acceptingSupport()?15:36;
             tension = Mth.lerp(ease(dt,0,tension<last.tension?relax:3),last.tension,tension);
             warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
         }
         return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,
-                motion,voice,response,regulation);
+                motion,voice,response,regulation,reaction);
     }
 }

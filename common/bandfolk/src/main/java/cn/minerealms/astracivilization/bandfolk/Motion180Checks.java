@@ -86,8 +86,26 @@ final class Motion180Checks {
             var done=ResidentPose.read(actor);
             t.assertTrue(done.workingThrough() && !done.regrouping() && done.mood().equals("PRIDE"),
                     "Fresh success was hidden behind older reassurance "+done);
+            var surprised=frame(done,5);
+            var verify=frame(done,9);
+            var relieved=frame(done,33);
+            t.assertTrue(surprised.reaction().surprise()>.5f && surprised.brow()>verify.brow()
+                    && surprised.reaction().soften()==0 && surprised.warmth()==0
+                    && verify.reaction().inspect()>.54f && verify.convergence()>.35f
+                    && relieved.reaction().soften()>.85f && relieved.corner(1)>relieved.corner(-1)
+                    && frame(done,60).reaction()==NpcGaze.Reaction.STILL,
+                    "The result did not register before the check and delayed smile");
+            for (int age=0;age<60;age++)
+                t.assertTrue(frame(done,age,1,1,1).equals(frame(done,age+1)),
+                        "The retry skipped a partial tick at "+age);
             t.succeed();
         });
+    }
+
+    private static NpcGaze exchange(int elapsed,int cues,float partial) {
+        var p=new ResidentPose("CALM",0,200+elapsed,1,"NOD",elapsed%31,elapsed>=31,
+                256|512|cues,0,36);
+        return NpcGaze.sample(p,1,90+elapsed,partial);
     }
 
     static void lesson(GameTestHelper t) {
@@ -114,6 +132,28 @@ final class Motion180Checks {
     }
 
     static void interrupt(GameTestHelper t) {
+        var guest=exchange(7,0,0);
+        var friend=exchange(7,2,0);
+        var guarded=exchange(10,4,0);
+        var withdrawn=exchange(23,4,0);
+        t.assertTrue(guest.reaction().inspect()>.8f && friend.reaction().soften()>.6f
+                && guest.x()>friend.x()+.3f && guest.convergence()>friend.convergence()
+                && guest.lift()<friend.lift() && guest.voice()==NpcGaze.Voice.SILENT
+                && exchange(18,0,0).reaction().soften()>0,
+                "A tentative look and a familiar greeting were indistinguishable");
+        t.assertTrue(guarded.regulation().mask()>exchange(10,6,0).regulation().mask()
+                && withdrawn.reaction().retreat()>.9f && withdrawn.corner(1)<guarded.corner(1)
+                && exchange(23,6,0).reaction().retreat()<withdrawn.reaction().retreat()
+                && exchange(30,4,1).equals(exchange(31,4,0))
+                && exchange(40,4,0).reaction()==NpcGaze.Reaction.STILL,
+                "The polite smile never slipped, or restarted when the listener spoke");
+        for (int dt=0;dt<=3;dt++) {
+            var alarm=new ResidentPose("FEAR",1,dt,1,"NONE",255,false,4|8,0,dt,7,friend);
+            var reaction=NpcGaze.sample(alarm,1,97+dt,0).reaction();
+            t.assertTrue((dt!=0 || reaction.equals(friend.reaction()))
+                    && (dt!=3 || reaction==NpcGaze.Reaction.STILL),
+                    "A greeting snapped or survived danger at "+dt);
+        }
         var actor=worker(t,3);
         var helper=worker(t,5);
         NpcLifeMap.learn(actor,"HAUL",false,24);

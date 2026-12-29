@@ -149,8 +149,16 @@ public final class StageSixtyTests {
         var stack=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD,6);
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,stack.copyWithCount(1));
         var pos=t.absolutePos(new BlockPos(2,2,2));
-        for (int i=-1;i<7;i++) for (int j=-1;j<2;j++)
-            l.setBlockAndUpdate(pos.offset(i,-1,j),net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        // The five-block walk can cross the template boundary. Keep both
+        // ends ticking during the recount, even in unattended dedicated tests.
+        var held=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
+        for (int i=-1;i<7;i++) for (int j=-1;j<2;j++) {
+            var cell=pos.offset(i,0,j);
+            var chunk=new net.minecraft.world.level.ChunkPos(cell);
+            if (l.setChunkForced(chunk.x,chunk.z,true)) held.add(chunk);
+            l.setBlockAndUpdate(cell.below(),net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+            for (int y=0;y<3;y++) l.setBlockAndUpdate(cell.above(y),net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        }
         var store=CrewOrderTests.box(l,team,"仓库",pos,stack);
         var worker=CrewOrderTests.hand(l,team,pos.east(5),BandData.Profession.FARMHAND);
         String[] args={"核实","仓库"};
@@ -159,7 +167,9 @@ public final class StageSixtyTests {
         t.succeedWhen(()->{
             var q=team.workOrder.getCompound("StockInquiry");
             var proof=q.getCompound("Proof");
-            t.assertTrue(proof.hasUUID("Witness") && worker.getUUID().equals(proof.getUUID("Witness")),q.getString("State"));
+            t.assertTrue(proof.hasUUID("Witness") && worker.getUUID().equals(proof.getUUID("Witness")),
+                    q.getString("State")+" position="+worker.blockPosition()+" workerTicks="+worker.tickCount
+                            +" indexed="+(l.getEntity(worker.getUUID())==worker)+" alive="+worker.isAlive());
             if (!proof.contains("Before")) {
                 t.assertTrue(proof.getInt("Count")==6 && store.countItem(stack.getItem())==6,"Recount changed stock");
                 store.clearContent();
@@ -170,6 +180,7 @@ public final class StageSixtyTests {
             data.removeHand(team,worker.getUUID());
             worker.discard();
             data.removeEmptyBand(team);
+            for (var chunk:held) l.setChunkForced(chunk.x,chunk.z,false);
             com.mojang.logging.LogUtils.getLogger().info("PHYSICAL_RECOUNT_OK witnessed=6 rechecked=0");
         });
     }

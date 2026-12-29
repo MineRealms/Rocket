@@ -38,6 +38,19 @@ public final class NpcWayfinder {
 
     private static final class Limit {
         long tick=Long.MIN_VALUE;
+        private record Crossing(int actor,long time) {}
+        private final java.util.LinkedHashMap<BlockPos,Crossing> traffic=new java.util.LinkedHashMap<>();
+        void crossed(Mob actor,BlockPos floor,long now) {
+            traffic.remove(floor);
+            if (traffic.size()>=192) traffic.remove(traffic.keySet().iterator().next());
+            traffic.put(floor.immutable(),new Crossing(actor.getId(),now));
+        }
+        double penalty(Mob actor,BlockPos floor,long now) {
+            var occupied=traffic.get(floor);
+            if (occupied==null || occupied.actor()==actor.getId()) return 0;
+            long elapsed=now-occupied.time();
+            return elapsed<0 || elapsed>=16?0:(16-elapsed)*.125;
+        }
         int remaining;
         final WeakHashMap<Mob,Long> next=new WeakHashMap<>();
         boolean take(Mob actor,long now) {
@@ -76,6 +89,8 @@ public final class NpcWayfinder {
         // Last belongs to the lifetime atlas. A second trip can cross the
         // very same stair before the next sample; it still needs its own proof.
         NpcPassage.observe(mob,p,stair || threshold);
+        if (!unchanged && (stair || threshold))
+            LIMITS.computeIfAbsent(level,l->new Limit()).crossed(mob,p,level.getGameTime());
         if (unchanged || home && mob.getNavigation().isDone() && mob.getDeltaMovement().horizontalDistanceSqr()<1.0E-4) return;
         if (home && !stair && !threshold) {
             var last=BlockPos.of(map.getLong("Last"));
@@ -176,7 +191,8 @@ public final class NpcWayfinder {
         var options=goals.stream().filter(p->p.closerThan(start,33) && level.hasChunkAt(p))
                 .sorted(Comparator.comparingLong(p->p.asLong())).toList();
         if (options.isEmpty() || options.stream().anyMatch(g->g.distManhattan(start)<=tolerance)) return null;
-        if (!LIMITS.computeIfAbsent(level,l->new Limit()).take(mob,level.getGameTime())) return null;
+        var crossings=LIMITS.computeIfAbsent(level,l->new Limit());
+        if (!crossings.take(mob,level.getGameTime())) return null;
         var origin=check(mob,level,start,allowed);
         if (origin==null) return null;
         var map=mob.getPersistentData().getCompound(KEY);
@@ -190,6 +206,7 @@ public final class NpcWayfinder {
         var tested=new HashMap<BlockPos,Site>();
         best.put(start,0.0);
         queue.add(new Step(origin,null,0,0,0));
+        double caution=NpcLifeMap.caution(mob);
         int budget=MAX_EXPANDED;
         while (!queue.isEmpty() && budget-->0) {
             var step=queue.remove();
@@ -213,7 +230,14 @@ public final class NpcWayfinder {
                 if (!tested.containsKey(q)) tested.put(q,check(mob,level,q,allowed));
                 var next=tested.get(q);
                 if (next==null || !edge.test(p,q) || !crossing(level,mob,step.site,next)) continue;
-                double cost=step.cost+(proven.contains(q.asLong())?.92:known.contains(q.asLong())?1.0:1.05)+Math.abs(next.height-step.site.height)*.35;
+                boolean marked=proven.contains(q.asLong());
+                boolean familiar=known.contains(q.asLong());
+                double exposure=Math.abs(next.height-step.site.height);
+                // A nervous resident prefers a familiar route; crowd delay can
+                // still make a less familiar stair preferable. No entity scans.
+                double traffic=crossings.penalty(mob,q,level.getGameTime());
+                double cost=step.cost+(marked?.92:familiar?1.0:1.05+caution*.12)
+                        +exposure*(.35+(marked?0:caution*.18))+traffic;
                 if (cost>=best.getOrDefault(q,Double.POSITIVE_INFINITY)) break;
                 double guidance=estimate(q,options,tolerance);
                 best.put(q,cost);

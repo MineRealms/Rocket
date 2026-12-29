@@ -16,7 +16,9 @@ public final class CheckpointFiles {
     private static final int MAX_FILES=160;
     private static final long MAX_BYTES=24L<<20;
     private static final ThreadLocal<CheckpointFiles> LOCAL=new ThreadLocal<>();
-    private final Map<Path,Pending> writes=new LinkedHashMap<>();
+    // Several versions of one dirty file can be queued. A single ordered
+    // writer serializes them, and *all* versions count against both budgets.
+    private final List<Map.Entry<Path,Pending>> writes=new ArrayList<>();
     private record Pending(SavedData source,long bytes,CompletableFuture<Void> result) {}
     // Save everything from a single freeze of the main thread, then issue one
     // ordered batch. Submitting each file on its own can start dozens of I/O
@@ -94,7 +96,7 @@ public final class CheckpointFiles {
         if (q==null) return;
         q.accepting=false;
         q.dispatch();
-        var it=q.writes.entrySet().iterator();
+        var it=q.writes.iterator();
         while (it.hasNext()) {
             var row=it.next();
             if (!wait && !row.getValue().result.isDone()) continue;
@@ -113,19 +115,30 @@ public final class CheckpointFiles {
         }
     }
 
+    // A manual save or a synchronous size fallback must run after earlier
+    // writes to that file. A normal periodic resubmission never waits here.
+    private void beforeDirectWrite(Path target) {
+        var it=writes.iterator();
+        while (it.hasNext()) {
+            var row=it.next();
+            if (!row.getKey().equals(target)) continue;
+            dispatch();
+            finish(target,row.getValue());
+            it.remove();
+        }
+    }
+
     public static boolean submit(SavedData data,File file) {
         var q=LOCAL.get();
         if (q==null) return false;
         if (q.writes.isEmpty() && !q.accepting) return false;
         if (q.accepting && !data.isDirty()) return false;
         Path target=file.toPath().toAbsolutePath().normalize();
-        var prior=q.writes.remove(target);
-        if (prior!=null) {
-            q.dispatch();
-            q.finish(target,prior);
+        if (!q.accepting || q.writes.size()>=MAX_FILES || q.bytes>=MAX_BYTES
+                || !file.getName().endsWith(".dat")) {
+            q.beforeDirectWrite(target);
+            return false;
         }
-        if (!q.accepting || q.writes.size()>=MAX_FILES || q.bytes>=MAX_BYTES || !data.isDirty()
-                || !file.getName().endsWith(".dat")) return false;
         long began=System.nanoTime();
         var root=new CompoundTag();
         root.put("data",data.save(new CompoundTag()));
@@ -139,13 +152,14 @@ public final class CheckpointFiles {
             q.copying+=System.nanoTime()-converted;
             var receipt=new CompletableFuture<Void>();
             q.ready.add(new Save(target,snapshot,receipt));
-            q.writes.put(target,new Pending(data,size,receipt));
+            q.writes.add(Map.entry(target,new Pending(data,size,receipt)));
             q.bytes+=size;
             q.copied+=size;
             q.submitted++;
             data.setDirty(false);
             return true;
         }
+        q.beforeDirectWrite(target);
         try {
             commit(target,root);
             data.setDirty(false);

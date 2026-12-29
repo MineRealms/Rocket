@@ -15,7 +15,8 @@ import net.minecraft.world.entity.Mob;
 public final class NpcErrand {
     private NpcErrand() {}
     public static final String CARE="Aid", STORE="Put", FETCH="Fetch";
-    private static final String KEY="AstraErrands";
+    private static final String KEY="AstraErrands", RECOVERIES="AstraFallbacks";
+    private static final long MEMORY=14L*24000;
     private static final int MAX_AGE=48000, MAX_LEASES=512;
 
     // Short, advisory queue for the approach to a container. A second worker
@@ -36,6 +37,26 @@ public final class NpcErrand {
             return null;
         }
         return c;
+    }
+
+    // Revalidate at the last responsible moment. A worker can fall ill
+    // while another is travelling or an urgent patient may take priority.
+    public static boolean defer(Mob m,BlockPos pos,String need) {
+        if (pos==null) return false;
+        var c=ahead(m,pos);
+        if (c==null) return false;
+        var other=c.actor.get();
+        if (other==null || other==m) return false;
+        if (c.priority<2 && (CARE.equals(need) || other.isOnFire() ||
+                other.getHealth()<=other.getMaxHealth()*.3f)) {
+            release(other,pos);
+            return false;
+        }
+        // Outside the approach queue, a distant worker should not block
+        // a local pickup. Never wait on the wrong floor at the same X/Z.
+        if (!CARE.equals(need) && c.priority==1 && pos.closerToCenterThan(m.position(),3)
+                && !pos.closerToCenterThan(other.position(),6)) return false;
+        return true;
     }
 
     public static void release(Mob actor,BlockPos pos) {
@@ -71,7 +92,71 @@ public final class NpcErrand {
             long left=fail.getLong("Retry")-now;
             if (left>0) score+=6+Math.min(12,fail.getInt("Misses")*2);
         }
+        // Do not make an old workaround a permanent detour. Only consider
+        // it while the same cause is still live, at an independently eligible
+        // site, with no current evidence against the alternate.
+        if (!misses.isEmpty() && score<=0 && m.getPersistentData().contains(RECOVERIES))
+            score-=recall(m,need,at,misses,now);
         return score;
+    }
+
+    private static double recall(Mob m,String need,BlockPos at,net.minecraft.nbt.ListTag misses,long now) {
+        double best=0;
+        for (var raw:m.getPersistentData().getList(RECOVERIES,10)) {
+            var rule=(CompoundTag)raw;
+            long age=now-rule.getLong("At");
+            if (age<0 || age>=MEMORY || rule.getLong("Use")!=at.asLong()
+                    || !need.equals(rule.getString("Need"))
+                    || !rule.getString("World").equals(m.level().dimension().location().toString())) continue;
+            for (var entry:misses) {
+                var failed=(CompoundTag)entry;
+                if (failed.getLong("Retry")<=now || rule.getBoolean("Path")!=failed.getBoolean("Path")) continue;
+                long from=failed.getLong("At");
+                if (from==at.asLong()) return 0;
+                boolean same=rule.getLong("Blocked")==from;
+                if (!same) {
+                    // Generalize only a proven approach problem, never a
+                    // rumour about what a neighbouring chest contains.
+                    var before=BlockPos.of(rule.getLong("Blocked"));
+                    var current=BlockPos.of(from);
+                    if (rule.getInt("Trials")<2 || !rule.getBoolean("Path")
+                            || before.getY()!=current.getY() || before.distSqr(current)>4) continue;
+                }
+                best=Math.max(best,(same?2.25:.8)*(1-age/(double)MEMORY));
+            }
+        }
+        return best;
+    }
+
+    private static void consolidate(Mob m,String need,BlockPos at,CompoundTag job) {
+        var failures=job.getList("Failed",10);
+        if (failures.isEmpty()) return;
+        long now=m.level().getGameTime();
+        var last=failures.getCompound(failures.size()-1);
+        if (last.getLong("At")==at.asLong() || now>last.getLong("Retry")+400) return;
+        var data=m.getPersistentData();
+        var list=data.getList(RECOVERIES,10);
+        int trials=1;
+        for (int i=list.size()-1;i>=0;i--) {
+            var old=list.getCompound(i);
+            long age=now-old.getLong("At");
+            if (age<0 || age>=MEMORY) {list.remove(i); continue;}
+            if (old.getLong("Blocked")!=last.getLong("At") || old.getBoolean("Path")!=last.getBoolean("Path")
+                    || !old.getString("World").equals(job.getString("World")) || !need.equals(old.getString("Need"))) continue;
+            if (old.getLong("Use")==at.asLong()) trials=Math.min(8,old.getInt("Trials")+(age>=20?1:0));
+            list.remove(i);
+        }
+        var learned=new CompoundTag();
+        learned.putString("World",job.getString("World"));
+        learned.putString("Need",need);
+        learned.putLong("At",now);
+        learned.putLong("Blocked",last.getLong("At"));
+        learned.putBoolean("Path",last.getBoolean("Path"));
+        learned.putLong("Use",at.asLong());
+        learned.putInt("Trials",trials);
+        while(list.size()>=8) list.remove(0);
+        list.add(learned);
+        data.put(RECOVERIES,list);
     }
 
     public static void depart(Mob actor,BlockPos pos,String need) {
@@ -101,7 +186,7 @@ public final class NpcErrand {
         var lanes=LANES.computeIfAbsent(l,k->new LinkedHashMap<>());
         var c=ahead(actor,pos);
         int priority=CARE.equals(need)?2:1;
-        if (c!=null && c.actor.get()!=actor && priority<=c.priority) return;
+        if (c!=null && c.actor.get()!=actor && priority<=c.priority && defer(actor,pos,need)) return;
         if (lanes.size()>=MAX_LEASES) {
             // At most sixteen stale leases inspected on any one request.
             var iter=lanes.values().iterator();
@@ -164,6 +249,7 @@ public final class NpcErrand {
         release(m,at);
         var r=active(m,need);
         if (r==null) return;
+        consolidate(m,need,at,r);
         release(m,BlockPos.of(r.getLong("At")));
         var book=m.getPersistentData().getCompound(KEY);
         book.remove(need);
@@ -183,6 +269,16 @@ public final class NpcErrand {
                 why="，上次在 "+BlockPos.of(f.getLong("At")).toShortString()
                         +(f.getBoolean("Path")?" 走不通":" 没能完成存取");
                 if (f.getLong("Retry")>actor.level().getGameTime()) why+="，先看其他可用仓口";
+            }
+            if (actor.getPersistentData().contains(RECOVERIES)) {
+                for (var raw:actor.getPersistentData().getList(RECOVERIES,10)) {
+                    var record=(CompoundTag)raw;
+                    var alt=BlockPos.of(record.getLong("Use"));
+                    if (recall(actor,key,alt,failed,actor.level().getGameTime())>0) {
+                        why+="，上次绕到 "+alt.toShortString()+" 办成，先核实能否再用";
+                        break;
+                    }
+                }
             }
             return "\n上次未完成的打算　"+intent+"　"+dest.toShortString()+why;
         }

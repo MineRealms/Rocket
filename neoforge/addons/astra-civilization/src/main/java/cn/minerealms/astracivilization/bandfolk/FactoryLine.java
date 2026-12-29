@@ -344,6 +344,7 @@ final class FactoryLine {
         var dst=box(key);
         if (dst==null) return;
         int before=held.getCount();
+        var delivered=held.copyWithCount(1);
         int amount=delivering?Math.min(before,job.getInt("Target")-count(dst,goal)):before;
         for (int i=0;i<dst.getContainerSize() && amount>0;i++) {
             var old=dst.getItem(i);
@@ -357,6 +358,8 @@ final class FactoryLine {
         dst.setChanged();
         if (held.isEmpty()) rows.remove(rows.size()-1); else row.put("Item",held.save(l.registryAccess()));
         pack(rows);
+        if (before>held.getCount() && !row.getBoolean("Shell") && job.getCompound("Lot").contains("SignedObservation")
+                && gt()) SignedProcess.deposited(this,key,delivered,before-held.getCount());
         if (delivering && count(dst,goal)>=job.getInt("Target")) stage("归库");
         else if (before==held.getCount()) why(key+" 已满或有过滤，保留货物");
     }

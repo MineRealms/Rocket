@@ -79,6 +79,36 @@ final class Observed160 {
         t.assertTrue(cn.minerealms.astracivilization.storage.NpcRehearsal.parents(book,note)==2,"solid/fluid link");
         book.add(note);
         t.assertTrue(cn.minerealms.astracivilization.storage.NpcRehearsal.parents(book,note)==0,"spent supply re-used");
+        var observed=note.copy();
+        var tanks=new net.minecraft.nbt.ListTag();
+        tanks.add(new net.minecraft.nbt.CompoundTag());
+        observed.put("BeforeFeed",tanks);
+        var remaining=new net.minecraft.nbt.ListTag();
+        remaining.add(new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,900)
+                .writeToNBT(new net.minecraft.nbt.CompoundTag()));
+        lot.putLong("DebitedMB",1000);
+        t.assertTrue(SignedProcess.reconcile(observed,lot,remaining) && observed.getLong("UsedMB")==100
+                && observed.getLong("InjectedMB")==1000,"Full bucket counted as one cycle's consumption");
+        var used=observed.getCompound("Debit");
+        var fluid=used.getAllKeys().stream().filter(s->s.startsWith("mB/")).findFirst().orElseThrow();
+        t.assertTrue(used.getInt(fluid)==100,"Unspent tank contents charged to the recipe");
+        var next=observed.copy();
+        next.put("BeforeFeed",remaining);
+        next.getCompound("Debit").remove(fluid);
+        lot.putLong("DebitedMB",0);
+        var after=new net.minecraft.nbt.ListTag();
+        after.add(new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,800)
+                .writeToNBT(new net.minecraft.nbt.CompoundTag()));
+        t.assertTrue(SignedProcess.reconcile(next,lot,after) && next.getCompound("Debit").equals(used),
+                "Preloaded tank consumption missed");
+        var invalid=note.copy();
+        invalid.put("BeforeFeed",tanks);
+        t.assertTrue(!SignedProcess.reconcile(invalid,lot,remaining),"Unverified injection accepted");
+        book.remove(book.size()-1);
+        observed.putInt("InputsSeen",2);
+        t.assertTrue(SignedHistory.continuation(book,observed,next,10)<0
+                && SignedHistory.continuation(book,observed,note,10)==0,
+                "Earlier batches rewarded a different material quantity");
         water.putInt("mB",999);
         var mismatch=new net.minecraft.nbt.CompoundTag();
         SignedProcess.manifest(mismatch,lot,"target");

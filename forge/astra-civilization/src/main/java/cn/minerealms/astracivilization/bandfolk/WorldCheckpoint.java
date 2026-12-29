@@ -11,6 +11,18 @@ import org.slf4j.Logger;
 /** One in-flight level.dat per open world. No entity, chunk, registry or WorldData access on the I/O worker. */
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="bandfolk")
 public final class WorldCheckpoint {
+    // Count completed opportunities, not wall ticks. If one tick has no spare
+    // budget the next tick still prepares the skipped dimension. Keep no
+    // references to levels between ticks or across server lifetimes.
+    private static final ThreadLocal<Window> WINDOW=ThreadLocal.withInitial(Window::new);
+    private static final class Window {
+        long cycle=Long.MIN_VALUE;
+        int next;
+        int take(long id) {
+            if (cycle!=id) {cycle=id;next=0;}
+            return next++;
+        }
+    }
     private static final Logger LOG=LogUtils.getLogger();
     private static final ThreadLocal<Sample> ACTIVE=new ThreadLocal<>();
     private static final class Sample {
@@ -46,8 +58,10 @@ public final class WorldCheckpoint {
         // Drain dirty dimension data one loaded dimension at a time in the last
         // few seconds. Vanilla still checks every dirty flag at the real save.
         // Never touch chunks, entities, disabled worlds or save-off servers here.
-        int index=tick%6000-5896;
-        if (index>=0 && index<96 && !server.overworld().noSave && event.haveTime()) {
+        if (tick%6000>=5872 && tick%6000<5992 && !server.overworld().noSave && event.haveTime()) {
+            var window=WINDOW.get();
+            int index=window.take(tick/6000);
+            if (index>=96) return;
             for (var level:server.getAllLevels()) if (index--==0) {
                 if (!level.noSave) {
                     long start=System.nanoTime();
@@ -72,6 +86,7 @@ public final class WorldCheckpoint {
     public static void stopped(net.minecraftforge.event.server.ServerStoppedEvent event) {
         CheckpointFiles.collect(true);
         ACTIVE.remove();
+        WINDOW.remove();
         FRAME.remove();
     }
 

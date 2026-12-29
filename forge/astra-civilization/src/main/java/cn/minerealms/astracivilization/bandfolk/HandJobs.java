@@ -235,6 +235,7 @@ public final class HandJobs {
     private boolean storeAt(ServerLevel level, HandEntity hand, Band band, int slot, BlockPos pos, boolean canWalk) {
         boolean inReach = HandStorage.inReach(level, hand, pos);
         if (!inReach && storageRetries.containsKey(pos)) return false;
+        if (NpcErrand.defer(hand,pos,NpcErrand.STORE)) return false;
         var item = hand.valuables.getItem(slot);
         if ((!inReach && !canWalk) || item.isEmpty() || hand.keepsArrows(item)) return false;
         if (HandEntity.isStreetLitter(item) != HandStorage.streetBin(level, pos)) return false;

@@ -81,8 +81,9 @@ final class FactoryAdvice {
             if (!m.exportItems.isEmpty() || m.isAutoOutputItems()) issues.put("Output","清空产物并关闭自动输出");
             var circuit=m.getCircuitInventory();
             var setting=circuit==null || circuit.getSlots()==0?ItemStack.EMPTY:circuit.getStackInSlot(0);
+            var supply=new FactoryPower(w.l,m,w.team.commander,at->at.closerToCenterThan(w.actor.position(),48));
             stations.add(new FactoryGuide.Station<>(m.getRecipeType(),key+" "+pos.toShortString(),m.getOverclockVoltage(),
-                    m.energyContainer.getEnergyStored(),0,setting,issues));
+                    m.energyContainer.getEnergyStored(),0,setting,issues,supply));
         }
         new FactoryTrace(stock,guide(w.l,stations)).diagnose(w.job,w.goal,w.job.getInt("Target")-w.job.getInt("Count"),
                 left,w.l.getGameTime(),missing);

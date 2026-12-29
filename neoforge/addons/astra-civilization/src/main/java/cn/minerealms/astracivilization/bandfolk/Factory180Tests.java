@@ -1,6 +1,10 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import java.util.UUID;
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.machine.SimpleGeneratorMachine;
+import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
+import com.gregtechceu.gtceu.data.machine.GTMachines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -76,10 +80,38 @@ public final class Factory180Tests {
     }
 
     private static final class Machines {
+        static void checkSupply(GameTestHelper t,BlockPos at,UUID owner) {
+            var level=t.getLevel();
+            var source=at.west();
+            level.setBlockAndUpdate(at,GTMachines.ALLOY_SMELTER[1].defaultBlockState());
+            level.setBlockAndUpdate(source,GTMachines.COMBUSTION[1].defaultBlockState());
+            var machine=(SimpleTieredMachine)MetaMachine.getMachine(level,at);
+            var generator=(SimpleGeneratorMachine)MetaMachine.getMachine(level,source);
+            machine.setFrontFacing(Direction.NORTH);
+            generator.setFrontFacing(Direction.WEST);
+            var reversed=new FactoryPower(level,machine,owner,p->true);
+            t.assertTrue(reversed.apply(32).contains("核对朝向"),"Reversed generator was overlooked");
+            generator.setFrontFacing(Direction.EAST);
+            var supply=new FactoryPower(level,machine,owner,p->true);
+            t.assertTrue(supply.apply(128).contains("低于配方") && supply.apply(32).contains("储能为零"),
+                    "Voltage and empty buffer were conflated");
+            generator.energyContainer.setEnergyStored(128);
+            var charged=new FactoryPower(level,machine,owner,p->true);
+            t.assertTrue(charged.apply(32).contains("有储能") && generator.energyContainer.getEnergyStored()==128
+                    && machine.energyContainer.getEnergyStored()==0,"Power inspection altered the circuit");
+            generator.setOwnerUUID(UUID.randomUUID());
+            String hidden=new FactoryPower(level,machine,owner,p->true).apply(32);
+            t.assertTrue(hidden.contains("未核实") && !hidden.contains(source.toShortString()) && !hidden.contains("有储能"),
+                    "Foreign generator was inspected");
+            level.removeBlock(source,false);
+            level.removeBlock(at,false);
+        }
+
         static void run(GameTestHelper t) {
             var s=new Factory160Tests.Site(t,302);
             var level=s.l;
             var team=s.team;
+            checkSupply(t,s.pad.east(4).south(3),team.commander);
             var box=s.box;
             var sample=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:bronze_ingot")));
             var nugget=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:tin_nugget"));
@@ -106,14 +138,13 @@ public final class Factory180Tests {
                             && hint.contains("/copper_ingot_and_tin_ingot_into_bronze"),
                     "Stocked precursor route was missed "+report+" "+hint+" "+catalogue.options(sample).stream()
                             .map(s0->s0.rule().id()).toList());
-            var machines=new com.gregtechceu.gtceu.api.machine.SimpleTieredMachine[3];
+            var machines=new SimpleTieredMachine[3];
             for (int i=0;i<3;i++) {
                 var pos=s.pad.east(2).south(i-1);
                 var def=i==0?com.gregtechceu.gtceu.data.machine.GTMachines.COMPRESSOR[1]
                         :com.gregtechceu.gtceu.data.machine.GTMachines.ALLOY_SMELTER[1];
                 level.setBlockAndUpdate(pos,def.defaultBlockState());
-                var m=(com.gregtechceu.gtceu.api.machine.SimpleTieredMachine)
-                        com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level,pos);
+                var m=(SimpleTieredMachine)MetaMachine.getMachine(level,pos);
                 String key=i==0?"机器":"机器"+(i+1);
                 CrewOrders.bind(team.workOrder,key,level,pos,Direction.UP);
                 team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
@@ -134,6 +165,7 @@ public final class Factory180Tests {
                 var causes=trace.getCompound("Causes");
                 var lot=j.getCompound("Lot");
                 if (phase[0]==0 && !trace.isEmpty()) {
+                    t.assertTrue(trace.getString("Advice").contains("邻面"),"Factory report missed supply diagnosis "+trace);
                     t.assertTrue(causes.getBoolean("Switch") && causes.getBoolean("Power") && causes.getBoolean("Need")
                             && trace.getString("Advice").contains("×1") && box.countItem(nugget)==8 && box.countItem(Items.COPPER_INGOT)==3
                             && lot.isEmpty(),"Missing independent causes or early withdrawal "+trace);

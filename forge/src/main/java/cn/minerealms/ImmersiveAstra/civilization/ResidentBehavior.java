@@ -1040,6 +1040,7 @@ public final class ResidentBehavior {
             busy = true;
             if (drop != null) NpcLoot.reserve(drop, mob);
             deadline = mob.tickCount + 145;
+            if (box!=null && NpcErrand.defer(mob,box,purpose)) { done=true; return; }
             if (box!=null) NpcErrand.depart(mob,box,purpose);
             if (box != null) learning.depart(box);
             if (route != null && !mob.getNavigation().moveTo(route, .85)) {
@@ -1056,6 +1057,7 @@ public final class ResidentBehavior {
             var level = (ServerLevel) mob.level();
             if (patient != null && aid.select(level, true, this::eligible) != patient) { done = true; return; }
             if (box != null) {
+                if (NpcErrand.defer(mob,box,purpose)) { done=true; return; }
                 if (!reaches(level, box)) {
                     if (!level.hasChunkAt(box)) { done=true; return; }
                     if (progress.repath(level,mob,box,route)) {

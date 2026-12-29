@@ -17,6 +17,39 @@ public final class NpcRehearsal {
     private final ListTag operations=new ListTag();
     private final Set<String> returned=new HashSet<>();
     private int trips;
+    // Record custody changes in order. End-state counts alone cannot tell
+    // whether an intermediate existed before the operation which consumed it.
+    private final ListTag history=new ListTag();
+
+    private void movement(String event,Map<String,Integer> items) {
+        var mark=new CompoundTag();
+        var parts=new CompoundTag();
+        items.forEach(parts::putInt);
+        mark.put(event,parts);
+        history.add(mark);
+    }
+
+    public ListTag journal() { return history.copy(); }
+
+    public boolean replay(ListTag events,String target) {
+        if (!history.isEmpty() || events.isEmpty() || events.size()>LIMIT*3 || events.sizeInBytes()>49152)
+            return reject("历史长度不符");
+        for (int i=0;i<events.size();i++) {
+            var e=events.getCompound(i);
+            String op=e.contains("Take")?"Take":e.contains("Return")?"Return":"Debit";
+            var parts=new HashMap<String,Integer>();
+            var n=e.getCompound(op);
+            for (var key:n.getAllKeys()) parts.put(key,n.getInt(key));
+            boolean ok=switch(op) {
+                case "Take" -> take(parts);
+                case "Return" -> putBack(parts,target);
+                default -> append(e.getString("Key"),e.getString("Recipe"),parts,e.getString("Made"),
+                                  e.getInt("Amount"),e.getLong("Ticks"));
+            };
+            if (!ok || !history.getCompound(i).equals(e)) return reject("无法重建操作顺序");
+        }
+        return true;
+    }
     private String problem="";
 
     public String problem() { return problem; }
@@ -73,6 +106,7 @@ public final class NpcRehearsal {
         if (stock.size()+debit.keySet().stream().filter(k->!stock.containsKey(k)).count()>16+products.size())
             return reject("示范原料过多");
         trips++;
+        movement("Take",debit);
         debit.forEach((key,n)->stock.merge(key,n,Integer::sum));
         return true;
     }
@@ -86,6 +120,7 @@ public final class NpcRehearsal {
             if (stock.getOrDefault(part.getKey(),0)<part.getValue()) return reject("退库物品来源不明");
         credit.forEach((key,n)->stock.compute(key,(k,v)->v-n));
         returned.addAll(credit.keySet());
+        movement("Return",credit);
         return true;
     }
 
@@ -124,6 +159,7 @@ public final class NpcRehearsal {
         if (parents(operations,step)>0) step.putBoolean("Linked",true);
         step.putBoolean("Joined",inputs.size()>1);
         operations.add(step);
+        history.add(step);
         stock.merge(product,quantity,Integer::sum);
         products.add(product);
         return true;

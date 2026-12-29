@@ -75,8 +75,11 @@ final class FactoryAdvice {
             if (p.inputs.isEmpty()) issues.put("Input","重新登记可用输入面");
             if (!p.emptyInput()) issues.put("Feed","核查输入余料");
             if (p.outputOccupied() || p.outputs.isEmpty()) issues.put("Output","核查输出面，腾空产物槽");
+            var supply=p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine m
+                    ?new FactoryPower(w.level,m,w.band.commander,at->at.closerToCenterThan(w.hand.position(),48)
+                        && CrewSpace.mayUse(w.level,at,w.band.commander)):null;
             stations.add(new FactoryGuide.Station<>(p.machine.getRecipeType(),p.key+" "+p.at.toShortString(),p.voltage,
-                    p.energy,FactoryOffice.minimum(w,p,0),p.circuit,issues));
+                    p.energy,FactoryOffice.minimum(w,p,0),p.circuit,issues,supply));
         }
         var raw=stock.stream().map(s->new Stock(s.kind(),s.amount())).toList();
         new FactoryTrace(raw,guide(w.level,stations)).diagnose(w.job,w.product,w.job.getInt("Need"),left,w.now,unknown);

@@ -32,13 +32,12 @@ public final class Checkpoint140Tests {
             data.setDirty();
             data.save(target);
             t.assertTrue(CheckpointFiles.submitted()==1 && !data.isDirty(),"No asynchronous snapshot");
-            // Same-file resubmission before end() must drain the earlier batch.
+            // Re-dirtying the same file must not force disk I/O on the tick thread.
             live.putInt("Count",9);
             data.setDirty();
             data.save(target);
-            t.assertTrue(CheckpointFiles.submitted()==2 &&
-                    NbtIo.readCompressed(target).getCompound("data").getInt("Count")==1,
-                    "Same-file staging reordered earlier save");
+            t.assertTrue(CheckpointFiles.submitted()==2 && !target.exists(),
+                    "Periodic staging blocked on a previous snapshot");
             live.putInt("Count",2);
             CheckpointFiles.end();
             data.setDirty();

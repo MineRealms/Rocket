@@ -12,7 +12,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                         float gratitude, float release, float tremor, int side) {
     public static final NpcNuance STILL = new NpcNuance(0,0,0,0,0,0,0,1);
 
-    static float ease(float age,float start,float end) {
+    public static float ease(float age,float start,float end) {
         float t = Mth.clamp((age - start) / (end - start), 0, 1);
         return t * t * (3 - 2 * t);
     }
@@ -23,6 +23,18 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
 
     static float transition(ResidentPose pose,float partial) {
         return ease(pose.transitionAge()+partial,0,pose.scanning()?4:8);
+    }
+
+    /** The feeling may last for minutes. Its initial display should not hold
+     * the jaw open, eyebrows raised or antennae spread for that whole time. */
+    static float display(String mood,float age) {
+        return switch (mood) {
+            case "LEARNED" -> 1-.86f*ease(age,18,48);
+            case "PRIDE","DELIVERY","JOY","FRIEND" -> 1-.72f*ease(age,27,60);
+            case "RESCUE","AMENDS","KEPT","RELIEVED","COMFORT" -> 1-.67f*ease(age,29,59);
+            case "HURT","WITNESS","HELP" -> 1-.59f*ease(age,26,68);
+            default -> 1;
+        };
     }
 
     /**
@@ -112,7 +124,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
 
     static Motion motion(ResidentPose p, int seed, float partial, float clock,
                          NpcGaze.Voice voice, NpcGaze.Response response, NpcGaze.Regulation regulation,
-                         Attempt attempt) {
+                         Attempt attempt,NpcGaze.Reaction reaction) {
         float dt = p.transitionAge()+partial;
         var last = p.previousGaze();
         if (last!=null && dt==0) return last.motion();
@@ -405,6 +417,14 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             fold = Math.max(fold,.63f*brace);
             open += -.12f*brace+.19f*settle;
         }
+        if (reaction!=NpcGaze.Reaction.STILL) {
+            float hold=reaction.inspect(), back=reaction.retreat();
+            // The head tips only once the eyes have settled on the detail.
+            pitch+=.055f*hold*hold+.078f*back;
+            roll+=side*(.046f*hold-.052f*back);
+            lift+=.14f*back-.11f*reaction.soften();
+            open+=.09f*reaction.soften()-.08f*back;
+        }
         if (last!=null && !p.scanning() && !paired && (p.prior()&(ResidentPose.SCAN<<15))!=0) {
             // Only someone who saw the alarm sees the breath held and released.
             exhale = pulse(dt,5,13,19,34);
@@ -492,8 +512,8 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             gratitude = mood.equals("LOSS") ? .58f : .32f*ease(t,4,14) + .68f*pulse(t,11,23,36,64);
         }
         if (study==0 && wince==0 && resolve==0 && fear==0 && gratitude==0 && release==0) return STILL;
-        float shake = fear==0 ? 0 : fear * Mth.sin(t*(1.19f + ((seed>>>13)&3)*.09f))
-                * pulse((age + ((seed>>>9)&31)) % 43,0,6,16,27);
+        float shake = fear==0 ? 0 : fear * Mth.sin(t*(.75f + ((seed>>>13)&3)*.05f))
+                * pulse(t,2,6,12,25);
         return new NpcNuance(side*study*strength,wince*strength,resolve*strength,fear*strength,
                 gratitude,release*strength,shake*strength,side);
     }

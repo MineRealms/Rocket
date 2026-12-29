@@ -194,6 +194,26 @@ final class IndustrialChecks180 {
                     close(p);
                     String before=tell(p,b,"预览");
                     t.assertTrue(before.startsWith("已核对 4 道"),before);
+                    String held=tell(p,b,"暂存");
+                    t.assertTrue(held.startsWith("已暂存"),held);
+                    var draft=h.getPersistentData().getCompound(ObservedLine.DRAFT).copy();
+                    t.assertTrue(!draft.isEmpty() && draft.contains("Events"),"Missing lesson draft");
+                    var copper=bag.removeItem(3,1);
+                    t.assertTrue(!tell(p,b,"续学").startsWith("已续学"),"Missing matter was accepted");
+                    bag.getItem(3).grow(copper.getCount());
+                    var oldMark=b.workOrder.getCompound("机器").copy();
+                    b.workOrder.remove("机器");
+                    t.assertTrue(!tell(p,b,"续学").startsWith("已续学"),"Revoked station accepted");
+                    b.workOrder.put("机器",oldMark);
+                    var tampered=draft.copy();
+                    tampered.putUUID("Teacher",UUID.randomUUID());
+                    h.getPersistentData().put(ObservedLine.DRAFT,tampered);
+                    t.assertTrue(!tell(p,b,"续学").startsWith("已续学"),"Wrong teacher accepted");
+                    h.getPersistentData().put(ObservedLine.DRAFT,draft);
+                    String resumption=tell(p,b,"续学");
+                    t.assertTrue(resumption.contains("已续学") && resumption.contains("核对 4 道")
+                            && !h.getPersistentData().contains(ObservedLine.DRAFT),resumption);
+                    System.out.println("TEACH200_DRAFT verified=4 missing=true revoked=true foreign=true");
                     machine(p,mill,16);
                     t.assertTrue(mill.importItems.insertItem(0,bag.removeItem(3,3),false).isEmpty()
                             && mill.importItems.insertItem(1,bag.removeItem(4,1),false).isEmpty(),"Alloy inputs rejected");
@@ -211,7 +231,7 @@ final class IndustrialChecks180 {
                     close(p);
                     String answer=tell(p,b,"确认");
                     t.assertTrue(answer.startsWith("已学会") && answer.contains("连做 3 批")
-                            && answer.contains("续看 1 次") && answer.contains("分 2 次交付"),answer);
+                            && answer.contains("续看 2 次") && answer.contains("分 2 次交付"),answer);
                     t.assertTrue(answer.contains("同箱换料 1 次") && answer.contains("纠正误放 1 次")
                             && stock.removeItem(2,1).is(net.minecraft.world.item.Items.FLINT),answer);
                     System.out.println("TEACH190_UNDO wrongSink=true foreignRejected=true swap=true");
@@ -262,10 +282,24 @@ final class IndustrialChecks180 {
         t.assertTrue(lead!=null && zinc!=null && goal!=null,"Missing material roles");
         var branches=new ObservedLine.Pattern(List.of(lead,zinc),goal,List.of("gtceu:lead_ingot","gtceu:zinc_ingot"));
         t.assertTrue(branches.fromBranches(l,b,course,join),"Live parent conversions not recognised");
+        var fixed=WitnessGT.form(item("minecraft:iron_ingot",1),1);
+        var mixed=join.copy();
+        mixed.getCompound("Debit").putInt("minecraft:iron_ingot",1);
+        var three=new ObservedLine.Pattern(List.of(zinc,fixed,lead),goal,
+                List.of("gtceu:zinc_ingot","minecraft:iron_ingot","gtceu:lead_ingot"));
+        t.assertTrue(fixed!=null && three.roles(mixed).size()==2 && three.fromBranches(l,b,course,mixed),
+                "A fixed contributor obscured two real parent conversions");
+        mixed.getCompound("Debit").putInt("minecraft:iron_ingot",2);
+        t.assertTrue(three.roles(mixed).isEmpty(),"A changed fixed ratio was generalized");
+        var ambiguous=join.copy();
+        for (var id:ambiguous.getCompound("Debit").getAllKeys()) ambiguous.getCompound("Debit").putInt(id,1);
+        var equal=new ObservedLine.Pattern(List.of(new ObservedLine.Form(lead.prefix(),lead.material(),1),zinc),
+                goal,branches.itemIds());
+        t.assertTrue(equal.roles(ambiguous).isEmpty(),"Equal ratios were silently assigned to arbitrary branches");
         ObservedLine.result(h,b,"机器",variant,false);
         t.assertTrue(!branches.fromBranches(l,b,course,join)
                 && ObservedLine.preference(h,b,"机器3",variant)<0,"Parent failure ignored or misattributed");
-        System.out.println("RESUME180 steps=5 queued=3 resumed=1 delivered=3+1 parents=2 variant="+variant
+        System.out.println("RESUME180 steps=5 queued=3 resumed=2 delivered=3+1 parents=2 variant="+variant
                 +" missing=blocked lowPower=blocked revoke=blocked");
     }
 }

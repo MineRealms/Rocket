@@ -94,7 +94,47 @@ public final class Factory170Tests {
                         && FactoryScenario.report(j).contains("复查通过") && stock.countItem(Items.SUGAR_CANE)==0
                         && stock.countItem(Items.WATER_BUCKET)==0 && stock.countItem(Items.BUCKET)==1
                         && s.sink.countItem(Items.PAPER)==2 && mb==800,"Bath "+java.util.Arrays.toString(seen)+" "+mb+" "+j);
-                com.mojang.logging.LogUtils.getLogger().info("BAND170_BATH_OK version=neo paper=2 waterLeft={} emptyBucket=1",mb);
+                var history=j.getList("SignedProcesses",10);
+                var first=history.getCompound(0);
+                var second=history.getCompound(1);
+                t.assertTrue(history.size()==2 && first.getInt("Actual")==1 && second.getInt("Actual")==1
+                        && first.getInt("Stored")==1 && second.getInt("Stored")==1
+                        && first.getInt("Inject")==1000 && second.getInt("Inject")==0
+                        && first.getInt("UsedMB")==100 && second.getInt("UsedMB")==100
+                        && first.getInt("AfterMB")==900 && second.getInt("AfterMB")==800
+                        && first.getCompound("Debit").equals(second.getCompound("Debit")),
+                        "Tank refill, actual consumption or delivery was miscounted "+history);
+                var player=new net.neoforged.neoforge.common.util.FakePlayer(level,
+                        new com.mojang.authlib.GameProfile(team.commander,"BathCaptain"));
+                player.moveTo(s.lead.getX(),s.lead.getY(),s.lead.getZ(),0,0);
+                String[] command={"教学","签收"};
+                var station=team.workOrder.getCompound(first.getString("Key"));
+                station.putUUID("Issuer",java.util.UUID.randomUUID());
+                t.assertTrue(!FieldTeaching.command(player,team,command).startsWith("已学会")
+                        && !s.lead.getPersistentData().contains(SignedProcess.SKILL),"Revoked registration taught a lesson");
+                station.putUUID("Issuer",team.commander);
+                String lesson=FieldTeaching.command(player,team,command);
+                t.assertTrue(lesson.startsWith("已学会") && lesson.contains("实耗 100 mB")
+                        && !FieldTeaching.command(player,team,command).startsWith("已学会"),"Signed receipt reused "+lesson);
+                var key=first.getString("Key");
+                var source=key.equals("机器")?one:two;
+                var other=source==one?two:one;
+                var destination=source==one?"机器2":"机器";
+                var recipe=FactoryGT.production(level,source,new ItemStack(Items.PAPER),null).stream()
+                        .filter(r->r.id().equals(first.getString("Recipe"))).findFirst().orElseThrow();
+                var next=j.copy();
+                next.putUUID("Id",java.util.UUID.randomUUID());
+                next.putBoolean("Active",true);
+                next.remove("SignedProcesses");
+                var work=new FactoryLine(level,s.lead,team,next);
+                var empty=new net.minecraft.nbt.ListTag();
+                double exact=SignedProcess.cost(work,key,source,recipe,empty,net.neoforged.neoforge.fluids.FluidStack.EMPTY);
+                double transfer=SignedProcess.cost(work,destination,other,recipe,empty,net.neoforged.neoforge.fluids.FluidStack.EMPTY);
+                t.assertTrue(exact<transfer && transfer<0,"Missing weaker transfer "+exact+" "+transfer);
+                team.workOrder.getCompound(destination).putUUID("Issuer",java.util.UUID.randomUUID());
+                t.assertTrue(SignedProcess.cost(work,destination,other,recipe,empty,net.neoforged.neoforge.fluids.FluidStack.EMPTY)==0,
+                        "Transferred to a revoked machine");
+                com.mojang.logging.LogUtils.getLogger().info("BAND170_BATH_OK version=neo paper=2 waterLeft={} emptyBucket=1 signed=2",mb);
                 s.done();
             });
         }

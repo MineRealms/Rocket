@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcActing;
+import static cn.minerealms.ImmersiveAstra.storage.NpcNuance.ease;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.function.Function;
@@ -176,6 +177,9 @@ public final class AlienFace {
         if (!machine && !talking) speaking = Math.max(speaking,.6f*gaze.jaw());
         var response = gaze.response();
         var composure = gaze.regulation();
+        var reaction = gaze.reaction();
+        wide = Mth.clamp(wide+.56f*reaction.surprise()-.31f*reaction.inspect(),0,1);
+        pinch = Mth.clamp(pinch+.24f*reaction.inspect()+.22f*reaction.retreat(),0,1);
         if (!machine) {
             // The corners recover sooner than the inner lids. Paired appendages
             // keep the tiny one-sided recoil even on a sealed visor.
@@ -184,6 +188,9 @@ public final class AlienFace {
             worry = Math.max(worry,.58f*composure.slip());
             soft = Math.max(soft,.63f*composure.settle());
             soft = Math.max(soft,.65f*response.cheek());
+            soft = Math.max(soft,.62f*reaction.soften());
+            joy = Math.max(joy,.47f*reaction.soften())*(1-.68f*reaction.retreat());
+            worry = Math.max(worry,.49f*reaction.retreat());
             worry = Math.max(worry,.47f*response.press());
             pinch = Mth.clamp(pinch+.22f*response.press()-.13f*response.inhale(),0,1);
         }
@@ -198,6 +205,7 @@ public final class AlienFace {
             // before transmitting. The housing never takes an organic breath.
             alert = Math.max(alert,Math.max(load*read,.86f*response.nod()));
             alert = Math.max(alert,.79f*composure.slip());
+            alert = Math.max(alert,reaction.inspect());
             pinch = Mth.lerp(composure.mask(),pinch,.19f) + .32f*composure.brace() - .25f*composure.settle();
             // The focus motor briefly narrows, then opens when the alarm clears.
             pinch = Mth.clamp(pinch - .61f*motion.open() - .15f*motion.exhale()
@@ -308,13 +316,16 @@ public final class AlienFace {
             case MEDUSAN -> {
                 pair(2, .94f, 4.2f, 1.9f, 1.5f);
                 mouth(2.19f, 4, 1.7f, .38f, true);
-                if (near() && closed < .5f) {
+                if (near() && closed < 1) {
                     // The near cheek lights first while listening, then both
                     // contract with the bell before a reply.
-                    float glow = .68f + .3f * joy - .38f * droop + .28f*acknowledge();
+                    var reaction=frame.attention().reaction();
+                    float glow = .68f + .3f * joy - .38f * droop + .28f*acknowledge()
+                            +.28f*reaction.surprise()-.31f*reaction.inspect();
                     for (int s=-1;s<=1;s+=2) {
                         float shade = Mth.clamp(glow+s*.21f*orient()-.33f*intake(),.18f,1);
-                        pixel(s*3.38f,1.6f,4,.54f+.22f*acknowledge(),.39f+.24f*intake(),shade);
+                        pixel(s*3.38f,1.6f,4,.54f+.22f*acknowledge(),
+                                (.39f+.24f*intake()+.21f*reaction.soften())*(1-closed),shade);
                     }
                 }
             }
@@ -361,7 +372,7 @@ public final class AlienFace {
         base(0, -2.25f, 4, 4, 1);
         float tilt = .52f * (worry - wrath) + .17f * joy;
         float brow = cy - 1.38f - .14f * wide + .36f * (wrath + pinch) + .3f * droop;
-        if (closed == 1) brow += .3f;
+        brow += .3f*closed;
         for (int side = -1; side <= 1; side += 2) {
             float cx = side * 1.9f;
             float closure = frame.eyeBlink(side);
@@ -374,16 +385,17 @@ public final class AlienFace {
             float browY = brow + side * .39f * skew - .38f*frame.attention().brow(side) + .15f*closure;
             pixel(cx - side * segment * .5f, browY - tilt * .5f, 4, segment, thickness, .32f);
             pixel(cx + side * segment * .5f, browY + tilt * .5f, 4, segment, thickness, .32f);
-            if (lid < .2f || frame.laugh() > .65f) {
-                arc(cx, y, 4, 2, .16f, joy > .65f ? .39f : -.14f);
-                continue;
-            }
+            float open=ease(lid,.07f,.35f);
+            if (open<1) arc(cx, y, 4, 2, .16f, (.53f*joy-.14f)*(1-open));
+            if (open==0) continue;
             float h = .22f + lid * 1.4f;
-            pixel(cx, y, 4, 2.08f, h, 1);
+            pixel(cx, y, 4.02f, 2.08f, h*open, 1);
             float irisX = cx + .44f * frame.eyeX(side) - side * .06f;
             float irisY = y + .15f * lid * dy;
-            pixel(irisX, irisY, 4.04f, 1.07f, .78f * h, .12f);
-            if (near() && lid > .5f) pixel(irisX - .28f, irisY - .18f, 4.08f, .43f, .42f, 1);
+            float pupil=1.07f-.23f*frame.attention().reaction().surprise();
+            pixel(irisX, irisY, 4.04f, pupil, .78f * h*open, .12f);
+            if (near() && lid>.42f)
+                pixel(irisX-.28f,irisY-.18f,4.08f,.43f,.42f*ease(lid,.42f,.68f),1);
         }
         mouth(-2.12f, 4, 4.1f, .45f, true);
     }
@@ -443,6 +455,8 @@ public final class AlienFace {
             float lock = side==0 ? 1 : 1 - .36f*alert*(1+side*dx);
             lock *= 1 - .49f*frame.attention().convergence()*Math.abs(side);
             lock = Mth.clamp(lock+.18f*intake()-.36f*acknowledge()*Math.abs(side),.1f,1);
+            var reaction=frame.attention().reaction();
+            lock=Mth.clamp(lock+.27f*reaction.soften()-.29f*reaction.inspect()*Math.abs(side),.1f,1);
             float aperture = h * Mth.clamp(lid*lock+.14f*speaking,side==0 && closed<1 ? .45f : .12f,1.15f);
             pixel(x,y,z,w,aperture,.55f+.38f*lock);
             if (aperture>.38f) {
@@ -451,30 +465,39 @@ public final class AlienFace {
             }
             return;
         }
-        if (lid < .2f || frame.laugh() > .62f) {
-            arc(x, y, z, w, .56f + .44f * joy - .23f * closure, joy > .45f ? .34f : -.12f);
+        float open=ease(lid,.07f,.36f);
+        if (open==0) {
+            arc(x, y, z, w, .56f + .44f * joy - .23f * closure, .46f*joy-.12f);
             return;
         }
-        float height = h * lid;
-        float brightness = 1 - .27f * droop - .15f * bashful;
+        float height = Mth.lerp(open,.38f,h*lid);
+        float brightness = Mth.lerp(open,.56f+.44f*joy-.23f*closure,1-.27f*droop-.15f*bashful);
         // Inner and outer halves shear in opposite directions. The lit
         // aperture pinches at the bridge in anger, lifts there with concern.
-        if (side == 0) pixel(x, y, z, w, height, brightness);
-        else {
-            pixel(x - side * w * .25f, y - lift * .5f, z, w * .5f, height, brightness);
-            pixel(x + side * w * .25f, y + lift * .5f, z, w * .5f, height, brightness * .84f);
+        float bend=(.46f*joy-.12f)*(1-open);
+        // Fold each half into the closed arc as it narrows. Leave no exposed
+        // atlas pixels or suddenly displaced iris at the blink threshold.
+        for (int s=-1;s<=1;s+=2) {
+            float offset=s*side*lift*.5f*open;
+            float shade=brightness*(s==side ? 1-.16f*open : 1);
+            if (open==1) pixel(x+s*w*.25f,y+offset,z,w*.5f,height,shade);
+            else {
+                pixel(x+s*w*.1375f,y+offset,z,w*.275f,height,shade);
+                pixel(x+s*w*.3875f,y+offset+bend,z,w*.225f,height,shade);
+            }
         }
         if (height > .52f) {
             float irisX = x + w * .21f * frame.eyeX(side) - side * w * .09f;
             float irisY = y + .14f*height*dy;
-            pixel(irisX, irisY, z + .04f, w * (.36f - .1f * wide), height * .63f, .16f);
-            if (near() && height > 1) pixel(irisX - .14f, irisY - .19f, z + .08f, .29f, .32f, 1);
+            pixel(irisX, irisY, z + .04f, w * (.36f - .1f * wide), height * .63f*ease(height,.52f,.74f), .16f);
+            if (near() && height>.84f)
+                pixel(irisX-.14f,irisY-.19f,z+.08f,.29f,.32f*ease(height,.84f,1.15f),1);
         }
     }
 
     private void mouth(float y, float z, float width, float stroke, boolean dark) {
         var n = frame.nuance();
-        float press=frame.attention().response().press();
+        float press=Math.max(frame.attention().response().press(),.77f*frame.attention().reaction().retreat());
         float open = frame.pose().inConversation() || frame.pose().speaking() ? speaking
                 : Math.max(.78f * wide * (1-.64f*n.resolve()), speaking);
         stroke *= 1-.3f*press*(1-open);
@@ -504,7 +527,9 @@ public final class AlienFace {
     private void scanner(float y, float z, float w, float h) {
         base(0, y, z, w, h);
         float shutter = machine ? closed : frame.eyeBlink(0);
-        float aperture = (1 - shutter) * (1 - .45f * droop - .65f * pinch - .4f * wrath + .15f * wide);
+        var reaction=frame.attention().reaction();
+        float aperture = (1 - shutter) * Mth.clamp(1 - .45f * droop - .65f * pinch - .4f * wrath
+                + .15f * wide + .19f*reaction.surprise() - .24f*reaction.inspect(),0,1.22f);
         float gy = y + dy * h * .12f;
         float cx = dx * w * .26f;
         float bright = .24f + aperture * .54f + .12f * speaking + .22f*acknowledge() - .14f*intake();
@@ -516,12 +541,13 @@ public final class AlienFace {
             pixel(side * w * .13f, line - angle * .5f, z, .26f * w, band, light);
             pixel(side * w * .34f, line + angle * .5f, z, .16f * w, band, light);
         }
-        if (aperture < .1f) return;
+        if (aperture<=0) return;
         if (machine) {
             // A narrow rangefinder on alert, a wider, stable band after a
             // successful check. Retain its own lens rather than drawing eyes.
             float width = w*Mth.clamp(.23f - .09f*alert + .13f*frame.nuance().release()
                     + .095f*frame.attention().motion().exhale() + .09f*accent() + .15f*intake() - .1f*acknowledge()
+                    + .09f*reaction.surprise() + .08f*reaction.soften()
                     - .14f*frame.attention().convergence() + .055f*frame.attention().warmth(),.07f,.46f);
             float height = h*.76f*aperture;
             pixel(cx,gy,z+.04f,width,height,.96f);
@@ -532,12 +558,13 @@ public final class AlienFace {
             }
             return;
         }
-        if (joy > .55f) {
-            arc(cx, gy - .12f, z + .04f, w * .38f, 1, h * .22f);
-            return;
-        }
-        pixel(cx, gy, z + .04f, w * .26f, h * .81f * aperture, .97f);
-        pixel(cx + dx * .13f, gy, z + .08f, w * .105f, h * .59f * aperture, .16f);
+        float curve=ease(joy,.32f,.74f);
+        float span=w*(.26f+.12f*curve);
+        float thickness=Mth.lerp(curve,h*.81f,.38f)*aperture;
+        pixel(cx,gy-.12f*curve,z+.04f,span*.55f,thickness,.97f);
+        for (int s=-1;s<=1;s+=2)
+            pixel(cx+s*span*.3875f,gy+(h*.22f-.12f)*curve,z+.04f,span*.225f,thickness,.97f);
+        if (curve<1) pixel(cx+dx*.13f,gy,z+.08f,w*.105f,h*.59f*aperture*(1-curve),.16f);
     }
 
     private void speaker(float y, float z) {

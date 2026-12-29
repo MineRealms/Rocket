@@ -74,7 +74,7 @@ public final class FieldTeaching {
 
     private String preview() { return observed!=null?observed.preview():flow.preview(); }
 
-    private static final String HELP="手持成品样品，教学 流程 [机器]，教学 连续 机器 机器2，或 教学 推断 机器2 机器。多原料、分支加工请用 教学 观察，允许分次取料、同箱退旧取新、误放中间件后 30 秒内原数取回和空看登记机箱，同机可连做，等出料后取净再换机，中断可在原机续看，少交可回原箱补齐，最多64批。仓库取料、机器加工取件、交付箱放货，再 教学 预览 和 教学 确认。主办在六格内见证，十五分钟内完成";
+    private static final String HELP="手持成品样品，教学 流程 [机器]，教学 连续 机器 机器2，或 教学 推断 机器2 机器。多原料、分支加工请用 教学 观察，允许分次取料、同箱退旧取新、误放中间件后 30 秒内原数取回和空看登记机箱，同机可连做，等出料后取净再换机，中断可在原机续看，少交可回原箱补齐，最多64批。关机台界面、取净成品后可用 教学 暂存，两天内手持原样品用 教学 续学。仓库取料、机器加工取件、交付箱放货，再 教学 预览 和 教学 确认。主办在六格内见证，十五分钟内完成。工厂订单实际入库后用 教学 签收";
 
     public static String command(ServerPlayer p,Band b,String[] words) {
         String mode=words.length>1?words[1]:"";
@@ -85,18 +85,36 @@ public final class FieldTeaching {
         var book=b.workOrder;
         if (!book.hasUUID("First") || !(p.serverLevel().getEntity(book.getUUID("First")) instanceof HandEntity h)
                 || !b.commander.equals(h.commander())) return "先指定在场的已雇佣主办";
+        if (mode.equals("签收")) return SignedProcess.confirm(p,b,h);
         if (mode.equals("技能") || mode.equals("复盘")) {
             var result=new StringBuilder("已核实的工序");
             for (var raw:h.getPersistentData().getList(SKILLS,10)) {
                 var lesson=(CompoundTag)raw;
                 if (ProductionLesson.intact(p.serverLevel(),h,b,lesson)) result.append("\n").append(lesson.getString("Path"));
             }
-            return result+ObservedLine.summary(h,b);
+            return result+ObservedLine.summary(h,b)+SignedProcess.summary(h,b);
+        }
+        if (mode.equals("暂存") || mode.equals("续学")) {
+            var current=watching.get(p);
+            if (mode.equals("暂存")) {
+                if (current==null || current.observed==null || current.witness(p)!=h || !current.observed.pause(p,b,h))
+                    return "须在观察中完成至少一道加工，取净关机台界面，交货前暂存。核对授权与其他示范者的草稿";
+                watching.remove(p);
+                return "已暂存，保留物品，两游戏日内手持样品用 教学 续学";
+            }
+            if (current!=null) return "请先结束当前示范";
+            var back=new FieldTeaching(p,b,h);
+            if (back.witness(p)!=h || (back.observed=ObservedLine.resume(p,b,h))==null)
+                return "未能续学。请核对原主办、样品、背包、工位、电路、时限和授权";
+            watching.put(p,back);
+            return "已续学。"+back.observed.preview();
         }
         if (mode.equals("清除工艺")) {
             watching.remove(p);
             h.getPersistentData().remove(SKILLS);
+            h.getPersistentData().remove(SignedProcess.SKILL);
             h.getPersistentData().remove(ObservedLine.KEY);
+            h.getPersistentData().remove(ObservedLine.DRAFT);
             return "已清除个人工艺示范";
         }
         if (mode.equals("预览") || mode.equals("确认")) {

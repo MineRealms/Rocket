@@ -312,14 +312,25 @@ final class ProcessPlanner {
         if (!liquids(p,r,rows,free,reagents)) return null;
         var missing=new ArrayList<Shortfall>();
         double scarcity=0;
+        int[][] planned=null;
+        if (ingredients.size()>1 && ingredients.size()<=7 && free.length<=128) {
+            var sizes=ingredients.stream().mapToInt(i->i instanceof SizedIngredient s?s.getAmount():1).toArray();
+            planned=FactoryTrace.Allocation.tryPlan(free,sizes,(role,i)->{
+                var item=stock.get(i).kind();
+                return ingredients.get(role).test(item.copyWithCount(sizes[role])) && p.itemDock(item.copyWithCount(1))!=null;
+            });
+        }
+        int role=-1;
         for (var ingredient:ingredients) {
+            role++;
             int need=ingredient instanceof SizedIngredient s?s.getAmount():1;
             if (need<=0 || need>64) return null;
             int remaining=need;
             for (int i=0;i<free.length && remaining>0;i++) {
                 var src=stock.get(i);
                 if (free[i]<=0 || !ingredient.test(src.kind().copyWithCount(need))) continue;
-                int n=Math.min(free[i],remaining);
+                int n=planned==null?Math.min(free[i],remaining):planned[role][i];
+                if (n==0) continue;
                 if (p.itemDock(src.kind().copyWithCount(n))==null) {
                     faults.add(p.key+" 有实物但输入仓拒收 "+src.kind().getHoverName().getString());
                     continue;
@@ -340,6 +351,7 @@ final class ProcessPlanner {
         if (learned==0) learned=ShopWitness.preference(w,p,r.id.toString());
         if (learned<0 && missing.isEmpty() && reagents.isEmpty() && w.job.contains("LastLesson"))
             learned+=MethodTrial.sequence(w,p,r.id.toString(),rows);
+        learned+=SignedProcess.continuation(w,p,r.id.toString(),rows);
         String layout=p.machine.getRecipeType()+"/"+p.voltage+"/"+eu+"/"+p.inputs.size()+"/"+p.outputs.size()+"/"+p.sources.size()+"/"+p.drains.size()
                 +"/"+r.getInputContents(ITEM).size()+"/"+r.getInputContents(FLUID).size()+"/"+fluid+"/"+p.circuit.getDamageValue()
                 +"/"+(p.circuit.hasTag()?p.circuit.getTag().hashCode():0);

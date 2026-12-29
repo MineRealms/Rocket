@@ -54,6 +54,7 @@ final class FactoryTrace {
         final List<String> chain=new ArrayList<>();
         final Map<String,String> faults=new LinkedHashMap<>();
         int runs,used;
+        boolean verifiedMix;
         String origin;
         boolean grounded() {
             return used>0 && faults.keySet().stream().noneMatch(k->k.startsWith("Need/") || k.startsWith("Build/"));
@@ -68,6 +69,7 @@ final class FactoryTrace {
             System.arraycopy(child.free,0,free,0,free.length);
             for (var step:child.chain) if (chain.size()<MAX_STEPS) chain.add(step);
             child.faults.forEach(faults::putIfAbsent);
+            verifiedMix|=child.verifiedMix;
             used+=child.used;
             score+=child.score;
             runs+=child.runs;
@@ -129,6 +131,68 @@ final class FactoryTrace {
         return sorted;
     }
 
+    /**
+     * Dry run of a capacitated matching problem. The recipe's original order
+     * is retained in the answer because the physical ports check it again.
+     * Augment only on shortages. A visit limit discards the entire speculative
+     * assignment and lets the old conservative planner handle this recipe.
+     */
+    static final class Allocation {
+        @FunctionalInterface interface Accept { boolean test(int role,int slot); }
+        private final int[] free;
+        private final int[][] taken;
+        private final BitSet[] choices;
+        private int budget=4096;
+        private Allocation(int[] pool,int[] wanted,Accept accepts) {
+            free=pool.clone();
+            taken=new int[wanted.length][pool.length];
+            choices=new BitSet[wanted.length];
+            for (int r=0;r<wanted.length;r++) {
+                choices[r]=new BitSet();
+                for(int s=0;s<pool.length;s++) if (free[s]>0 && accepts.test(r,s)) choices[r].set(s);
+            }
+        }
+        static int[][] tryPlan(int[] pool,int[] wanted,Accept accepts) {
+            if (wanted.length<2 || wanted.length>7 || pool.length<2 || pool.length>128) return null;
+            for (int n:wanted) if (n<=0 || n>16777216) return null;
+            var a=new Allocation(pool,wanted,accepts);
+            for (int r=0;r<wanted.length;r++) {
+                int n=wanted[r];
+                while (n>0) {
+                    int moved=a.move(r,n,0);
+                    if (a.budget<=0 || moved==0) return null;
+                    n-=moved;
+                }
+            }
+            return a.taken;
+        }
+        private int move(int role,int request,int seen) {
+            if ((seen&(1<<role))!=0 || --budget<=0) return 0;
+            var allowed=choices[role];
+            for (int i=allowed.nextSetBit(0);i>=0;i=allowed.nextSetBit(i+1)) {
+                if (--budget<=0) return 0;
+                if (free[i]<=0) continue;
+                int n=Math.min(free[i],request);
+                taken[role][i]+=n;
+                free[i]-=n;
+                return n;
+            }
+            for (int i=allowed.nextSetBit(0);i>=0;i=allowed.nextSetBit(i+1)) {
+                for (int r=0;r<taken.length;r++) {
+                    if (--budget<=0) return 0;
+                    if (r==role || taken[r][i]<=0) continue;
+                    int n=move(r,Math.min(taken[r][i],request),seen|(1<<role));
+                    if (n>0) {
+                        taken[r][i]-=n;
+                        taken[role][i]+=n;
+                        return n;
+                    }
+                }
+            }
+            return 0;
+        }
+    }
+
     private Route trace(ItemStack target,int quantity,int[] source,Set<Item> path) {
         if (target.isEmpty() || quantity<1 || quantity>262144 || path.contains(target.getItem())) return null;
         if (path.size()>=6 || remaining--<=0) {limited=true;return null;}
@@ -147,12 +211,17 @@ final class FactoryTrace {
                 route.score+=fault.getKey().equals("Build")?25:5;
             }
             boolean invalid=false;
+            var assignment=r.inputs.size()>1 ? Allocation.tryPlan(source,r.inputs.stream()
+                    .mapToInt(in->in.count*runs).toArray(),(role,slot)->matches(r.inputs.get(role),slot)):null;
+            if (assignment!=null) route.verifiedMix=true;
+            int role=-1;
             for (var input:r.inputs) {
+                role++;
                 if (input.count<1 || input.count>64) {invalid=true;break;}
                 int need=input.count*runs;
                 for (int i=0;i<route.free.length && need>0;i++) {
                     if (route.free[i]<=0 || !matches(input,i)) continue;
-                    int take=Math.min(need,route.free[i]);
+                    int take=assignment!=null?assignment[role][i]:Math.min(need,route.free[i]);
                     route.free[i]-=take;
                     need-=take;
                     route.used+=take;
@@ -228,9 +297,11 @@ final class FactoryTrace {
         }
         trace.remove("Fallback");
         trace.remove("Compared");
+        trace.remove("Investigation");
         if (route!=null && unknown.isEmpty()) {
             contrast(trace,route,left);
             trace.putInt("Compared",proposals.size());
+            investigate(trace,route,now);
         }
         var causes=new CompoundTag();
         StringJoiner steps=new StringJoiner("；");
@@ -261,6 +332,49 @@ final class FactoryTrace {
         trace.putLong("ReadAt",now);
         trace.putString("Advice",shorten(steps.toString(),640));
         if (!trace.contains("First")) trace.putString("First",trace.getString("Advice"));
+    }
+
+    // Separate concurrent failures. A cause disappearing from one site
+    // cannot be credited as a repair on another site or a changed recipe.
+    private static void investigate(CompoundTag trace,Route route,long now) {
+        var stages=new LinkedHashSet<String>();
+        var facts=new CompoundTag();
+        String first="";
+        int best=Integer.MAX_VALUE;
+        for (var fault:route.faults.entrySet()) {
+            String key=fault.getKey();
+            int split=key.indexOf('/');
+            String type=key.substring(0,split);
+            int priority=switch(type) {
+                case "Build","Voltage","Input","Fixed" -> 1;
+                case "Busy","Feed","Output" -> 2;
+                case "Switch" -> 3;
+                case "Power" -> 4;
+                default -> 5;
+            };
+            if (best>priority) {best=priority;first=fault.getValue();}
+            if (facts.size()<16) facts.putString(shorten(key,192),shorten(fault.getValue(),140));
+            if (type.equals("Power")) stages.add(key.substring(split+1));
+        }
+        var previous=trace.getCompound("Evidence");
+        String reason=route.verifiedMix?"已试算各输入的独立份额。":"";
+        if (!first.isEmpty()) reason+="先查 "+first+"。";
+        if (stages.size()>1) reason+=stages.size()+" 处储能不足，先核对共用供电，再逐台复测，未证实为同一故障。";
+        else if (stages.size()==1) reason+="按输入面、供电线路、电源和燃料顺序检查。";
+        if (route.origin!=null && route.origin.equals(trace.getString("LastOption"))
+                && trace.contains("Measured") && now>=trace.getLong("Measured") && now-trace.getLong("Measured")<1200) {
+            var gone=previous.getAllKeys().stream().filter(k->!facts.contains(k)).toList();
+            if (!gone.isEmpty() && !facts.isEmpty() && !limitedFacts(previous,facts))
+                reason+="上次的“"+previous.getString(gone.get(0))+"”本次未出现，仍须核对其他条件和成品。";
+        }
+        if (route.origin!=null) trace.putString("LastOption",route.origin);
+        trace.put("Evidence",facts);
+        trace.putLong("Measured",now);
+        if (!reason.isEmpty()) trace.putString("Investigation",shorten(reason,360));
+    }
+
+    private static boolean limitedFacts(CompoundTag a,CompoundTag b) {
+        return a.size()>=16 || b.size()>=16;
     }
 
     private static String shorten(String s,int limit) {
@@ -350,6 +464,8 @@ final class FactoryTrace {
         if (!trace.isEmpty()) {
             if (!trace.getString("Route").isBlank()) text.add("倒查路线 "+trace.getString("Route"));
             if (!trace.getString("First").equals(trace.getString("Advice"))) text.add("首次排查 "+trace.getString("First"));
+            if (!trace.contains("Resume") && job.getBoolean("Active") && trace.contains("Investigation"))
+                text.add("逐项复查 "+trace.getString("Investigation"));
             if (!trace.contains("Resume") && job.getBoolean("Active") && trace.contains("Fallback"))
                 text.add("备选（未领料） "+trace.getString("Fallback"));
             if (trace.contains("Resume")) {

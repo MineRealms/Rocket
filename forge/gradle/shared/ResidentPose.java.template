@@ -46,6 +46,12 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     static final int TURN_TICKS=31;
     public boolean grieving() { return (cues & GRIEF)!=0; }
     public boolean grateful() { return (cues & WARMTH)!=0; }
+    /** During an exchange a previous visitor's warmth cannot identify the
+     * current speaker. The underlying mood and its clock are untouched. */
+    static int addressed(int cues,boolean familiar) {
+        if ((cues&SCAN)!=0) return cues;
+        return familiar?cues|WARMTH:cues&~WARMTH;
+    }
     public boolean tense() { return (cues & TENSE)!=0; }
     public boolean scanning() { return (cues & SCAN)!=0; }
     public boolean thinking() { return (cues & THINK)!=0; }
@@ -61,6 +67,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public boolean regrouping() { return doubtful() && (cues & PERSIST)!=0 && workingThrough(); }
     public boolean acceptingSupport() { return (cues & ACKNOWLEDGE)!=0 && regrouping(); }
     boolean wasRegrouping() { return (effort(prior)&PERSIST)!=0; }
+    boolean wasRetry() { return (effort(prior)&WORK)!=0 && priorMood().equals("PRIDE"); }
     /** The second speaker keeps this role throughout the exchange, including their listening turn. */
     public boolean respondent() { return inConversation() && (cues&ANSWER)!=0; }
     public boolean listening() { return inConversation() && !speaking; }
@@ -418,6 +425,10 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         int cues=NpcExpression.cues(self,s,book,now,mood,style);
         int turn="TURN".equals(s.visibleGesture)?NpcConversation.turn(s,now):0;
         int motion=motionAge(self,s);
+        if (turn!=0) {
+            cues=addressed(cues,(turn&WARMTH)!=0);
+            turn&=~WARMTH;
+        } else if (s.voiced && motion<36) cues=NpcConversation.replyCues(s,cues);
         if (motion<36 && (self.isSleeping() || (mood.equals("FEAR") || mood.equals("ANGER"))
                 && !s.visibleGesture.equals("FLINCH") && !s.visibleGesture.equals("POINT"))) {
             // Drop a stale greeting even if the actor recovers before its nominal end.

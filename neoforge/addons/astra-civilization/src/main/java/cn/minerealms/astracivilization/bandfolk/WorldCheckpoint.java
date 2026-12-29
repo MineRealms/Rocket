@@ -15,13 +15,26 @@ import net.minecraft.world.level.storage.LevelStorageSource;
 
 /** NeoForge already queues SavedData. Defer only compression and replacement of a frozen level.dat. */
 public final class WorldCheckpoint {
+    // Count completed opportunities, not wall ticks. If one tick has no spare
+    // budget the next tick still prepares the skipped dimension. Keep no
+    // references to levels between ticks or across server lifetimes.
+    private static final ThreadLocal<Window> WINDOW=ThreadLocal.withInitial(Window::new);
+    private static final class Window {
+        long cycle=Long.MIN_VALUE;
+        int next;
+        int take(long id) {
+            if (cycle!=id) {cycle=id;next=0;}
+            return next++;
+        }
+    }
     private static final ThreadLocal<Path> AUTO=new ThreadLocal<>();
     private CompletableFuture<Void> writing;
 
     public static void prepare(MinecraftServer server,int remaining,BooleanSupplier spare) {
-        if (remaining<10 || remaining>105 || Boolean.getBoolean("bandfolk.syncLevelSave")
+        if (remaining<10 || remaining>129 || Boolean.getBoolean("bandfolk.syncLevelSave")
                 || server.overworld().noSave || !spare.getAsBoolean()) return;
-        int index=105-remaining;
+        int index=WINDOW.get().take(server.getTickCount()+(long)remaining);
+        if (index>=96) return;
         for (var level:server.getAllLevels()) if (index--==0) {
             if (!level.noSave) level.getDataStorage().save();
             break;
@@ -33,7 +46,7 @@ public final class WorldCheckpoint {
             AUTO.set(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize());
     }
 
-    public static void end() { AUTO.remove(); }
+    public static void end() { AUTO.remove(); WINDOW.remove(); }
 
     public synchronized void await() {
         if (writing!=null) {

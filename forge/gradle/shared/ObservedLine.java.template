@@ -91,6 +91,87 @@ final class ObservedLine {
         return study;
     }
 
+    static final String DRAFT="BandfolkPausedDemonstration";
+
+    private static CompoundTag holdings(Map<String,Integer> counts) {
+        var inventory=new CompoundTag();
+        counts.forEach(inventory::putInt);
+        return inventory;
+    }
+
+    // A draft cannot teach anything on its own. Resume only between closed
+    // workstations, before delivery. Never serialize a menu, machine or stack.
+    boolean pause(ServerPlayer p,Band b,HandEntity h) {
+        if (teacher.get()!=p || h==null || !worker.equals(h.getUUID()) || !problem.isEmpty()
+                || delivered!=0 || proof!=null || graph.size()==0 || menu!=-1 || undo!=null
+                || paused!=null || active!=null || !recipe.isEmpty() || !custody(p)
+                || p.containerMenu!=p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()
+                || !sites(p.serverLevel(),b)) return false;
+        var data=h.getPersistentData();
+        var saved=data.getCompound(DRAFT);
+        long now=p.level().getGameTime();
+        if (saved.hasUUID("Teacher") && !saved.getUUID("Teacher").equals(p.getUUID())
+                && b.canManage(saved.getUUID("Teacher")) && now>=saved.getLong("At") && now-saved.getLong("At")<48000)
+            return false;
+        var draft=new CompoundTag();
+        draft.putUUID("Teacher",p.getUUID());
+        draft.putUUID("Worker",worker);
+        draft.putUUID("Team",team);
+        draft.putString("Target",target);
+        draft.putString("World",p.level().dimension().location().toString());
+        draft.putLong("At",now);
+        draft.put("Inventory",holdings(counts(p.getInventory())));
+        draft.put("Stations",stations.copy());
+        draft.put("Settings",settings.copy());
+        draft.put("Events",graph.journal());
+        draft.putInt("Corrections",corrections);
+        draft.putInt("Exchanges",exchanges);
+        draft.putInt("Inspections",inspections);
+        draft.putInt("Interruptions",interruptions);
+        if (draft.sizeInBytes()>65536 || draft.getList("Events",10).sizeInBytes()>49152
+                || draft.getList("Events",10).size()>NpcRehearsal.LIMIT*3) return false;
+        data.put(DRAFT,draft);
+        return true;
+    }
+
+    static ObservedLine resume(ServerPlayer p,Band b,HandEntity h) {
+        var data=h.getPersistentData();
+        var draft=data.getCompound(DRAFT);
+        var l=p.serverLevel();
+        long age=l.getGameTime()-draft.getLong("At");
+        if (age<0 || age>=48000 || !draft.hasUUID("Teacher") || !draft.getUUID("Teacher").equals(p.getUUID())
+                || !draft.hasUUID("Worker") || !draft.getUUID("Worker").equals(h.getUUID())
+                || !draft.hasUUID("Team") || !draft.getUUID("Team").equals(b.commander)
+                || !draft.getString("World").equals(l.dimension().location().toString())
+                || p.containerMenu!=p.inventoryMenu || !p.inventoryMenu.getCarried().isEmpty()
+                || !draft.getString("Target").equals(id(p.getMainHandItem()))
+                || !draft.getCompound("Inventory").equals(holdings(counts(p.getInventory())))) return null;
+        var lesson=begin(p,b,h);
+        if (lesson==null) return null;
+        var marks=draft.getCompound("Stations");
+        if (marks.size()>NpcRehearsal.LIMIT+2 || !marks.getCompound("仓库").equals(lesson.stations.getCompound("仓库"))
+                || !marks.getCompound("交付箱").equals(lesson.stations.getCompound("交付箱"))) return null;
+        lesson.stations.merge(marks);
+        lesson.settings.merge(draft.getCompound("Settings"));
+        if (!lesson.sites(l,b)) return null;
+        var events=draft.getList("Events",10);
+        if (!lesson.graph.replay(events,lesson.target) || lesson.graph.size()==0) return null;
+        for (var raw:events) {
+            var e=(CompoundTag)raw;
+            if (!e.contains("Debit")) continue;
+            String key=e.getString("Key");
+            if (!marks.contains(key) || lesson.settings.getString(key).isEmpty()
+                    || !WitnessGT.matches(l,b,key,e.getString("Recipe"),debit(e),e.getString("Made"),e.getInt("Amount"))) return null;
+        }
+        lesson.between=counts(p.getInventory());
+        lesson.corrections=draft.getInt("Corrections");
+        lesson.exchanges=draft.getInt("Exchanges");
+        lesson.interruptions=draft.getInt("Interruptions")+1;
+        lesson.inspections=draft.getInt("Inspections");
+        data.remove(DRAFT);
+        return lesson;
+    }
+
     private static String id(ItemStack stack) {
         return WitnessGT.plain(stack)?BuiltInRegistries.ITEM.getKey(stack.getItem()).toString():"";
     }
@@ -515,30 +596,55 @@ final class ObservedLine {
             return key==null?null:WitnessGT.form(new ItemStack(BuiltInRegistries.ITEM.get(key)),count);
         }
 
-        // If *both* components change, a ratio alone is weak evidence. Require
-        // an unambiguous correspondence and an executable upstream conversion
-        // for each new component on the witnessed machines.
-        boolean fromBranches(ServerLevel l,Band b,CompoundTag course,CompoundTag join) {
+        // Align only unique roles. First remove fixed ingredients, then map
+        // the remaining branches by form and amount per product. Two equal
+        // ratios are ambiguous, even if iteration order happens to match.
+        Map<String,Integer> roles(CompoundTag join) {
             var debit=join.getCompound("Debit");
-            if (!join.getBoolean("Linked") || inputs.size()!=2 || debit.size()!=2
-                    || inputs.get(0).material==inputs.get(1).material) return false;
+            int n=inputs.size();
+            if (!join.getBoolean("Linked") || n<2 || n>7 || debit.size()!=n || itemIds.size()!=n) return Map.of();
             var oldProduct=form(join.getString("Made"),join.getInt("Amount"));
-            if (oldProduct==null || oldProduct.prefix!=product.prefix || oldProduct.material==product.material) return false;
-            var targets=new HashMap<String,Integer>();
+            if (oldProduct==null || oldProduct.count<=0 || product.count<=0 || oldProduct.prefix!=product.prefix
+                    || oldProduct.material==product.material) return Map.of();
+            var before=new LinkedHashMap<String,Form>();
+            var used=new boolean[n];
+            var distinct=new HashSet<Object>();
+            for (var now:inputs) if (now.count<=0 || now.material==product.material || !distinct.add(now.material)) return Map.of();
+            distinct.clear();
             for (String item:debit.getAllKeys()) {
                 var old=form(item,debit.getInt(item));
-                if (old==null || old.material==oldProduct.material) return false;
-                int role=-1;
-                for (int i=0;i<inputs.size();i++) {
+                if (old==null || old.count<=0 || old.material==oldProduct.material || !distinct.add(old.material)) return Map.of();
+                before.put(item,old);
+                for (int i=0;i<n;i++) {
                     var now=inputs.get(i);
-                    if (now.material==product.material || now.material==old.material) return false;
-                    if (old.prefix!=now.prefix || old.count*product.count!=now.count*oldProduct.count) continue;
-                    if (role!=-1) return false;
+                    if (now.material!=old.material) continue;
+                    if (!sameRatio(old,now,oldProduct)) return Map.of();
+                    used[i]=true;
+                    before.remove(item);
+                }
+            }
+            if (before.size()<2) return Map.of();
+            var targets=new LinkedHashMap<String,Integer>();
+            for (var e:before.entrySet()) {
+                int role=-1;
+                for (int i=0;i<n;i++) {
+                    if (used[i] || !sameRatio(e.getValue(),inputs.get(i),oldProduct)) continue;
+                    if (role!=-1) return Map.of();
                     role=i;
                 }
-                if (role<0 || targets.containsValue(role)) return false;
-                targets.put(item,role);
+                if (role<0 || targets.containsValue(role)) return Map.of();
+                targets.put(e.getKey(),role);
             }
+            return targets;
+        }
+
+        private boolean sameRatio(Form old,Form now,Form oldProduct) {
+            return old.prefix==now.prefix && (long)old.count*product.count==(long)now.count*oldProduct.count;
+        }
+
+        boolean fromBranches(ServerLevel l,Band b,CompoundTag course,CompoundTag join) {
+            var targets=roles(join);
+            if (targets.isEmpty()) return false;
             var trace=course.getList("Operations",10);
             for (var entry:targets.entrySet()) {
                 CompoundTag parent=null;
@@ -629,13 +735,18 @@ final class ObservedLine {
         Pattern live=null;
         boolean lookedUp=false;
         int branchChecks=2;
+        // Corroborate independent demonstrations across the four retained
+        // courses. Repeating a batch or copying a recipe ID adds no evidence.
+        var examples=new HashSet<Object>();
         Match best=null;
         var transferable=new HashMap<String,Boolean>();
         for (int i=courses.size()-1;i>=0;i--) {
             var course=courses.getCompound(i);
             if (!valid(l,b,actor,course)) continue;
+            // A failed live transfer belongs to this station/recipe. Another
+            // example must not bypass its cooldown while it is unsafe.
+            if (planning && NpcRehearsal.confidence(course,key+"/"+recipe,l.getGameTime())==0) return null;
             var tried=new HashSet<String>();
-            var analogies=new HashSet<String>();
             for (var raw:course.getList("Operations",10)) {
                 var step=(CompoundTag)raw;
                 String source=step.getString("Key"),example=step.getString("Recipe");
@@ -658,8 +769,10 @@ final class ObservedLine {
                     }
                     // Seeing copper three times teaches one example. Seeing tin as
                     // well gives stronger evidence for an unseen metal.
-                    analogies.add(example);
-                    score=(analogies.size()>1?-4:-2)*(moved?.60:1);
+                    var prior=Pattern.form(step.getString("Made"),step.getInt("Amount"));
+                    if (prior==null) continue;
+                    examples.add(prior.material);
+                    score=(examples.size()>1?-4:-2)*(moved?.60:1);
                 }
                 if (best==null || score<best.score) best=new Match(course,score,source);
             }

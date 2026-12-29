@@ -113,9 +113,12 @@ public final class BandLedgerTests {
         test.assertTrue(BandService.action(captain, "personal", hand.getUUID(), "STAY")
                 && !BandService.action(captain, "personal", resident.getUUID(), "FOLLOW"),
                 "The captain could not order a hire or could order an unhired resident");
-        test.assertTrue(BandService.action(captain, "profession", hand.getUUID(), "HAULER")
-                && hand.profession() == BandData.Profession.HAULER && captain.getInventory().countItem(Items.EMERALD) == 0,
-                "The captain could not assign a new profession without emeralds or a strongbox");
+        test.assertTrue(BandService.action(captain, "profession", hand.getUUID(), "HAULER"),
+                "First profession change rejected, previous day "+record.professionDay+" world time "+level.getDayTime());
+        test.assertTrue(record.profession==BandData.Profession.HAULER && hand.profession()==record.profession,
+                "Profession did not reach the new hire, indexed="+(level.getEntity(hand.getUUID())==hand)
+                        +" added="+hand.isAddedToWorld()+" alive="+hand.isAlive()+" job="+hand.profession());
+        test.assertTrue(captain.getInventory().countItem(Items.EMERALD)==0,"Free profession change altered the captain's emeralds");
         test.assertTrue(!BandService.action(captain, "profession", hand.getUUID(), "WARDEN")
                 && hand.profession() == BandData.Profession.HAULER, "The free profession change ignored the daily limit");
         test.assertTrue(BandService.action(captain, "dismiss", hand.getUUID(), "")

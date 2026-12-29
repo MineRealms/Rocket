@@ -195,6 +195,11 @@ public final class Insight180Tests {
             var row=learner.getPersistentData().getCompound("AstraPassage").getList("Trips",10).getCompound(0);
             t.assertTrue(row.hasUUID("LastGuide")==(i>0) && row.getBoolean("Helped")==(i==2)
                     && row.contains("BadTurn")==(i==1),"Wrong guide credit "+i+" "+row);
+            var life=learner.getPersistentData().getCompound("AstraLifeMap");
+            var key=guide.getUUID().toString();
+            t.assertTrue(life.getCompound("Directions").getCompound(key).getInt("Worked")== (i==0?0:i==1?-1:1)
+                    && life.getCompound("Partners").getCompound(key).getInt("Trust")== (i==2?1:0),
+                    "Hearing advice, a blocked road and a trustworthy guide were confused");
             if (i==1) {
                 var relief=at(t,start);
                 for (int j=0;j<2;j++) {
@@ -212,6 +217,78 @@ public final class Insight180Tests {
             }
         }
         System.out.println("TIPS190_USED verified=true failure=true unrelated=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="flex200")
+    public static void reassignOverlappingIngredientsBeforeProcurement(GameTestHelper t) {
+        var pool=new int[]{2,2,2};
+        var offer=FactoryTrace.Allocation.tryPlan(pool,new int[]{2,2,2},(role,slot)->
+                role==0?slot==0 || slot==1:role==1?slot==1 || slot==2:slot==0);
+        t.assertTrue(offer!=null && offer[0][1]==2 && offer[1][2]==2 && offer[2][0]==2
+                && pool[0]==2 && pool[1]==2 && pool[2]==2,"Missing augmenting path or changed real pool");
+        t.assertTrue(FactoryTrace.Allocation.tryPlan(pool,new int[]{3,2,2},(role,slot)->true)==null,
+                "Promised a nonexistent unit");
+        t.assertTrue(FactoryTrace.Allocation.tryPlan(pool,new int[]{2,2},(role,slot)->slot==1)==null,
+                "Counted the same stock twice");
+        System.out.println("BIDS200 reroute=true insufficient=true isolated=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="recovery200")
+    public static void fallbackNeedsSameProblemAndActualDelivery(GameTestHelper t) {
+        var start=t.absolutePos(new BlockPos(2,1,2)).atY(205);
+        var m=at(t,start);
+        var first=start.east(2);
+        var alt=start.south(2);
+        String need=NpcErrand.STORE;
+        NpcErrand.depart(m,first,need);
+        NpcErrand.fail(m,first,need,false);
+        NpcErrand.depart(m,alt,need);
+        t.assertTrue(!m.getPersistentData().contains("AstraFallbacks"),"Intent alone taught a fallback");
+        NpcErrand.finish(m,alt,need);
+        var copy=at(t,start);
+        copy.load(m.saveWithoutId(new CompoundTag()));
+        t.assertTrue(NpcErrand.cost(copy,alt,need)==0,"Previous workaround replaced normal route");
+        NpcErrand.depart(copy,first,need);
+        NpcErrand.fail(copy,first,need,true);
+        t.assertTrue(NpcErrand.cost(copy,alt,need)==0,"Stock failure confused with a blocked approach");
+        NpcErrand.fail(copy,first,need,false);
+        t.assertTrue(NpcErrand.cost(copy,alt,need)<0 && NpcErrand.cost(copy,alt,NpcErrand.CARE)==0
+                && NpcErrand.explain(copy).contains("办成"),"Lost reason or confused aid with storage");
+        NpcErrand.revise(copy,first,false);
+        t.assertTrue(NpcErrand.cost(copy,alt,need)==0,"Restocked origin still caused a diversion");
+        NpcErrand.release(copy,first);
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="habits200")
+    public static void frequentTripsSurviveLocalEvictionButNotARealObstruction(GameTestHelper t) {
+        var start=t.absolutePos(new BlockPos(2,1,2)).atY(205);
+        var m=at(t,start);
+        var goal=start.east(7).above(2);
+        for(int i=0;i<3;i++) cross(m,start,goal);
+        var saved=m.saveWithoutId(new CompoundTag());
+        var restored=at(t,start);
+        restored.load(saved);
+        restored.setPos(Vec3.atBottomCenterOf(start));
+        var data=restored.getPersistentData();
+        t.assertTrue(data.getList("AstraKnownApproaches",10).size()==1,"Did not retain a repeated passage");
+        data.remove("AstraPassage");
+        t.assertTrue(NpcPassage.estimate(restored,goal)<0 && NpcPassage.estimate(restored,goal.above(4))==0,
+                "Wrong floor or habit lost on reload");
+        NpcErrand.depart(restored,goal,NpcErrand.FETCH);
+        NpcErrand.fail(restored,goal,NpcErrand.FETCH,true);
+        t.assertTrue(!data.contains("AstraKnownApproaches") && NpcPassage.estimate(restored,goal)>0,"Blocked old route still preferred");
+        var other=at(t,start);
+        NpcErrand.depart(m,goal,NpcErrand.STORE);
+        t.assertTrue(NpcErrand.defer(other,goal,NpcErrand.STORE),"Ignored active carrier");
+        m.setHealth(1);
+        t.assertTrue(!NpcErrand.defer(other,goal,NpcErrand.STORE),"Injury did not free lane");
+        NpcErrand.depart(other,goal,NpcErrand.STORE);
+        t.assertTrue(!NpcErrand.defer(restored,goal,NpcErrand.CARE),"Rescue waited for an ordinary delivery");
+        NpcErrand.release(other,goal);
+        System.out.println("HABIT200 reloaded=true floor=true obstacle=true relief=true");
         t.succeed();
     }
 }
