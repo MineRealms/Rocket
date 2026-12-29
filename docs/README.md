@@ -1,8 +1,10 @@
 # Immersive Astra 文档
 
+[P0～P2 进展与实测范围](audit/p0-p2-ecb88c6e.md)
+
 第一次玩，打开 [Forge 1.20.1 玩家手册](wiki/README.md)。第一次搭开发环境，先选 [Forge 1.20.1](38-development-runtime-bundle.md) 或 [NeoForge 1.21.1](../neoforge/README.md)。两版物品和可选联动的差异见[创造栏对照](creative-inventory.md)。
 
-[指令和管理员权限](commands.md) · [实机与模型图集](gallery/README.md) · [测试记录与待验证项](audit/2026-12-20-belt-and-freight.md) · [历史资料](archive/README.md)
+[指令和管理员权限](commands.md) · [实机与模型图集](gallery/README.md) · [全仓未完成项](audit/wip-ecb88c6e.md) · [主带与货运测试记录](audit/2026-12-20-belt-and-freight.md) · [历史资料](archive/README.md)
 
 ## 从地面飞到主带
 
@@ -17,6 +19,7 @@
 
 ## 货运与工厂
 
+- **殖民工程**　[从第一张订单到第二母港](colony-industry.md)介绍收货总线登记、厂区压力、UV 保供演练与 UHV 前哨投运。
 - **第一条航线**　先读[发运、接收与退款](42-freight-dispatch.md)，再照[地面到轨道的工作流](43-telemetry-workflows.md)接线。需要一套完整样例时看[轨道工厂](48-factory-showcase.md)。
 - **查故障**　核对[机器与节点能力](45-workflow-machine-coverage.md)、[受控仓和货权](47-automation-cargo-custody.md)、[实体管线和信号](49-pipe-automation-design.md)。
 - **扩容**　[H-40 与 LP-3](51-h40-lp3-design.md) · [X-60 电梯调度](54-x60-elevator.md) · [重型电梯](34-heavy-space-elevator-design.md#当前实现) · [行星际货船](orbital-freighter.md) · [轨道组装和扭曲场发电](69-warp-field-and-orbital-assembly.md)。

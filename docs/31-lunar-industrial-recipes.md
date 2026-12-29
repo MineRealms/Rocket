@@ -80,15 +80,17 @@ Forge 1.20.1 和 NeoForge 1.21.1 均提供 GTNN、GTCA 可选制造路线。每�
 
 加注逻辑必须把预混燃料作为单组元装填，不能再配液氧；纯 RP-1/煤油才与 LOX 组合。检查脚本禁止本文件中的配方触及推进剂。
 
-## 5. 验证
+## 5. 注册检查与原始验证记录
+
+现行 [Forge 测试](../forge/src/main/java/cn/minerealms/ImmersiveAstra/compat/industry/IndustryGameTests.java)和 [NeoForge 测试](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/compat/industry/IndustryGameTests.java)都按材料可用性核对 7 个 `lunar_industrial/` 配方 ID。GTCA 独有 5 条，GTNN 独有 1 条，两者合用另有 1 条。下表记录 2026-12-09 的单次验证。要确认发行组合，仍需在对应环境逐一核对注册结果和生存获取途径。
 
 | 项目 | 状态 |
 | --- | --- |
 | 源码契约 `python -I tools/check_lunar_industrial_recipes.py` | 通过：7 条、ID 前缀/唯一、HV、槽位、守卫、禁止产物、无循环、不与主线重名；四环境差异如上表。另以四种人为破坏（禁止产物、未守卫变量、EV 引用、超流体槽）确认脚本会失败 |
 | 编译 | 通过（定向）：JDK `--release 17`，以 Gradle 解析的 `compileClasspath`（Forge 47.4.29 映射 jar、GTM 7.5.3 SHA-1 `2e9de016…`、LDLib 1.0.52.a、Registrate MC1.20-1.3.11）编译本类及其引用的 `HvContent`、`LunarContent`，无错误。未跑完整 `build`：本机缺少 AssimpLoader 构建产物，与本批改动无关 |
-| 含 GCYR 专服配方注册冒烟 | **未完成，需维护者补测**：本机没有 GCYR 客户端/专服环境。建议在四种组合下检查日志与 `/gtceu` 配方查询中 `immersiveastra:lunar_industrial/*` 的条数分别为 0 / 1 / 5 / 7 |
+| 含 GCYR 专服配方注册冒烟 | 当时未运行。所需材料齐备时，无附属、仅 GTNN、仅 GTCA、两者同时安装四种组合预期依次为 0、1、5、7 条 |
 | 实际生存制造、登月流程 | 不在本批范围，未验证 |
 
 ## 6. 注册顺序
 
-在 `AstraGTAddon.addRecipes` 中先调用 `LunarRecipes.register(provider)`，再调用 `LunarIndustrialRecipes.register(provider)`。验证可选路线时，按第 5 节分别核对 GTNN、GTCA 组合，并检查缺席时基础配方能否使用。
+[Forge](../forge/src/main/java/cn/minerealms/ImmersiveAstra/launch/gt/AstraGTAddon.java) 通过 `LunarRecipes.register` 注册主线，[NeoForge](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/AstraGTAddon.java) 通过 `LunarSystems.addRecipes` 接入。两端随后都调用 `LunarIndustrialRecipes.register` 注册替代路线。验证可选路线时，检查附属缺席时基础配方能否使用。

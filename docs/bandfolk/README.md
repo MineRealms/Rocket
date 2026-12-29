@@ -1,5 +1,7 @@
 # 文明 NPC 玩家说明书
 
+本文以 Forge 1.20.1 的文明附属为准。NeoForge 1.21.1 的队伍服务、职业经历和工业教学见下文。两版 IA 本体的[殖民工程](../colony-industry.md)单独登记收货总线和订单进度。
+
 [第 51 至 60 阶段 · 情绪、安慰、库存查证与跨星球补给](stages51-60.md) · [第 61 至 70 阶段 · 表情、陪伴、对话与本地通缉](plan61-70.md) · [第 71 至 80 阶段 · 复工、补燃料、人生与复合情绪](stages71-80.md) · [第 81 至 90 阶段 · 现场判断、接力、观摩与表情](stages81-90.md) · [第 91 至 100 阶段 · 长期任务、分岔选路、志向和微表情](stages91-100.md) · [第 101 至 110 阶段 · 追查停机、跨月复工、带路与微表情](stages101-110.md)
 
 [第 31 至 40 阶段 · 统筹订单、原料建线、多层施工、家庭和据点往来](stages31-40.md)
@@ -12,13 +14,25 @@
 
 本版默认启用严格居民规则。未雇佣的地球伙计可以自卫、救人、交易，仍能移动、休息和避险。不会因警报主动攻击、取用箱中物资、耕地、拆建、扫雪或参与公共检修。下文中相冲突的旧自治行为只在服务器 `config/bandfolk.json` 明确设置 `"legacyVillageAutonomy": true` 并重启后适用。旧存档缺少该字段也按严格模式处理。其他模组单独注册的生物不受这个开关控制。
 
-队长或获授权管理员在 10 格内对准自己队伍的受雇伙计输入 `/ia crew 心声`，查看性格、心情、朋友数、心结、压力、工作实绩、最近经历和上次采集选点。查看不会中断订单。
+### 职业经历与工业教学
+
+两版都在实际完成搬运入库、播种或补种、货郎成交后记录个人经历。领货后暂停、无种可播和被拒的交易都不会增加成功次数。搬运超时会留下受阻记录，后续成功入库能修正判断。经历随伙计保存，换人接手时各自保留自己的记录。
+
+队长或获授权管理员在 10 格内对准本队伙计输入 `/ia crew 心声`。Forge 显示性格、心情、朋友数、心结、压力、工作实绩、最近经历和上次采集选点。NeoForge 显示难忘的经历、擅长的工作和待验证的建议。查看不会中断订单。
+
+NeoForge 安装 GTCEu 后，让空闲伙计保持「干活」，对准他输入 `/ia crew 主办`。分别对准普通仓库、交付箱和机器输入面，输入 `/ia crew 仓库`、`/ia crew 交付箱`、`/ia crew 机器`。多台机器依次登记至 `机器8`。
+
+1. 手持成品样品，输入 `/ia crew 教学 流程 机器`。多原料或分支加工使用 `/ia crew 教学 观察`。保持主办能看见整个过程，在十五分钟内完成。
+2. 实际取料、投料、取出成品并放入交付箱。用 `/ia crew 教学 预览` 核对后输入 `/ia crew 教学 确认`。失去指挥权、主办离开视线或切换到待命会终止本次示范，恢复后需要重新开始。
+3. 用 `/ia crew 教学 技能` 查看已核实的工序。工位、配方和权限仍有效时，主办会在后续派工中优先考虑学过的工序。手持样品输入 `/ia crew 联产 16 32`，目标是让交付箱达到 16 件，最多加工 32 批。已有库存只计入目标数量，实际送到的货物才计入交货经历。
+
+Forge 的工作台分工、工艺复盘和开拓流程见[从经历中学习](learning.md)与[开拓新殖民地](colony-founding.md)。
 
 [工厂与月球订单手册](industry.md) · 备料、格雷加工、维护仓检修、双人随航和月面供氧
 
 ## 安装与旧存档
 
-Astra 文明是 Forge 1.20.1 模组。主世界的村庄、雇佣、队伍、施工、边境研究所、反叛者和僵尸行为归 Astra 文明。沉浸式火箭管理航天、空间站、行星生成与工业，以及依赖行星设备的月球和火星遗址。
+以下安装与升级步骤适用于 Forge 1.20.1。主世界的村庄、雇佣、队伍、施工、边境研究所、反叛者和僵尸行为归 Astra 文明。沉浸式火箭管理航天、空间站、行星生成与工业，以及依赖行星设备的月球和火星遗址。
 
 - 只玩文明 NPC 时，安装 `astra-civilization-1.0.0.jar`。需要航天玩法时，一起安装 `immersiveastra-1.0.0.jar`。
 - 从旧的合并版升级时，用这两个新 JAR 替换旧的合并版 JAR，再打开原存档。注册名仍为 `bandfolk`，雇佣权、队伍、装备、施工进度和村庄记录沿用原来的存档字段与文件。
@@ -185,5 +199,7 @@ Astra 文明是 Forge 1.20.1 模组。主世界的村庄、雇佣、队伍、施
 | 仅启动沉浸式火箭的开发服 | `./gradlew :runServer -PdevCivilization=false` |
 
 沉浸式火箭的发布 JAR 在 `build/libs`，Astra 文明的发布 JAR 在 `astra-civilization/build/libs`。在 Windows 上可用 `.\gradlew.bat` 运行同一组任务。
+
+NeoForge 在 `neoforge` 下运行 `.\gradlew.bat -p addons :astra-civilization:build --max-workers=1`，发布 JAR 位于 `addons/astra-civilization/build/libs`。职业经历回归见 [Forge](../../forge/astra-civilization/src/main/java/cn/minerealms/astracivilization/bandfolk/HandOccupationGameTests.java) 和 [NeoForge](../../neoforge/addons/astra-civilization/src/main/java/cn/minerealms/astracivilization/bandfolk/HandOccupationGameTests.java)。NeoForge 的[工业订单](../../neoforge/addons/astra-civilization/src/main/java/cn/minerealms/astracivilization/bandfolk/Factory160Tests.java)与[分支教学](../../neoforge/addons/astra-civilization/src/main/java/cn/minerealms/astracivilization/bandfolk/Imitation160Tests.java)分别检查断电、已有库存、撤权和重复确认。
 
 其他模组可先用 `ModList.get().isLoaded("bandfolk")` 检测 Astra 文明，再从服务端线程调用只读的 `BandfolkApi.crewOwner(entity)` 和 `BandfolkApi.isCrewAlly(level, commander, player)`。FTB Teams 安装状态与队伍关系在服务端查询。

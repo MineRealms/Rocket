@@ -1,6 +1,8 @@
 # 跨星际工业文明 WIP
 
-[玩家手册与实机截图](docs/colony-industry.md) · [任务与验收范围](TODO.md) · [当前工艺去向表](docs/research/industry-survey-p4.csv)
+[P0～P2 进展与实测范围](docs/audit/p0-p2-ecb88c6e.md)
+
+[玩家手册与实机截图](docs/colony-industry.md) · [任务与验收范围](TODO.md) · [当前工艺去向表](docs/research/industry-survey-p4.csv) · [全仓未完成项与验证范围](docs/audit/wip-ecb88c6e.md)
 
 ## 两种操作入口
 
@@ -25,6 +27,8 @@ Forge 1.20.1 和 NeoForge 1.21.1 已接入同一套订单和终局规则。目�
 ---
 
 ## 实施前设计评审 · Immersive Astra 的科技树应该通向哪里
+
+> 以下保留立项时的工艺统计和开发顺序。文中的 168 个模板是当时的基数。现有 177 个模板，当前进度见上方「本轮进度」，未结项以 [TODO](TODO.md) 为准。
 
 **设计评审 · main 8623839a · Forge 1.20.1 / NeoForge 1.21.1**
 

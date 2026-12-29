@@ -230,7 +230,7 @@ L-10 有 EV 和 IV 两档特殊推进。准备去 Pollution 的亚尔夫海姆�
 
 安装 **Astra Thief** 后，夜里还要留心仓库。盗贼会盯上能接近的箱子和木桶，躲开铁傀儡和醒着的伙计。给仓库周围补足照明，安排守夜的人，比把箱子盖起来管用。
 
-[文明与雇佣指南](docs/bandfolk/README.md) · [伙计、金星人和盗贼](docs/npc-venus-thief-guide.md)
+[星际使团和外星生态](docs/npc-ecology-and-envoys.md) · [文明与雇佣指南](docs/bandfolk/README.md) · [伙计、金星人和盗贼](docs/npc-venus-thief-guide.md)
 
 ---
 
