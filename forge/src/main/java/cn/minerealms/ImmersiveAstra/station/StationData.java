@@ -15,6 +15,7 @@ public final class StationData extends SavedData {
     public enum Travel { IDLE, DEPARTURE_BURN, TRANSFER_COAST, APPROACH, CAPTURE_BURN }
     public static final class Station {
         final CabinYard cabins = new CabinYard();
+        public long constructionMetric(String key){return cabins.reading(key);}
         final StationRisk.State risk = new StationRisk.State();
         int capacity(){return cabins.capacity(8_000_000,annexes);}
         public UUID id,owner,mission,delivery,lander;

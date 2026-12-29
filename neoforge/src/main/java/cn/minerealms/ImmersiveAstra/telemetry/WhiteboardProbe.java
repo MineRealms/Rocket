@@ -52,6 +52,8 @@ public final class WhiteboardProbe {
         }
         for (var station : cn.minerealms.ImmersiveAstra.station.StationSystems.all(server)) {
             if (station.sealed || !allowed.test(station.owner)) continue;
+            for(String key:java.util.List.of("yard_active","yard_done","yard_total","yard_missing"))
+                if(out.wants(key+":"+station.id))out.add(key+":"+station.id,station.label(),station.constructionMetric(key));
             out.add("eu:"+station.id,station.label(),station.energy());
             out.add("oxygen:"+station.id,station.label(),station.getFluidInTank(0).getAmount());
             out.add("ready:"+station.id,station.label(),station.operational() ? 1 : 0);

@@ -139,7 +139,11 @@ final class FreightAe2 implements FreightIntegration.Connector {
         var grid = bridge == null ? null : bridge.grid();
         if (grid == null) return 0;
         long count = 0;
-        for (var entry : grid.getStorageService().getCachedInventory()) {
+        // The grid cache can still include cargo pulled by another bridge this tick.
+        var storage = grid.getStorageService();
+        var inventory = port.sending && port.keep > 0
+                ? storage.getInventory().getAvailableStacks() : storage.getCachedInventory();
+        for (var entry : inventory) {
             if (entry.getKey() instanceof AEItemKey item && filter.matches(item.getReadOnlyStack())
                     && (!port.sending || port.filter == null || port.filter.matches(item.getReadOnlyStack()))) {
                 count = Math.min(Integer.MAX_VALUE, count + Math.min(Integer.MAX_VALUE, entry.getLongValue()));
@@ -162,14 +166,17 @@ final class FreightAe2 implements FreightIntegration.Connector {
             supplyFluid(port, filter, amount, grid, bridge, local, available);
             return;
         }
-        int left = (int) Math.min(TRANSFER_PER_SECOND, Math.min(amount - local, (long) available + local - port.keep));
+        // Staged stock already counts towards the lot. Pull only the missing part of the
+        // dispatchable total, keeping the reserve in ME when the local bus can cover it.
+        int left = Math.min(TRANSFER_PER_SECOND, Math.min(amount - local, available - port.keep));
         if (left <= 0) return;
         var action = IActionSource.ofMachine(bridge);
         var storage = grid.getStorageService();
         // Stable item order keeps repeated mixed-tag runs predictable.
         var items = storage.getCachedInventory().keySet().stream()
                 .filter(AEItemKey.class::isInstance).map(AEItemKey.class::cast)
-                .filter(item -> filter.matches(item.getReadOnlyStack()))
+                .filter(item -> filter.matches(item.getReadOnlyStack())
+                        && (port.filter == null || port.filter.matches(item.getReadOnlyStack())))
                 .sorted(java.util.Comparator.comparing(AEItemKey::getId).thenComparing(AEItemKey::toString)).toList();
         for (var item : items) {
             if (left <= 0) break;
@@ -186,12 +193,13 @@ final class FreightAe2 implements FreightIntegration.Connector {
 
     private static void supplyFluid(FreightPort port, FreightFilter filter, int amount, IGrid grid, BridgeTile bridge,
                                     int local, int available) {
-        int remaining = (int) Math.min(FLUID_PER_SECOND, Math.min(amount - local, (long) available + local - port.keep));
+        int remaining = Math.min(FLUID_PER_SECOND, Math.min(amount - local, available - port.keep));
         if (remaining <= 0) return;
         var storage = grid.getStorageService();
         var keys = storage.getCachedInventory().keySet().stream()
                 .filter(AEFluidKey.class::isInstance).map(AEFluidKey.class::cast)
-                .filter(key -> filter.matches(key.toStack(1)))
+                .filter(key -> filter.matches(key.toStack(1))
+                        && (port.filter == null || port.filter.matches(key.toStack(1))))
                 .sorted(java.util.Comparator.comparing(AEFluidKey::getId).thenComparing(AEFluidKey::toString)).toList();
         for (var key : keys) {
             int capacity = port.tank.fill(key.toStack(remaining), FluidAction.SIMULATE);

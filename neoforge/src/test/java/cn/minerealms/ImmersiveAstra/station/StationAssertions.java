@@ -16,6 +16,8 @@ public final class StationAssertions {
     }
 
     public static void main(String[] args) {
+        CabinOrderAssertions.verify();
+        cn.minerealms.ImmersiveAstra.hv.TankerAssertions.verify();
         var berths = new StationBerths();
         var firstStation = UUID.randomUUID();
         var otherStation = UUID.randomUUID();
@@ -39,6 +41,38 @@ public final class StationAssertions {
         berths.release(firstStation, shipOne);
         check(berths.claim(firstStation, p1) == null, "berth ledger invariant");
         check(berths.claim(otherStation, p1).ship().equals(shipOne), "berth ledger invariant");
+        var flight = new cn.minerealms.ImmersiveAstra.hv.HvFlightComputer(cn.minerealms.ImmersiveAstra.hv.HvVehicle.C20);
+        check(!berths.transferFuel(firstStation, shipThree, null), "Tanker transfer and receipt");
+        check(!berths.transferFuel(firstStation, shipOne, null), "Tanker transfer and receipt");
+        berths.moor(firstStation, shipThree);
+        check(berths.transferFuel(firstStation, shipThree, null), "Tanker transfer and receipt");
+        check(berths.transferFuel(firstStation, shipThree, null), "Tanker transfer and receipt");
+        check(berths.tankerStock(firstStation) == 1 && berths.tankerStock(otherStation) == 0, "Tanker transfer and receipt");
+        check(!berths.transferFuel(firstStation, shipTwo, flight), "Tanker transfer and receipt");
+        berths.moor(firstStation, shipTwo);
+        check(!berths.transferFuel(firstStation, shipTwo, flight), "Tanker transfer and receipt");
+        check(berths.tankerStock(firstStation) == 1, "Tanker transfer and receipt");
+        berths = StationBerths.load(berths.save(new CompoundTag(), null), null);
+        check(berths.transferFuel(firstStation, shipThree, null), "Tanker transfer and receipt");
+        check(berths.tankerStock(firstStation) == 1, "Tanker transfer and receipt");
+        var p3 = StationBerths.Port.P3;
+        var lastPort = UUID.randomUUID();
+        check(berths.reserve(lastPort, shipOne, p3) == p3, "P3 or FTB membership");
+        check(berths.reserve(lastPort, shipTwo, p3) == null, "P3 or FTB membership");
+        check(berths.reserve(lastPort, shipThree, p3) == null, "P3 or FTB membership");
+        check(!berths.moored(lastPort, shipOne, p3), "P3 or FTB membership");
+        berths.moor(lastPort, shipOne);
+        berths.release(lastPort, shipTwo);
+        check(berths.moored(lastPort, shipOne, p3), "P3 or FTB membership");
+        check(berths.blocksTransfer(lastPort), "P3 or FTB membership");
+        berths.release(lastPort, shipOne);
+        check(berths.reserve(lastPort, shipThree, p3) == p3, "P3 or FTB membership");
+        var roster = new java.util.HashSet<UUID>();
+        roster.add(shipOne);
+        check(StationParty.inRoster(roster, shipOne), "P3 or FTB membership");
+        roster.remove(shipOne);
+        check(!StationParty.inRoster(roster, shipOne), "P3 or FTB membership");
+        check(!StationParty.inRoster(null, shipOne), "P3 or FTB membership");
         var index = new StationIndex();
         var a = UUID.randomUUID();
         var b = UUID.randomUUID();
@@ -72,6 +106,14 @@ public final class StationAssertions {
         check(!index.select(b,s),"no access by default");
         s.roles.put(b,EnumSet.of(StationAccess.Role.CREW));
         check(index.select(b,s) && first.equals(index.destination(b)),"visit");
+        var secondStation = index.local(second);
+        secondStation.roles.put(b,EnumSet.of(StationAccess.Role.CREW));
+        s.roles.get(b).add(StationAccess.Role.CARGO);
+        s.roles.get(b).remove(StationAccess.Role.CREW);
+        check(!s.dock(b) && s.canAccessCargo(b) && secondStation.dock(b), "only the selected grant was revoked");
+        check(other.equals(index.destination(b)), "revoked visit falls back to the home station");
+        s.roles.get(b).add(StationAccess.Role.CREW);
+        check(index.select(b,s), "independent grant remains valid");
         var guest = UUID.randomUUID();
         s.roles.put(guest,EnumSet.of(StationAccess.Role.CARGO));
         check(s.visit(guest) && s.canAccessCargo(guest) && !s.dock(guest)
@@ -127,8 +169,19 @@ public final class StationAssertions {
         check(index.byId(s.id) == s && index.local(first) == null && index.protectedSite(moved.getX(),moved.getZ()) == s,"move");
         index.transfer(s,b);
         check(s.owns(b) && !s.owns(a) && index.count(a)==1 && index.count(b)==2,"transfer");
+        check(index.retiredCore(s.id,"immersiveastra:mars")==null,"live station counted as retired");
         index.retire(s);
         check(index.byId(s.id)==null && index.protectedSite(moved.getX(),moved.getZ())==null && index.claim(a,moved),"reclaim");
+        var persisted = index.save(new CompoundTag(),null);
+        var recovered = StationIndex.load(persisted,null);
+        check(s.core().equals(recovered.retiredCore(s.id,"immersiveastra:mars"))
+                        && recovered.retiredCore(s.id,"immersiveastra:venus")==null
+                        && recovered.retiredCore(UUID.randomUUID(),"immersiveastra:mars")==null,
+                "retirement evidence survives slot reuse and rejects unknown stations");
+        persisted.remove("RetiredStations");
+        var legacyIndex = StationIndex.load(persisted,null);
+        check(legacyIndex.retiredCore(s.id,"immersiveastra:mars")==null && legacyIndex.local(moved)!=null,
+                "old station index does not invent lost station retirements");
         for (int i=4;i<18;i++) check(index.claim(a,StationIndex.anchor(i)),"capacity");
         check(!index.claim(a,StationIndex.anchor(18)),"limit");
         var legacy = new CompoundTag();

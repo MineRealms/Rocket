@@ -10,6 +10,7 @@ import java.util.UUID;
 
 /** A server-side snapshot for a station permission query. Never cache membership. */
 record StationParty(UUID id, Set<UUID> members) {
+    private static final StationParty NONE = new StationParty(null, Set.of());
     static UUID id(UUID player) {
         if (ACCESS == null) return null;
         try {
@@ -37,7 +38,6 @@ record StationParty(UUID id, Set<UUID> members) {
         return bound != null && bound.equals(id(actor));
     }
 
-    private static final StationParty NONE = new StationParty(null, Set.of());
     private static final Access ACCESS = bind();
     private static boolean warned;
 
@@ -56,7 +56,9 @@ record StationParty(UUID id, Set<UUID> members) {
             Object managerInstance = manager.invoke(apiInstance);
             var team = (Optional<?>) teamForPlayer.invoke(managerInstance, player);
             if (team.isEmpty() || !Boolean.TRUE.equals(isParty.invoke(team.get()))) return null;
-            return team.get();
+            // The player-to-party index can lag behind a kick or a party dissolution.
+            var current = boundParty((UUID)id.invoke(team.get()));
+            return current != null && inRoster(members.invoke(current), player) ? current : null;
         }
     }
 
@@ -79,12 +81,12 @@ record StationParty(UUID id, Set<UUID> members) {
         }
     }
 
-    // Team#getMembers in FTB Teams 2001 is a Set<UUID>. Copy before publishing to the packet thread.
+    // Immutable copy for the outbound packet filter, published on the server thread.
     @SuppressWarnings("unchecked")
     static StationParty of(UUID bound) {
         if (ACCESS == null || bound == null) return NONE;
         try {
-            Object team = ACCESS.boundParty(bound);
+            var team = ACCESS.boundParty(bound);
             if (team == null) return NONE;
             var members = (Set<UUID>) ACCESS.members.invoke(team);
             return new StationParty((UUID) ACCESS.id.invoke(team), Set.copyOf(members));
@@ -92,6 +94,10 @@ record StationParty(UUID id, Set<UUID> members) {
             warn(ex);
             return NONE;
         }
+    }
+
+    static boolean inRoster(Object roster, UUID player) {
+        return roster instanceof Set<?> ids && ids.contains(player);
     }
 
     private static void warn(Throwable cause) {

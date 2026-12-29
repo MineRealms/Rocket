@@ -388,6 +388,7 @@ final class WorkflowEnvironment {
         if (metric.startsWith("env_")) return environmentMetric(asset, metric);
         if (asset.value instanceof StationData.Station station) {
             return switch (metric) {
+                case "yard_active", "yard_done", "yard_total", "yard_missing" -> station.constructionMetric(metric);
                 case "oxygen" -> (long) station.oxygen;
                 case "energy" -> (long) station.energy;
                 case "fuel" -> (long) station.fuel;

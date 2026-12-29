@@ -63,6 +63,9 @@ public final class CabinPlatform {
         }
         return reserved.contains(at);
     }
+    boolean mayMoveArm(ServerPlayer builder,BlockPos p){
+        return level.mayInteract(builder,p) && !net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.BlockEvent.BreakEvent(level,p,level.getBlockState(p),builder));
+    }
     boolean place(ServerPlayer builder,BlockPos p,BlockState state){
         if(!level.mayInteract(builder,p) || !builder.mayUseItemAt(p,Direction.UP,new ItemStack(state.getBlock())))return false;
         var old=net.minecraftforge.common.util.BlockSnapshot.create(level.dimension(),level,p);

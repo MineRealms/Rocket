@@ -134,6 +134,10 @@ public final class CabinGameTests {
         var id=CabinPlatform.data(saved).getUUID("coreId");
         var filter=FreightFilter.parse("core:"+id);
         t.assertTrue(filter.matches(saved)&&!filter.matches(extra)&&FreightFilter.parse(filter.toString()).matches(saved),"manifest");
+        var batch=FreightFilter.parse(CabinYard.specKey(saved));
+        var sibling=CabinYard.issue(level,d);
+        t.assertTrue(batch!=null && batch.matches(saved) && batch.matches(sibling) && !batch.matches(extra)
+                && !filter.matches(sibling) && FreightFilter.parse(batch.toString()).matches(saved),"design vs serial filter");
         var tampered=saved.copy();
         tampered.getTag().getCompound(CabinDesign.KEY).putInt("depth",12);
         t.assertTrue(!CabinYard.matches(level,tampered),"tampering");
@@ -159,11 +163,38 @@ public final class CabinGameTests {
         }
         s.cabins.fund(player);
         t.assertTrue(s.cabins.job.supplied(),"missing parts");
+        var arm=root.offset(s.cabins.job.rail.get(0));
+        java.util.function.Consumer<net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent> revoke=event->{
+            if(event.getEntity()==player && event.getPos().equals(arm))player.getAbilities().mayBuild=false;
+        };
+        var bus=net.minecraftforge.common.MinecraftForge.EVENT_BUS;
+        bus.addListener(revoke);
+        try{
+            s.cabins.advance(site,player,1);
+            t.assertTrue(!player.mayBuild() && s.cabins.job.cursor==0 && level.isEmptyBlock(arm)
+                    && s.energy==2000000,"placement revocation must roll back without charge");
+        }finally{
+            bus.unregister(revoke);
+            player.getAbilities().mayBuild=true;
+        }
         s.cabins.advance(site,player,24);
         t.assertTrue(s.cabins.job.cursor==24,s.cabins.job.status);
         s=StationData.Station.load(s.save());
         site=new CabinPlatform(level,s);
         t.assertTrue(s.cabins.job.cursor==24&&s.cabins.job.supplied(),"restart");
+        var savedArm=level.getBlockState(arm);
+        level.removeBlock(arm,false);
+        var beforeEnergy=s.energy;
+        s.cabins.advance(site,player,1);
+        t.assertTrue(s.cabins.job.cursor==24 && s.energy==beforeEnergy && level.isEmptyBlock(arm),
+                "missing arm cannot be recreated");
+        level.setBlock(arm,savedArm,2);
+        var damaged=s.save();
+        damaged.getCompound("CabinJob").putInt("Rail",99);
+        var invalid=StationData.Station.load(damaged);
+        invalid.cabins.advance(new CabinPlatform(level,invalid),player,1);
+        t.assertTrue(invalid.cabins.job.cursor==24 && invalid.cabins.job.railConflict
+                && invalid.energy==beforeEnergy,"invalid rail index cannot be silently clamped");
         s.cabins.advance(site,player,1000);
         t.assertTrue(s.cabins.job==null,s.cabins.job==null?"":s.cabins.job.status);
         s.cabins.tick(site,true);
@@ -173,6 +204,25 @@ public final class CabinGameTests {
         for(var pos:shape.rooms())if(!fittings.containsKey(pos))t.assertTrue(level.isEmptyBlock(root.offset(pos)),"air");
         var again=StationData.Station.load(s.save());
         t.assertTrue(again.annexes.get(0).design.equals(d),"immutable design");
+        var longWing=StationAnnex.custom(port,new CabinDesign(4,25,false,0,0),0,UUID.randomUUID());
+        var moving=new CabinYard.Job(owner,longWing,1);
+        for(var pos:moving.rail)level.getChunkAt(root.offset(pos));
+        moving.cursor=1;
+        moving.relocating=true;
+        var second=root.offset(moving.rail.get(1));
+        var original=level.getBlockState(arm);
+        level.setBlock(arm,savedArm,2);
+        level.setBlock(second,savedArm,2);
+        try{
+            t.assertTrue(!CabinRail.consistent(site,moving),"duplicate arm after interrupted move");
+            level.removeBlock(arm,false);
+            t.assertTrue(!CabinRail.consistent(site,moving),"single arm at uncommitted position");
+            moving.step=1;
+            t.assertTrue(CabinRail.consistent(site,moving),"one arm at saved position");
+        }finally{
+            level.removeBlock(second,false);
+            level.setBlock(arm,original,2);
+        }
         var starter=CabinYard.STARTER.get(0);
         for(var socket:CabinYard.STARTER){
             var pos=socket.lower();

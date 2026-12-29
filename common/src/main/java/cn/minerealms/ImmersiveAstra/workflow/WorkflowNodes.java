@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 public final class WorkflowNodes {
     public static final List<String> METRICS = Stream.concat(
             Stream.of("oxygen", "energy", "fuel", "docked", "range", "signals", "in_transit", "delivered", "trips",
-                    "altitude", "ready"), EnvironmentMetrics.KEYS.stream()).toList();
+                    "altitude", "ready", "yard_active", "yard_done", "yard_total", "yard_missing"), EnvironmentMetrics.KEYS.stream()).toList();
 
     private static final Map<String, Spec> NODES = new LinkedHashMap<>();
 

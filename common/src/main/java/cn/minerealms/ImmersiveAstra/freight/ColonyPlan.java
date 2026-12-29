@@ -56,6 +56,12 @@ final class ColonyPlan {
         trial=false;
         return true;
     }
+    boolean canRelocate(UUID station, String body) {
+        return secondary != null && station != null && !station.equals(home) && !station.equals(secondary)
+                && !secondBody.isBlank() && !earth(secondBody) && secondBody.equals(body)
+                && (phase == Phase.EXPEDITION || phase == Phase.COMMISSION || phase == Phase.SETTLED);
+    }
+
     static boolean earth(String id) {return id.equals("earth") || id.endsWith(":earth") || id.endsWith(":overworld");}
 
     // A late Earth supply resets the local manufacturing proof. Already bought structures remain.

@@ -16,6 +16,10 @@ import java.util.*;
 final class StationIndex extends SavedData {
     static final int LIMIT = 16;
     private final Map<UUID,StationService> services = new LinkedHashMap<>();
+    // A missing UUID is not evidence of decommissioning. Keep the final site
+    // identity independently of the reusable allocation slot.
+    private record Retirement(String body, BlockPos core) {}
+    private final Map<UUID,Retirement> retired = new HashMap<>();
     private final Map<BlockPos,StationService> centers = new HashMap<>();
     private final Map<UUID,LinkedHashSet<UUID>> owners = new HashMap<>();
     private final Map<UUID,UUID> homes = new HashMap<>(), routes = new HashMap<>();
@@ -34,6 +38,10 @@ final class StationIndex extends SavedData {
 
     int count(UUID owner) { return owners.containsKey(owner) ? owners.get(owner).size() : 0; }
     StationService byId(UUID id) { return services.get(id); }
+    BlockPos retiredCore(UUID id, String body) {
+        var entry = retired.get(id);
+        return entry != null && !services.containsKey(id) && entry.body.equals(body) ? entry.core : null;
+    }
     StationService local(BlockPos center) { return centers.get(center); }
     List<StationService> all() { return List.copyOf(services.values()); }
     BlockPos owned(UUID player) {
@@ -155,7 +163,10 @@ final class StationIndex extends SavedData {
 
     void tick(ServerLevel level) {
         for (var s : services.values()) {
-            if (s.sealed) continue;
+            if (s.sealed) {
+                if (s.cabins.job != null) s.cabins.stopUnattended(new CabinPlatform(level,s));
+                continue;
+            }
             if (s.orbit.moving()) {
                 for (int x : new int[]{-1,1}) for (int z : new int[]{-1,1,17,33}) {
                     var chunk = new net.minecraft.world.level.ChunkPos(s.center.offset(x,0,z));
@@ -163,6 +174,7 @@ final class StationIndex extends SavedData {
                 }
             }
             if (level.hasChunkAt(s.center)) s.tick(level);
+            else if (s.cabins.job != null) s.cabins.stopUnattended(new CabinPlatform(level,s));
         }
     }
 
@@ -215,10 +227,12 @@ final class StationIndex extends SavedData {
     }
 
     void retire(StationService s) {
+        if (services.get(s.id) != s) return;
         invalidate(s);
         locate(s,false);
         services.remove(s.id);
         owners.get(s.owner).remove(s.id);
+        retired.put(s.id, new Retirement("immersiveastra:" + s.orbitalBody(), s.core()));
     }
 
     static StationIndex load(CompoundTag tag, HolderLookup.Provider registries) {
@@ -236,6 +250,14 @@ final class StationIndex extends SavedData {
             s.load(record);
             s.region = record.getBoolean("Region");
             index.add(s);
+        }
+        for (Tag row : tag.getList("RetiredStations",Tag.TAG_COMPOUND)) {
+            var record = (CompoundTag) row;
+            if (!record.hasUUID("Id") || !record.contains("Core",Tag.TAG_LONG)
+                    || !record.contains("Body",Tag.TAG_STRING) || record.getString("Body").isBlank()) continue;
+            var id = record.getUUID("Id");
+            if (!index.services.containsKey(id))
+                index.retired.put(id, new Retirement(record.getString("Body"), BlockPos.of(record.getLong("Core"))));
         }
         for (Tag row : tag.getList("Routes",Tag.TAG_COMPOUND)) {
             var route = (CompoundTag) row;
@@ -265,6 +287,15 @@ final class StationIndex extends SavedData {
             rows.add(row);
         }
         tag.put("Stations",rows);
+        var history = new ListTag();
+        retired.forEach((id, site) -> {
+            var row = new CompoundTag();
+            row.putUUID("Id",id);
+            row.putString("Body",site.body);
+            row.putLong("Core",site.core.asLong());
+            history.add(row);
+        });
+        tag.put("RetiredStations",history);
         var targets = new ListTag();
         var pilots = new HashSet<>(homes.keySet());
         pilots.addAll(routes.keySet());

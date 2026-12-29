@@ -21,9 +21,11 @@ final class CabinCore extends Item {
             if(player.isShiftKeyDown()){
                 var t=CabinPlatform.data(p.getItemInHand(hand));
                 if(t.hasUUID("coreId")){
-                    String filter="core:"+t.getUUID("coreId");
+                    for(String filter:java.util.List.of("core:"+t.getUUID("coreId"),CabinYard.specKey(p.getItemInHand(hand)))){
+                    if(filter.isEmpty())continue;
                     player.sendSystemMessage(Component.literal(filter).withStyle(s->s.withClickEvent(
                             new net.minecraft.network.chat.ClickEvent(net.minecraft.network.chat.ClickEvent.Action.COPY_TO_CLIPBOARD,filter))));
+                    }
                 }
             } else CabinPlatform.open(player);
         }

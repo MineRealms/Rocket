@@ -333,6 +333,16 @@ public final class StationSystems {
         return level == null || id == null ? null : StationIndex.get(level).byId(id);
     }
 
+    public static boolean retiredAt(ServerLevel level, UUID id, String body) {
+        if (!level.dimension().equals(SpaceRuntime.host())) return false;
+        var index = StationIndex.get(level);
+        var core = index.retiredCore(id, body);
+        if (core == null || !level.isInWorldBounds(core)) return false;
+        // Reusing the allocation does not revive the previous station. If a
+        // chunk rollback left an unclaimed controller, require reconciliation.
+        return index.local(core.above()) != null || !level.hasChunkAt(core) || level.isEmptyBlock(core);
+    }
+
     public static StationService byAnchor(ServerLevel level, BlockPos pos) {
         return pos == null || !SpaceRuntime.inSpace(level) ? null : StationIndex.get(level).local(pos);
     }

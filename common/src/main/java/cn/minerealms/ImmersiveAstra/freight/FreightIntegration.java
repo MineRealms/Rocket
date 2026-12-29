@@ -31,34 +31,46 @@ public final class FreightIntegration {
     static void install(Connector adapter) { connector = adapter; }
 
     static int stock(MinecraftServer server, FreightPort port, FreightFilter filter) {
-        return connector == null || port.sealed ? 0 : connector.stock(server, port, filter);
+        return connector == null || !port.publicAccess() ? 0 : connector.stock(server, port, filter);
+    }
+
+    /** The local buffer and the attached grid share one reserve. Shuttles use only the buffer. */
+    static long dispatchable(MinecraftServer server, FreightPort source, FreightFilter filter, boolean network) {
+        long available = source.count(filter);
+        if (network) available += stock(server, source, filter);
+        return Math.max(0, available - source.keep);
     }
 
     static void supply(MinecraftServer server, FreightPort port, FreightFilter filter, int amount) {
-        if (connector != null && !port.sealed) connector.supply(server, port, filter, amount);
+        if (connector != null && port.sending && port.publicAccess() && FreightData.online(server, port))
+            connector.supply(server, port, filter, amount);
     }
 
     static int unload(MinecraftServer server, FreightPort port) {
-        return connector == null || port.sealed ? 0 : connector.unload(server, port);
+        return connector == null || port.sending || !port.publicAccess() || !FreightData.online(server, port)
+                ? 0 : connector.unload(server, port);
     }
 
     static boolean available(MinecraftServer server, FreightPort port) {
-        return connector == null || port.sealed || connector.available(server, port);
+        return port.present && (connector == null || port.sealed || connector.available(server, port));
     }
 
     static boolean sameNetwork(MinecraftServer server, FreightPort source, FreightPort target) {
-        return connector != null && !source.sealed && !target.sealed && connector.sameNetwork(server, source, target);
+        return connector != null && source.publicAccess() && target.publicAccess()
+                && connector.sameNetwork(server, source, target);
     }
 
     public static boolean craftingAvailable(MinecraftServer server, java.util.UUID portId) {
         var port = FreightData.get(server).port(portId);
-        return connector != null && port != null && port.present && connector.craftingAvailable(server, port);
+        return connector != null && port != null && port.publicAccess() && FreightData.online(server, port)
+                && connector.craftingAvailable(server, port);
     }
 
     public static CraftRequest requestCraft(MinecraftServer server, java.util.UUID portId, java.util.UUID actor,
                                             java.util.UUID operation, String item, int amount) {
         var port = FreightData.get(server).port(portId);
-        return connector == null || port == null || !port.present || !port.authorizes(actor)
+        return connector == null || port == null || !port.publicAccess() || !port.authorizes(actor)
+                || !FreightData.online(server, port)
                 ? new CraftRequest(false, "crafting_unavailable")
                 : connector.requestCraft(server, port, actor, operation, item, amount);
     }

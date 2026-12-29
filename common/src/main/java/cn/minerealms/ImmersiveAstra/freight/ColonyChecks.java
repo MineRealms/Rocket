@@ -43,6 +43,17 @@ public final class ColonyChecks {
         test.assertTrue(port.stock.getStackInSlot(0).getCount()==5,"partial signing limited to one");
         var restored=new FreightData().colonies;
         restored.load(book.save());
+        var savedCharter = restored.owners.get(actor);
+        var material = "immersiveastra:geo_mars_09";
+        port.present = false;
+        restored.accepted(inbound,port,tubes,5);
+        port.present = true;
+        savedCharter.receivers.remove(id);
+        restored.accepted(inbound,port,tubes,5);
+        test.assertTrue(savedCharter.plan.due(material)==3 && port.stock.getStackInSlot(0).getCount()==5,
+                "Detached or unregistered receiver consumed the rest of a partial shipment");
+        savedCharter.receivers.add(id);
+        restored.accepted(inbound,port,tubes,5);
         restored.accepted(inbound,port,tubes,5);
         test.assertTrue(port.stock.getStackInSlot(0).getCount()==2,"restore should only consume the remaining three");
         for(var phase:new Phase[]{Phase.EXCHANGE,Phase.CRYOGENICS,Phase.HABITAT}) {
@@ -72,6 +83,8 @@ public final class ColonyChecks {
                 && !plan.select(away,"earth") && plan.select(away,"mars"),"independent second station");
         plan.made(away,"forming_press/industry/ev/pressure_laminate");
         test.assertTrue(plan.importFromEarth(away,"immersiveastra:earth") && plan.production==0,"Earth imports reset proof");
+        test.assertTrue(!plan.importFromEarth(away,"immersiveastra:earth")
+                && !plan.accepts(away,"mars",null,"venus"),"Late imports must suspend new orders until proof is rebuilt");
         plan.made(away,"forming_press/industry/ev/pressure_laminate");
         plan.made(away,"assembly_line/industry/luv/cryogenic_manifold");
         plan.made(away,"assembly_line/heavy_elevator/rail_laminate");
@@ -110,8 +123,71 @@ public final class ColonyChecks {
         settled.load(repeat.save());
         test.assertTrue(settled.save().getCompound(0).getString("Phase").equals("SETTLED")
                 && !settled.commission(level, actor, station), "Repeated deployment after save");
+        relocation(test, pos);
         panel(test, pos, actor, home);
         test.succeed();
+    }
+
+    private static void relocation(GameTestHelper test, BlockPos pos) {
+        UUID owner = UUID.randomUUID(), old = UUID.randomUUID(), next = UUID.randomUUID();
+        var data = new FreightData();
+        var plan = new ColonyPlan(UUID.randomUUID());
+        plan.phase = Phase.AUTONOMOUS;
+        var body = "immersiveastra:mars";
+        test.assertTrue(plan.select(old, body), "Expected second port");
+        plan.production = 7;
+        plan.record("immersiveastra:pressure_laminate", 3, "immersiveastra:venus");
+        var charter = new ColonyNetwork.Charter(plan);
+        charter.landing = new FreightAddress(test.getLevel(), pos.east(8));
+        data.colonies.owners.put(owner, charter);
+        var bus = new FreightPort(UUID.randomUUID(), owner, new FreightAddress(test.getLevel(), pos), false, () -> {});
+        var target = new InterplanetaryFreight.Endpoint(body, next);
+        var remote = new InterplanetaryFreight.Endpoint(body, UUID.randomUUID());
+        var surface = new InterplanetaryFreight.Endpoint("immersiveastra:venus", null);
+        UUID ship = UUID.randomUUID();
+        test.assertTrue(ColonyRelocation.usesStation(new InterplanetaryFreight.RoutePlan(ship, old, remote, surface), old, next)
+                && ColonyRelocation.usesStation(new InterplanetaryFreight.RoutePlan(ship, next, remote, surface), old, next)
+                && !ColonyRelocation.usesStation(new InterplanetaryFreight.RoutePlan(ship, remote.station(), remote, surface), old, next),
+                "A ship can be based at either port without a cargo bus there");
+        var price = ColonyRelocation.price();
+        test.assertTrue(price.size() == 4 && price.stream().mapToInt(ItemStack::getCount).sum() == 13,
+                "Relocation price must include the kit, rails, laminate and manifold");
+        for (int slot = 0; slot < price.size(); slot++) bus.stock.setStackInSlot(slot, price.get(slot).copy());
+        test.assertTrue(!ColonyRelocation.commit(data, owner, bus, old, target), "Unregistered bus");
+        charter.receivers.add(bus.id);
+        bus.sealed = true;
+        test.assertTrue(!ColonyRelocation.commit(data, owner, bus, old, target), "Sealed bus");
+        bus.sealed = false;
+        test.assertTrue(!ColonyRelocation.commit(data, UUID.randomUUID(), bus, old, target)
+                && !ColonyRelocation.commit(data, owner, bus, old, new InterplanetaryFreight.Endpoint("immersiveastra:venus", next))
+                && !ColonyRelocation.commit(data, owner, bus, old, new InterplanetaryFreight.Endpoint(body, old))
+                && !ColonyRelocation.commit(data, owner, bus, old, new InterplanetaryFreight.Endpoint(body, plan.home))
+                && bus.containsShipment(price), "Owner, body, target or previous station validation");
+        var missing = bus.stock.extractItem(3, 1, false);
+        test.assertTrue(!ColonyRelocation.commit(data, owner, bus, old, target)
+                && bus.containsShipment(price.subList(0, 3)) && plan.production == 7,
+                "A missing kit must leave the complete bill and progress untouched");
+        bus.stock.setStackInSlot(3, missing);
+        bus.stock.setStackInSlot(4, stack("immersiveastra:pressure_laminate", 5));
+        test.assertTrue(ColonyRelocation.commit(data, owner, bus, old, target)
+                && bus.stock.getStackInSlot(4).getCount() == 5 && !bus.containsShipment(price)
+                && next.equals(plan.secondary) && plan.production == 0 && plan.phase == Phase.EXPEDITION,
+                "Exactly one payment and fresh manufacturing proof");
+        var reopened = new FreightData();
+        reopened.colonies.load(data.colonies.save());
+        var after = reopened.colonies.owners.get(owner);
+        for (int slot = 0; slot < price.size(); slot++) bus.stock.setStackInSlot(slot, price.get(slot).copy());
+        test.assertTrue(!ColonyRelocation.commit(reopened, owner, bus, old, target)
+                && bus.containsShipment(price) && next.equals(after.plan.secondary)
+                && after.plan.due("immersiveastra:pressure_laminate") == 5
+                && after.plan.destination.equals("immersiveastra:venus") && after.landing.equals(charter.landing)
+                && after.receivers.equals(charter.receivers) && !after.plan.accepts(old, body, null, "immersiveastra:venus")
+                && !after.plan.accepts(next, body, null, "immersiveastra:venus"),
+                "Replay after reload, preserved deliveries and landing, no unauthorized route");
+        after.plan.phase = Phase.SETTLED;
+        test.assertTrue(ColonyRelocation.commit(reopened, owner, bus, next,
+                new InterplanetaryFreight.Endpoint(body, UUID.randomUUID())) && after.plan.phase == Phase.SETTLED
+                && !reopened.colonies.commission(test.getLevel(), owner, pos), "A settled project cannot commission twice");
     }
 
     private static void panel(GameTestHelper test, BlockPos pos, UUID actor, UUID home) {

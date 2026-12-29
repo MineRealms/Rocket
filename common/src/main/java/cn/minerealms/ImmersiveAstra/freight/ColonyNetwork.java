@@ -117,6 +117,7 @@ public final class ColonyNetwork {
         }));
         for (String action : ColonyPanel.ACTIONS)
             root.then(Commands.literal(action).executes(ctx -> command(ctx.getSource().getPlayerOrException(), action)));
+        ColonyRelocation.register(root);
         IaCommands.mount(dispatcher,root);
     }
     private static Component msg(String key,Object... args) {

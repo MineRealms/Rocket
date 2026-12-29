@@ -64,6 +64,9 @@ public final class CabinPlatform {
     boolean protectedCell(BlockPos at) {
         return StationWing.reserved(at);
     }
+    boolean mayMoveArm(ServerPlayer builder,BlockPos p){
+        return level.mayInteract(builder,p) && !net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(level,p,level.getBlockState(p),builder)).isCanceled();
+    }
     boolean place(ServerPlayer builder,BlockPos p,BlockState state){
         if(!level.mayInteract(builder,p) || !builder.mayUseItemAt(p,Direction.UP,new ItemStack(state.getBlock())))return false;
         var old=net.neoforged.neoforge.common.util.BlockSnapshot.create(level.dimension(),level,p);

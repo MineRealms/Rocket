@@ -90,10 +90,10 @@ public final class StationAccessCommands {
             if (!pilot.level().dimension().equals(StationService.host(pilot.server)) || desk == null || !desk.canDock(pilot.getUUID()) || !pilot.blockPosition().closerThan(desk.core(), 6)) return 0;
             var ledger = StationBerths.get(pilot.server);
             for (var port : StationBerths.Port.values()) {
-                if (port == StationBerths.Port.P3 || port == StationBerths.Port.L1) continue;
+                if (port == StationBerths.Port.L1) continue;
                 var claim = ledger.claim(desk.id, port);
                 String state = claim == null ? "free" : claim.moored() ? "moored" : "reserved_status";
-                String marker = port == StationBerths.Port.P2 ? StationPassengerPorts.secondMarker(desk).toShortString() : "";
+                String marker = port == StationBerths.Port.P3 ? StationPassengerPorts.heavyMarker(desk).toShortString() : port == StationBerths.Port.P2 ? StationPassengerPorts.secondMarker(desk).toShortString() : "";
                 var message = Component.translatable("immersiveastra.berth.status", port.name(),
                         Component.translatable("immersiveastra.berth." + state), marker);
                 ctx.getSource().sendSuccess(() -> message, false);

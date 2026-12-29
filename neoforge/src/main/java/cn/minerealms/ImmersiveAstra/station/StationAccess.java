@@ -200,7 +200,8 @@ final class StationAccess {
         var server = level.getServer();
         if (cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes.bound(server,station))
             return explain(actor,"unbind");
-        if (station.orbit.moving() || station.pending != 0 || station.remainingTicks > 0
+        if (StationBerths.get(server).active(station.id)
+                || station.orbit.moving() || station.pending != 0 || station.remainingTicks > 0
                 || cn.minerealms.ImmersiveAstra.freight.FreightData.get(server).stationBusy(server,station.id)
                 || cn.minerealms.ImmersiveAstra.lunar.LunarSystems.active(level,station.center)) return explain(actor,"in_use");
         for (var player : level.players()) if (StationSystems.claimAt(level,player.blockPosition()) == station

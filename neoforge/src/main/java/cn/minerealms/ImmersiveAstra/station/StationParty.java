@@ -9,7 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /** A server-side snapshot for a station permission query. Never cache membership. */
-record StationParty(UUID id, Set<UUID> members) {
+final class StationParty {
+    private StationParty() {}
     static UUID id(UUID player) {
         if (ACCESS == null) return null;
         try {
@@ -24,13 +25,8 @@ record StationParty(UUID id, Set<UUID> members) {
     static UUID captain(UUID bound) {
         if (ACCESS == null || bound == null) return null;
         try {
-            Object api = ACCESS.api.invoke(null);
-            if (!Boolean.TRUE.equals(ACCESS.ready.invoke(api))) return null;
-            Object manager = ACCESS.manager.invoke(api);
-            var team = (Optional<?>) ACCESS.manager.getReturnType().getMethod("getTeamByID",UUID.class)
-                    .invoke(manager,bound);
-            if (team.isEmpty() || !Boolean.TRUE.equals(ACCESS.isParty.invoke(team.get()))) return null;
-            return (UUID) Class.forName("dev.ftb.mods.ftbteams.api.Team").getMethod("getOwner").invoke(team.get());
+            var team = ACCESS.boundParty(bound);
+            return team == null ? null : (UUID)ACCESS.owner.invoke(team);
         } catch (ReflectiveOperationException | LinkageError | ClassCastException ex) {
             warn(ex);
             return null;
@@ -42,19 +38,27 @@ record StationParty(UUID id, Set<UUID> members) {
         return bound != null && bound.equals(id(actor));
     }
 
-    private static final StationParty NONE = new StationParty(null, Set.of());
     private static final Access ACCESS = bind();
     private static boolean warned;
 
     private record Access(Method api, Method ready, Method manager, Method teamForPlayer,
-                          Method isParty, Method id, Method members) {
+                          Method isParty, Method id, Method members, Method byId, Method owner) {
+        Object boundParty(UUID bound) throws ReflectiveOperationException {
+            Object instance = api.invoke(null);
+            if (!Boolean.TRUE.equals(ready.invoke(instance))) return null;
+            var team = (Optional<?>) byId.invoke(manager.invoke(instance),bound);
+            return team.isPresent() && Boolean.TRUE.equals(isParty.invoke(team.get())) ? team.get() : null;
+        }
+
         Object party(UUID player) throws ReflectiveOperationException {
             Object apiInstance = api.invoke(null);
             if (!Boolean.TRUE.equals(ready.invoke(apiInstance))) return null;
             Object managerInstance = manager.invoke(apiInstance);
             var team = (Optional<?>) teamForPlayer.invoke(managerInstance, player);
             if (team.isEmpty() || !Boolean.TRUE.equals(isParty.invoke(team.get()))) return null;
-            return team.get();
+            // The player-to-party index can lag behind a kick or a party dissolution.
+            var current = boundParty((UUID)id.invoke(team.get()));
+            return current != null && inRoster(members.invoke(current), player) ? current : null;
         }
     }
 
@@ -69,26 +73,16 @@ record StationParty(UUID id, Set<UUID> members) {
             Class<?> team = Class.forName(prefix + "Team");
             return new Access(api, api.getReturnType().getMethod("isManagerLoaded"), manager,
                     manager.getReturnType().getMethod("getTeamForPlayerID", UUID.class),
-                    team.getMethod("isPartyTeam"), team.getMethod("getId"), team.getMethod("getMembers"));
+                    team.getMethod("isPartyTeam"), team.getMethod("getId"), team.getMethod("getMembers"),
+                    manager.getReturnType().getMethod("getTeamByID", UUID.class), team.getMethod("getOwner"));
         } catch (ReflectiveOperationException | LinkageError ex) {
             warn(ex);
             return null;
         }
     }
 
-    // Team#getMembers in FTB Teams 2001 is a Set<UUID>. Copy before publishing to the packet thread.
-    @SuppressWarnings("unchecked")
-    static StationParty of(UUID owner) {
-        if (ACCESS == null) return NONE;
-        try {
-            Object team = ACCESS.party(owner);
-            if (team == null) return NONE;
-            var members = (Set<UUID>) ACCESS.members.invoke(team);
-            return new StationParty((UUID) ACCESS.id.invoke(team), Set.copyOf(members));
-        } catch (ReflectiveOperationException | LinkageError | ClassCastException ex) {
-            warn(ex);
-            return NONE;
-        }
+    static boolean inRoster(Object roster, UUID player) {
+        return roster instanceof Set<?> ids && ids.contains(player);
     }
 
     private static void warn(Throwable cause) {

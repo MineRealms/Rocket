@@ -71,7 +71,7 @@ public final class StationLogistics extends SavedData {
         return switch(purpose){
             case CONSTRUCTION->!station.isElevator()&&station.status==StationData.Status.RESERVED&&station.delivery==null;
             case CREW->station.canVisit();
-            case UNCREWED_TEST,SUPPLY,FREIGHT->!station.isElevator()&&station.status==StationData.Status.READY;
+            case UNCREWED_TEST,SUPPLY,TANKER,FREIGHT->!station.isElevator()&&station.status==StationData.Status.READY;
             case REPAIR->!station.isElevator()&&(station.status==StationData.Status.READY||station.status==StationData.Status.DAMAGED);
         };
     }
@@ -80,7 +80,7 @@ public final class StationLogistics extends SavedData {
         if (station == null || station.archived || pilot == null || purpose == null) return false;
         return switch (purpose) {
             case CREW -> station.canDock(pilot);
-            case SUPPLY, FREIGHT -> station.canAccessCargo(pilot);
+            case SUPPLY, TANKER, FREIGHT -> station.canAccessCargo(pilot);
             case REPAIR -> station.canBuild(pilot) && station.canAccessCargo(pilot);
             case CONSTRUCTION, UNCREWED_TEST -> station.owns(pilot);
         };
@@ -103,7 +103,12 @@ public final class StationLogistics extends SavedData {
         for (var chunk : chunks) orbit.getChunk(chunk.x, chunk.z);
         Shipment shipment=new Shipment();shipment.ship=rocket.getUUID();shipment.owner=rocket.owner();shipment.station=station.id;shipment.purpose=rocket.missionPurpose();shipment.fuelId=fuelId;
         Map<Item,Integer> needed=new LinkedHashMap<>();
-        if(shipment.purpose==HvMissionPurpose.SUPPLY){
+        if (shipment.purpose == HvMissionPurpose.TANKER) {
+            if (!TankerDepot.FUEL.equals(fuelId)) return false;
+            shipment.fuel = TankerDepot.FUEL_MB;
+            shipment.oxidizer = TankerDepot.LOX_MB;
+            shipment.energy = TankerDepot.POWER;
+        } else if(shipment.purpose==HvMissionPurpose.SUPPLY){
             needed.put(LunarContent.SUPPLY_CARTRIDGE.get(),4);shipment.energy=1_000_000;shipment.fuel=HvCargo.SUPPLY_FUEL;shipment.oxidizer=HvCargo.SUPPLY_LOX;
         }else{
             for(var cell:cells){
@@ -169,6 +174,12 @@ public final class StationLogistics extends SavedData {
             if(cargo.attempts<120)return false;
             cargo.failure="Repair stopped after 120 seconds; unused cargo returning";
         }
+        if (cargo.purpose == HvMissionPurpose.TANKER) {
+            if (!targetAllowed(station, cargo.purpose, cargo.owner)
+                    || !station.docked.contains(cargo.ship) || !StationPassengerPorts.hullReady(level, station, StationBerths.Port.F1)
+                    || !StationBerths.get(level.getServer()).transferFuel(station.id, cargo.ship, null)) return false;
+            clearTanker(cargo);
+        }
         if(cargo.purpose==HvMissionPurpose.SUPPLY){
             for(int i=0;i<cargo.cargo.getSlots();i++){
                 ItemStack stack=cargo.cargo.getStackInSlot(i);
@@ -228,6 +239,7 @@ public final class StationLogistics extends SavedData {
     public boolean refundResources(HvRocketEntity rocket,EnergyHatchPartMachine power,FluidHatchPartMachine fuel,FluidHatchPartMachine oxygen){
         Shipment s=shipments.get(rocket.getUUID());if(s==null)return true;
         if(!matches(s,rocket)||(s.phase!=Phase.PREPARED&&s.phase!=Phase.DELIVERED))return false;
+        reconcileTanker(rocket, s);
         if(s.energy>0&&(power==null||power.energyContainer.getEnergyCapacity()-power.energyContainer.getEnergyStored()<s.energy))return false;
         if(fill(fuel,s.fuelId,s.fuel,true)!=s.fuel||fill(oxygen,"gtceu:liquid_oxygen",s.oxidizer,true)!=s.oxidizer)return false;
         if(s.energy>0)power.energyContainer.addEnergy(s.energy);
@@ -249,7 +261,20 @@ public final class StationLogistics extends SavedData {
     public void abort(HvRocketEntity rocket,String reason){
         Shipment s=shipments.get(rocket.getUUID());
         if(!matches(s,rocket)||s.phase!=Phase.FLYING||!Objects.equals(s.mission,rocket.missionId()))return;
+        reconcileTanker(rocket, s);
         s.phase=Phase.DELIVERED;s.failure=reason;incomingByStation.remove(s.station,s);setDirty();
+    }
+
+    private void reconcileTanker(HvRocketEntity rocket, Shipment cargo) {
+        if (cargo.purpose != HvMissionPurpose.TANKER || !(rocket.level() instanceof ServerLevel level)
+                || !StationBerths.get(level.getServer()).tankerDelivered(cargo.station, cargo.ship)) return;
+        clearTanker(cargo);
+        setDirty();
+    }
+
+    private static void clearTanker(Shipment cargo) {
+        cargo.fuel = cargo.oxidizer = 0;
+        cargo.energy = 0;
     }
     private static StationLogistics load(CompoundTag root){
         if(root.getInt("Schema")!=1)throw new IllegalStateException("Unsupported station logistics schema");
@@ -259,6 +284,10 @@ public final class StationLogistics extends SavedData {
             s.purpose=HvMissionPurpose.valueOf(t.getString("Purpose"));s.phase=Phase.valueOf(t.getString("Phase"));s.fuelId=t.getString("FuelId");s.failure=t.getString("Failure");s.energy=t.getLong("Energy");s.fuel=t.getInt("Fuel");s.oxidizer=t.getInt("Oxidizer");s.attempts=t.getInt("Attempts");s.toolsUsed=t.getBoolean("ToolsUsed");
             if (s.phase == Phase.RECOVERED || s.phase == Phase.LOST) s.cargo = null;
             else s.cargo.deserializeNBT(t.getCompound("Cargo"));
+            if (s.purpose == HvMissionPurpose.TANKER && (!TankerDepot.FUEL.equals(s.fuelId)
+                    || (s.phase == Phase.FLYING || s.phase == Phase.PREPARED)
+                    && (s.fuel != TankerDepot.FUEL_MB || s.oxidizer != TankerDepot.LOX_MB || s.energy != TankerDepot.POWER)))
+                throw new IllegalStateException("Invalid tanker shipment");
             if(!s.purpose.logistics()||s.energy<0||s.energy>1_000_000||s.fuel<0||s.fuel>8000||s.oxidizer<0||s.oxidizer>14400
                     ||s.attempts<0||s.cargo!=null&&s.cargo.getSlots()!=64||data.shipments.putIfAbsent(s.ship,s)!=null)throw new IllegalStateException("Invalid station shipment");
             if((s.phase==Phase.PREPARED||s.phase==Phase.FLYING)&&data.incomingByStation.putIfAbsent(s.station,s)!=null)throw new IllegalStateException("Overlapping station shipments");

@@ -10,6 +10,7 @@ public final class StationLifecycleAssertions {
         return StationData.load(d.save(new CompoundTag()));
     }
     public static void main(String... args) {
+        CabinOrderAssertions.verify();
         if (!StationLifecycleAssertions.class.desiredAssertionStatus()) throw new AssertionError("enable assertions with -ea");
         for (int i = 0; i < StationRegions.MAX_STATIONS; i++) {
             var region = StationRegions.at(i);
@@ -47,6 +48,38 @@ public final class StationLifecycleAssertions {
         berths.release(firstStation, shipOne);
         assert berths.claim(firstStation, p1) == null;
         assert berths.claim(otherStation, p1).ship().equals(shipOne);
+        var flight = new cn.minerealms.ImmersiveAstra.hv.HvFlightComputer(cn.minerealms.ImmersiveAstra.hv.HvVehicle.C20);
+        assert (!berths.transferFuel(firstStation, shipThree, null));
+        assert (!berths.transferFuel(firstStation, shipOne, null));
+        berths.moor(firstStation, shipThree);
+        assert (berths.transferFuel(firstStation, shipThree, null));
+        assert (berths.transferFuel(firstStation, shipThree, null));
+        assert (berths.tankerStock(firstStation) == 1 && berths.tankerStock(otherStation) == 0);
+        assert (!berths.transferFuel(firstStation, shipTwo, flight));
+        berths.moor(firstStation, shipTwo);
+        assert (!berths.transferFuel(firstStation, shipTwo, flight));
+        assert (berths.tankerStock(firstStation) == 1);
+        berths = StationBerths.load(berths.save(new CompoundTag()));
+        assert (berths.transferFuel(firstStation, shipThree, null));
+        assert (berths.tankerStock(firstStation) == 1);
+        var p3 = StationBerths.Port.P3;
+        var lastPort = UUID.randomUUID();
+        assert (berths.reserve(lastPort, shipOne, p3) == p3);
+        assert (berths.reserve(lastPort, shipTwo, p3) == null);
+        assert (berths.reserve(lastPort, shipThree, p3) == null);
+        assert (!berths.moored(lastPort, shipOne, p3));
+        berths.moor(lastPort, shipOne);
+        berths.release(lastPort, shipTwo);
+        assert (berths.moored(lastPort, shipOne, p3));
+        assert (berths.blocksTransfer(lastPort));
+        berths.release(lastPort, shipOne);
+        assert (berths.reserve(lastPort, shipThree, p3) == p3);
+        var roster = new java.util.HashSet<UUID>();
+        roster.add(shipOne);
+        assert (StationParty.inRoster(roster, shipOne));
+        roster.remove(shipOne);
+        assert (!StationParty.inRoster(roster, shipOne));
+        assert (!StationParty.inRoster(null, shipOne));
         var area = new StationRegions.Area(0,0);
         assert area.containsBox(-1024,-1024,1024,1024);
         assert !area.containsBox(-1024,-1024,1024.01,1024);
@@ -80,6 +113,12 @@ public final class StationLifecycleAssertions {
         assert !x.label().equals(y.label());
         assert d.setRole(x,a,b,StationData.Role.CREW,true);
         assert d.select(b,x);
+        assert d.setRole(y,b,a,StationData.Role.CARGO,true);
+        assert d.setRole(x,a,b,StationData.Role.CARGO,true);
+        assert d.setRole(x,a,b,StationData.Role.CREW,false);
+        assert !x.canDock(b) && x.canAccessCargo(b) && y.canAccessCargo(a);
+        assert d.selected(b) == null;
+        assert d.setRole(x,a,b,StationData.Role.CREW,true);
         UUID visitor = UUID.randomUUID(), engineer = UUID.randomUUID(), cargo = UUID.randomUUID();
         assert d.setRole(x,a,visitor,StationData.Role.VISITOR,true);
         assert d.setRole(x,a,engineer,StationData.Role.ENGINEER,true);

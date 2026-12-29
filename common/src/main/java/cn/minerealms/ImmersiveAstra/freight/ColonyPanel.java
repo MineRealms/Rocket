@@ -63,6 +63,12 @@ public final class ColonyPanel {
         return port != null && charter != null && charter.receivers.contains(port.id);
     }
 
+    FreightPort relocationPort() {
+        return player.isAlive() && !player.isSpectator() && player.mayBuild() && registered() && endpoint != null && station()
+                && ElevatorTerminals.heavyRecipesEnabled() && player.serverLevel().mayInteract(player, target.pos())
+                ? port : null;
+    }
+
     private boolean live(UUID id) {
         var receiver = data.port(id);
         return receiver != null && receiver.present;
