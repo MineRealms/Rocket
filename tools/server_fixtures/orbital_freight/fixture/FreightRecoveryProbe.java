@@ -60,6 +60,71 @@ final class FreightRecoveryProbe {
             check(resumed.refunds(owner).isEmpty() && !resumed.redirectRefund(pilot,id),"closed after reload");
             check(resumed.port(next.id).stock.getStackInSlot(0).getCount()==3,"refund exactly once");
             check(resumed.port(source.id).stock.getStackInSlot(0).isEmpty(),"old port remains empty");
+            remoteReturn(level, data, next, target, load, update);
         }catch(ReflectiveOperationException ex){throw new IllegalStateException(ex);}
+    }
+
+    private static void remoteReturn(ServerLevel level, FreightData data, FreightPort source, FreightPort target,
+                                     java.lang.reflect.Method load, java.lang.reflect.Method update)
+            throws ReflectiveOperationException {
+        var owner=source.owner;
+        var ship=UUID.randomUUID();
+        var home=UUID.randomUUID();
+        var id=UUID.randomUUID();
+        var route=new FreightData.Route(target.id,owner);
+        route.transport=FreightData.Transport.FREIGHTER;
+        route.filter=FreightFilter.parse("minecraft:iron_ingot");
+        route.sources.add(source.id);
+        route.carrier=target.address;
+        route.freighter=new InterplanetaryFreight.RoutePlan(ship,home,
+                new InterplanetaryFreight.Endpoint("immersiveastra:moon",null),
+                new InterplanetaryFreight.Endpoint("immersiveastra:earth",home));
+        source.receive(List.of(new ItemStack(Items.IRON_INGOT,7)));
+        var tag=data.save(new CompoundTag());
+        var routes=new ListTag();
+        routes.add(route.save());
+        tag.put("Routes",routes);
+        var row=new CompoundTag();
+        row.putUUID("Id",id);
+        row.putUUID("Source",source.id);
+        row.putUUID("Route",target.id);
+        row.putUUID("Station",home);
+        row.putUUID("Ship",ship);
+        row.putString("Phase","FLYING");
+        var cargo=new ListTag();
+        cargo.add(new ItemStack(Items.IRON_INGOT,7).save(new CompoundTag()));
+        row.put("Cargo",cargo);
+        var flight=new InterplanetaryFreight.Flight(200,7,0);
+        flight.stage=InterplanetaryFreight.Stage.LOADING_REMOTE;
+        row.put("FreighterFlight",flight.save());
+        var orders=new ListTag();
+        orders.add(row);
+        tag.put("Orders",orders);
+        var request=new CompoundTag();
+        request.putUUID("Id",id);
+        request.putUUID("Route",target.id);
+        request.putUUID("Owner",owner);
+        request.putString("Transport","FREIGHTER");
+        request.putString("Filter",route.filter.toString());
+        request.putLong("Expires",level.getGameTime()+24000);
+        request.putInt("Amount",7);
+        request.putInt("ConstructionNeed",14);
+        var requests=new ListTag();
+        requests.add(request);
+        tag.put("Shipments",requests);
+        var restored=(FreightData)load.invoke(null,tag);
+        check(restored.constructionPending(id) && !restored.cancelShipment(level.getServer(),id,owner),
+                "positioning request still blocks a second receiver");
+        update.invoke(restored,level.getServer());
+        var saved=restored.save(new CompoundTag());
+        var returning=saved.getList("Orders",Tag.TAG_COMPOUND).getCompound(0).getCompound("FreighterFlight");
+        check(returning.getString("Stage").equals("RETURNING") && !returning.getBoolean("Withdrawn")
+                && restored.port(source.id).count(route.filter)==7,"absent builder returns empty");
+        returning.putLong("Due",0);
+        restored=(FreightData)load.invoke(null,saved);
+        update.invoke(restored,level.getServer());
+        update.invoke(restored,level.getServer());
+        check(!restored.constructionPending(id) && restored.port(source.id).count(route.filter)==7,
+                "unwithdrawn remote cargo never receives a refund");
     }
 }

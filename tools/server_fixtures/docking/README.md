@@ -13,7 +13,7 @@ $launch = Join-Path $env:TEMP ia-launch-test
 .\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$launch" "-Dastra.audit.mode=hvresume" :runServer
 ```
 
-- `flight` 应出现 `DOCK_AUDIT COMPLETE failures=0`，且不得出现 `DOCK_AUDIT EXCEPTION`。使用两个服务端模拟玩家。穿梭艇逐刻调用飞行校验。C20 直接从轨道进近开始。
+- `flight` 应出现 `DOCK_AUDIT COMPLETE failures=0`，且不得出现 `DOCK_AUDIT EXCEPTION`。使用两个服务端模拟玩家。穿梭艇逐刻调用飞行校验。C20 直接从轨道进近开始。另核对 P1 舱门退出、P3 船长离船撤权与油船旧快照重放，已签收批次不得重复退款。
 - `hv` 应出现三行 `DOCK_LAUNCH PASS`，并在 `CHECKPOINT P01_FLIGHT` 保存后退出。
 - `hvresume` 从上一步存档继续，检查最后的 `DOCK_HV` 状态及 `ASTRA_HV_VERIFY` 记录。Gradle 自身成功退出只表示服务器正常关闭。
 - 正式出包时不要传入本目录的初始化脚本。可用 `jar tf` 检查产物不含 `audit/`。
@@ -69,6 +69,17 @@ $asteroids = Join-Path $env:TEMP ia-asteroids-test
 ```
 
 首轮用真实服务端 tick 和两个模拟玩家分别检查普通小岩体与大型中继站。测试包括碎片、飞船扫掠、贴墙落地、弹射物遮挡、出舱净空、单次采掘、激活去重，以及遗迹、托盘、劫掠者和突袭艇。中继站和劫掠者据点在新世界中没有岩体投影。在旧实体存档副本上运行重启阶段时，中继站仍应保留原投影和缺口。看到 `ASTEROID_AUDIT CHECKPOINT` 和 `ASTEROID_AUDIT COMPLETE asteroids` 后，再运行第二轮。第二轮应出现 `ASTEROID_AUDIT RESTORED` 和 `ASTEROID_AUDIT COMPLETE asteroidsResume`，确认岩体、突袭艇、三名初始船员的 UUID 以及采挖缺口和相邻岩石跨重启保留。首轮还会核对飞船旋转扫掠碰撞、重建网格与 35,937 个局部采样点。NeoForge 使用[同一套检查](neo/README.md)。若突袭艇已经靠岸，允许额外出现该艇唯一的驾驶员，核对其种类和固定 UUID。两轮都会自动关服，检查日志中没有 `ASTEROID_AUDIT FAIL`。此夹具使用服务端采挖接口，客户端输入和渲染需另外验证。
+
+新世界额外核对 64 格扫掠、船钻撤权、手挖和船钻竞争同一格、舱内观察者重复进出订阅边界、重启后的竞争缺口。日志中的 `ASTEROID_EDITS` 记录 1,024 颗岩体、262,144 个缺口的未压缩序列化耗时与编辑数据字节数。纯 Java 采样可在仓库根目录用 JDK 17 或 21 运行。
+
+```powershell
+$classes = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("ia-belt-" + [guid]::NewGuid()))
+$source = 'common/src/main/java/cn/minerealms/ImmersiveAstra/expedition'
+javac -encoding UTF-8 -d $classes.FullName "$source/BeltField.java" "$source/BeltTiles.java" tools/server_fixtures/docking/compat/BeltSamplingAudit.java
+java -cp $classes.FullName cn.minerealms.ImmersiveAstra.expedition.BeltSamplingAudit
+```
+
+`BELT_LAYOUT` 核对正负坐标的新旧区边界，`BELT_TILE` 按 1、4、16 个位置对比集中与分散的区块索引查询，模拟 5 分钟预热和 15 分钟采样，每组重复三次。计时范围为纯 Java 查询。
 
 ## 轨道地形采样
 

@@ -128,10 +128,26 @@ public final class FreightGridAudit {
                     || FreightIntegration.stock(server,source,WATER) != expectedWater) return false;
             contents(level,expectedItems,expectedWater);
             if (!resume) {
+                source.keep = 6;
                 FreightIntegration.supply(server,source,IRON,11);
+                FreightIntegration.supply(server,source,IRON,17);
+                long dispatchable=FreightIntegration.dispatchable(server,source,IRON,true);
+                long localOnly=FreightIntegration.dispatchable(server,source,IRON,false);
+                check(dispatchable==11 && localOnly==5, "shared reserve after same-tick pull, local="
+                        +source.count(IRON)+" network="+FreightIntegration.stock(server,source,IRON)
+                        +" dispatchable="+dispatchable+" localOnly="+localOnly);
+                source.keep = 0;
                 FreightIntegration.supply(server,source,WATER,3000);
                 check(source.count(IRON)==11 && source.count(WATER)==2000, "powered supply / flow limit");
                 check(FreightData.sameCargo(ITEM.toStack(1),source.stock.getStackInSlot(0)), "lost item component");
+                source.sealed = true;
+                FreightIntegration.supply(server,source,IRON,17);
+                check(FreightIntegration.stock(server,source,IRON)==0, "sealed bus exposed ME stock");
+                source.sealed = false;
+                source.present = false;
+                FreightIntegration.supply(server,source,IRON,17);
+                check(!FreightIntegration.available(server,source), "detached bus marked available");
+                source.present = true;
                 contents(level,6,3000);
             } else {
                 check(target.empty() && source.count(IRON)==11 && source.count(WATER)==3000, "bus restart balance");
@@ -141,6 +157,9 @@ public final class FreightGridAudit {
                 source.take(shipment);
                 target.receive(shipment);
                 check(target.tank.fill(source.tank.drain(3000,FluidAction.EXECUTE),FluidAction.EXECUTE)==3000, "local fluid transfer");
+                target.sealed = true;
+                check(FreightIntegration.unload(server,target)==0, "insertion after revocation");
+                target.sealed = false;
                 check(source.empty() && FreightIntegration.unload(server,target)==2011, "powered insertion / flow limit");
                 contents(level,17,4000);
             }

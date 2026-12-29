@@ -130,6 +130,7 @@ public final class UplinkAccessFixture {
         var ledger = FreightData.get(server);
         sender = ledger.port(new FreightAddress(ground, SEND));
         var request = ledger.shipment(ORIGINAL, OPERATOR);
+        check(request != null && !request.closed(), "original shipment closed before restart recovery: " + request);
         check(sender != null && request != null && expectedShip.equals(request.vehicle()) && !request.received()
                         && sender.count(PAPER) == 0, "restart preserved order, authentic ship and sole cargo custody");
         if (stage.equals("accessdock")) {
@@ -137,6 +138,9 @@ public final class UplinkAccessFixture {
             check(receiver != null && expectedReceiver.equals(receiver.id), "restored the original full receiver");
         } else {
             check(ledger.port(new FreightAddress(orbit, receiverPos)) == null, "removed receiver stayed offline through restart");
+            var pending = order(ledger, ORIGINAL);
+            check("FLYING".equals(pending.getString("Phase")) && pending.contains("UnloadDeadline"),
+                    "offline receiver must retain the unsigned uplink during its unload window: " + pending);
             receiver = place(orbit, receiverPos, false, operator);
             check(expectedReceiver.equals(receiver.id) && receiver.count(PAPER) == 0,
                     "same owner and address restore the exact receiver without signing");
@@ -187,6 +191,8 @@ public final class UplinkAccessFixture {
 
     private static void resume(MinecraftServer server, FreightData ledger) {
         var original = ledger.shipment(ORIGINAL, OPERATOR);
+        check(original != null && (!original.closed() || original.received()),
+                "original uplink closed without signing: " + original);
         switch (step) {
             case 0 -> {
                 if (!original.received()) return;

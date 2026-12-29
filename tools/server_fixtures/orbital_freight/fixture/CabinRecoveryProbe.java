@@ -17,6 +17,17 @@ public final class CabinRecoveryProbe {
         var yard=site.yard;
         var job=new CabinYard.Job(UUID.randomUUID(),annex,2);
         yard.job=job;
+        var input=new CompoundTag();
+        var prior=UUID.randomUUID();
+        input.putUUID("ReceiverId",UUID.randomUUID());
+        input.putUUID("PriorLoad",prior);
+        input.putBoolean("OrderMaterials",true);
+        job.input.load(input);
+        yard.stopUnattended(site);
+        var stopped=new CompoundTag();
+        job.input.save(stopped);
+        check(!stopped.getBoolean("OrderMaterials") && stopped.getUUID("PriorLoad").equals(prior),
+                "departure disables ordering even without a pending shipment");
         job.cursor=1;
         job.paid.putAll(job.missing);
         job.missing.replaceAll((i,n)->0);
@@ -35,6 +46,10 @@ public final class CabinRecoveryProbe {
         yard.save(snapshot);
         var restored=new CabinYard();restored.load(snapshot);
         check(restored.job.paused && restored.job.cursor==1 && restored.job.builder.equals(station.owner),"restart");
+        var supply=new CompoundTag();
+        restored.job.input.save(supply);
+        check(supply.getUUID("PriorLoad").equals(prior) && !supply.hasUUID("ReceiverId")
+                && !supply.getBoolean("OrderMaterials"),"takeover and restart retain only the earlier load");
         check(restored.job.returns().values().stream().mapToInt(Integer::intValue).sum()==paid-1,"placed items excluded");
         msg.putInt("Revision",2);msg.putString("Do","Assign");
         msg.putUUID("Worker",UUID.randomUUID());

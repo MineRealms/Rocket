@@ -161,6 +161,7 @@ public final class AuditFixesFixture {
             check(!InterplanetaryFreight.Flight.read(flightTag).withdrawn
                             && InterplanetaryFreight.Flight.read(new CompoundTag()).withdrawn,
                     "new and legacy orders preserve escrow custody");
+            ClusterSmeltingProbe.run(earth);
             FreightRecoveryProbe.run(earth,GROUND.south(5));
             verifyVehicles(earth);
             if(net.minecraftforge.fml.ModList.get().isLoaded("pollution") && net.minecraftforge.fml.ModList.get().isLoaded("gcyr")){

@@ -75,7 +75,7 @@ public final class FreightCrashAudit {
         route.sources.add(source.id);
         route.carrier = source.address;
         route.filter = FreightFilter.parse(i == 2 ? "fluid:minecraft:water" : "minecraft:iron_ingot");
-        route.transport = (i == 1 || i == 2) ? FreightData.Transport.ELEVATOR : FreightData.Transport.ROCKET;
+        route.transport = (i == 1 || i == 2 || i == 7) ? FreightData.Transport.ELEVATOR : FreightData.Transport.ROCKET;
         route.lastOrder = id(i);
 
         var row = new CompoundTag();
@@ -85,7 +85,7 @@ public final class FreightCrashAudit {
         row.putUUID("Station", STATION);
         row.putString("Phase", switch (i) {
             case 0 -> "RESERVED";
-            case 1, 2 -> "FLYING";
+            case 1, 2, 7 -> "FLYING";
             case 5 -> "DELIVERED";
             default -> "REFUND";
         });
@@ -127,7 +127,7 @@ public final class FreightCrashAudit {
 
     // Keep fault injection out of production API. Only the fixture enters the
     // transition between a simulated elevator arrival and receipt settlement.
-    private static Object invoke(FreightData data, String name, Object... args) throws Exception {
+    static Object invoke(FreightData data, String name, Object... args) throws Exception {
         for (var m : FreightData.class.getDeclaredMethods()) {
             if (m.getName().equals(name) && m.getParameterCount() == args.length) {
                 m.setAccessible(true);
@@ -148,7 +148,7 @@ public final class FreightCrashAudit {
         var routes = new ListTag();
         var orders = new ListTag();
         var requests = new ListTag();
-        for (int i = 0; i <= 6; i++) order(level, i, routes, orders, requests);
+        for (int i = 0; i <= 7; i++) order(level, i, routes, orders, requests);
         var tag = FreightData.get(server).save(new CompoundTag());
         tag.put("Routes", routes);
         tag.put("Orders", orders);
@@ -160,6 +160,9 @@ public final class FreightCrashAudit {
             var route = data.route(bus(level, pos(i).east(2)).id);
             check(!(boolean)invoke(data, "liftUnload", server, route, order(data, route)), "partial unload " + i);
         }
+        // Stop between a complete signature and the separate elevator lane release.
+        var complete = data.route(bus(level, pos(7).east(2)).id);
+        check((boolean)invoke(data, "liftUnload", server, complete, order(data, complete)), "full lift signature");
         for (int i = 3; i <= 4; i++) {
             var route = data.route(bus(level, pos(i).east(2)).id);
             invoke(data, "refund", route, order(data, route));
@@ -174,7 +177,7 @@ public final class FreightCrashAudit {
     }
 
     private static void verify(ServerLevel level, FreightData data, boolean settled) throws Exception {
-        for (int i = 0; i <= 6; i++) {
+        for (int i = 0; i <= 7; i++) {
             var source = bus(level, pos(i));
             var target = bus(level, pos(i).east(2));
             var route = data.route(target.id);
@@ -186,11 +189,12 @@ public final class FreightCrashAudit {
                 left = (int)amount.invoke(pending);
             }
             var receipt = data.shipment(id(i), OWNER);
-            int signed = switch (i) { case 1 -> 3; case 2 -> 1000; case 5 -> 7; default -> 0; };
-            check(receipt != null && receipt.signedAmount() == signed && receipt.received() == (i == 5)
+            int signed = switch (i) { case 1 -> 3; case 2 -> 1000; case 5, 7 -> 7; default -> 0; };
+            check(receipt != null && receipt.signedAmount() == signed && receipt.received() == (i == 5 || i == 7)
                     && route.delivered == signed, "receipt " + i);
             check(data.shipment(id(i), id(-3)) == null, "foreign receipt");
-            boolean refunded = i == 4 || settled && i < 5;
+            check(route.trips == (i == 5 || i == 7 ? 1 : 0), "duplicate trip " + i);
+            boolean refunded = i == 4 || settled && (i < 5 || i == 7);
             check(receipt.closed() == refunded && (pending == null) == refunded, "closure " + i);
             int remaining = (i == 2 ? 3000 : 7) - signed;
             check(left == (refunded ? 0 : remaining) && source.count(route.filter) == (refunded ? remaining : 0),
@@ -242,6 +246,11 @@ public final class FreightCrashAudit {
             var route = data.route(bus(level, pos(i).east(2)).id);
             invoke(data, "completeLiftReturn", route, order(data, route));
         }
+        var complete = data.route(bus(level, pos(7).east(2)).id);
+        var pending = order(data, complete);
+        check((boolean)invoke(data, "liftUnload", server, complete, pending), "signature replay");
+        check(complete.trips == 1 && complete.delivered == 7, "lift applied twice");
+        invoke(data, "close", complete, pending, "delivered");
         bus(level, pos(3)).stock.setStackInSlot(0, ItemStack.EMPTY);
         // Order 0 no longer has a valid station. Its reservation must unwind.
         for (int i = 0; i < 3; i++) invoke(data, "update", server);
@@ -250,6 +259,6 @@ public final class FreightCrashAudit {
                 "release orphan shuttle only");
         check(data.refunds(OWNER).containsKey(id(6)) && data.refunds(id(-3)).isEmpty(), "blocked redirect");
         mismatchedTile(level, data);
-        System.out.println("RECOVERY_AUDIT FREIGHT PASS orders=7 custom=7 water=5000 berths=2");
+        System.out.println("RECOVERY_AUDIT FREIGHT PASS orders=8 custom=7 water=5000 berths=2 liftReplay=1");
     }
 }

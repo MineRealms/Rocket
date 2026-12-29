@@ -6,6 +6,10 @@ import cn.minerealms.ImmersiveAstra.station.StationData.Role;
 import cn.minerealms.ImmersiveAstra.station.StationBerths.Port;
 import cn.minerealms.ImmersiveAstra.shipyard.*;
 import cn.minerealms.ImmersiveAstra.hv.*;
+import cn.minerealms.ImmersiveAstra.rocket.MissionPhase;
+import cn.minerealms.ImmersiveAstra.rocket.OrbitalNavigation;
+import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
+import cn.minerealms.ImmersiveAstra.rocket.RocketRegistry;
 import cn.minerealms.ImmersiveAstra.freight.*;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.*;
@@ -204,6 +208,69 @@ public class DockAudit {
         ship.discard();
         return null;
     }
+    static void revokedCaptain() throws Exception {
+        var ship = Objects.requireNonNull(RocketRegistry.ROCKET.get().create(level));
+        ship.setPos(StationPassengerPorts.heavyPosition(b));
+        var captain = RocketEntity.class.getDeclaredField("driver");
+        captain.setAccessible(true);
+        captain.set(ship, pilot.getUUID());
+        var navigation = RocketEntity.class.getDeclaredField("navigation");
+        navigation.setAccessible(true);
+        ((OrbitalNavigation) navigation.get(ship)).circularOrbit(300_000);
+        invoke(RocketEntity.class, ship, "phase", MissionPhase.ORBIT);
+        var dock = RocketEntity.class.getDeclaredField("crewStation");
+        dock.setAccessible(true);
+        dock.set(ship, b.id);
+        require(sites.setRole(b, other.getUUID(), pilot.getUUID(), Role.CREW, true), "grant S50 captain");
+        require(claims.reserve(b.id, ship.getUUID(), Port.P3) == Port.P3, "reserve S50");
+        claims.moor(b.id, ship.getUUID());
+        b.dock(ship.getUUID(), 20_000);
+        ship.tick();
+        require(ship.phase() == MissionPhase.ORBIT && claims.moored(b.id, ship.getUUID(), Port.P3),
+                "unoccupied S50 stays while the captain is authorized");
+        require(sites.setRole(b, other.getUUID(), pilot.getUUID(), Role.CREW, false), "revoke S50 captain");
+        ship.tick();
+        check(ship.phase() == MissionPhase.SPS_SETTLE && !claims.active(b.id) && !b.docked.contains(ship.getUUID())
+                && !ship.boardCrew(pilot), "revoked absent captain releases P3 and starts return");
+        ship.discard();
+    }
+
+    static void signedTankerReturn() throws Exception {
+        var ship = Objects.requireNonNull(HvEntities.ROCKET.get().create(level));
+        ship.initialize(HvVehicle.C20, pilot.getUUID(), new BlockPos(30,81,0), Vec3.atBottomCenterOf(b.anchor()), 180);
+        var home = HvRocketEntity.class.getDeclaredField("home");
+        home.setAccessible(true);
+        home.set(ship, server.overworld().dimension());
+        require(sites.setRole(b, other.getUUID(), pilot.getUUID(), Role.CARGO, true)
+                && ship.configureStation(pilot.getUUID(), b.id, HvMissionPurpose.TANKER), "grant tanker access");
+        var root = new net.minecraft.nbt.CompoundTag();
+        root.putInt("Schema", 1);
+        var row = new net.minecraft.nbt.CompoundTag();
+        row.putUUID("Ship", ship.getUUID());
+        row.putUUID("Station", b.id);
+        row.putUUID("Owner", pilot.getUUID());
+        row.putString("Purpose", "TANKER");
+        row.putString("Phase", "DELIVERED");
+        row.putString("FuelId", TankerDepot.FUEL);
+        row.putInt("Fuel", TankerDepot.FUEL_MB);
+        row.putInt("Oxidizer", TankerDepot.LOX_MB);
+        row.putLong("Energy", TankerDepot.POWER);
+        row.put("Cargo", new net.minecraftforge.items.ItemStackHandler(64).serializeNBT());
+        var rows = new net.minecraft.nbt.ListTag();
+        rows.add(row);
+        root.put("Shipments", rows);
+        var stale = (StationLogistics) invoke(StationLogistics.class, null, "load", root);
+        require(!stale.refundResources(ship, null, null, null), "unsigned cargo needs real return hatches");
+        require(claims.reserve(b.id, ship.getUUID(), Port.F1) == Port.F1, "reserve fuel berth");
+        claims.moor(b.id, ship.getUUID());
+        require(claims.transferFuel(b.id, ship.getUUID(), null), "receive tanker batch");
+        claims.release(b.id, ship.getUUID());
+        require(sites.setRole(b, other.getUUID(), pilot.getUUID(), Role.CARGO, false), "revoke tanker access");
+        check(stale.refundResources(ship, null, null, null) && stale.payloadMass(ship) == HvCargo.BUS_MASS
+                && claims.tankerStock(b.id) == 1, "signed tanker reload does not refund a spent batch");
+        ship.discard();
+    }
+
     static void run()throws Exception{
         bootstrap();
         check(!LiftPassengerShuttle.book(pilot,b.id)&&!LiftPassengerShuttle.book(pilot,a.id),"deny unauthorized and self route");
@@ -260,11 +327,20 @@ public class DockAudit {
         flight(b,"disconnect");flight(b,"revoke");flight(b,"broken");flight(b,"final");
         flight(b,"blackout");flight(b,"cancelAfterCrossing");flight(b,"ok");
         approach("breach");approach("revoke");approach("obstacle");approach("obstacleCleared");approach("ok");
+        revokedCaptain();
+        signedTankerReturn();
         level.setBlockAndUpdate(p2,StationBlocks.CASING.get().defaultBlockState());
         var primary=approach("first");
         var secondary=approach("second");
         check(primary.docked()&&secondary.docked()&&primary.position().distanceTo(secondary.position())>8,
                 "P1 and P2 simultaneously moored in separate locations");
+        if (a.stacked()) {
+            require(StationTemplate.openCrewCollar(level, a, true), "open sealed P1 collar");
+            check(!StationPassengerPorts.crewReady(level, a, primary, Port.P1)
+                    && StationPassengerPorts.crewReady(level, a, primary, Port.P1, true),
+                    "P1 stays sealed during a pilot crossing and cannot admit another crossing");
+            require(StationTemplate.openCrewCollar(level, a, false), "close sealed P1 collar");
+        }
         invoke(HvRocketEntity.class,primary,"returnAutomatically",level,a);
         check(claims.claim(a.id,Port.P1)==null&&claims.claim(a.id,Port.P2).ship().equals(secondary.getUUID()),
                 "P1 departure preserves P2");
