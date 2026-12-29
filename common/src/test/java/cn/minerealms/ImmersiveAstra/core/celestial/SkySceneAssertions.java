@@ -87,6 +87,21 @@ public final class SkySceneAssertions {
                 "Respawn resets sky but preserves replay protection");
         sky.disconnect();
         check(sky.acceptSequence(1), "New connection may start at one");
+        sky.begin("orbit", ascent);
+        check(sky.awaiting() && sky.arrive("orbit", 600), "First target packet adopts the sky");
+        sky.observe(orbit, night, light, 600, sky.sample(600, ascent));
+        View early = sky.sample(603, null);
+        check(!sky.arrive("orbit", 603) && sky.observed() && sky.sample(603, null).equals(early)
+                && light.equals(sky.light(603)), "Late position keeps the early target observation and lighting");
+        sky.begin("overworld", early);
+        sky.abort();
+        check(!sky.arrive("overworld", 604) && sky.observed(), "Aborted transfer preserves source");
+        sky.begin("overworld", early);
+        check(sky.arrive("other", 605) && !sky.returning(605) && !sky.observed()
+                && sky.light(605) == null, "A different dimension never inherits flight lighting");
+        sky.begin("overworld", early);
+        sky.disconnect();
+        check(!sky.arrive("overworld", 606), "Pending sky cannot escape its connection");
         System.out.println("SkySceneAssertions: " + checks + " passed");
     }
 }

@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.elevator.client;
 
+import cn.minerealms.ImmersiveAstra.client.render.FlightLighting;
 import cn.minerealms.ImmersiveAstra.elevator.InfrastructureRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
@@ -46,7 +47,8 @@ public final class ElevatorCabinRenderer extends EntityRenderer<ElevatorCabinEnt
             boolean inside = mc.player != null && mc.player.getVehicle() == cabin && mc.options.getCameraType().isFirstPerson();
             poses.pushPose();
             poses.mulPose(Axis.YP.rotationDegrees(yaw));
-            InfrastructureRenderer.drawCabin(cabin, inside, poses, buffers, inside ? LightTexture.FULL_BRIGHT : light,partialTick);
+            int cabinLight = inside ? LightTexture.FULL_BRIGHT : FlightLighting.vehicleLight(cabin, light);
+            InfrastructureRenderer.drawCabin(cabin, inside, poses, buffers, cabinLight, partialTick);
             poses.popPose();
         }
         super.render(cabin, yaw, partialTick, poses, buffers, light);

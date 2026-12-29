@@ -13,6 +13,7 @@ import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraftforge.client.model.pipeline.VertexConsumerWrapper;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraftforge.api.distmarker.Dist;
@@ -53,6 +54,14 @@ public final class VesselRendering {
         if (layers.isEmpty()) layers.add(new VesselRenderer.Layer(false,
                 (side,random)->model.getQuads(state,side,random,data,null)));
         return layers;
+    }
+    static VertexConsumer window(VertexConsumer target) {
+        return new VertexConsumerWrapper(target) {
+            @Override public VertexConsumer vertex(double x,double y,double z) {
+                float k=WindowDepth.vertexScale(x,y,z);
+                return super.vertex(x*k,y*k,z*k);
+            }
+        };
     }
     static void vertex(VertexConsumer out,PoseStack.Pose pose,float x,float y,float z,float u,float v,int light,float nx,float ny,float nz) {
         vertex(out,pose,x,y,z,u,v,light,nx,ny,nz,255);

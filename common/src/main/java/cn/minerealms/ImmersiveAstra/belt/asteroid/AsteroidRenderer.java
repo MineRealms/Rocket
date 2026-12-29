@@ -14,7 +14,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import cn.minerealms.ImmersiveAstra.belt.vessel.WindowDepth;
 import cn.minerealms.ImmersiveAstra.client.render.PlanetVisuals;
 import cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge;
 import cn.minerealms.ImmersiveAstra.expedition.BeltField;
@@ -156,11 +155,7 @@ public final class AsteroidRenderer extends EntityRenderer<AsteroidEntity> {
         pose.pushPose();
         // A tracked entity may live in a loaded chunk away from the physical center.
         Vec3 delta = new Vec3(rock.x()+.5, rock.y()+.5, rock.z()+.5).subtract(cabin ? eye : entity.position());
-        if (cabin) {
-            // Keep nearby walls at 1:1 scale. Compress only bodies beyond the ship window.
-            float k = WindowDepth.scale(delta.length(), rock.range());
-            pose.scale(k, k, k);
-        }
+        // Cabin buffers project the final vertices together with the rest of the exterior.
         pose.translate(delta.x, delta.y, delta.z);
         var out = buffers.getBuffer(RenderType.entitySolid(TextureAtlas.LOCATION_BLOCKS));
         var transform = pose.last();

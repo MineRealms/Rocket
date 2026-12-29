@@ -4,7 +4,19 @@ import org.hipparchus.geometry.euclidean.threed.Vector3D;
 
 /** Interpolates apparent centres without taking a chord through the observer or a body. */
 public final class SkyInterpolation {
+    private static final Vector3D DOCK_SUN = new Vector3D(.53, .46, .71).normalize();
+
     private SkyInterpolation() {}
+
+    /** The port and belt can be in opposition. A normalized chord would flip at mid-blend. */
+    public static Vector3D cabinSun(double x, double y, double z, double progress) {
+        double norm = x*x + y*y + z*z;
+        if (!Double.isFinite(norm) || norm < 1e-6 || !Double.isFinite(progress) || progress <= 0) return DOCK_SUN;
+        Vector3D belt = new Vector3D(x, y, z).normalize();
+        if (progress >= .5) return belt;
+        double t = 2 * progress;
+        return body(DOCK_SUN, belt, t*t*(3-2*t)).normalize();
+    }
 
     public static Vector3D body(Vector3D from, Vector3D to, double fraction) {
         if (fraction <= 0) return from;

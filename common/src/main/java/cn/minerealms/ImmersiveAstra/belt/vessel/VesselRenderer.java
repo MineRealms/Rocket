@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.belt.vessel;
 
+import cn.minerealms.ImmersiveAstra.client.render.CabinSky;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.*;
 import net.minecraft.client.Minecraft;
@@ -26,6 +27,7 @@ import org.joml.Vector3f;
 /** Bake on grid changes, never on attitude/position updates. Atlas quads follow the normal shader path. */
 public final class VesselRenderer extends EntityRenderer<VesselView> {
     private static final Direction[] SIDES=Direction.values();
+    private static final int EXTERIOR_LIGHT=LightTexture.pack(9,14);
     private final Map<VesselView,RegionMeshes> cache=new WeakHashMap<>();
     private Object epoch;
 
@@ -218,7 +220,7 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
         var origin=new net.minecraft.world.phys.Vec3(view.beltCoordinate("wx",t)+eye.x,
                 by+eye.y,view.beltCoordinate("wz",t)+eye.z);
         boolean inBelt=Double.isFinite(origin.x)&&Double.isFinite(origin.z);
-        var sun=cn.minerealms.ImmersiveAstra.client.render.CabinSky.exteriorSun(view,t);
+        var sun=CabinSky.exteriorSun(view,t);
         var farShade=new float[SIDES.length];
         var normal=new Vector3f();
         for(int i=0;i+7<verts.length;i+=8){
@@ -230,10 +232,9 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
             if(type<0||type>=20||r<1||distance<r+16||r/distance<.003||blend<.02)continue;
             boolean detailed=r/distance>.07;
             var mesh=distantRocks.computeIfAbsent(type+(detailed?20:0),VesselRenderer::rock);
-            double projection=WindowDepth.scale(distance,r+r/6+4);
-            float size=(float)(projection*r/(detailed?7:3)*Math.min(1,(blend-.02)*10));
+            float size=(float)(r/(detailed?7d:3d)*Math.min(1,(blend-.02)*10));
             stack.pushPose();
-            stack.translate(x*projection,y*projection,z*projection);
+            stack.translate(x,y,z);
             var rotation=new org.joml.Quaternionf().rotationY(-verts[i+7]*.001f);
             stack.mulPose(rotation);
             for(var side:SIDES){
@@ -241,26 +242,36 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
                 farShade[side.ordinal()]=.67f+.33f*(float)Math.sqrt(Math.max(0,normal.dot(sun)));
             }
             stack.scale(size,size*verts[i+5]*.001f,size*verts[i+6]*.001f);
-            draw(mesh.solid,RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS),stack,buffers,LightTexture.pack(9,14),farShade);
+            draw(mesh.solid,RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS),stack,buffers,EXTERIOR_LIGHT,farShade);
             stack.popPose();
         }
         double x=view.vista("px",t)-eye.x,y=view.vista("py",t)-Math.max(0,blend-.5)*13000-eye.y,z=view.vista("pz",t)-eye.z;
-        float k=WindowDepth.scale(Math.sqrt(x*x+y*y+z*z),10);
-        stack.translate(x*k,y*k,z*k);stack.scale(k,k,k);
+        stack.translate(x,y,z);
     }
 
     @Override public void render(VesselView view,float yaw,float partial,PoseStack stack,MultiBufferSource buffers,int light) {
         if (view.geometry==null) return;
+        // Only projections live in the interior dimension. Its real blocks, glass
+        // and crew keep vanilla depth. Apply the radial map once after all poses.
+        boolean cabin=view.level().dimension().equals(Vessels.WORLD);
+        if(cabin){
+            var source=buffers;
+            buffers=type->VesselRendering.window(source.getBuffer(type));
+            // Sampling the interior lightmap at the projection marker made the port
+            // and nearby ships flash as they crossed a lamp or an unlit cabin wall.
+            light=EXTERIOR_LIGHT;
+        }
         var atlas=Minecraft.getInstance().getModelManager().getMissingModel();
         if (epoch!=atlas) {epoch=atlas;cache.clear();distantRocks.clear();}
         var meshes=cache.computeIfAbsent(view,v->new RegionMeshes());
         meshes.rebuild(view.geometry);
         var q=view.orientation(partial);
+        var sun=cabin?CabinSky.localSun(partial):null;
         var shade=new float[6];
         var normal=new Vector3f();
         for (var side:SIDES) {
             normal.set(side.getStepX(),side.getStepY(),side.getStepZ()).rotate(q);
-            shade[side.ordinal()]=.87f+.13f*normal.y;
+            shade[side.ordinal()]=.87f+.13f*(sun==null?normal.y:normal.dot(sun));
         }
         stack.pushPose();
         stack.mulPose(q);

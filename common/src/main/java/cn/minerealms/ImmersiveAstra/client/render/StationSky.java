@@ -27,8 +27,6 @@ final class StationSky {
     private static WeakReference<ClientLevel> world = new WeakReference<>(null);
     private static long ticks;
     private static StationTrimSnapshot trim;
-    private static ResourceKey<Level> destination;
-    private static View pending;
     private static double sampledAt = Double.NaN;
     private static View cached;
 
@@ -88,7 +86,12 @@ final class StationSky {
         if ((view == null && packet.contains("View")) || (light == null && packet.contains("SolarBrightness"))
                 || !sky.acceptSequence(packet.getLong("SkySequence"))) return;
 
-        if (world.get() != level) reset();
+        // A station observation can arrive between vanilla's level replacement
+        // and the first position packet. Adopt the validated target only once.
+        if (world.get() != level) {
+            if (sky.awaiting()) finish();
+            else reset();
+        }
         world = new WeakReference<>(level);
         double time = now();
         // A missing ephemeris is not an instruction to draw a different planet for one packet.
@@ -208,36 +211,36 @@ final class StationSky {
     }
 
     static void begin(ResourceKey<Level> target) {
-        destination = target;
-        pending = active() && !sky.scope().earthOrbit() ? null : sample();
+        View pending = active() && !sky.scope().earthOrbit() ? null : sample();
         if (pending != null && EarthOrbitVisuals.ridingElevator()) {
             pending = new View(pending.sun(), ascent().earth(), pending.moon(), pending.sunRadius(),
                     pending.localBody(), pending.localRadius(), pending.localColor(), pending.groundLight());
         }
+        sky.begin(target.location().toString(), pending);
     }
 
     static void finish() {
         var level = Minecraft.getInstance().level;
-        View source = level != null && level.dimension().equals(destination) ? pending : null;
-        reset();
-        if (source != null) {
-            world = new WeakReference<>(level);
-            sky.release(source, now());
-        }
+        if (!sky.arrive(level == null ? null : level.dimension().location().toString(), now())) return;
+        clearWorld();
+        world = new WeakReference<>(level);
     }
 
-    static void abort() { destination = null; pending = null; }
+    static void abort() { sky.abort(); }
 
     static void resourcesReloaded() {
         // Resource packs do not change the observer or invalidate the server's latest observation.
-        if (world.get() != Minecraft.getInstance().level) reset();
+        if (!sky.awaiting() && world.get() != Minecraft.getInstance().level) reset();
         sampledAt = Double.NaN;
     }
 
     static void reset() {
-        abort();
-        world.clear();
         sky.clear();
+        clearWorld();
+    }
+
+    private static void clearWorld() {
+        world.clear();
         cached = null;
         sampledAt = Double.NaN;
         PlanetEnvironment.clearClient();
@@ -248,7 +251,7 @@ final class StationSky {
     static void tick() {
         if (Minecraft.getInstance().isPaused()) return;
         ticks++;
-        if (destination != null) return;
+        if (sky.awaiting()) return;
         if (world.get() != Minecraft.getInstance().level) {
             if (world.get() != null || sky.scope() != null || sky.returning(ticks)) reset();
             return;

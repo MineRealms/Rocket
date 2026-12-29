@@ -2,8 +2,11 @@ package cn.minerealms.ImmersiveAstra.client.render;
 
 import cn.minerealms.ImmersiveAstra.belt.vessel.VesselView;
 import cn.minerealms.ImmersiveAstra.belt.vessel.Vessels;
+import cn.minerealms.ImmersiveAstra.core.celestial.SkyInterpolation;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /** The regular renderer rotates its pose. RocketFlow instead needs cabin-local directions. */
 public record CabinSky(Vector3f earth, Vector3f moon, Vector3f sun, float radius, Vector3f axisX, Vector3f axisY) {
@@ -12,6 +15,7 @@ public record CabinSky(Vector3f earth, Vector3f moon, Vector3f sun, float radius
     }
     private static java.lang.ref.WeakReference<VesselView> cachedView = new java.lang.ref.WeakReference<>(null);
     private static int cameraId;
+    private static Vec3 eye;
     private static long tick;
     private static float blend;
     private static CabinSky cached;
@@ -29,11 +33,15 @@ public record CabinSky(Vector3f earth, Vector3f moon, Vector3f sun, float radius
         var entity = camera.getEntity();
         if (entity == null) return null;
         long now = client.level.getGameTime();
+        var previous = cachedView.get();
+        if (cached != null && previous != null && !previous.isRemoved() && previous.level() == client.level
+                && previous.isVista() && cameraId == entity.getId() && tick == now && blend == partial
+                && camera.getPosition().equals(eye)) return cached;
         var view = AtmosphereRenderer.cabin(camera.getPosition());
         if (view == null) return null;
-        if (cached != null && cachedView.get() == view && cameraId == entity.getId() && tick == now && blend == partial) return cached;
-        if (cachedView.get() != view) cachedView = new java.lang.ref.WeakReference<>(view);
+        if (previous != view) cachedView = new java.lang.ref.WeakReference<>(view);
         cameraId = entity.getId();
+        eye = camera.getPosition();
         tick = now;
         blend = partial;
         var sky = sample(view, partial);
@@ -46,13 +54,16 @@ public record CabinSky(Vector3f earth, Vector3f moon, Vector3f sun, float radius
         return cached = sky;
     }
 
+    /** The same exterior light in the frame used by the cabin's projected models. */
+    public static Vector3fc localSun(float partial) {
+        var sky = shaders(partial);
+        return sky == null ? null : sky.sun;
+    }
+
     public static Vector3f exteriorSun(VesselView view, float partial) {
-        var dock = new Vector3f(.53f, .46f, .71f).normalize();
-        var belt = new Vector3f(view.vista("sunX", partial), view.vista("sunY", partial), view.vista("sunZ", partial));
-        if (!belt.isFinite() || belt.lengthSquared() < 1e-6f) return dock;
-        float t = Math.min(1, Math.max(0, view.vista("progress", partial) * 2));
-        dock.lerp(belt.normalize(), t * t * (3 - 2 * t));
-        return dock.lengthSquared() > 1e-6f ? dock.normalize() : belt;
+        var sun = SkyInterpolation.cabinSun(view.vista("sunX", partial), view.vista("sunY", partial),
+                view.vista("sunZ", partial), view.vista("progress", partial));
+        return new Vector3f((float)sun.getX(), (float)sun.getY(), (float)sun.getZ());
     }
 
     static CabinSky sample(VesselView view, float partial) {

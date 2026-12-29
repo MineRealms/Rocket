@@ -72,10 +72,27 @@ public final class SkyGeometryAssertions {
             near(SkyInterpolation.body(start,finish,0).distance(start),0,0,"Exact departure endpoint");
             near(SkyInterpolation.body(start,finish,1).distance(finish),0,0,"Exact arrival endpoint");
         }
+        cabinSun();
         sunHandoff();
         skyProjection();
         SkySceneAssertions.main(args);
         System.out.println("SkyGeometryAssertions: " + checks + " passed");
+    }
+
+    private static void cabinSun() {
+        Vector3D dock = SkyInterpolation.cabinSun(0,0,0,0);
+        check(SkyInterpolation.cabinSun(Double.NaN,0,0,.8).equals(dock),"Missing belt sample falls back to dock");
+        for (double x : new double[]{-.53, -.5302, .9}) {
+            var belt = new Vector3D(x,-.46,-.71).normalize();
+            var last = dock;
+            for (int step=0;step<=1000;step++) {
+                var sun = SkyInterpolation.cabinSun(x,-.46,-.71,step/1000d);
+                near(sun.getNorm(),1,1e-11,"Cabin sunlight stays normalized");
+                check(Vector3D.angle(last,sun)<.01,"Continuous sun through opposition");
+                if (step>=500) near(sun.distance(belt),0,1e-12,"Belt frame at and beyond transfer");
+                last = sun;
+            }
+        }
     }
 
     private static void skyProjection() {

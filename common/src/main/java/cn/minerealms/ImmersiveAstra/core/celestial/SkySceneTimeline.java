@@ -62,6 +62,8 @@ public final class SkySceneTimeline {
 
     private Scope scope;
     private View from, target, handoff;
+    private String destination;
+    private View pending;
     private Light lightFrom, lightTarget;
     private double received, started;
     private long sequence;
@@ -79,12 +81,29 @@ public final class SkySceneTimeline {
     public boolean returning(double now) { return target == null && handoff != null && now - started < HANDOFF; }
 
     public void clear() {
+        abort();
         scope = null;
         handoff = from = target = null;
         lightFrom = lightTarget = null;
     }
 
     public void disconnect() { clear(); sequence = 0; }
+
+    public void begin(String destination, View displayed) {
+        this.destination = Objects.requireNonNull(destination);
+        pending = displayed;
+    }
+
+    public boolean awaiting() { return destination != null; }
+    public void abort() { destination = null; pending = null; }
+
+    /** The first accepted observation and the position packet can arrive in either order.
+     * Only the first one replaces the old scene. An unrelated respawn drops the sample. */
+    public boolean arrive(String dimension, double now) {
+        if (!awaiting()) return false;
+        release(destination.equals(dimension) ? pending : null, now);
+        return true;
+    }
 
     /** Keep the handoff envelope independent of observation cadence, including bursts within one tick. */
     public void observe(Scope next, View view, Light light, double now, View displayed) {

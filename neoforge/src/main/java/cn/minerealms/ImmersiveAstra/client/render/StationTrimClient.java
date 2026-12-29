@@ -35,7 +35,10 @@ public final class StationTrimClient {
     @EventBusSubscriber(modid = Astra.MOD_ID, value = Dist.CLIENT)
     public static final class Resources {
         @SubscribeEvent public static void register(RegisterClientReloadListenersEvent event) {
-            event.registerReloadListener((ResourceManagerReloadListener) manager -> StationTrimRenderer.reload());
+            event.registerReloadListener((ResourceManagerReloadListener) manager -> {
+                StationTrimRenderer.reload();
+                ClientStationScene.resourcesReloaded();
+            });
         }
     }
 
