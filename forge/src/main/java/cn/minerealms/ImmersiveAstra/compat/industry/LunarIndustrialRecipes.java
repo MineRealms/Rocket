@@ -15,6 +15,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.function.Consumer;
@@ -49,7 +50,7 @@ public final class LunarIndustrialRecipes {
         Item duralPlate = item(GTCA_DURAL_PLATE);
         Item duralFrame = item(GTCA_DURAL_FRAME);
         Fluid dinp = fluid(GTCA_DINP);
-        Item kaolinite = item(GTNN_KAOLINITE_DUST);
+        Item kaolinite = ModList.get().isLoaded("gtnn") ? item(GTNN_KAOLINITE_DUST) : null;
         Item wollastonite = item(GTNN_WOLLASTONITE_DUST);
 
         if (duralPlate != null) {
@@ -151,14 +152,14 @@ public final class LunarIndustrialRecipes {
 
     /** Returns the registered item, or null if the ID is absent or resolves to air. */
     static Item item(ResourceLocation id) {
-        if (!ForgeRegistries.ITEMS.containsKey(id)) return null;
+        if (!ModList.get().isLoaded(id.getNamespace()) || !ForgeRegistries.ITEMS.containsKey(id)) return null;
         Item item = ForgeRegistries.ITEMS.getValue(id);
         return item == null || item == Items.AIR ? null : item;
     }
 
     /** Returns the registered source fluid, or null if the ID is absent or resolves to empty. */
     static Fluid fluid(ResourceLocation id) {
-        if (!ForgeRegistries.FLUIDS.containsKey(id)) return null;
+        if (!ModList.get().isLoaded(id.getNamespace()) || !ForgeRegistries.FLUIDS.containsKey(id)) return null;
         Fluid fluid = ForgeRegistries.FLUIDS.getValue(id);
         return fluid == null || fluid == Fluids.EMPTY ? null : fluid;
     }

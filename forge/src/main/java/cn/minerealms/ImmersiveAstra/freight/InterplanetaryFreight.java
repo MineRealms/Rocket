@@ -33,7 +33,7 @@ final class InterplanetaryFreight {
         boolean startsAtHome(String vesselBody) {
             if (home.equals(source.station())) return true;
             if (source.station() != null || vesselBody == null) return false;
-            String body = vesselBody.startsWith("immersiveastra:") ? vesselBody : "immersiveastra:" + vesselBody;
+            String body = registeredBody(vesselBody);
             return body.equals(source.body());
         }
 
@@ -109,9 +109,24 @@ final class InterplanetaryFreight {
                 && vessel.phase() == OrbitalVessels.Phase.IN_SERVICE;
     }
 
+    // The ship's registered home may be distinct from both cargo endpoints.
+    static boolean homeAuthorized(MinecraftServer server, OrbitalVessels.Vessel vessel, UUID actor) {
+        var home = OrbitalFreight.byId(server, vessel.station());
+        if (home == null || home.lift() || !home.canAccessCargo(actor) || vessel.body() == null) return false;
+        var station = home.station();
+        return station.canVisit() && station.orbiting(station.body)
+                && registeredBody(vessel.body()).equals(registeredBody(station.body))
+                && vessel.dimension().equals(cn.minerealms.ImmersiveAstra.station.StationService.host(server).location())
+                && station.contains(vessel.anchor().getX(), vessel.anchor().getZ());
+    }
+
+    private static String registeredBody(String body) {
+        return body.startsWith("immersiveastra:") ? body : "immersiveastra:" + body;
+    }
+
     static boolean homeBodyMatches(String vesselBody, Endpoint source, Endpoint target) {
         if (vesselBody == null || source == null || target == null) return false;
-        String home = vesselBody.startsWith("immersiveastra:") ? vesselBody : "immersiveastra:" + vesselBody;
+        String home = registeredBody(vesselBody);
         return home.equals(source.body()) || home.equals(target.body());
     }
 

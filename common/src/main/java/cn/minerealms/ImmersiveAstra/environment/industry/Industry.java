@@ -18,7 +18,6 @@ import static cn.minerealms.ImmersiveAstra.environment.industry.IndustrialLoad.*
 /** Main-thread only. A completed recipe and a sampled working second are separate inputs. */
 public final class Industry {
     private Industry() {}
-    private static final int RANGE=32;
     static final PlanetWeather.Forecast EMPTY=new PlanetWeather.Forecast(-1,0,100,100);
     static IndustryMap map(ServerLevel level) {return data(level).map;}
     static void dirty(ServerLevel level) {data(level).setDirty();}
@@ -27,26 +26,20 @@ public final class Industry {
     private static boolean mars(ServerLevel l) {return l.dimension().location().toString().equals("gcyr:mars");}
 
     public static void record(ServerLevel level,BlockPos pos,UUID owner,boolean mining,boolean completion,long eut) {
-        if(owner==null || !level.getServer().isSameThread())return;
-        Site s=data(level).map.touch(pos,owner,level.getGameTime());
-        if(completion) {
-            s.batches++;
-            if(mining)s.extraction++;
-        } else {
-            s.working++;
-            if(mining)s.drills++;
-            long watts=Math.max(-2147483647L,Math.min(2147483647L,eut));
-            if(watts>0)s.demand+=watts;
-            else s.generation-=watts;
-            s.heat+=Math.max(1,(64-Long.numberOfLeadingZeros(Math.abs(watts)))/3);
-        }
+        record(level, pos, owner, mining, completion, eut, 1);
+    }
+
+    public static void record(ServerLevel level, BlockPos pos, UUID owner, boolean mining, boolean completion,
+                              long eut, int runs) {
+        if (owner == null || !level.getServer().isSameThread() || !level.hasChunkAt(pos)) return;
+        map(level).touch(pos, owner, level.getGameTime()).record(mining, completion, eut, runs);
     }
 
     /** Report once per second. This is local production potential, not a probe of the cable network. */
     public static double solar(ServerLevel level,BlockPos panel,UUID owner,double watts,long stored) {
-        if(owner==null)return watts;
+        if(owner==null || !level.getServer().isSameThread() || !level.hasChunkAt(panel))return watts;
         Site site=data(level).map.touch(panel,owner,level.getGameTime());
-        double clean=cleanliness(level,panel,site);
+        double clean=cleanliness(level,panel);
         long generated=(long)Math.min(480,Math.max(0,watts*clean/20));
         site.generation+=generated;
         site.solar+=generated;
@@ -56,23 +49,34 @@ public final class Industry {
         }
         return watts*clean;
     }
-    // Use the strongest local plume. A border between chunks is not a dust shield.
-    private static double cleanliness(ServerLevel level, BlockPos pos, Site site) {
-        Mode mode=IndustryData.mode();
-        if(mode==Mode.EXPLORATION)return 1;
-        double[] loss={1-site.load.cleanliness(mode)};
-        map(level).around(level,pos,site.owner,RANGE,other->{
-            if(other==site)return;
-            double weight=1-Math.sqrt(other.pos.distSqr(pos))/RANGE;
-            loss[0]=Math.max(loss[0],weight*(1-other.load.cleanliness(mode)));
+    // Plumes cross ownership boundaries. Wear, threat, charges and maintenance stay on the source ledger.
+    private static double[] exposure(ServerLevel level, BlockPos pos) {
+        double[] local = new double[2];
+        map(level).around(level, pos, null, RANGE, source -> {
+            double weight = influence(source.pos.distSqr(pos));
+            local[0] = Math.max(local[0], weight * source.load.dust);
+            local[1] = Math.max(local[1], weight * source.load.heat);
         });
-        return 1-loss[0];
+        return local;
+    }
+
+    private static double cleanliness(ServerLevel level, BlockPos pos) {
+        Mode mode = IndustryData.mode();
+        if (mode == Mode.EXPLORATION) return 1;
+        return IndustrialLoad.cleanliness(mode, exposure(level, pos)[0]);
     }
 
     public static int delay(ServerLevel level,BlockPos pos,UUID owner) {
-        if(owner==null)return 0;
-        Site s=data(level).map.get(pos,owner);
-        return s==null?0:s.load.extraDelay(IndustryData.mode());
+        if (owner == null || !level.getServer().isSameThread() || !level.hasChunkAt(pos)) return 0;
+        Site site = map(level).get(pos, owner);
+        if (site == null) return 0;
+        double[] local = exposure(level, pos);
+        return site.load.extraDelay(IndustryData.mode(), site.load.stress(local[0], local[1]));
+    }
+
+    public static boolean commissioned(ServerLevel level,BlockPos pos,UUID owner) {
+        return level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof ServiceStation service
+                && service.availableTo(owner) && !level.hasNeighborSignal(pos);
     }
 
     public static void anchor(ServerLevel level,BlockPos pos,UUID owner) {
@@ -109,15 +113,23 @@ public final class Industry {
             if(worst==null || (action==2 && worst.load.damage<25))return false;
             worst.load.damage=Math.max(0,worst.load.damage-50);
             changed=true;
-        } else for(Site s:list) {
-            var a=s.load;
-            if(action==0 && a.controls<5 && (a.dust>=20||a.exhaust>=20)) {
-                a.clean();
-                if(map.cells.get(s.chunk).size()==1 && PollutionBridge.scrub(level,s.pos,4)>0) a.exhaust=clamp(PollutionBridge.sample(level,s.pos)*4);
-                changed=true;
-            } else if(action==1 && a.cooling<5 && (a.heat>=25||a.instability>=25)) {
-                a.cool();
-                changed=true;
+        } else {
+            Map<Long, Double> scrubbed = new HashMap<>();
+            for (Site s : list) {
+                var a = s.load;
+                if (action == 0 && a.controls < 5 && (a.dust >= 20 || a.exhaust >= 20)) {
+                    a.clean();
+                    if (map.exclusive(s.chunk, owner)) scrubbed.computeIfAbsent(s.chunk, key ->
+                            PollutionBridge.scrub(level, s.pos, 4) > 0 ? PollutionBridge.sample(level, s.pos) : -1);
+                    changed = true;
+                } else if (action == 1 && a.cooling < 5 && (a.heat >= 25 || a.instability >= 25)) {
+                    a.cool();
+                    changed = true;
+                }
+            }
+            if (!scrubbed.isEmpty()) for (Site s : list) {
+                double remaining = scrubbed.getOrDefault(s.chunk, -1.0);
+                if (remaining >= 0) s.load.exhaust = clamp(remaining * 4);
             }
         }
         if(changed)store.setDirty();
@@ -130,8 +142,7 @@ public final class Industry {
                 || !level.hasChunkAt(source) || !level.hasChunkAt(at) || !level.getWorldBorder().isWithinBounds(at)
                 || !level.mayInteract(owner,source) || !level.mayInteract(owner,at))return false;
         if(data(level).map.get(source,owner.getUUID())==null)return false;
-        var there=data(level).map.cells.get(ChunkPos.asLong(at));
-        return (there==null || there.isEmpty() || there.size()==1 && there.containsKey(owner.getUUID()))
+        return map(level).exclusive(ChunkPos.asLong(at), owner.getUUID())
                 && IndustryClaims.allowed(level,owner,source) && IndustryClaims.allowed(level,owner,at);
     }
 
@@ -152,22 +163,24 @@ public final class Industry {
             boolean red=mars(level), moon=level.dimension().location().toString().equals("gcyr:luna");
             boolean observe=server.getTickCount()%200==0;
             Map<UUID,Site> notice=observe?new HashMap<>():null;
+            var flows = map.distribute(level::hasChunkAt);
+            var pollution = new HashMap<Long, Double>();
             for(Iterator<Site> it=map.active.iterator();it.hasNext();) {
                 Site site=it.next();
-                if(!level.hasChunkAt(site.pos)) {
-                    site.clearSample();it.remove();continue;
-                }
                 if(site.sky==EMPTY
                         || site.sky.seconds()<=1 && site.sky.seconds()>=0 || (server.getTickCount()/20+site.chunk)%5==0)
                     site.sky=PlanetWeather.forecast(level,site.pos.above());
                 else if(site.sky.seconds()>1)site.sky=new PlanetWeather.Forecast(site.sky.seconds()-1,0,site.sky.minimumLight(),site.sky.light());
                 var a=site.load;
-                double pollution=PollutionBridge.sample(level,site.pos);
-                a.step(site.working,site.drills,site.batches,site.extraction,site.heat,red,moon,site.sky.intensity(),pollution,IndustryData.mode());
+                double external = pollution.computeIfAbsent(site.chunk, key -> PollutionBridge.sample(level, site.pos));
+                var flow = flows.get(site);
+                if (flow == null) a.step(0, 0, 0, 0, 0, red, moon, site.sky.intensity(), external, IndustryData.mode());
+                else flow.step(a, red, moon, site.sky.intensity(), external, IndustryData.mode());
                 site.finishMeter();
                 site.clearSample();
                 if(++site.idle>90 && (a.idle() || site.idle>1800)) {
                     it.remove();
+                    site.measured = false;
                     if(a.idle() && site.nextPatrol<=now)map.forget(site);
                     continue;
                 }
@@ -207,12 +220,15 @@ public final class Industry {
         }
         if(site==null)return none;
         if(key.equals("env_net")||key.equals("env_deficit")||key.equals("env_reserve")) {
-            long[] energy={0,0,0,-1};
+            long[] energy={0,0,0,-1,0};
             map.around(level,pos,site.owner,RANGE,s->{
+                if (!s.measured) return;
+                energy[4]++;
                 energy[0]+=s.net;
                 energy[1]+=s.predicted;
                 if(s.reserveEU>=0){energy[2]+=Math.min(Long.MAX_VALUE-energy[2],s.reserveEU); energy[3]=0;}
             });
+            if (energy[4] == 0) return none;
             if(key.equals("env_net"))return (int)Math.max(Integer.MIN_VALUE+1L,Math.min(Integer.MAX_VALUE,energy[0]));
             long gap=Math.max(0,-energy[1]);
             if(key.equals("env_deficit"))return (int)Math.min(Integer.MAX_VALUE,gap);
@@ -220,10 +236,13 @@ public final class Industry {
         }
         var a=site.load;
         return switch(key) {
-            case "env_dust" -> percent(a.dust);
-            case "env_heat" -> percent(a.heat);
+            case "env_dust" -> percent(exposure(level, pos)[0]);
+            case "env_heat" -> percent(exposure(level, pos)[1]);
             case "env_pollution" -> percent(a.exhaust);
-            case "env_stress" -> a.stress();
+            case "env_stress" -> {
+                double[] local = exposure(level, pos);
+                yield a.stress(local[0], local[1]);
+            }
             case "env_threat" -> percent(a.threat);
             case "env_filter" -> percent(a.controls);
             case "env_service" -> percent(a.damage);
@@ -233,8 +252,8 @@ public final class Industry {
             case "env_reason" -> a.reason(site.sky.intensity());
             case "env_weather" -> site.sky.intensity();
             case "env_warning" -> site.sky.seconds();
-            case "env_low" -> percent(site.sky.minimumLight()*cleanliness(level,pos,site));
-            case "env_light" -> percent(site.sky.light()*cleanliness(level,pos,site));
+            case "env_low" -> percent(site.sky.minimumLight()*cleanliness(level,pos));
+            case "env_light" -> percent(site.sky.light()*cleanliness(level,pos));
             default -> none;
         };
     }
@@ -263,8 +282,9 @@ public final class Industry {
         int gap=metric(level,pos,owner,"env_deficit");
         int seconds=metric(level,pos,owner,"env_reserve");
         Component reserve=gap==0 ? text("balanced") : seconds<0 ? text("unknown") : text("reserve",seconds);
+        int net = metric(level, pos, owner, "env_net");
         player.sendSystemMessage(text("report",text("mode."+IndustryData.mode().name().toLowerCase(Locale.ROOT)),
-                local.size(),metric(level,pos,owner,"env_net"),gap,reserve));
+                local.size(), net == Integer.MIN_VALUE ? text("unknown") : net, gap < 0 ? text("unknown") : gap, reserve));
         for(Site s:local.subList(0,Math.min(4,local.size()))) {
             var a=s.load;
             player.sendSystemMessage(text("area",s.pos.toShortString(),reason(s),percent(a.dust),percent(a.heat),

@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.station.gt;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
+import cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules;
 import cn.minerealms.ImmersiveAstra.hv.ArcaneContent;
 import cn.minerealms.ImmersiveAstra.station.StationBlocks;
 import cn.minerealms.ImmersiveAstra.station.StationEquipment;
@@ -37,8 +38,11 @@ final class StationEngineeringRecipes {
         assembler("annex_cargo", EV, 320).inputItems(StationBlocks.CASING_ITEM.get(), 4)
                 .inputItems(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 2)
                 .inputItems(GTItems.CONVEYOR_MODULE_EV.get()).outputItems(StationEquipment.CARGO_KIT.get()).save(provider);
-        AstraIndustryRecipes.luvLine(ResourceLocation.fromNamespaceAndPath(IA.MODID, "station_engineering/deck_upper"),
-                AstraIndustryRecipes.ORBITAL_LOAD_RING.get().getDefaultInstance(), 600).inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 2)
+        GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(
+                        ResourceLocation.fromNamespaceAndPath(IA.MODID, "station_engineering/deck_upper"))
+                .researchWithoutRecipe(HeavyElevatorModules.LOAD_RING_RESEARCH)
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(576)).EUt(VA[LuV]).duration(600)
+                .inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 2)
                 .inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get())
                 .inputItems(GTItems.ELECTRIC_PISTON_LuV.get(), 2).outputItems(StationEquipment.UPPER_DECK.get()).save(provider);
         assembler("deck_lower", ZPM, 800).inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 4)

@@ -118,6 +118,15 @@ final class OrbitalFreight {
         boolean heavyLift() { return station.isHeavyElevator(); }
     }
 
+    // A full-size generator or GT line can occupy the station claim outside the docking radius.
+    static InterplanetaryFreight.Endpoint industrialSite(ServerLevel level, BlockPos pos, UUID actor) {
+        if (!level.dimension().equals(StationService.host(level.getServer()))) return null;
+        var station=StationData.get(level.getServer()).at(pos.getX(),pos.getZ());
+        if(station==null || station.isElevator() || !station.canVisit()
+                || !station.orbiting(station.body) || !station.canAccessCargo(actor))return null;
+        return new InterplanetaryFreight.Endpoint("immersiveastra:"+station.body,station.id);
+    }
+
     static Endpoint at(MinecraftServer server, FreightAddress address) {
         if (!address.dimension().equals(StationService.host(server))) return null;
         var station = StationData.get(server).at(address.pos().getX(), address.pos().getZ());

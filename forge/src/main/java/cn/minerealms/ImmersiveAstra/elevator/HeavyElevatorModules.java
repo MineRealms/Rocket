@@ -51,6 +51,7 @@ import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
 
 /** Ground traction wells and the two elevator families' independent production bays. */
 public final class HeavyElevatorModules {
+    public static final String LOAD_RING_RESEARCH = "immersiveastra/warp/substrate";
     private static final int WELL_WIDTH = 31;
     private static final int WELL_DEPTH = 31;
     private static final int WELL_HEIGHT = 20;
@@ -472,7 +473,7 @@ public final class HeavyElevatorModules {
                 .inputItems(plate,GTMaterials.NaquadahAlloy,16).inputItems(plate,GTMaterials.TungstenSteel,16)
                 .inputItems(foil,pbi,32).inputItems(CustomTags.ZPM_CIRCUITS,2).inputFluids(solder.getFluid(576))
                 .scannerResearch(r -> r.researchStack(new ItemStack(AstraIndustryRecipes.ORBITAL_LOAD_RING.get()))
-                        .researchId("immersiveastra/warp/substrate").EUt(GTValues.VA[GTValues.LuV]).duration(1200))
+                        .researchId(LOAD_RING_RESEARCH).EUt(GTValues.VA[GTValues.LuV]).duration(1200))
                 .outputItems(substrate(8)).EUt(GTValues.VA[GTValues.ZPM]).duration(1200).save(provider);
         ground.recipeBuilder(id("warp/shield"))
                 .inputItems(plate,GTMaterials.Iridium,8).inputItems(plate,GTMaterials.TungstenSteel,8)

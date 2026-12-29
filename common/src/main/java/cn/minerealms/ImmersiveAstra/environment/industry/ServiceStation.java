@@ -32,6 +32,8 @@ abstract class ServiceStation extends BlockEntity {
         super(ServiceBlocks.TILE.get(), pos, state);
     }
 
+    boolean availableTo(UUID actor) { return actor.equals(owner) && storedEu() >= 1600; }
+
     abstract int storedEu();
     abstract void debitEu(int cost);
 
@@ -63,10 +65,18 @@ abstract class ServiceStation extends BlockEntity {
             BlockPos neighbor = worldPosition.relative(face);
             if (!server.hasChunkAt(neighbor) || !(server.getBlockEntity(neighbor) instanceof FreightPortBlockEntity port))
                 continue;
-            pull(port, FILTER, ServiceBlocks.FILTER.get());
-            pull(port, COOLANT, ServiceBlocks.COOLANT.get());
-            if (count(DRONE) > 0) pull(port, KIT, ServiceBlocks.KIT.get());
+            pullSupplies(port);
         }
+        if (count(FILTER)<FREIGHT_LIMIT || count(COOLANT)<FREIGHT_LIMIT
+                || (count(DRONE)>0 && count(KIT)<FREIGHT_LIMIT)) {
+            cn.minerealms.ImmersiveAstra.freight.ColonyNetwork.supply(server, worldPosition, owner, this::pullSupplies);
+        }
+    }
+
+    private void pullSupplies(FreightPortBlockEntity port) {
+        pull(port, FILTER, ServiceBlocks.FILTER.get());
+        pull(port, COOLANT, ServiceBlocks.COOLANT.get());
+        if (count(DRONE) > 0) pull(port, KIT, ServiceBlocks.KIT.get());
     }
 
     private void pull(FreightPortBlockEntity port, int slot, Item item) {

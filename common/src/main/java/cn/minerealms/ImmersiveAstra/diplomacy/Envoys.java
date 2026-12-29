@@ -73,6 +73,16 @@ public final class Envoys {
     static boolean war(CompoundTag data, String group, long clock) {
         return data.getLong("War."+group)>clock;
     }
+    /** An active commercial pact grants local assistance. Temporary peace and visiting crews do not. */
+    public static boolean hasPact(ServerLevel level, UUID sponsor, Mob mob) {
+        var group = faction(mob);
+        if (group.isEmpty()) return false;
+        var server = level.getServer();
+        var data = book(server).find(sponsor);
+        return data != null && data.getBoolean("Pact."+group)
+                && !war(data,group,server.overworld().getGameTime());
+    }
+
     public static boolean protectedFrom(ServerPlayer player, Mob mob) {
         if (mob.getTags().contains(Delegation.CREW)) return true;
         var group = faction(mob);

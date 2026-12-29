@@ -7,6 +7,7 @@ import cn.minerealms.ImmersiveAstra.frontier.biology.BioResources;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -31,7 +32,9 @@ import net.minecraft.world.level.Level;
 
 final class GuildTrader extends AbstractVillager implements ResidentBehavior.Resident {
     private final ResidentBehavior resident = new ResidentBehavior(this, ResidentBehavior.Community.MARTIAN, ResidentBehavior.Role.CIVILIAN);
+    private static final ResourceLocation MARS = ResourceLocation.parse("gcyr:mars");
     private long marketDay = -1;
+    private final WaterContract water = new WaterContract();
 
     GuildTrader(EntityType<? extends GuildTrader> type, Level level) {
         super(type, level);
@@ -73,6 +76,11 @@ final class GuildTrader extends AbstractVillager implements ResidentBehavior.Res
         if (level().isClientSide) return InteractionResult.SUCCESS;
         if (GuildRecord.embargo(player)) {
             player.displayClientMessage(message("closed"), true);
+            return InteractionResult.CONSUME;
+        }
+        if (getType() == BRINE.get() && player.isShiftKeyDown()
+                && level().dimension().location().equals(MARS)) {
+            water.serve(player);
             return InteractionResult.CONSUME;
         }
         if (guild() == 3 && getOffers().stream().noneMatch(offer -> offer.getResult().is(BioResources.CLONER_ITEM.get())))
@@ -155,11 +163,13 @@ final class GuildTrader extends AbstractVillager implements ResidentBehavior.Res
         super.addAdditionalSaveData(tag);
         if (hasRestriction()) tag.putLong("Stall", getRestrictCenter().asLong());
         tag.putLong("MarketDay", marketDay);
+        if (getType() == BRINE.get()) water.save(tag);
     }
 
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         if (tag.contains("Stall")) restrictTo(BlockPos.of(tag.getLong("Stall")), 5);
         if (tag.contains("MarketDay")) marketDay = tag.getLong("MarketDay");
+        if (getType() == BRINE.get()) water.load(tag);
     }
 }

@@ -184,7 +184,7 @@ public final class AstraIndustryRecipes {
                 .outputItems(item("airlock_frame"), 16).save(provider);
 
         var resin = net.minecraft.core.registries.BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse("pollution:moonlight_resin")).orElse(null);
-        if (resin != null) {
+        if (ModList.get().isLoaded("pollution") && resin != null && resin != net.minecraft.world.level.material.Fluids.EMPTY) {
             recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "ev/airlock_frames_moonlight", EV, 200)
                     .inputItems(PRESSURE_LAMINATE.get(), 2)
                     .inputItems(item("s0_casing"), 8)
@@ -225,6 +225,7 @@ public final class AstraIndustryRecipes {
                 .outputItems(CRYOGENIC_MANIFOLD.get(), 2).save(provider);
 
         recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "zpm/linear_drive", ZPM, 1400)
+                .scannerResearch(CRYOGENIC_MANIFOLD.get().getDefaultInstance())
                 .inputItems(CRYOGENIC_MANIFOLD.get(), 2)
                 .inputItems(GTItems.ELECTRIC_MOTOR_ZPM.get(), 2)
                 .inputItems(GTItems.SENSOR_ZPM.get(), 2)
@@ -235,6 +236,7 @@ public final class AstraIndustryRecipes {
                 .outputItems(LINEAR_DRIVE.get(), 2).save(provider);
 
         recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "uv/guidance_carriage", UV, 2000)
+                .stationResearch(r -> r.researchStack(LINEAR_DRIVE.get().getDefaultInstance()).CWUt(32).EUt(VA[ZPM]))
                 .inputItems(LINEAR_DRIVE.get(), 2)
                 .inputItems(GTItems.FIELD_GENERATOR_UV.get())
                 .inputItems(plate, GTMaterials.NaquadahAlloy, 8)
@@ -257,7 +259,9 @@ public final class AstraIndustryRecipes {
     }
 
     public static Item optionalItem(String modId, ResourceLocation id) {
-        return ModList.get().isLoaded(modId) ? net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null) : null;
+        if (!ModList.get().isLoaded(modId)) return null;
+        var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+        return item == net.minecraft.world.item.Items.AIR ? null : item;
     }
 
     public static Item optionalPlate(ResourceLocation materialId) {

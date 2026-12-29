@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.core.station.StationDirectory;
+import cn.minerealms.ImmersiveAstra.freight.ColonyPanel;
 import cn.minerealms.ImmersiveAstra.core.station.StationDirectory.Entry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,20 +19,39 @@ import net.minecraftforge.network.PacketDistributor;
 public final class DirectoryBridge {
     private DirectoryBridge() {}
     private record Page(CompoundTag tag) {}
+    private record ColonyAction(String action, long session) {}
     private static final net.minecraftforge.network.simple.SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("immersiveastra", "directory"),
-            () -> "1", "1"::equals, "1"::equals);
+            () -> "2", "2"::equals, "2"::equals);
 
     public static void register() {
         CHANNEL.messageBuilder(Page.class, 0, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder((p,b) -> b.writeNbt(p.tag)).decoder(b -> new Page(b.readNbt()))
                 .consumerMainThread((p,c) -> {
-                    if (p.tag != null) cn.minerealms.ImmersiveAstra.client.station.StationDirectoryScreen.show(p.tag, false);
+                    if (p.tag == null) return;
+                    if (p.tag.getBoolean("Colony")) cn.minerealms.ImmersiveAstra.client.colony.ColonyScreen.show(p.tag);
+                    else cn.minerealms.ImmersiveAstra.client.station.StationDirectoryScreen.show(p.tag, false);
+                }).add();
+        CHANNEL.messageBuilder(ColonyAction.class, 1, NetworkDirection.PLAY_TO_SERVER)
+                .encoder((p,b) -> b.writeUtf(p.action, 12).writeLong(p.session))
+                .decoder(b -> new ColonyAction(b.readUtf(12), b.readLong()))
+                .consumerMainThread((p,c) -> {
+                    ServerPlayer player = c.get().getSender();
+                    if (player != null) ColonyPanel.request(player, p.action, p.session);
                 }).add();
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
         StationDirectory.register(event.getDispatcher());
+    }
+
+    public static void colony(String action, long session) {
+        CHANNEL.sendToServer(new ColonyAction(action, session));
+    }
+
+    public static void sendColony(ServerPlayer player, CompoundTag tag) {
+        tag.putBoolean("Colony", true);
+        send(player, tag);
     }
 
     public static void send(ServerPlayer player, CompoundTag tag) {

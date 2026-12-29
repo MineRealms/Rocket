@@ -316,8 +316,9 @@ public final class LunarRecipes {
     }
 
     private static void duralCompat(Consumer<FinishedRecipe> provider, int hv) {
-        if (!ForgeRegistries.ITEMS.containsKey(DURAL_PLATE)) return;
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("gtca") || !ForgeRegistries.ITEMS.containsKey(DURAL_PLATE)) return;
         Item duralPlate = ForgeRegistries.ITEMS.getValue(DURAL_PLATE);
+        if (duralPlate == null || duralPlate == Items.AIR) return;
 
         assembler("compat/gtca/c20_stage2_dural")
                 .inputItems(new ItemStack(duralPlate, 6))

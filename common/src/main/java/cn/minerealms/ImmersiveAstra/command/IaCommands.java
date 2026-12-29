@@ -84,7 +84,9 @@ public final class IaCommands {
                     "op expedition weather", "op flight site", "op flight board", "op flight test coast",
                     "op expedition weather preview", "station risk align", "station id restore",
                     "station id strip", "station id team confirm", "station team confirm",
-                    "workflow restore", "vessel restore", "salvage cargo", "crew accept" ->
+                    "workflow restore", "vessel restore", "salvage cargo", "crew accept",
+                    "colony gui", "colony status", "colony charter", "colony subscribe", "colony release",
+                    "colony clear", "colony deploy", "colony second", "colony drill" ->
                     path.replace(' ', '.') + "." + token;
             default -> switch (token) {
                 case "crew" -> path.isEmpty() ? token : "role.crew";

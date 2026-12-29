@@ -149,6 +149,7 @@ public class WarpMachine extends MultiblockControllerMachine implements IDisplay
         if(phaseStart==0)phaseStart=level.getGameTime()-startup;
         if(startup<200){startup++;markDirty();stop("spin");return;}
         boolean ran=false;
+        long delivered=0;
         for(var hatch:outputs){
             var tank=hatch.energyContainer;
             if(!hatch.isWorkingEnabled() || tank.getEnergyCanBeInserted()<PACKET)continue;
@@ -157,11 +158,15 @@ public class WarpMachine extends MultiblockControllerMachine implements IDisplay
             long accepted=tank.addEnergy(amount);
             if(accepted<=0)continue;
             credit-=accepted;
+            delivered+=accepted;
             packets++;
             ran=true;
             markDirty();
         }
-        if(ran)service.calculateMaintenance(service,1);
+        if(ran) {
+            service.calculateMaintenance(service,1);
+            cn.minerealms.ImmersiveAstra.freight.ColonyNetwork.generated(level,getPos(),getOwnerUUID(),delivered);
+        }
         else load=0;
         state=ran?"active":credit==0?"fuel":"idle";
         if(++elapsed>=20){load=ran?packets:0;elapsed=packets=0;}

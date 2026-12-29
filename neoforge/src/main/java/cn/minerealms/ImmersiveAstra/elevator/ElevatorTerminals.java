@@ -83,7 +83,7 @@ public final class ElevatorTerminals {
         }
     }
 
-    static boolean heavyRecipesEnabled() {
+    public static boolean heavyRecipesEnabled() {
         return BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse("gtceu:uhv_machine_hull"))
                 && GTMachines.HULL[GTValues.UHV] != null;
     }

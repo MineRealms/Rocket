@@ -173,6 +173,7 @@ public final class Expeditions {
         IaCommands.install(dispatcher);
         PlanetWeather.commands(dispatcher,root);
         Industry.commands(dispatcher);
+        cn.minerealms.ImmersiveAstra.freight.ColonyNetwork.commands(dispatcher);
         BeltFlights.commands(root);
         root.then(Commands.literal("cancel").executes(c->{
             var p=c.getSource().getPlayerOrException();

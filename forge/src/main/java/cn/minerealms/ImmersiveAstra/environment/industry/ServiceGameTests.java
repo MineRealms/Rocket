@@ -14,6 +14,29 @@ import java.util.UUID;
 @GameTestHolder("immersiveastra")
 @PrefixGameTestTemplate(false)
 public final class ServiceGameTests {
+    @GameTest(template = "drift_empty", batch = "industrial_colony")
+    public static void colonyOrders(GameTestHelper test) {
+        cn.minerealms.ImmersiveAstra.freight.ColonyChecks.colonyOrders(test);
+    }
+
+    public static net.minecraft.server.level.ServerPlayer colonyTestPlayer(GameTestHelper test, UUID id) {
+        var level = test.getLevel();
+        var profile = new com.mojang.authlib.GameProfile(id, "IA-Panel");
+        return new net.minecraft.server.level.ServerPlayer(level.getServer(), level, profile);
+    }
+
+    public static void prepareOutpost(GameTestHelper test, BlockPos pos, UUID owner) {
+        var level = test.getLevel();
+        level.setBlockAndUpdate(pos, ServiceBlocks.STATION.get().defaultBlockState());
+        var tile = (ServiceTile) level.getBlockEntity(pos);
+        tile.place(owner);
+        test.assertTrue(!Industry.commissioned(level, pos, owner), "An unpowered outpost was commissioned");
+        var energy = tile.getCapability(ForgeCapabilities.ENERGY, Direction.UP).orElseThrow(IllegalStateException::new);
+        for (int i = 0; i < 4; i++) energy.receiveEnergy(100_000, false);
+        test.assertTrue(Industry.commissioned(level, pos, owner)
+                && !Industry.commissioned(level, pos, UUID.randomUUID()), "Outpost ownership or power");
+    }
+
     @GameTest(template = "drift_empty", batch = "industrial_work", timeoutTicks = 500)
     public static void serviceFurnace(GameTestHelper test) {
         IndustryMachineChecks.testFurnace(test);
@@ -35,23 +58,31 @@ public final class ServiceGameTests {
         var site = map.get(pos, owner);
         test.assertTrue(site.batches == 1 && site.extraction == 1 && site.drills == 1, "Sample counted as output");
         site.sky = new cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather.Forecast(40, 0, 40, 100);
+        // An earlier run can leave another owner's dust here. Force the maximum plume so that
+        // repeating this batch in the same world always has a known irradiance.
+        site.load.dust = 100;
+        int solar = (int) (2000 * IndustrialLoad.cleanliness(IndustryData.mode(), 100) / 20);
+        int deficit = 140 - solar * 40 / 100;
         Industry.solar(level, pos, owner, 2000, 10000);
         site.finishMeter();
-        test.assertTrue(Industry.metric(level, pos, owner, "env_net") == -40
-                && Industry.metric(level, pos, owner, "env_deficit") == 100
-                && Industry.metric(level, pos, owner, "env_reserve") == 5, "Bad weather reserve");
+        test.assertTrue(Industry.metric(level, pos, owner, "env_net") == solar - 140
+                && Industry.metric(level, pos, owner, "env_deficit") == deficit
+                && Industry.metric(level, pos, owner, "env_reserve") == 10000 / 20 / deficit, "Bad weather reserve");
         var neighbor = UUID.randomUUID();
         test.assertTrue(Industry.metric(level, pos, neighbor, "env_net") == Integer.MIN_VALUE, "Foreign power report");
         site.load.dust = 90;
         site.load.damage = 70;
-        test.assertTrue(Industry.solar(level, pos, owner, 2000, 0) < 2000
-                && Industry.solar(level, pos, neighbor, 2000, 0) == 2000, "Cross-owner dust");
+        double output = Industry.solar(level, pos, owner, 2000, 0);
+        test.assertTrue(output < 2000 && Industry.solar(level, pos, neighbor, 2000, 0) == output
+                && Industry.metric(level, pos, neighbor, "env_service") == 0
+                && Industry.metric(level, pos, neighbor, "env_threat") == 0, "Shared dust or private liability");
         test.assertTrue(!Industry.service(level, pos.above(7), owner, 4)
                 && Industry.service(level, pos, owner, 4) && site.load.damage == 20, "Repair radius");
         var restored = new IndustryMap();
         restored.load(map.save(new net.minecraft.nbt.CompoundTag()));
         var old = restored.get(pos, owner);
         test.assertTrue(old.load.damage == 20 && old.load.dust == 90 && old.batches == 0, "Replayed output on restart");
+        site.load.dust = site.load.damage = 0;
         test.succeed();
     }
 

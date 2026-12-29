@@ -92,7 +92,12 @@ final class FreightPortBlock extends BaseEntityBlock {
                 player.displayClientMessage(net.minecraft.network.chat.Component.translatable("immersiveastra.freight.denied"), true);
                 return InteractionResult.FAIL;
             }
-            BlockEntityUIFactory.INSTANCE.openUI(port, player);
+            if (role == FreightBlocks.Role.RECEIVE && player.isShiftKeyDown()
+                    && player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty()) {
+                ColonyPanel.open(player);
+            } else {
+                BlockEntityUIFactory.INSTANCE.openUI(port, player);
+            }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

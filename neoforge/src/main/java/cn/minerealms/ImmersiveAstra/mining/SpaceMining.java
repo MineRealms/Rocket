@@ -1,9 +1,9 @@
 package cn.minerealms.ImmersiveAstra.mining;
 
-import com.gregtechceu.gtceu.common.recipe.builder.GTRecipeBuilder;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.AstraGTAddon;
 
+import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.machine.RotationState;
@@ -15,10 +15,14 @@ import com.gregtechceu.gtceu.data.material.GTMaterials;
 import com.gregtechceu.gtceu.data.machine.GTMachines;
 import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
 import com.gregtechceu.gtceu.data.tag.CustomTags;
+import com.gregtechceu.gtceu.common.recipe.builder.GTRecipeBuilder;
+import com.gregtechceu.gtceu.utils.GTStringUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 import java.util.EnumMap;
@@ -69,8 +73,8 @@ public final class SpaceMining {
         var tiers = MiningRig.values();
         for (int i = 0; i < tiers.length; i++) {
             var rig = tiers[i];
-            var recipe = upgradedRig(rig.id, rig).inputItems(plate, alloys[i], 4 << i)
-                    .duration(360 + i * 120).outputItems(machine(rig));
+            var recipe = upgradedRig(rig.id, rig, 360 + i * 120).inputItems(plate, alloys[i], 4 << i)
+                    .outputItems(machine(rig));
             if (i > 0) recipe.inputItems(machine(tiers[i - 1]));
             recipe.save(out);
         }
@@ -78,35 +82,44 @@ public final class SpaceMining {
     }
 
     private static void addOptionalRecipes(RecipeOutput out) {
-        var alloy = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse("gtca:hastealloy_276_plate")).orElse(null);
+        var alloy = AstraIndustryRecipes.optionalPlate(ResourceLocation.parse("gtca:hastealloy_276"));
         if (alloy != null) {
-            upgradedRig("gtca_zpm_drill_head", MiningRig.ZPM).inputItems(alloy, 32)
+            upgradedRig("gtca_zpm_drill_head", MiningRig.ZPM, 720).inputItems(alloy, 32)
                     .inputItems(machine(MiningRig.LUV)).outputItems(machine(MiningRig.ZPM)).save(out);
         }
-        var radiationCasing = ResourceLocation.parse("gtnn:radiation_proof_machine_casing");
-        if (BuiltInRegistries.ITEM.containsKey(radiationCasing)) {
-            var shielding = new ItemStack(BuiltInRegistries.ITEM.get(radiationCasing), 8);
-            upgradedRig("gtnn_zpm_radiation_shield", MiningRig.ZPM).inputItems(shielding)
+        var radiationCasing = AstraIndustryRecipes.optionalItem("gtnn",
+                ResourceLocation.parse("gtnn:radiation_proof_machine_casing"));
+        if (radiationCasing != null) {
+            var shielding = new ItemStack(radiationCasing, 8);
+            upgradedRig("gtnn_zpm_radiation_shield", MiningRig.ZPM, 720).inputItems(shielding)
                     .inputItems(plate, GTMaterials.HastelloyC276, 16).inputItems(machine(MiningRig.LUV))
                     .outputItems(machine(MiningRig.ZPM)).save(out);
         }
+        if (!ModList.get().isLoaded("pollution")) return;
         var mana = ResourceLocation.parse("pollution:impuremana");
-        if (BuiltInRegistries.FLUID.containsKey(mana)) {
-            GTRecipeBuilder.of(id("space_mining/thaumic_drilling_fluid"), GTRecipeTypes.MIXER_RECIPES)
+        var fluid = BuiltInRegistries.FLUID.getOptional(mana).orElse(null);
+        if (fluid != null && fluid != Fluids.EMPTY) {
+            GTRecipeTypes.MIXER_RECIPES.recipeBuilder(id("space_mining/thaumic_drilling_fluid"))
                     .circuitMeta(19).inputItems(com.gregtechceu.gtceu.api.tag.TagPrefix.dust, GTMaterials.Barite, 2)
-                    .inputFluids(GTMaterials.DistilledWater.getFluid(1000), new FluidStack(BuiltInRegistries.FLUID.get(mana), 144))
+                    .inputFluids(GTMaterials.DistilledWater.getFluid(1000), new FluidStack(fluid, 144))
                     .outputFluids(GTMaterials.DrillingFluid.getFluid(2000)).EUt(GTValues.VA[GTValues.IV]).duration(240).save(out);
         }
     }
 
-    private static GTRecipeBuilder upgradedRig(String name, MiningRig rig) {
+    private static GTRecipeBuilder upgradedRig(String name, MiningRig rig, int duration) {
         boolean line = rig.tier >= GTValues.LuV;
-        var recipe = GTRecipeBuilder.of(id("space_mining/" + name),
-                        line ? GTRecipeTypes.ASSEMBLY_LINE_RECIPES : GTRecipeTypes.ASSEMBLER_RECIPES)
+        var type = line ? GTRecipeTypes.ASSEMBLY_LINE_RECIPES : GTRecipeTypes.ASSEMBLER_RECIPES;
+        var recipe = type.recipeBuilder(id("space_mining/" + name))
                 .inputItems(GTMachines.HULL[rig.tier].asStack()).inputItems(CustomTags.CIRCUITS_ARRAY[rig.tier], 2)
-                .EUt(GTValues.VA[rig.tier]).duration(720);
+                .EUt(GTValues.VA[rig.tier]).duration(duration);
         if (!line) return recipe.circuitMeta(19);
         if (rig == MiningRig.LUV) recipe.scannerResearch(machine(MiningRig.IV).asStack());
+        if (rig == MiningRig.ZPM) {
+            var sample = machine(MiningRig.LUV).asStack();
+            // One scanner recipe unlocks every material variant against the same data stick.
+            if (name.equals(rig.id)) recipe.scannerResearch(sample);
+            else recipe.researchWithoutRecipe(GTStringUtils.itemStackToString(sample));
+        }
         if (rig == MiningRig.UV) {
             return recipe.inputFluids(GTMaterials.SolderingAlloy.getFluid(2304), GTMaterials.Lubricant.getFluid(3000))
                     .stationResearch(research -> research.researchStack(machine(MiningRig.ZPM).asStack())

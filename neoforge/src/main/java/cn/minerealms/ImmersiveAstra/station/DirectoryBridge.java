@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.core.station.StationDirectory;
+import cn.minerealms.ImmersiveAstra.freight.ColonyPanel;
 import cn.minerealms.ImmersiveAstra.core.station.StationDirectory.Entry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,11 +29,32 @@ public final class DirectoryBridge {
         public Type<Page> type() { return TYPE; }
     }
 
+    private record ColonyAction(String action, long session) implements CustomPacketPayload {
+        static final Type<ColonyAction> TYPE = new Type<>(ResourceLocation.parse("immersiveastra:colony_action"));
+        static final StreamCodec<RegistryFriendlyByteBuf, ColonyAction> CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(12), ColonyAction::action, ByteBufCodecs.VAR_LONG, ColonyAction::session, ColonyAction::new);
+        public Type<ColonyAction> type() { return TYPE; }
+    }
+
     public static void register(IEventBus bus) {
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> StationDirectory.register(e.getDispatcher()));
-        bus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1").playToClient(
-                Page.TYPE, Page.CODEC, (p,c) ->
-                        cn.minerealms.ImmersiveAstra.client.station.StationDirectoryScreen.show(p.tag, true)));
+        bus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("2")
+                .playToClient(Page.TYPE, Page.CODEC, (p,c) -> {
+                    if (p.tag.getBoolean("Colony")) cn.minerealms.ImmersiveAstra.client.colony.ColonyScreen.show(p.tag);
+                    else cn.minerealms.ImmersiveAstra.client.station.StationDirectoryScreen.show(p.tag, true);
+                })
+                .playToServer(ColonyAction.TYPE, ColonyAction.CODEC, (p,c) -> {
+                    if (c.player() instanceof ServerPlayer player) ColonyPanel.request(player, p.action, p.session);
+                }));
+    }
+
+    public static void colony(String action, long session) {
+        PacketDistributor.sendToServer(new ColonyAction(action, session));
+    }
+
+    public static void sendColony(ServerPlayer player, CompoundTag tag) {
+        tag.putBoolean("Colony", true);
+        send(player, tag);
     }
 
     public static void send(ServerPlayer player, CompoundTag tag) {

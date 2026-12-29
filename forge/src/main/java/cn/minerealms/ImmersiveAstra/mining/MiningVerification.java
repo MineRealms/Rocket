@@ -177,7 +177,7 @@ final class MiningVerification {
         var shieldingId = ResourceLocation.parse("gtnn:radiation_proof_machine_casing");
         if (ForgeRegistries.ITEMS.containsKey(shieldingId)) {
             var shielding = ForgeRegistries.ITEMS.getValue(shieldingId);
-            var recipe = level.getRecipeManager().byKey(SpaceMining.id("assembler/space_mining/gtnn_zpm_radiation_shield")).orElse(null);
+            var recipe = level.getRecipeManager().byKey(SpaceMining.id("assembly_line/space_mining/gtnn_zpm_radiation_shield")).orElse(null);
             check(recipe instanceof GTRecipe gt && RecipeHelper.getInputContents(gt, ItemRecipeCapability.CAP).stream()
                     .flatMap(ingredient -> Arrays.stream(ingredient.getItems()))
                     .anyMatch(stack -> stack.is(shielding) && stack.getCount() == 8), "GTNN recipe consumes eight radiation-proof casings");

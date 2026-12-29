@@ -45,6 +45,7 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 /** A server-side route ledger. Physical launch pads and elevator cabins execute its orders. */
 @EventBusSubscriber(modid = Astra.MOD_ID)
 public final class FreightData extends SavedData {
+    final ColonyNetwork colonies = new ColonyNetwork(this);
     private static final int MAX_CARRIERS = 8;
     private static final int LIFT_UNLOAD_WAIT = 2400;
 
@@ -688,6 +689,7 @@ public final class FreightData extends SavedData {
                 || !target.owner.equals(route.owner) || !routePortsMatch(source, target)) return false;
         var vessel = cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.find(server.overworld(), plan.ship());
         return InterplanetaryFreight.eligible(vessel, route.owner) && plan.home().equals(vessel.station())
+                && InterplanetaryFreight.homeAuthorized(server, vessel, route.owner)
                 && InterplanetaryFreight.homeBodyMatches(vessel.body(), plan.source(), plan.target())
                 && plan.source().equals(InterplanetaryFreight.endpoint(server, source.address, route.owner))
                 && plan.target().equals(InterplanetaryFreight.endpoint(server, target.address, route.owner));
@@ -1578,7 +1580,7 @@ public final class FreightData extends SavedData {
                     return;
                 }
                 if (!online(server, target) || !FreightIntegration.available(server, target)) return;
-                int signed = unloadPartial(order, target);
+                int signed = unloadPartial(order, target, route.freighter);
                 if (signed > 0) {
                     flight.signed += signed;
                     route.delivered += signed;
@@ -1832,9 +1834,14 @@ public final class FreightData extends SavedData {
         setDirty();
     }
 
-    private static int unloadPartial(Order order, FreightPort target) {
+    private int unloadPartial(Order order, FreightPort target) {
+        return unloadPartial(order, target, null);
+    }
+
+    private int unloadPartial(Order order, FreightPort target, InterplanetaryFreight.RoutePlan plan) {
         if (!order.fluid.isEmpty()) {
             int moved = target.tank.fill(order.fluid, FluidAction.EXECUTE);
+            if (plan != null && moved > 0) colonies.accepted(plan, target, ItemStack.EMPTY, moved);
             order.fluid.shrink(moved);
             return moved;
         }
@@ -1842,7 +1849,9 @@ public final class FreightData extends SavedData {
         var leftovers = new ArrayList<ItemStack>();
         for (var stack : order.cargo) {
             var remaining = FreightPort.insert(target.stock, stack.copy(), false);
-            moved += stack.getCount() - remaining.getCount();
+            int received = stack.getCount() - remaining.getCount();
+            if (plan != null && received > 0) colonies.accepted(plan, target, stack, received);
+            moved += received;
             if (!remaining.isEmpty()) leftovers.add(remaining);
         }
         order.cargo = leftovers;
@@ -2477,6 +2486,7 @@ public final class FreightData extends SavedData {
         var orderList = new ListTag();
         for (var order : orders.values()) orderList.add(order.save(registries));
         tag.put("Ports", portList);
+        tag.put("Colonies", colonies.save());
         tag.put("Routes", routeList);
         tag.put("Orders", orderList);
         var receipts = new ListTag();
@@ -2499,6 +2509,7 @@ public final class FreightData extends SavedData {
 
     private static FreightData load(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
         var data = new FreightData();
+        data.colonies.load(tag.getList("Colonies", Tag.TAG_COMPOUND));
         for (Tag entry : tag.getList("ShuttlePermits", Tag.TAG_COMPOUND)) {
             var permit = OrbitalFreight.Permit.read((CompoundTag) entry);
             if (permit != null) data.shuttlePermits.put(permit.target(), permit);

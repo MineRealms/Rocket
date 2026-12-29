@@ -26,6 +26,34 @@ final class LunarRecipes {
                 GTRecipeTypes.ASSEMBLER_RECIPES);
     }
 
+    private static void duralCompat(RecipeOutput provider, int hv) {
+        var duralPlate = cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.optionalItem(
+                "gtca", ResourceLocation.parse("gtca:dural_plate"));
+        if (duralPlate == null) return;
+
+        assembler("lunar/compat/gtca/c20_stage2_dural")
+                .inputItems(new ItemStack(duralPlate, 6))
+                .inputItems(plate, GTMaterials.StainlessSteel, 2)
+                .inputItems(Propulsion.TANK_PANEL.get(), 4)
+                .inputItems(Propulsion.SEAL.get(), 4)
+                .inputItems(GTItems.ELECTRIC_PUMP_HV.get())
+                .inputItems(GTItems.INTEGRATED_CIRCUIT_HV.get(), 2)
+                .outputItems(Propulsion.C20_STAGE2.get())
+                .EUt(hv).duration(800)
+                .save(provider);
+
+        assembler("lunar/compat/gtca/lunar_transfer_stage_dural")
+                .inputItems(new ItemStack(duralPlate, 6))
+                .inputItems(Propulsion.TANK_PANEL.get(), 4)
+                .inputItems(GTItems.ELECTRIC_PUMP_HV.get())
+                .inputItems(GTItems.ELECTRIC_MOTOR_HV.get())
+                .inputItems(GTItems.SENSOR_HV.get())
+                .inputItems(Propulsion.P01_AVIONICS.get())
+                .outputItems(LunarSystems.TRANSFER_STAGE.get())
+                .EUt(hv).duration(850)
+                .save(provider);
+    }
+
     private static void surfaceIndustry(RecipeOutput provider, int hv) {
         assembler("lunar_support_kit")
                 .inputItems(plate, GTMaterials.Aluminium, 2)
@@ -72,6 +100,7 @@ final class LunarRecipes {
     static void register(RecipeOutput provider) {
         int hv = GTValues.VA[GTValues.HV];
         surfaceIndustry(provider, hv);
+        duralCompat(provider, hv);
         assembler("lunar_transfer_stage")
                 .inputItems(plate, GTMaterials.Aluminium, 6)
                 .inputItems(Propulsion.TANK_PANEL.get(), 4)

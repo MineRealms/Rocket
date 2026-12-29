@@ -13,7 +13,34 @@ public final class IndustrialLoad {
         return next < .001 ? 0 : next;
     }
 
-    void step(int running, int drills, int completions, int mined, int thermal, boolean mars, boolean moon,
+    static final int RANGE = 32;
+
+    static double influence(double distanceSquared) {
+        return Math.max(0, 1 - Math.sqrt(distanceSquared) / RANGE);
+    }
+
+    /** A source divides its output among nearby operating points. Local concentration also
+     * depends on how many points share that space. The metered EU stays at the source. */
+    static final class Flux {
+        double running, drills, completions, mined, thermal, density;
+
+        void receive(double weight, double totalWeight, int running, int drills, int completions, int mined, int thermal) {
+            double share = weight / totalWeight;
+            this.running += running * share;
+            this.drills += drills * share;
+            this.completions += completions * share;
+            this.mined += mined * share;
+            this.thermal += thermal * share;
+            density += weight;
+        }
+
+        void step(IndustrialLoad load, boolean mars, boolean moon, int storm, double pollution, Mode mode) {
+            load.step(running * density, drills * density, completions * density, mined * density,
+                    thermal * density, mars, moon, storm, pollution, mode);
+        }
+    }
+
+    void step(double running, double drills, double completions, double mined, double thermal, boolean mars, boolean moon,
               int storm, double pollution, Mode mode) {
         boolean controlled = controls > 0, cooled = cooling > 0;
         double scale = mode == Mode.SURVIVAL ? 1.35 : 1;
@@ -38,7 +65,10 @@ public final class IndustrialLoad {
         if (cooling>0) cooling=Math.max(0,cooling-.25-thermal*.006);
     }
 
-    int stress() { return percent(Math.max(Math.max(dust,heat),Math.max(exhaust,Math.max(instability,damage)))); }
+    int stress() { return stress(dust, heat); }
+    int stress(double localDust, double localHeat) {
+        return percent(Math.max(Math.max(localDust,localHeat),Math.max(exhaust,Math.max(instability,damage))));
+    }
     int relations() { return percent(100-.55*threat-.25*exhaust-.2*(100-recovery)); }
     int reason(int weather) {
         int top=stress();
@@ -51,11 +81,13 @@ public final class IndustrialLoad {
         return 6;
     }
     /** Only the next batch is delayed. Existing reservations and outputs are never touched. */
-    int extraDelay(Mode mode) {
+    int extraDelay(Mode mode) { return extraDelay(mode, stress()); }
+    int extraDelay(Mode mode, int stress) {
         if (mode==Mode.EXPLORATION) return 0;
-        return (Math.max(0,stress()-55)+Math.max(0,percent(damage)-30))*(mode==Mode.SURVIVAL?5:2);
+        return (Math.max(0,stress-55)+Math.max(0,percent(damage)-30))*(mode==Mode.SURVIVAL?5:2);
     }
-    double cleanliness(Mode mode) {
+    double cleanliness(Mode mode) { return cleanliness(mode, dust); }
+    static double cleanliness(Mode mode, double dust) {
         if (mode==Mode.EXPLORATION) return 1;
         return 1-Math.max(0,dust-12)*(mode==Mode.SURVIVAL?.005:.0035);
     }

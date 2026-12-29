@@ -17,7 +17,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.UUID;
 
-final class CivicCharter extends Item {
+public final class CivicCharter extends Item {
     static final String ASSIGNMENT = "ImmersiveAstraCivicCounter";
     private static final ResourceLocation BAND_HAND = ResourceLocation.fromNamespaceAndPath("bandfolk", "hand");
 
@@ -63,7 +63,11 @@ final class CivicCharter extends Item {
 
     static boolean eligible(Villager resident, UUID owner) {
         if (owner == null || !resident.isAlive() || resident.isBaby()) return false;
-        if (resident.getType() == EntityType.VILLAGER) return true;
+        return resident.getType() == EntityType.VILLAGER || employed(resident, owner);
+    }
+
+    /** A vanilla villager can staff a counter, but only a hired hand has a crew commander. */
+    public static boolean employed(Villager resident, UUID owner) {
         if (!ModList.get().isLoaded("bandfolk") || !BAND_HAND.equals(ForgeRegistries.ENTITY_TYPES.getKey(resident.getType()))) {
             return false;
         }

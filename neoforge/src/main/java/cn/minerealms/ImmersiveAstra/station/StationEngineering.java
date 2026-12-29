@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
+import cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules;
 import cn.minerealms.ImmersiveAstra.propulsion.Propulsion;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
@@ -118,7 +119,7 @@ final class StationEngineering {
                 .inputItems(StationParts.CORE.get())
                 .inputItems(GTMachines.HULL[HV].asStack()).inputItems(GTItems.SENSOR_HV.get(), 2)
                 .inputItems(CustomTags.HV_CIRCUITS, 4).outputItems(KIT.get()).save(provider);
-        line("deck_upper", LuV, 600).scannerResearch(AstraIndustryRecipes.ORBITAL_LOAD_RING.get().getDefaultInstance())
+        line("deck_upper", LuV, 600).researchWithoutRecipe(HeavyElevatorModules.LOAD_RING_RESEARCH)
                 .inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 2)
                 .inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get())
                 .inputItems(GTItems.ELECTRIC_PISTON_LuV.get(), 2).outputItems(UPPER_DECK.get()).save(provider);

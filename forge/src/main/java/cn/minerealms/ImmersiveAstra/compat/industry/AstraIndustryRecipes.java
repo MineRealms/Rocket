@@ -215,6 +215,7 @@ public final class AstraIndustryRecipes {
                 .outputItems(CRYOGENIC_MANIFOLD.get(), 2).save(provider);
 
         recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "zpm/linear_drive", ZPM, 1400)
+                .scannerResearch(CRYOGENIC_MANIFOLD.get().getDefaultInstance())
                 .inputItems(CRYOGENIC_MANIFOLD.get(), 2)
                 .inputItems(GTItems.ELECTRIC_MOTOR_ZPM.get(), 2)
                 .inputItems(GTItems.SENSOR_ZPM.get(), 2)
@@ -225,6 +226,7 @@ public final class AstraIndustryRecipes {
                 .outputItems(LINEAR_DRIVE.get(), 2).save(provider);
 
         recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "uv/guidance_carriage", UV, 2000)
+                .stationResearch(r -> r.researchStack(LINEAR_DRIVE.get().getDefaultInstance()).CWUt(32).EUt(VA[ZPM]))
                 .inputItems(LINEAR_DRIVE.get(), 2)
                 .inputItems(GTItems.FIELD_GENERATOR_UV.get())
                 .inputItems(plate, GTMaterials.NaquadahAlloy, 8)

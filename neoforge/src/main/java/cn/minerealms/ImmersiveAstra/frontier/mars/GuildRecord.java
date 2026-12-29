@@ -26,7 +26,7 @@ public final class GuildRecord {
 
     private GuildRecord() {}
 
-    private static CompoundTag data(Player player) {
+    static CompoundTag data(Player player) {
         var persistent = player.getPersistentData();
         if (!persistent.contains(Player.PERSISTED_NBT_TAG, Tag.TAG_COMPOUND))
             persistent.put(Player.PERSISTED_NBT_TAG, new CompoundTag());
@@ -55,6 +55,7 @@ public final class GuildRecord {
         var tag = data(player);
         if (!wasClosed) {
             tag.putInt("Stamps", 0);
+            tag.putInt("WaterStanding", 0);
             player.displayClientMessage(message("alarm"), false);
         }
         tag.putLong("ClosedUntil", player.level().getGameTime() + 1200L);
@@ -104,6 +105,7 @@ public final class GuildRecord {
         }
         player.displayClientMessage(message("route"), false);
         player.displayClientMessage(message("satellite"), false);
+        player.displayClientMessage(message("water.help", tag.getInt("WaterStanding")), false);
         var status = message("stamps", Integer.bitCount(stamps)).copy();
         for (int i = 0; i < GUILDS.size(); i++) {
             if ((stamps & (1 << i)) == 0) status.append("  ").append(GUILDS.get(i).get().getDescription());

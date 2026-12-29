@@ -2,15 +2,19 @@ package cn.minerealms.ImmersiveAstra.environment.industry;
 
 import cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import java.util.*;
+import java.util.function.Predicate;
 
-/** Dimension-local, one ledger per owner and chunk. No chunk tickets, block scans or idle/offline catch-up. */
+/** Dimension-local, one ledger per owner and position. No chunk tickets, block scans or idle/offline catch-up. */
 final class IndustryMap {
-    final Map<Long,Map<UUID,Site>> cells = new HashMap<>();
+    private static final int MAX_TARGETS = 256;
+    private final Map<Long,Map<UUID,Map<BlockPos,Site>>> sections = new HashMap<>();
+    private final Map<Long,Map<UUID,Integer>> owners = new HashMap<>();
     final Map<Long,Long> harvest = new HashMap<>();
     final Set<Site> active = new LinkedHashSet<>();
     final Map<BlockPos,UUID> terminals = new HashMap<>();
@@ -18,11 +22,12 @@ final class IndustryMap {
     static final class Site {
         final UUID owner;
         final long chunk;
-        BlockPos pos;
+        final BlockPos pos;
         final IndustrialLoad load = new IndustrialLoad();
         int working, drills, batches, extraction, heat, idle;
         long demand, generation, solar, storage;
         int net;
+        boolean measured;
         long predicted, reserveEU;
         boolean metered;
         long last, lastMessage, nextPatrol;
@@ -39,10 +44,31 @@ final class IndustryMap {
             working=drills=batches=extraction=heat=0;
         }
         void finishMeter() {
+            measured |= working > 0 || solar > 0 || metered;
             net=(int)Math.min(Integer.MAX_VALUE,Math.max(Integer.MIN_VALUE+1L,generation-demand));
             predicted=generation-demand-solar+solar*sky.minimumLight()/Math.max(1,sky.light());
             reserveEU=metered?storage:-1;
         }
+        boolean workingNow() { return working > 0 || batches > 0; }
+
+        void record(boolean mining, boolean completion, long eut, int runs) {
+            if (completion) {
+                batches = addRuns(batches, runs);
+                if (mining) extraction = addRuns(extraction, runs);
+                return;
+            }
+            working = addRuns(working, runs);
+            if (mining) drills = addRuns(drills, runs);
+            long watts = Math.max(-2147483647L, Math.min(2147483647L, eut));
+            if (watts > 0) demand += watts;
+            else generation -= watts;
+            heat += Math.max(1, (64 - Long.numberOfLeadingZeros(Math.abs(watts))) / 3);
+        }
+
+        private static int addRuns(int count, int runs) {
+            return count + Math.min(Integer.MAX_VALUE - count, Math.max(1, runs));
+        }
+
         CompoundTag save() {
             var t=new CompoundTag();
             t.putUUID("Owner",owner); t.putLong("At",pos.asLong()); t.putLong("Last",last);
@@ -62,40 +88,123 @@ final class IndustryMap {
         private double read(CompoundTag t,String key) {return IndustrialLoad.clamp(t.getDouble(key));}
     }
 
-    Site get(BlockPos p, UUID owner) {
-        var bucket=cells.get(ChunkPos.asLong(p));
-        return bucket==null?null:bucket.get(owner);
+    Site get(BlockPos pos, UUID owner) {
+        var section = sections.get(SectionPos.asLong(pos));
+        if (section == null) return null;
+        var sites = section.get(owner);
+        return sites == null ? null : sites.get(pos);
     }
 
-    Site touch(BlockPos p, UUID owner, long now) {
-        var bucket=cells.computeIfAbsent(ChunkPos.asLong(p),k->new HashMap<>());
-        var site=bucket.computeIfAbsent(owner,k->new Site(k,p));
-        site.last=now; site.idle=0;
+    Site touch(BlockPos pos, UUID owner, long now) {
+        var sites = bucket(sections, pos, owner);
+        Site site = sites.get(pos);
+        if (site == null) {
+            site = new Site(owner, pos);
+            sites.put(site.pos, site);
+            owners.computeIfAbsent(site.chunk, k -> new HashMap<>()).merge(owner, 1, Integer::sum);
+        }
+        site.last = now;
+        site.idle = 0;
         active.add(site);
         return site;
     }
+
+    private static Map<BlockPos,Site> bucket(Map<Long,Map<UUID,Map<BlockPos,Site>>> index, BlockPos pos, UUID owner) {
+        var section = index.computeIfAbsent(SectionPos.asLong(pos), k -> new HashMap<>());
+        return section.computeIfAbsent(owner, k -> new HashMap<>());
+    }
+
+    boolean exclusive(long chunk, UUID owner) {
+        var there = owners.get(chunk);
+        return there == null || there.size() == 1 && there.containsKey(owner);
+    }
+
     void forget(Site site) {
-        var bucket=cells.get(site.chunk);
-        bucket.remove(site.owner);
-        if (bucket.isEmpty()) cells.remove(site.chunk);
+        long key = SectionPos.asLong(site.pos);
+        var section = sections.get(key);
+        var sites = section.get(site.owner);
+        sites.remove(site.pos);
+        if (sites.isEmpty()) section.remove(site.owner);
+        if (section.isEmpty()) sections.remove(key);
+        var there = owners.get(site.chunk);
+        there.computeIfPresent(site.owner, (owner, count) -> count == 1 ? null : count - 1);
+        if (there.isEmpty()) owners.remove(site.chunk);
     }
 
     interface Visitor { void visit(Site site); }
-    void around(ServerLevel level,BlockPos p,UUID owner,int radius,Visitor visitor) {
-        for(int x=(p.getX()-radius)>>4;x<=(p.getX()+radius)>>4;x++)
-            for(int z=(p.getZ()-radius)>>4;z<=(p.getZ()+radius)>>4;z++) {
-                var bucket=cells.get(ChunkPos.asLong(x,z));
-                if (bucket==null) continue;
-                if (owner!=null) {
-                    Site s=bucket.get(owner);
-                    if(s!=null && s.pos.distSqr(p)<=radius*radius && level.hasChunkAt(s.pos)) visitor.visit(s);
-                } else for(Site s:bucket.values())
-                    if(s.pos.distSqr(p)<=radius*radius && level.hasChunkAt(s.pos)) visitor.visit(s);
-            }
+
+    /** At most five sections per axis. Reject unloaded columns before visiting any sites. */
+    void around(ServerLevel level, BlockPos pos, UUID owner, int radius, Visitor visitor) {
+        around(sections, level, pos, owner, radius, site -> {
+            visitor.visit(site);
+            return true;
+        });
     }
+
+    private static boolean around(Map<Long,Map<UUID,Map<BlockPos,Site>>> index, ServerLevel level,
+                                  BlockPos pos, UUID owner, int radius, Predicate<Site> visitor) {
+        for (int x = (pos.getX()-radius)>>4; x <= (pos.getX()+radius)>>4; x++)
+            for (int z = (pos.getZ()-radius)>>4; z <= (pos.getZ()+radius)>>4; z++) {
+                if (level != null && !level.hasChunk(x, z)) continue;
+                for (int y = (pos.getY()-radius)>>4; y <= (pos.getY()+radius)>>4; y++) {
+                    var section = index.get(SectionPos.asLong(x, y, z));
+                    if (section == null) continue;
+                    if (owner != null) {
+                        var sites = section.get(owner);
+                        if (sites != null && !visit(sites, pos, radius, visitor)) return false;
+                    } else for (var sites : section.values())
+                        if (!visit(sites, pos, radius, visitor)) return false;
+                }
+            }
+        return true;
+    }
+
+    private static boolean visit(Map<BlockPos,Site> sites, BlockPos pos, int radius, Predicate<Site> visitor) {
+        for (Site site : sites.values())
+            if (site.pos.distSqr(pos) <= radius * radius && !visitor.test(site)) return false;
+        return true;
+    }
+
+    /** Only current work exchanges flux. A station, panel or stale entry cannot dilute the load. */
+    Map<Site, IndustrialLoad.Flux> distribute(Predicate<BlockPos> loaded) {
+        var working = new HashMap<Long,Map<UUID,Map<BlockPos,Site>>>();
+        active.removeIf(site -> {
+            if (!loaded.test(site.pos)) {
+                site.clearSample();
+                site.measured = false;
+                return true;
+            }
+            if (site.workingNow()) bucket(working, site.pos, site.owner).put(site.pos, site);
+            return false;
+        });
+        var result = new HashMap<Site, IndustrialLoad.Flux>();
+        var neighbors = new ArrayList<Site>();
+        for (Site source : active) {
+            if (!source.workingNow()) continue;
+            // Dense plants use a smaller complete sphere, independent of section or insertion order.
+            // At radius 2 there are only 33 possible positions for this owner.
+            for (int radius = IndustrialLoad.RANGE; ; radius /= 2) {
+                neighbors.clear();
+                if (around(working, null, source.pos, source.owner, radius,
+                        target -> neighbors.size() < MAX_TARGETS && neighbors.add(target))) break;
+            }
+            double total = 0;
+            for (Site target : neighbors) total += IndustrialLoad.influence(source.pos.distSqr(target.pos));
+            for (Site target : neighbors) {
+                double weight = IndustrialLoad.influence(source.pos.distSqr(target.pos));
+                result.computeIfAbsent(target, k -> new IndustrialLoad.Flux()).receive(weight, total,
+                        source.working, source.drills, source.batches, source.extraction, source.heat);
+            }
+        }
+        return result;
+    }
+
     CompoundTag save(CompoundTag root) {
         ListTag sites=new ListTag();
-        for(var bucket:cells.values())for(Site site:bucket.values())if(!site.load.idle() || site.nextPatrol>0)sites.add(site.save());
+        for (var section : sections.values())
+            for (var owned : section.values())
+                for (Site site : owned.values())
+                    if (!site.load.idle() || site.nextPatrol > 0) sites.add(site.save());
         root.put("Sites",sites);
         var claims=new ListTag();
         harvest.forEach((key,time)->{

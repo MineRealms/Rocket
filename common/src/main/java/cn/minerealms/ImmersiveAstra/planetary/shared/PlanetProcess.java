@@ -9,8 +9,9 @@ import static cn.minerealms.ImmersiveAstra.planetary.shared.SurveySite.*;
  * qualified names are registry lookups, @ names are resolved through the GT API.
  */
 public record PlanetProcess(String path, int tier, int ticks, Machine machine, String output, int amount,
-                            String research, String catalyst, int circuit, List<Input> inputs, List<Input> fluids) {
-    public enum Machine { ASSEMBLER, LINE, MIXER, COMPRESSOR }
+                            String research, String catalyst, int circuit, List<Input> inputs, List<Input> fluids,
+                            Input byproduct, Input recoveredFluid) {
+    public enum Machine { ASSEMBLER, LINE, MIXER, COMPRESSOR, CENTRIFUGE }
     public record Input(String name, int count) {}
     public static final String UNKNOWN="immersiveastra:barnard_c_unknown_liquid";
 
@@ -21,17 +22,20 @@ public record PlanetProcess(String path, int tier, int ticks, Machine machine, S
         final List<Input> parts=new ArrayList<>(), liquids=new ArrayList<>();
         String scan="", fixture="";
         int selector;
+        Input byproduct, recoveredFluid;
         Job(String path,int tier,Machine machine,int ticks,String output,int amount) {
             this.path=path; this.tier=tier; this.machine=machine; this.ticks=ticks; this.output=output; this.amount=amount;
         }
         Job in(String name,int count) { parts.add(new Input(name,count)); return this; }
         Job fluid(String name,int count) { liquids.add(new Input(name,count)); return this; }
+        Job byproduct(String name,int count) { byproduct=new Input(name,count); return this; }
+        Job recover(String name,int count) { recoveredFluid=new Input(name,count); return this; }
         Job scan(String item) { if (machine==Machine.LINE) scan=item; return this; }
         Job fixture(String item) { fixture=item; return this; }
         Job circuit(int n) { selector=n; return this; }
         void add(List<PlanetProcess> jobs) {
             jobs.add(new PlanetProcess(path,tier,ticks,machine,output,amount,scan,fixture,selector,
-                    List.copyOf(parts),List.copyOf(liquids)));
+                    List.copyOf(parts),List.copyOf(liquids),byproduct,recoveredFluid));
         }
     }
 
@@ -127,12 +131,42 @@ public record PlanetProcess(String path, int tier, int ticks, Machine machine, S
         // Each alternate recipe keeps the original tier and field sample requirement.
         make(MARS,9,3,"optical_sort",300).in(MARS.part(8),2).in(LUNA.part(10),1)
                 .in("@plate",2).in("minecraft:clay_ball",2).fluid("water",250).add(jobs);
+        make(MARS,9,3,"storm_ceramic",300).in(MARS.part(8),2).in("storm_dust",4)
+                .in("@plate",2).in("minecraft:clay_ball",2).fluid("water",250).add(jobs);
+        new Job("mars/filter_cartridge",5,Machine.ASSEMBLER,160,"dust_filter",8)
+                .in(MARS.part(9),1).in("storm_dust",4).in("minecraft:paper",2)
+                .fluid("polymer",144).add(jobs);
+        make(MERCURY,9,4,"prism_sort",400).scan(MERCURY.part(8)).in(MERCURY.part(8),2)
+                .in("mercury_prism_grit",4).in(LUNA.part(10),1).in("vacuum_baffle",1)
+                .in("@plate",2).fluid("mercury",250).add(jobs);
         make(VENUS,9,4,"thermal_recovery",440).scan(MERCURY.part(10)).in(VENUS.part(8),2)
                 .in(MARS.part(9),1).in(MERCURY.part(10),1).in("@plate",2).fluid("sulfuric_acid",250).add(jobs);
         new Job("luv/heat_exchanger",6,Machine.LINE,840,"cryogenic_manifold",4)
                 .scan(VENUS.part(10)).in(VENUS.part(9),2).in(MERCURY.part(9),2)
                 .in("vacuum_baffle",2).in("@pump",2).in("@plate",4)
                 .fluid("solder",576).fluid("polymer",576).add(jobs);
+        new Job("luv/thermal_panels",6,Machine.LINE,640,"orbital_thermal_panel",8)
+                .scan(VENUS.part(10)).in("pressure_laminate",2).in(VENUS.part(9),2)
+                .in(MERCURY.part(9),2).in("@plate",2).fluid("solder",288).add(jobs);
+        new Job("zpm/load_rings",7,Machine.LINE,720,"orbital_load_ring",4)
+                .scan(GANYMEDE.part(9)).in("pressure_laminate",2).in(GANYMEDE.part(9),1)
+                .in(BELT.part(9),2).in("@plate",4).fluid("solder",576).add(jobs);
+
+        // Wash the collector mesh with fresh water, then separate the trapped coolant.
+        new Job("saturn_rings/ice_wash",8,Machine.CENTRIFUGE,360,"coolant_pack",4)
+                .fixture(JUPITER.part(9)).in(RINGS.part(9),1).fluid("water",4000)
+                .byproduct(RINGS.part(8),1).add(jobs);
+        new Job("enceladus/coolant_recovery",8,Machine.CENTRIFUGE,480,CERES.part(9),1)
+                .in(ENCELADUS.part(9),1).in(RINGS.part(8),1).fluid("krypton",1000)
+                .byproduct(ENCELADUS.part(8),1).recover("krypton",900).add(jobs);
+
+        make(PROXIMA,9,4,"pollinated_weave",400).scan(PROXIMA.part(8)).in(PROXIMA.part(8),2)
+                .in("proxima_dusk_berry",2).in("proxima_frost_cap",2).in("@plate",2)
+                .in("minecraft:quartz",2).fluid("helium",250).add(jobs);
+        new Job("barnarda_c/selective_filter",8,Machine.ASSEMBLER,360,"dust_filter",16)
+                .in(PROXIMA.part(9),2).in(BARNARD.part(9),1).in(BARNARD.part(10),1)
+                .fluid("polymer",144).add(jobs);
+
         make(IO,9,4,"gtca_heat",320).scan(IO.part(2)).in(IO.part(8),2)
                 .in("gtca:inconel718_casing",1).in("cryogenic_manifold",1).in("@plate",2)
                 .fluid("sulfur_dioxide",250).add(jobs);

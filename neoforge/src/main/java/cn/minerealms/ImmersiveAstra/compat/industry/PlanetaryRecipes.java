@@ -8,6 +8,7 @@ import com.gregtechceu.gtceu.data.material.GTMaterials;
 import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
 import com.gregtechceu.gtceu.data.tag.CustomTags;
 import com.gregtechceu.gtceu.common.recipe.builder.GTRecipeBuilder;
+import com.gregtechceu.gtceu.utils.GTStringUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -24,9 +25,14 @@ final class PlanetaryRecipes {
 
     static void register(RecipeOutput output) {
         boolean biofilm=item("pollution:living_magic_biofilm")!=null;
+        var scanned = new java.util.HashSet<String>();
         for (var job:PlanetProcess.all(biofilm)) {
             var result=item(job.output());
             if (result==null) continue;
+            var byproduct = job.byproduct() == null ? null : item(job.byproduct().name());
+            if (job.byproduct() != null && byproduct == null) continue;
+            var recovered = job.recoveredFluid() == null ? null : fluid(job.recoveredFluid());
+            if (job.recoveredFluid() != null && (recovered == null || recovered.isEmpty())) continue;
             if (job.inputs().stream().anyMatch(in -> !in.name().startsWith("@") && item(in.name())==null)) continue;
             if (job.inputs().stream().anyMatch(in -> in.name().equals("@gtca_plate")) && gtca()==null) continue;
             var fluids=job.fluids().stream().map(PlanetaryRecipes::fluid).toList();
@@ -36,15 +42,24 @@ final class PlanetaryRecipes {
                 case ASSEMBLER -> GTRecipeTypes.ASSEMBLER_RECIPES;
                 case COMPRESSOR -> GTRecipeTypes.COMPRESSOR_RECIPES;
                 case MIXER -> GTRecipeTypes.MIXER_RECIPES;
+                case CENTRIFUGE -> GTRecipeTypes.CENTRIFUGE_RECIPES;
             };
             var recipe=type.recipeBuilder(ResourceLocation.fromNamespaceAndPath("immersiveastra","planetary/"+job.path()))
                     .duration(job.ticks()).EUt(GTValues.VA[job.tier()]);
-            if (!job.research().isEmpty()) recipe.scannerResearch(item(job.research()).getDefaultInstance());
+            if (!job.research().isEmpty()) {
+                var sample = item(job.research()).getDefaultInstance();
+                // GT names its scanner recipe after the sample. Reuse it across valid alternatives.
+                if (scanned.add(job.research())) recipe.scannerResearch(sample);
+                else recipe.researchWithoutRecipe(GTStringUtils.itemStackToString(sample));
+            }
             if (!job.catalyst().isEmpty()) recipe.notConsumable(item(job.catalyst()));
             if (job.circuit()>0) recipe.circuitMeta(job.circuit());
             for (var in:job.inputs()) ingredient(recipe,job.tier(),in);
             for (var fluid:fluids) recipe.inputFluids(fluid);
-            recipe.outputItems(result,job.amount()).save(output);
+            recipe.outputItems(result,job.amount());
+            if (byproduct != null) recipe.outputItems(byproduct,job.byproduct().count());
+            if (recovered != null) recipe.outputFluids(recovered);
+            recipe.save(output);
         }
     }
 
