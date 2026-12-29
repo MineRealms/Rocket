@@ -37,6 +37,12 @@ public final class ServiceBlocks {
 
     public static void register(IEventBus bus) {
         TILES.register(bus);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.event.level.ChunkEvent.Load event) -> {
+                    if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
+                            && event.getChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk)
+                        Industry.resumeChunk(level, chunk.getPos().toLong());
+                });
         bus.addListener(ServiceTile::capabilities);
         Astra.ITEMS.register("environmental_service", () -> new BlockItem(STATION.get(), new Item.Properties()) {
             @Override public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {

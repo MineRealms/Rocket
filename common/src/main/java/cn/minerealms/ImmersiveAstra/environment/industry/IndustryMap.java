@@ -17,6 +17,7 @@ final class IndustryMap {
     private final Map<Long,Map<UUID,Integer>> owners = new HashMap<>();
     final Map<Long,Long> harvest = new HashMap<>();
     final Set<Site> active = new LinkedHashSet<>();
+    private final Map<Long,Set<Site>> suspended = new HashMap<>();
     final Map<BlockPos,UUID> terminals = new HashMap<>();
 
     static final class Site {
@@ -105,7 +106,10 @@ final class IndustryMap {
         }
         site.last = now;
         site.idle = 0;
-        active.add(site);
+        if (active.add(site)) {
+            var sleeping = suspended.get(site.chunk);
+            if (sleeping != null && sleeping.remove(site) && sleeping.isEmpty()) suspended.remove(site.chunk);
+        }
         return site;
     }
 
@@ -165,6 +169,12 @@ final class IndustryMap {
         return true;
     }
 
+    // The load event wakes only this column. Resume with its saved wear and no replay of old samples.
+    void resume(long chunk) {
+        var sites = suspended.remove(chunk);
+        if (sites != null) active.addAll(sites);
+    }
+
     /** Only current work exchanges flux. A station, panel or stale entry cannot dilute the load. */
     Map<Site, IndustrialLoad.Flux> distribute(Predicate<BlockPos> loaded) {
         var working = new HashMap<Long,Map<UUID,Map<BlockPos,Site>>>();
@@ -172,6 +182,7 @@ final class IndustryMap {
             if (!loaded.test(site.pos)) {
                 site.clearSample();
                 site.measured = false;
+                suspended.computeIfAbsent(site.chunk, k -> new LinkedHashSet<>()).add(site);
                 return true;
             }
             if (site.workingNow()) bucket(working, site.pos, site.owner).put(site.pos, site);

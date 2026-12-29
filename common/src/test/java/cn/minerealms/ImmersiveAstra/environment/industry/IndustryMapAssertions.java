@@ -65,6 +65,7 @@ public final class IndustryMapAssertions {
     }
 
     public static void main(String[] args) {
+        IndustryMachineChecks.testRecovery(IndustryMapAssertions::check);
         check(Math.abs(dense(new BlockPos(8, 56, 8)) - dense(new BlockPos(15, 63, 15))) < 1e-8,
                 "Dense plant depended on section boundaries");
         double inside = layout(new BlockPos(14, 62, 14));

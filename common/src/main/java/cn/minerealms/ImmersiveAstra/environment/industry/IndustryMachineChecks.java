@@ -14,6 +14,45 @@ import java.util.UUID;
 public final class IndustryMachineChecks {
     private IndustryMachineChecks() {}
 
+    public static void testRecovery(java.util.function.BiConsumer<Boolean, String> check) {
+        var owner = UUID.randomUUID();
+        var pos = new BlockPos(2, 1, 2);
+        var map = new IndustryMap();
+        var site = map.touch(pos, owner, 0);
+        for (int second = 1; second <= 600; second++) {
+            site.load.step(32, 0, second % 18 == 0 ? 32 : 0, 0, 7,
+                    false, false, 0, -1, IndustrialLoad.Mode.INDUSTRIAL);
+        }
+        check.accept(site.load.damage == 100, "Expected saturated wear");
+        for (int second = 1; second <= 1801; second++) {
+            site.load.step(0, 0, 0, 0, 0, false, false, 0, -1, IndustrialLoad.Mode.INDUSTRIAL);
+            check.accept(!site.load.canRetire(second), "Stopped before wear recovered");
+        }
+        check.accept(site.load.stress() == 1, "Missing wear at the old cutoff");
+        var saved = map.save(new net.minecraft.nbt.CompoundTag());
+        var restored = new IndustryMap();
+        restored.load(saved);
+        var previous = restored.get(pos, owner);
+        check.accept(previous.load.damage == site.load.damage, "Lost wear on reload");
+        previous.measured = true;
+        previous.record(false, true, 0, 1);
+        restored.distribute(p -> false);
+        check.accept(restored.active.isEmpty() && !previous.measured && !previous.workingNow(),
+                "Unloaded site still active or retained a power sample");
+        restored.resume(previous.chunk + 1);
+        check.accept(restored.active.isEmpty(), "Woke an unrelated chunk");
+        restored.resume(previous.chunk);
+        restored.resume(previous.chunk);
+        check.accept(restored.active.size() == 1 && restored.active.contains(previous)
+                && previous.load.damage == site.load.damage, "Reload replayed old work or skipped the site");
+        for (int second = 1802; second <= 1810; second++) {
+            previous.load.step(0, 0, 0, 0, 0, false, false, 0, -1, IndustrialLoad.Mode.INDUSTRIAL);
+        }
+        check.accept(previous.load.idle() && previous.load.canRetire(1810), "Recovery never completed");
+        previous.load.exhaust = 40;
+        check.accept(previous.load.canRetire(1801), "Persistent external pollution kept the site active");
+    }
+
     public static void testFurnace(GameTestHelper test) {
         var level = test.getLevel();
         var pos = test.absolutePos(new BlockPos(2, 1, 2));

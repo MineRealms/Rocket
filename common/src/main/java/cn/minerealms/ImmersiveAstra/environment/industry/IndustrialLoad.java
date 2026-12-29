@@ -93,6 +93,12 @@ public final class IndustrialLoad {
     }
     void clean() { controls=100; dust*=.42; }
     void cool() { cooling=100; heat*=.4; }
+    /** Keep damaged loaded sites active until wear is below the displayed minimum.
+     * The timeout still bounds sampling of persistent external pollution and weather. */
+    boolean canRetire(int seconds) {
+        return seconds>90 && (idle() || seconds>1800 && percent(damage)==0);
+    }
+
     boolean idle() {
         return stress()==0 && threat<.5 && recovery>99.5 && controls==0 && cooling==0;
     }

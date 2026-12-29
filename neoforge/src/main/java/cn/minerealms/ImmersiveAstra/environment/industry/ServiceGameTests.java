@@ -37,6 +37,12 @@ public final class ServiceGameTests {
                 && !Industry.commissioned(level, pos, UUID.randomUUID()), "Outpost ownership or power");
     }
 
+    @GameTest(template = "drift_empty", batch = "industrial_service")
+    public static void serviceRecovery(GameTestHelper test) {
+        IndustryMachineChecks.testRecovery(test::assertTrue);
+        test.succeed();
+    }
+
     @GameTest(template = "drift_empty", batch = "industrial_work", timeoutTicks = 500)
     public static void serviceFurnace(GameTestHelper test) {
         IndustryMachineChecks.testFurnace(test);

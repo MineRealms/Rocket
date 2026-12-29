@@ -37,6 +37,12 @@ public final class ServiceBlocks {
 
     public static void register(IEventBus bus) {
         TILES.register(bus);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                (net.minecraftforge.event.level.ChunkEvent.Load event) -> {
+                    if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
+                            && event.getChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk)
+                        Industry.resumeChunk(level, chunk.getPos().toLong());
+                });
         IA.ITEMS.register("environmental_service", () -> new BlockItem(STATION.get(), new Item.Properties()) {
             @Override public void appendHoverText(ItemStack stack, Level context, List<Component> lines, TooltipFlag flag) {
                 lines.add(Component.translatable("immersiveastra.service.power"));

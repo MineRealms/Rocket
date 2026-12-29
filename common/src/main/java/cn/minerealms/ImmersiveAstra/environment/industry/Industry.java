@@ -146,6 +146,12 @@ public final class Industry {
                 && IndustryClaims.allowed(level,owner,source) && IndustryClaims.allowed(level,owner,at);
     }
 
+    static void resumeChunk(ServerLevel level, long chunk) {
+        if (!level.getServer().isSameThread()) return;
+        var cached = CACHE.get(level);
+        if (cached != null) cached.map.resume(chunk);
+    }
+
     public static void stop(MinecraftServer server) {
         CACHE.keySet().removeIf(level->level.getServer()==server);
         IndustrialSecurity.stop(server);
@@ -178,7 +184,7 @@ public final class Industry {
                 else flow.step(a, red, moon, site.sky.intensity(), external, IndustryData.mode());
                 site.finishMeter();
                 site.clearSample();
-                if(++site.idle>90 && (a.idle() || site.idle>1800)) {
+                if(a.canRetire(++site.idle)) {
                     it.remove();
                     site.measured = false;
                     if(a.idle() && site.nextPatrol<=now)map.forget(site);
