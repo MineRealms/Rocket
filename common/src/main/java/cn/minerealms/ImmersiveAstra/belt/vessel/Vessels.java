@@ -65,7 +65,7 @@ public final class Vessels {
         p.displayClientMessage(Component.translatable("ia.vessel."+key,args),true);
     }
     private static boolean canUse(ServerPlayer p,Ship s){
-        return s!=null&&s.phase==Phase.LIVE&&s.member(p.getUUID())&&p.isAlive()&&!p.isSpectator();
+        return s!=null&&s.phase==Phase.LIVE&&!log(p.server).offline&&s.member(p.getUUID())&&p.isAlive()&&!p.isSpectator();
     }
     static Ship aboard(ServerPlayer p){
         if(!p.level().dimension().equals(WORLD))return null;
@@ -159,7 +159,7 @@ public final class Vessels {
         return true;
     }
     static void conflict(VesselLedger book,ServerLevel inner,Ship s,Exception why){
-        retireView(inner,s);
+        if(inner!=null)retireView(inner,s);
         VesselDocks.removeGantry(s);
         s.phase=Phase.CONFLICT;s.halt();book.write(s);
         LogUtils.getLogger().error("Vessel {} frozen. Inspect {} and {} before recovery",s.id,s.source,s.plot,why);
@@ -174,22 +174,26 @@ public final class Vessels {
     static boolean transfer(VesselLedger book,Ship s,VesselTransfer job,ServerLevel dest,ServerPlayer p,boolean lift){
         var target=lift?s.plot:s.landing;
         var inner=interior(p.server);
-        if(!job.clear(dest,target,p,s))return false;
+        if(!job.clear(dest,target,p,s)||!lift&&!book.clearForRecovery(s))return false;
         var old=s.phase;
         s.phase=lift?Phase.LIFTING:Phase.LANDING;
         if(!book.intent(s,job.journal(s))||!book.write(s)){s.phase=old;return false;}
         try{
             if(!job.stage(dest,target,p)){
-                s.phase=lift?Phase.RETIRED:Phase.LIVE;
+                s.phase=lift?Phase.RETIRED:old;
                 if(book.write(s))book.clearIntent(s);
                 return false;
             }
             if(!lift&&s.paired()&&s.weather.disabled()&&(!VesselRescue.recoverable(p,s)
-                    ||!VesselDocks.hasCore(inner,s)||!VesselDocks.vacant(inner,s)))
+                    ||!VesselDocks.hasCore(inner,s)||!VesselDocks.vacant(inner,s)
+                    ||s.patches!=(old==Phase.WRECK?VesselRescue.FEE:0)))
                 throw new IllegalStateException("Wreck recovery conditions changed during placement");
             job.move(dest,target);
             flushHandoff(job.source,dest);
-            if(!lift&&s.paired()&&s.weather.distress())VesselNavigation.settleRecovery(s);
+            if(!lift&&s.paired()&&s.weather.distress()){
+                VesselNavigation.settleRecovery(s);
+                if(old==Phase.WRECK)s.patches-=VesselRescue.FEE;
+            }
             s.phase=lift?Phase.LIVE:Phase.RETIRED;
             if(!book.write(s))throw new IllegalStateException("Could not commit relocation");
             book.clearIntent(s);
@@ -399,6 +403,7 @@ public final class Vessels {
             VesselDocks.service(inner,outside,s,tick);
             if(s.meteor!=null)BeltWeather.fly(inner,outside,s,book);
             if(tick%20==0)BeltWeather.tick(inner,outside,s,book);
+            if(s.phase!=Phase.LIVE||book.offline)return;
             if(crew && !s.systems.drills.isEmpty() && Math.floorMod(s.id.hashCode(),20)==tick%20)
                 VesselWork.drill(inner,outside,s);
             if(VesselNavigation.tick(inner,outside,s,book,tick)){
@@ -454,6 +459,11 @@ public final class Vessels {
             catch(Exception ex){conflict(book,inner,s,ex);}
         }
         for(var p:List.copyOf(inner.players())){
+            var reserved=book.reserved(p.blockPosition());
+            if(reserved!=null&&reserved.phase==Phase.WRECK&&reserved.member(p.getUUID())){
+                if(tick%20==0)VesselRescue.evacuate(p,reserved);
+                continue;
+            }
             var s=book.at(p.blockPosition());
             if(s!=null&&s.member(p.getUUID())&&s.contains(p.blockPosition()))continue;
             if(s!=null&&s.member(p.getUUID())){

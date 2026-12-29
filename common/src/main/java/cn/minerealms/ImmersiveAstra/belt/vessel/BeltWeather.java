@@ -10,7 +10,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import java.util.*;
@@ -18,7 +17,8 @@ import static cn.minerealms.ImmersiveAstra.belt.vessel.VesselLedger.*;
 
 /** No extra tickets. All scheduling, exposure, supply accounting and assistance run on the server. */
 public final class BeltWeather {
-    private static final long RESERVE=500_000, SHIELD=24_000, REPAIR=48_000;
+    private static final long RESERVE=500_000, SHIELD=24_000;
+    static final long REPAIR=48_000;
     private static final Direction[] SIDES=Direction.values();
 
     private static boolean valid(ServerPlayer p,Ship s){
@@ -45,17 +45,9 @@ public final class BeltWeather {
         return Direction.getNearest(v.x,v.y,v.z).ordinal();
     }
 
-    private static int supplies(ServerPlayer p,String id,int take){
-        var item=BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath("immersiveastra",id));
-        if(item.isEmpty())return 0;
-        int total=0;
-        for(ItemStack stack:p.getInventory().items)if(stack.is(item.get()))total+=stack.getCount();
-        if(take>0&&total>=take)for(ItemStack stack:p.getInventory().items)if(stack.is(item.get())){
-            int amount=Math.min(take,stack.getCount());
-            stack.shrink(amount);take-=amount;
-            if(take==0)break;
-        }
-        return total;
+    private static boolean hasDrone(ServerPlayer p){
+        var item=BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath("immersiveastra","repair_drone"));
+        return item.isPresent()&&p.getInventory().items.stream().anyMatch(stack->stack.is(item.get()));
     }
 
     private static boolean repair(ServerPlayer p,Ship s,boolean auto){
@@ -63,14 +55,9 @@ public final class BeltWeather {
         int cost=s.weather.cost(docked);
         if(cost==0||VesselNavigation.engaged(s)||auto&&s.weather.distress())return false;
         if(auto){
-            if(s.energy-VesselNavigation.reserve(s)<RESERVE+REPAIR||supplies(p,"repair_drone",0)==0)return false;
+            if(s.energy-VesselNavigation.reserve(s)<RESERVE+REPAIR||!hasDrone(p))return false;
         }else if(!docked&&!s.weather.disabled()&&Vessels.aboard(p)==s)return false;
-        if(supplies(p,"hull_patch",cost)<cost)return false;
-        if(auto)s.energy-=REPAIR;
-        s.weather.repair(docked);
-        VesselNavigation.clearHullWarning(s);
-        s.dirty=true;
-        return true;
+        return VesselStores.repair(p,s,cost,auto,docked);
     }
 
     private static void begin(ServerLevel level,Ship ship,VesselLedger book){
@@ -145,13 +132,20 @@ public final class BeltWeather {
         if(w.drone&&now%100<20)for(var p:crew)if(p.getUUID().equals(s.owner)&&repair(p,s,true)){
             notify(w,crew,"patched",w.hull);break;
         }
+        if(s.phase!=Phase.LIVE||book.offline)return;
         if(w.disabled()){
             if(w.emergency>0){
-                if(w.countDown())BeltMeteor.clear(s);
+                if(w.countDown()){
+                    BeltMeteor.clear(s);
+                    if(s.breakup){
+                        VesselRescue.breakup(outside,s,book,crew);
+                        return;
+                    }
+                }
                 s.dirty=true;
             }
             if(w.distress())notify(w,crew,"distress",BlockPos.containing(s.origin).toShortString(),w.cost(false));
-            else notify(w,crew,"sos",w.emergency,w.cost(false));
+            else notify(w,crew,s.breakup?"breakup_sos":"sos",w.emergency,w.cost(false));
             return;
         }
         if(now%600<20)s.dirty=true;
@@ -218,7 +212,9 @@ public final class BeltWeather {
             case "status" -> {}
             default -> {return 0;}
         }
-        if(!op.equals("status")&&!Vessels.log(p.server).write(s))return 0;
+        if(!op.equals("status")&&!op.equals("repair")&&!Vessels.log(p.server).write(s))return 0;
+        p.sendSystemMessage(Component.translatable("ia.hull.spares",s.patches,VesselStores.CAPACITY));
+        if(s.breakup)p.sendSystemMessage(Component.translatable("ia.hull.breakup_enabled"));
         if(w.disabled())p.sendSystemMessage(Component.translatable("ia.hull.help",w.emergency,w.cost(false)));
         p.sendSystemMessage(Component.translatable("ia.hull.status",w.hull,Arrays.toString(w.plates),
                 w.shield,w.drone,w.left,s.energy));

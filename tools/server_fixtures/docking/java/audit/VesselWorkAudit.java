@@ -70,6 +70,12 @@ public final class VesselWorkAudit {
         ship.view.project(ship.origin,ship.body.attitude,ship.cells,1);
         book.plots.put(plot.asLong(),ship);
         try {
+            book.ships.put(ship.id,ship);
+            try {
+                AsteroidMeshAudit.passage(belt,owner,small);
+            } finally {
+                book.ships.remove(ship.id);
+            }
             ship.systems.refresh(inner,ship,1);
             var box=(net.minecraft.world.Container)inner.getBlockEntity(plot);
             box.setItem(0,new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE));
@@ -191,8 +197,14 @@ public final class VesselWorkAudit {
                 ship.body.velocity=Vec3.ZERO;
                 check(defend.getAsInt()==1 && ship.energy==before,"outsider");
                 ship.crew.add(crew.getUUID());
+                mob.setTarget(null);
+                check(defend.getAsInt()==1 && ship.energy==before,"idle monster");
+                mob.setTarget(crew);
+                mob.getPersistentData().putLong("immersiveastra:mind_control_until",belt.getGameTime()+1);
+                check(defend.getAsInt()==1 && ship.energy==before,"controlled attacker");
+                mob.getPersistentData().remove("immersiveastra:mind_control_until");
                 check(defend.getAsInt()==6 && ship.energy==before-4096,"stationary crew assistance");
-                System.out.println("MODULE_AUDIT GUARD PASS shared queue, unauthorized crew, stationary hostile callback");
+                System.out.println("MODULE_AUDIT GUARD PASS shared queue, unauthorized crew, idle, controlled, stationary hostile callback");
             } finally {
                 mob.discard();
                 crew.discard();

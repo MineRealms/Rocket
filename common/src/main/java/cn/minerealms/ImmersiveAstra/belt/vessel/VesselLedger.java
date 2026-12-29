@@ -13,12 +13,14 @@ import java.util.*;
 
 /** Only the live plot owns inventory. The relocation journal is never used as a second inventory. */
 final class VesselLedger {
-    enum Phase { LIFTING, LIVE, LANDING, RETIRED, CONFLICT }
+    enum Phase { LIFTING, LIVE, WRECK, LANDING, RETIRED, CONFLICT }
     static final class Ship {
         final UUID id,owner;
         String world,homeWorld;
         UUID portId,coreId,stationId;
         boolean sandbox;
+        boolean breakup;
+        int patches;
         String display="";
         net.minecraft.core.BlockPos homePos(){return portPos;}
         int tier;
@@ -70,6 +72,7 @@ final class VesselLedger {
                 t.putLong("Dock",portPos.asLong());t.putInt("Tier",tier);
                 t.putString("Home",homeWorld);t.putString("Forward",forward.getName());
                 t.putLong("EU",energy);t.put("Flight",nav.write());t.putIntArray("Weather",weather.save());
+                t.putBoolean("Breakup",breakup);t.putInt("SparePatches",patches);
             }
             if(landing!=null)t.putLong("Landing",landing.asLong());
             if(drive!=null)t.putUUID("Drive",drive);
@@ -92,7 +95,13 @@ final class VesselLedger {
                 s.forward=Objects.requireNonNull(net.minecraft.core.Direction.byName(t.getString("Forward")));
                 if(s.tier<1||s.tier>5||s.forward.getStepY()!=0)throw new IllegalArgumentException("bad dock record");
                 s.energy=Math.max(0,Math.min(s.capacity(),t.getLong("EU")));s.nav.read(t.getCompound("Flight"));s.weather.load(t.getIntArray("Weather"));
+                s.breakup=t.getBoolean("Breakup");s.patches=t.getInt("SparePatches");
+                if(s.patches<0||s.patches>VesselStores.CAPACITY||t.contains("SparePatches")&&!t.contains("SparePatches",Tag.TAG_INT))
+                    throw new IllegalArgumentException("Invalid spare locker");
             }
+            if(s.phase==Phase.WRECK&&(!s.paired()||!s.breakup||!s.weather.distress()
+                    ||VesselNavigation.status(s).stage()!=VesselNavigation.Stage.FREE))
+                throw new IllegalArgumentException("Invalid wreck record");
             if(t.contains("Landing"))s.landing=BlockPos.of(t.getLong("Landing"));
             if(t.hasUUID("Drive"))s.drive=t.getUUID("Drive");
             for(var user:t.getList("Crew",Tag.TAG_INT_ARRAY))s.crew.add(NbtUtils.loadUUID(user));
@@ -112,20 +121,42 @@ final class VesselLedger {
         dir=server.getWorldPath(LevelResource.ROOT).resolve("data/ia_vessels");
         try{
             Files.createDirectories(dir);
+            var ports=new HashMap<UUID,Ship>();
+            var cores=new HashMap<UUID,Ship>();
             try(var files=Files.newDirectoryStream(dir,"*.dat")){
                 for(var file:files)try(var in=new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))){
                     var ship=Ship.from(Objects.requireNonNull(NbtIo.read(in)));
                     if(!path(ship).equals(file))throw new IOException("ship ID mismatch");
                     if(plots.put(ship.plot.asLong(),ship)!=null)throw new IOException("double plot reservation");
-                    if(ship.phase==Phase.LIFTING||ship.phase==Phase.LANDING){
+                    // The intent is written before the phase change, and removed after
+                    // commit. Either crash window can leave a seemingly final record.
+                    if(ship.phase==Phase.LIFTING||ship.phase==Phase.LANDING||!noIntent(ship)){
                         LogUtils.getLogger().error("Interrupted vessel handoff {} for {}. Quarantined plots at {} and {}. Keep the .transfer journal.",
                             ship.phase,ship.id,ship.plot,ship.landing==null?ship.source:ship.landing);
                         ship.phase=Phase.CONFLICT;
                     }
-                    if(ship.phase!=Phase.RETIRED)ships.put(ship.id,ship);
+                    if(ship.paired()){
+                        unique(ports,ship.portId,ship);
+                        unique(cores,ship.coreId,ship);
+                    }
                 }
             }
+            try(var files=Files.newDirectoryStream(dir,"*.transfer")){
+                for(var file:files){
+                    var name=file.getFileName().toString();
+                    if(!Files.isRegularFile(dir.resolve(name.replace(".transfer",".dat")),LinkOption.NOFOLLOW_LINKS))
+                        throw new IOException("Transfer journal without vessel record "+name);
+                }
+            }
+            for(var ship:plots.values())if(ship.phase!=Phase.RETIRED)ships.put(ship.id,ship);
         }catch(Exception e){offline=true;LogUtils.getLogger().error("Vessel index unavailable, leaving plots untouched",e);}
+    }
+    private static void unique(Map<UUID,Ship> identities,UUID serial,Ship ship){
+        var prior=identities.putIfAbsent(serial,ship);
+        if(prior!=null){
+            prior.phase=ship.phase=Phase.CONFLICT;
+            LogUtils.getLogger().error("Duplicate vessel serial {} on {} and {}",serial,prior.id,ship.id);
+        }
     }
     BlockPos allocate(){
         while(serial<1000000){
@@ -136,19 +167,25 @@ final class VesselLedger {
         throw new IllegalStateException("Vessel plots exhausted");
     }
     Ship at(BlockPos pos){
+        var s=reserved(pos);
+        return !offline&&s!=null&&s.phase==Phase.LIVE?s:null;
+    }
+    Ship reserved(BlockPos pos){
         var center=new BlockPos(8200+2048*Math.floorDiv(pos.getX()-8200+1024,2048),
                 128,8200+2048*Math.floorDiv(pos.getZ()-8200+1024,2048));
-        var s=plots.get(center.asLong());
-        return s!=null&&s.phase==Phase.LIVE?s:null;
+        return plots.get(center.asLong());
     }
     private Path path(Ship ship){return dir.resolve(ship.id+".dat");}
     boolean write(Ship ship){return save(ship,path(ship),ship.data());}
     boolean clearForRecovery(Ship ship){
         return !offline&&ships.get(ship.id)==ship&&plots.get(ship.plot.asLong())==ship
-                &&Files.notExists(dir.resolve(ship.id+".transfer"),LinkOption.NOFOLLOW_LINKS);
+                &&noIntent(ship);
+    }
+    private boolean noIntent(Ship ship){
+        return Files.notExists(dir.resolve(ship.id+".transfer"),LinkOption.NOFOLLOW_LINKS);
     }
     boolean intent(Ship ship,CompoundTag blocks){
-        return save(ship,dir.resolve(ship.id+".transfer"),blocks);
+        return noIntent(ship)&&save(ship,dir.resolve(ship.id+".transfer"),blocks);
     }
     CompoundTag journal(Ship ship) throws IOException {
         var file=dir.resolve(ship.id+".transfer");
@@ -162,7 +199,10 @@ final class VesselLedger {
     }
     void clearIntent(Ship ship){
         try{Files.deleteIfExists(dir.resolve(ship.id+".transfer"));}
-        catch(IOException e){LogUtils.getLogger().warn("Stale transit snapshot {}",ship.id,e);}
+        catch(IOException e){
+            offline=true;
+            LogUtils.getLogger().error("Vessel index paused; stale transit snapshot {}",ship.id,e);
+        }
     }
     private boolean save(Ship ship,Path file,CompoundTag data){
         if(offline)return false;

@@ -49,10 +49,17 @@ public final class AsteroidAudit {
     private static ServerPlayer protectedMiner;
     private static BlockPos protectedVoxel;
     private static int callbacks;
+    private static Runnable race;
 
     @SubscribeEvent
     public static void miningProtection(net.minecraftforge.event.level.BlockEvent.BreakEvent event) {
         if (protectedMiner == null || event.getPlayer() != protectedMiner || !event.getPos().equals(protectedVoxel)) return;
+        if (race!=null){
+            var action=race;
+            race=null;
+            action.run();
+            return;
+        }
         if (++callbacks == 1) event.setCanceled(true);
         else protectedMiner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
     }
@@ -163,11 +170,14 @@ public final class AsteroidAudit {
         realPallet(relay, 1);
     }
 
-    private BlockPos findSurface() {
+    private BlockPos findSurface() {return findSurface(null);}
+
+    private BlockPos findSurface(BlockPos excludeColumn) {
         for (int x = 4; x <= 12; x++) {
             for (int z = -9; z <= -4; z++) {
                 for (int y = 50; y > 2; y--) {
                     var pos = small.offset(x, y, z);
+                    if (excludeColumn!=null && pos.getX()==excludeColumn.getX() && pos.getZ()==excludeColumn.getZ()) break;
                     belt.getChunkAt(pos);
                     if (Asteroids.material(belt, pos) == 0) continue;
                     if (Asteroids.material(belt, pos.below()) != 0 && belt.getBlockState(pos).isAir()) {
@@ -193,6 +203,39 @@ public final class AsteroidAudit {
         }
         aimAt(first, pos, 1.25);
         aimAt(second, pos.east(8), 5);
+    }
+
+    private void competingCuts(BlockPos pos) {
+        var base=pos.above(5);
+        require(belt.getBlockState(base).isAir()&&Asteroids.material(belt,base)==0,"drill fixture space");
+        belt.setBlockAndUpdate(base,net.minecraft.world.level.block.Blocks.BARREL.defaultBlockState());
+        var barrel=(BarrelBlockEntity)belt.getBlockEntity(base);
+        barrel.setItem(0,new ItemStack(Items.DIAMOND_PICKAXE));
+        var drops=new AABB(pos).inflate(2);
+        var initial=belt.getEntitiesOfClass(ItemEntity.class,drops).size();
+        protectedMiner=second;
+        protectedVoxel=pos;
+        try {
+            var allowed=new java.util.concurrent.atomic.AtomicBoolean(true);
+            race=()->allowed.set(false);
+            check(!Asteroids.drill(belt,second,pos,barrel,allowed::get)&&race==null
+                    &&Asteroids.material(belt,pos)!=0&&barrel.getItem(0).getDamageValue()==0
+                    &&barrel.getItem(1).isEmpty(),"drill authorization revoked in protection callback");
+            aimAt(first,pos,1.25);
+            int wear=first.getMainHandItem().getDamageValue();
+            race=()->require(Asteroids.mine(first,pos),"hand pick wins in-flight drill claim");
+            check(!Asteroids.drill(belt,second,pos,barrel,()->true)&&race==null
+                    &&Asteroids.material(belt,pos)==0&&first.getMainHandItem().getDamageValue()==wear+1
+                    &&barrel.getItem(0).getDamageValue()==0&&barrel.getItem(1).isEmpty()
+                    &&belt.getEntitiesOfClass(ItemEntity.class,drops).size()==initial+1,"hand and drill share one claim");
+            checkpoint.putLong("RaceCut",pos.asLong());
+        } finally {
+            protectedMiner=null;
+            protectedVoxel=null;
+            race=null;
+            barrel.clearContent();
+            belt.removeBlock(base,false);
+        }
     }
 
     private void placement(BlockPos surface){
@@ -248,6 +291,8 @@ public final class AsteroidAudit {
         var standingOn = voxel(pos).move(0, 2, 0);
         var drop = new Vec3(0, -3, 0);
         var clipped = Entity.collideBoundingBox(first, drop, standingOn, belt, List.of());
+        var fast=Entity.collideBoundingBox(first,new Vec3(0,-64,0),standingOn,belt,List.of());
+        check(Math.abs(fast.y-clipped.y)<.01,"high-speed sweep stops at the same virtual surface");
         check(belt.getBlockState(pos).isAir() && Asteroids.intersects(belt, voxel(pos))
                         && Math.abs(clipped.y + 1.1) < .01,
                 "vanilla movement stops on an asteroid voxel at " + pos + " movement=" + clipped);
@@ -317,6 +362,10 @@ public final class AsteroidAudit {
         checkpoint.putLong("Mined", pos.asLong());
         checkpoint.putInt("AdjacentMaterial", Asteroids.material(belt, pos.below()));
         if (!projectedRelay) {
+            // Keep the first hole's support voxel intact for the restart check.
+            competingCuts(findSurface(pos));
+            check(Asteroids.material(belt,pos.below())==checkpoint.getInt("AdjacentMaterial"),
+                    "competing drill preserves support voxel");
             aimAt(second,pos.east(8),5);
             cn.minerealms.ImmersiveAstra.belt.vessel.VesselWorkAudit.drill(belt,small,checkpoint);
         }
@@ -448,6 +497,10 @@ public final class AsteroidAudit {
                 var cut=BlockPos.of(checkpoint.getLong("DrillCut"));
                 belt.getChunkAt(cut);
                 check(Asteroids.material(belt,cut)==0,"same ship drill hole after restart");
+            }
+            if(checkpoint.contains("RaceCut")){
+                var cut=BlockPos.of(checkpoint.getLong("RaceCut"));
+                check(Asteroids.material(belt,cut)==0,"competing claim survives restart");
             }
             System.out.println("ASTEROID_AUDIT RESTORED " + asteroid.getUUID());
             openRaid(tick);

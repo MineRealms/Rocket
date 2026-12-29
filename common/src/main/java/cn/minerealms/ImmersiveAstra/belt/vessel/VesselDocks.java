@@ -216,10 +216,14 @@ public final class VesselDocks {
     }
     static boolean retire(ServerPlayer p,Ship s,boolean salvage){
         var l=p.serverLevel();var inner=Vessels.interior(p.server);var log=Vessels.log(p.server);
-        if(inner==null||s==null||s.phase!=Phase.LIVE||!s.paired()||!s.owner.equals(p.getUUID())||
+        if(inner==null||s==null||s.phase!=Phase.LIVE&&!(salvage&&s.phase==Phase.WRECK)||!s.paired()||!s.owner.equals(p.getUUID())||
                 !close(p,s.portPos)||verify(l,s,p.getUUID(),false)!=null||!log.clearForRecovery(s)||
                 VesselNavigation.engaged(s)||s.systems.transferring||
                 !s.sandbox&&!s.stationId.equals(VesselHooks.station(l,s.portPos,p.getUUID(),true,true)))return false;
+        if(s.patches!=(s.phase==Phase.WRECK?VesselRescue.FEE:0)){
+            p.sendSystemMessage(Component.translatable("ia.hull.fee",s.phase==Phase.WRECK?VesselRescue.FEE:0,s.patches));
+            return false;
+        }
         if(salvage){
             if(!VesselRescue.recoverable(p,s))return false;
             // A dormant wreck has no tickets. Load this plot only, without waking its flight.
@@ -231,7 +235,7 @@ public final class VesselDocks {
         var previous=s.landing;
         s.landing=s.source;job.orient(s.forward);
         if(!Vessels.transfer(log,s,job,l,p,false)){
-            if(s.phase==Phase.LIVE)s.landing=previous;
+            if(s.phase==Phase.LIVE||s.phase==Phase.WRECK)s.landing=previous;
             return fail(p,"ia.docking.error.retirement_area_blocked");
         }
         removeGantry(s);Vessels.retireView(inner,s);

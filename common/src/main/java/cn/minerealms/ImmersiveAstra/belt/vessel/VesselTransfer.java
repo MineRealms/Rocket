@@ -61,8 +61,8 @@ final class VesselTransfer {
         return seen.size()==cells.size();
     }
     static VesselTransfer scan(ServerLevel l,ServerPlayer p,BlockPos core,BlockPos min,BlockPos max,boolean lifting){
-        var paired=!lifting&&l.dimension().equals(Vessels.WORLD)?Vessels.log(p.server).at(core):null;
-        if(paired!=null&&!paired.paired())paired=null;
+        var paired=!lifting&&l.dimension().equals(Vessels.WORLD)?Vessels.log(p.server).reserved(core):null;
+        if(paired!=null&&(!paired.paired()||paired.phase!=Phase.LIVE&&paired.phase!=Phase.WRECK))paired=null;
         if((paired==null&&!l.getBlockState(core).is(Blocks.LODESTONE))||!VesselMachines.containsStructures(l,min,max))return null;
         var job=new VesselTransfer(l,core);
         for(var pos:BlockPos.betweenClosed(min,max)){

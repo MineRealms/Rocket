@@ -43,19 +43,69 @@ public final class BeltSamplingAudit {
         for(int bx=-2048;bx<2048;bx+=256)for(int bz=-2048;bz<2048;bz+=256)
             for(int x=bx;x<bx+256;x+=16)for(int z=bz;z<bz+256;z+=16){
                 List<Rock> found=indexed?BeltTiles.chunk(NEW,77,x,z):NEW.nearby(77,x+8,z+8,8);
-                if(verify){
-                    var exact=new ArrayList<Rock>();
-                    for(var r:NEW.nearby(77,x+8,z+8,8)){
-                        int d=r.range()+44;
-                        if(r.x()+d>=x&&r.z()+d>=z&&r.x()-d<x+16&&r.z()-d<z+16)exact.add(r);
-                    }
-                    check(exact.equals(found),"tile mismatch "+x+","+z);
-                }
+                if(verify)verifyTile(NEW,77,x,z);
                 if(!found.isEmpty())count++;
             }
         return count;
     }
+    private static void legacyBoundary(){
+        int old=0,fresh=0;
+        for(int regionX:new int[]{-3,0,2})for(int regionZ:new int[]{-2,0,3}){
+            var mixed=new Layout(Set.of(Layout.region(regionX,regionZ)));
+            int baseX=regionX*512,baseZ=regionZ*512;
+            for(int seed=0;seed<16;seed++){
+                for(int i=regionX*2-3;i<=regionX*2+4;i++)for(int j=regionZ*2-3;j<=regionZ*2+4;j++){
+                    var actual=mixed.at(seed,i,j);
+                    if(mixed.frozen(i,j)){
+                        check(Objects.equals(LEGACY.at(seed,i,j),actual),"moved legacy rock "+i+","+j);
+                        if(actual!=null)old++;
+                    }else if(actual!=null)fresh++;
+                }
+                for(int edge:new int[]{0,512})for(int t=-32;t<=544;t+=16){
+                    for(int offset:new int[]{-16,0}){
+                        verifyTile(mixed,seed,baseX+t,baseZ+edge+offset);
+                        verifyTile(mixed,seed,baseX+edge+offset,baseZ+t);
+                    }
+                }
+            }
+        }
+        check(old>0&&fresh>0,"incomplete mixed boundary");
+        System.out.println("BELT_LAYOUT PASS mixed boundary old="+old+" new="+fresh);
+    }
+    private static void verifyTile(Layout layout,long seed,int x,int z){
+        var exact=new ArrayList<Rock>();
+        for(var r:layout.nearby(seed,x+8,z+8,8)){
+            int d=r.range()+44;
+            if(r.x()+d>=x&&r.z()+d>=z&&r.x()-d<x+16&&r.z()-d<z+16)exact.add(r);
+        }
+        check(exact.equals(BeltTiles.chunk(layout,seed,x,z)),"tile mismatch "+x+","+z);
+    }
+
+    // Replay a five-tick cadence without sleeping. These are tile query times in
+    // a single JVM. Full chunk generation and network delivery need a game server.
+    private static void travel(){
+        int warmup=5*60*4, rounds=15*60*4;
+        for(int run=1;run<=3;run++)for(int players:new int[]{1,4,16})for(boolean split:new boolean[]{false,true}){
+            long[] samples=new long[rounds];
+            int hits=0;
+            for(int tick=-warmup;tick<rounds;tick++){
+                long start=System.nanoTime();
+                for(int i=0;i<players;i++){
+                    int x=(tick*4+(split?i*2048:i))&~15;
+                    int z=(tick/4+(split?i*1024:i))&~15;
+                    hits+=BeltTiles.chunk(NEW,988720,x,z).size();
+                }
+                if(tick>=0)samples[tick]=System.nanoTime()-start;
+            }
+            Arrays.sort(samples);
+            check(hits>0,"empty pressure route");
+            System.out.printf(Locale.ROOT,"BELT_TILE run=%d observers=%d split=%b samples=%d p50_ns=%d p95_ns=%d hits=%d%n",
+                    run,players,split,rounds,samples[rounds/2],samples[rounds*95/100],hits);
+        }
+    }
     public static void main(String[] args){
+        legacyBoundary();
+        travel();
         sample(LEGACY);sample(NEW);
         var frozen=new Layout(Set.of(Layout.region(-1,1)));
         for(int seed=0;seed<64;seed++)for(int x=-2;x<=0;x++)for(int z=2;z<=4;z++)

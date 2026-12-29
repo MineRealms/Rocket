@@ -51,6 +51,7 @@ final class VesselReconciliation {
         if(intent.paired() || !intent.id.equals(ship.id) || !intent.owner.equals(ship.owner)
                 || !intent.world.equals(ship.world) || !intent.plot.equals(ship.plot) || !intent.source.equals(ship.source)
                 || !java.util.Objects.equals(intent.landing,ship.landing)
+                || !intent.crew.equals(ship.crew)
                 || !(intent.phase==Phase.LIFTING || intent.phase==Phase.LANDING))return Phase.CONFLICT;
         var anchor=intent.phase==Phase.LIFTING?ship.source:ship.landing;
         var cells=journal.getList("Blocks",Tag.TAG_COMPOUND);
@@ -86,6 +87,13 @@ final class VesselReconciliation {
             var phase=inspect(ship,book.journal(ship),Vessels.interior(server),Vessels.exterior(server,ship));
             if(phase==Phase.CONFLICT){
                 op.sendFailure(Component.literal("未能证明只有一份完整船体。请检查两端区块、库存及交接日志，继续隔离"));return 0;
+            }
+            var inside=Vessels.interior(server);
+            var expected=new HashSet<BlockPos>();
+            if(phase==Phase.LIVE)for(var row:book.journal(ship).getList("Blocks",Tag.TAG_COMPOUND))
+                expected.add(BlockPos.of(((CompoundTag)row).getLong("Offset")));
+            if(!Vessels.read(inside,ship).keySet().equals(expected)){
+                op.sendFailure(Component.literal("舱内另有未登记方块，继续隔离"));return 0;
             }
             if(commit){
                 ship.phase=phase;

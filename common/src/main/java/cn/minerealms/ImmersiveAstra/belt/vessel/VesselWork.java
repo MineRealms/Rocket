@@ -1,8 +1,8 @@
 package cn.minerealms.ImmersiveAstra.belt.vessel;
 
 import cn.minerealms.ImmersiveAstra.belt.asteroid.*;
-import cn.minerealms.ImmersiveAstra.belt.life.BeltActor;
 import cn.minerealms.ImmersiveAstra.belt.salvage.MovingBase;
+import cn.minerealms.ImmersiveAstra.civilization.ThreatPolicy;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.BarrelBlock;
@@ -11,7 +11,6 @@ import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
 import java.util.*;
@@ -105,10 +104,8 @@ public final class VesselWork {
             var area=new AABB(from,from).inflate(RANGE);
             for (var mob:outside.getEntitiesOfClass(Mob.class,area)) {
                 if (mob.distanceToSqr(from)>RANGE*RANGE || !mob.isAlive()) continue;
-                ServerPlayer victim=mob instanceof BeltActor actor?actor.threatenedCrew()
-                        :mob instanceof Enemy && mob.getTarget() instanceof ServerPlayer p?p:null;
-                if (victim==null || !ship.member(victim.getUUID()) || victim.level()!=outside || !victim.isAlive()
-                        || victim.isSpectator() || victim.isCreative() || victim.isAlliedTo(mob)
+                var victim=ThreatPolicy.threatenedPlayer(owner,mob);
+                if (victim==null || !ship.member(victim.getUUID())
                         || victim.distanceToSqr(ship.origin)>32*32 || !outside.mayInteract(owner,mob.blockPosition())) continue;
                 var to=mob.getEyePosition();
                 if (!visible(outside,ship,frame,from,to,null,mob) || !authorized.getAsBoolean()) continue;

@@ -4,6 +4,26 @@ import net.minecraft.core.BlockPos;
 
 /** Client-independent CPU geometry and subscription round trip on a real mined rock. */
 public final class AsteroidMeshAudit {
+    public static void passage(net.minecraft.server.level.ServerLevel level,
+                               net.minecraft.server.level.ServerPlayer crew,BlockPos rock){
+        var world=RockStore.get(level);
+        long key=rock.asLong();
+        var view=world.active.get(key);
+        if(view==null)throw new AssertionError("missing subscribed asteroid");
+        var origin=net.minecraft.world.phys.Vec3.atCenterOf(rock);
+        double edge=view.extent()+192;
+        var wanted=new java.util.HashMap<Long,net.minecraft.world.phys.Vec3>();
+        for(int i=0;i<5;i++){
+            world.observe(level,origin.add(edge+1,0,0),crew,wanted);
+            if(world.subscriptions.get(crew).contains(key))throw new AssertionError("stale edge");
+            world.observe(level,origin.add(edge-1,0,0),crew,wanted);
+            if(!world.subscriptions.get(crew).contains(key))throw new AssertionError("missed edge");
+        }
+        world.update(level);
+        if(!world.aboard.contains(crew)||!world.subscriptions.get(crew).contains(key)
+                ||world.active.get(key)!=view)throw new AssertionError("aboard subscription");
+        System.out.println("ASTEROID_AUDIT PASS edge resubscription and cabin observation");
+    }
     /** Trace only the production candidate queries. This does not simulate network or players. */
     public static void benchmark(net.minecraft.server.level.ServerLevel level,BlockPos at) {
         // One subscription update per 5 ticks. Replay positions on the calling thread,
@@ -52,6 +72,46 @@ public final class AsteroidMeshAudit {
         if(!restored.save().equals(snapshot) || snapshot.size()!=16 || restored.cut(-32,-16,-16))
             throw new AssertionError("long edit snapshot mismatch");
         System.out.println("ASTEROID_AUDIT PASS 65536 edits in 16 sections reload without duplicate claim");
+        editPressure();
+    }
+
+    private static void editPressure(){
+        var world=new Asteroids.World(()->{});
+        for(int i=0;i<1024;i++){
+            var edits=new AsteroidShape.Edits();
+            for(int j=0;j<256;j++)edits.cut(j%16-8,j/16-8,j%8);
+            world.mined.put(BlockPos.asLong(i*256,124,0),edits);
+        }
+        var snapshot=world.save(new net.minecraft.nbt.CompoundTag());
+        var restored=new Asteroids.World(()->{});
+        restored.load(snapshot);
+        if(!restored.save(new net.minecraft.nbt.CompoundTag()).equals(snapshot))
+            throw new AssertionError("large edit history mismatch");
+        var bytes=new java.io.ByteArrayOutputStream();
+        long begin=System.nanoTime();
+        try(var out=new java.io.DataOutputStream(bytes)){
+            net.minecraft.nbt.NbtIo.write(snapshot,out);
+        }catch(java.io.IOException failure){throw new AssertionError(failure);}
+        long save=System.nanoTime()-begin;
+        int packets=0;
+        long total=0;
+        for(var entry:restored.mined.entrySet()){
+            var pages=new java.util.ArrayList<net.minecraft.nbt.CompoundTag>();
+            entry.getValue().batches(pages::add);
+            for(var data:pages){
+                var packet=new net.minecraft.nbt.CompoundTag();
+                packet.putLong("at",entry.getKey());
+                packet.put("edits",data);
+                bytes.reset();
+                try(var out=new java.io.DataOutputStream(bytes)){
+                    net.minecraft.nbt.NbtIo.write(packet,out);
+                }catch(java.io.IOException failure){throw new AssertionError(failure);}
+                packets++;
+                total+=bytes.size();
+            }
+        }
+        System.out.println("ASTEROID_EDITS rocks=1024 holes=262144 uncompressed_save_ns="+save
+                +" edit_packets="+packets+" uncompressed_edit_bytes="+total);
     }
 
     public static void verify(AsteroidShape original, BlockPos mined) {

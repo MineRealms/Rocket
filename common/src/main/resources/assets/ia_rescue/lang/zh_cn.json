@@ -1,4 +1,12 @@
 {
+  "ia.hull.spares": "独立备件仓 · 船体修补片 %s/%s。船主可在舱内或原母港用 /ia vessel hull spares deposit 数量 存入，或用 withdraw 数量 取出。取出时需一个空背包格。",
+  "ia.hull.breakup_warn": "启用后，结构归零且 60 秒值守抢修期结束将永久解体。船员撤离，原舱库存保留，母港委托回收需 %s 片备件。30 秒内运行 /ia vessel hull breakup confirm 启用。",
+  "ia.hull.breakup_enabled": "已启用自动解体。失能前可用 /ia vessel hull breakup cancel 关闭。",
+  "ia.hull.breakup_off": "已关闭自动解体，超时后进入可抢修的求救状态。",
+  "ia.hull.breakup_sos": "船体失能 · %s 秒后永久解体 · 抢修需 %s 片 · /ia vessel hull rescue 撤离",
+  "ia.hull.wreck": "船只 %s 已解体，残骸信标位于 %s。原舱库存保留，船主可在母港使用 /ia vessel hull commission。",
+  "ia.hull.fee": "请将备件仓调整为 %s 片修补片，现有 %s 片。船主可在母港使用 /ia vessel hull spares。",
+  "ia.hull.commission_confirm": "回收船只 %s 在 %s 的残骸，扣除备件仓 %s 片修补片。确认舱内无人、泊位已清空后，在 30 秒内运行 /ia vessel hull commission confirm。回收后原核心与港口报废。",
   "ia.hull.distress": "求救信标已启用，位置 %s。修补片 ×%s 可抢修，/ia vessel hull rescue 撤离。",
   "ia.hull.help": "结构失能，应急时限剩余 %s 秒。当前维修需 %s 片。舱内使用 /ia vessel hull rescue 撤离。超时后船主可在母港使用 /ia vessel hull salvage 查看回收方案。",
   "ia.hull.no_landing": "没有找到安全落脚点，保留当前位置。请检查母港出口和主世界出生点。",

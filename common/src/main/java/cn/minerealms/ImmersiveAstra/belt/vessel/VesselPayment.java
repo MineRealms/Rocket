@@ -45,10 +45,14 @@ final class VesselPayment {
         // A stale but also empty player file is not proof that this debit was saved.
         var expected = player.getInventory().save(new ListTag());
         checkLive(player);
+        checkpoint(player,ship,expected);
+        checkLive(player);
+    }
+
+    static void checkpoint(ServerPlayer player, UUID ship, ListTag expected) throws IOException {
         player.getPersistentData().putUUID(RECEIPT, ship);
         PlayerCheckpoint.save(player);
         var root = read(PlayerCheckpoint.file(player), player.server.isSingleplayerOwner(player.getGameProfile()));
-        checkLive(player);
         if (!verified(root, ship, expected)) throw new IOException("Unconfirmed player debit for vessel " + ship);
     }
 

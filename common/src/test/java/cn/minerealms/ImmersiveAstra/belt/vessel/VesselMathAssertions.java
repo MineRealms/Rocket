@@ -5,7 +5,7 @@ import org.joml.Vector3d;
 import java.util.*;
 import static cn.minerealms.ImmersiveAstra.belt.vessel.VesselMath.*;
 
-/** Standalone deterministic tests. Only VesselMath and JOML are needed. */
+/** Standalone deterministic tests. No Minecraft classes are needed. */
 public final class VesselMathAssertions {
     private static void check(boolean ok,String name){if(!ok)throw new AssertionError(name);}
     private static void near(double value,double expected,double epsilon,String name){
@@ -163,7 +163,32 @@ public final class VesselMathAssertions {
         }
     }
 
+    private static void windowDepth(){
+        near(WindowDepth.vertexScale(0,0,0),1,0,"camera origin");
+        near(WindowDepth.vertexScale(24,0,-32),1,0,"near field includes the boundary");
+        // A ray grazes the first body at 260 blocks before reaching a small body at 442.
+        // The previous per-body scales placed their surfaces in reverse order.
+        check(260*WindowDepth.scale(300,120)>442*WindowDepth.scale(450,8),"overlap fixture");
+        check(260*WindowDepth.vertexScale(0,0,-260)<442*WindowDepth.vertexScale(0,0,-442),"occlusion order");
+        for(int i=0;i<8;i++){
+            var view=new Quaterniond().rotateXYZ(i*.23,-i*.74,.41);
+            var direction=view.transform(new Vector3d(.4,-.3,-1).normalize());
+            double previous=0;
+            for(int d=1;d<=13000;d+=d<2000?1:32){
+                var vertex=new Vector3d(direction).mul(d);
+                var scale=WindowDepth.vertexScale(vertex.x,vertex.y,vertex.z);
+                vertex.mul(scale);
+                double depth=vertex.length();
+                check(depth>previous&&depth<96,"strict depth ordering and far clip");
+                if(d<=40)near(depth,d,1e-10,"close traffic at unit scale");
+                near(vertex.normalize().distance(direction),0,1e-12,"angular size independent of camera angle");
+                previous=depth;
+            }
+        }
+    }
+
     public static void main(String[] args){
+        windowDepth();
         weather();
         inertiaAndMomentum();
         obstacles();

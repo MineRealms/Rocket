@@ -1,4 +1,12 @@
 {
+  "ia.hull.spares": "Spare locker · Hull patches %s/%s. Aboard or at the home port, the owner can use /ia vessel hull spares deposit <count> or withdraw <count>. Withdrawal needs an empty slot.",
+  "ia.hull.breakup_warn": "With breakup enabled, zero hull after 60 crewed seconds permanently disables this ship. Crew evacuate, cargo stays aboard and recovery costs %s spare patches. Run /ia vessel hull breakup confirm within 30 seconds to enable.",
+  "ia.hull.breakup_enabled": "Automatic breakup enabled. Use /ia vessel hull breakup cancel before hull failure to disable it.",
+  "ia.hull.breakup_off": "Automatic breakup disabled. Distress allows field repairs.",
+  "ia.hull.breakup_sos": "Hull disabled · Permanent breakup in %s seconds · Repair costs %s patches · Evacuate with /ia vessel hull rescue",
+  "ia.hull.wreck": "Ship %s broke up. Wreck beacon at %s. The original cabin holds the cargo. The owner can use /ia vessel hull commission at the home port.",
+  "ia.hull.fee": "Set the spare locker to %s hull patches. Current stock is %s. The owner can use /ia vessel hull spares at the home port.",
+  "ia.hull.commission_confirm": "Recover ship %s from %s for %s spare patches. Empty the cabin and clear the berth, then run /ia vessel hull commission confirm within 30 seconds. The core and port will be spent.",
   "ia.hull.distress": "Distress beacon at %s. Use %s patches to repair or /ia vessel hull rescue to evacuate.",
   "ia.hull.help": "Hull disabled. %s emergency seconds left. Repair costs %s patches. Use /ia vessel hull rescue aboard to evacuate. After timeout the owner can preview /ia vessel hull salvage at the home port.",
   "ia.hull.no_landing": "No safe landing found. Check the port exit and the Overworld spawn.",

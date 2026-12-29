@@ -270,8 +270,13 @@ public final class Asteroids {
     }
     static void strike(ServerPlayer p){
         var level=p.serverLevel();
-        if(!level.dimension().equals(Expeditions.BELT)||!p.isAlive()||p.isSpectator()||!p.mayBuild()||p.isPassenger())return;
-        var world=RockStore.get(level);var old=world.progress.get(p);long now=level.getGameTime();
+        if(!level.dimension().equals(Expeditions.BELT))return;
+        var world=RockStore.get(level);
+        if(!p.isAlive()||p.isSpectator()||!p.mayBuild()||p.isPassenger()){
+            world.progress.remove(p);
+            return;
+        }
+        var old=world.progress.get(p);long now=level.getGameTime();
         if(old!=null&&now-old.tick<3)return;
         var pos=target(p);
         var held=p.getMainHandItem();
@@ -281,7 +286,7 @@ public final class Asteroids {
             return;
         }
         int material=material(level,pos);
-        if(material==0)return;
+        if(material==0){world.progress.remove(p);return;}
         var state=ExpeditionPlatform.block(TYPES[material-1]).defaultBlockState();
         if(!p.isCreative()&&(!held.is(net.minecraft.tags.ItemTags.PICKAXES)||!p.hasCorrectToolForDrops(state))){
             world.progress.remove(p);
@@ -297,6 +302,8 @@ public final class Asteroids {
     public static boolean drill(ServerLevel level, ServerPlayer owner, BlockPos at, BarrelBlockEntity barrel,
                                 java.util.function.BooleanSupplier authorized) {
         if (!level.getServer().isSameThread() || !level.dimension().equals(Expeditions.BELT)
+                || !owner.isAlive() || owner.isSpectator() || !owner.mayBuild() || owner.isPassenger()
+                || barrel.isRemoved() || barrel.getLevel()==null || !authorized.getAsBoolean()
                 || !level.hasChunkAt(at) || !level.getWorldBorder().isWithinBounds(at)
                 || !level.getBlockState(at).isAir() || !level.mayInteract(owner,at)
                 || !level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) return false;
@@ -310,7 +317,11 @@ public final class Asteroids {
         var drops=Block.getDrops(state,level,at,null,owner,tool.copy());
         // A custom loot table with multiple results needs a transactional inventory adapter.
         if (drops.size()!=1 || drops.get(0).isEmpty() || !authorized.getAsBoolean()
-                || !level.hasChunkAt(at) || !level.getBlockState(at).isAir() || !level.mayInteract(owner,at)
+                || !owner.isAlive() || owner.isSpectator() || !owner.mayBuild() || owner.isPassenger()
+                || barrel.isRemoved() || barrel.getLevel()==null
+                || !level.hasChunkAt(at) || !level.getWorldBorder().isWithinBounds(at)
+                || !level.getBlockState(at).isAir() || !level.mayInteract(owner,at)
+                || !level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)
                 || containing(level,at)!=body || !ItemStack.matches(tool,barrel.getItem(0))) return false;
         var drop=drops.get(0);
         int empty=-1;
@@ -339,7 +350,7 @@ public final class Asteroids {
 
     public static boolean mine(ServerPlayer p,BlockPos at){
         var level=p.serverLevel();
-        if(!level.dimension().equals(Expeditions.BELT)||!p.isAlive()||p.isSpectator()||!p.mayBuild()
+        if(!level.getServer().isSameThread()||!level.dimension().equals(Expeditions.BELT)||!p.isAlive()||p.isSpectator()||!p.mayBuild()
                 ||p.isPassenger()||!level.hasChunkAt(at)||!level.mayInteract(p,at)||!level.getWorldBorder().isWithinBounds(at)
                 ||p.getEyePosition().distanceToSqr(Vec3.atCenterOf(at))>34||!level.getBlockState(at).isAir()
                 ||!at.equals(target(p)))return false;
@@ -353,7 +364,8 @@ public final class Asteroids {
         // A protection handler can move the player, exchange the pick or perform the cut itself.
         if(!SalvagePlatform.breakAllowed(p,at,state) || p.level()!=level || !p.isAlive() || p.isSpectator()
                 || !p.mayBuild() || p.isPassenger() || p.isCreative()!=creative || !ItemStack.matches(before,p.getMainHandItem())
-                || !level.hasChunkAt(at) || !level.mayInteract(p,at) || !level.getBlockState(at).isAir()
+                || !level.hasChunkAt(at) || !level.getWorldBorder().isWithinBounds(at)
+                || !level.mayInteract(p,at) || !level.getBlockState(at).isAir()
                 || !at.equals(target(p)) || containing(level,at)!=body)return false;
         var r=body.rock();
         if(!body.edits.cut(at.getX()-r.x(),at.getY()-r.y(),at.getZ()-r.z()))return false;

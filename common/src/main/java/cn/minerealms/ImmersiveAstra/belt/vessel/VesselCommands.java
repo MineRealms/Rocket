@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.belt.vessel;
 import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
@@ -109,6 +110,25 @@ final class VesselCommands {
         hull.then(literal("salvage")
                 .executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),false))
                 .then(literal("confirm").executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),true))));
+        hull.then(literal("commission")
+                .executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),false,true))
+                .then(literal("confirm").executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),true,true))));
+        hull.then(literal("breakup")
+                .executes(c->VesselRescue.arm(c.getSource().getPlayerOrException(),false,false))
+                .then(literal("confirm").executes(c->VesselRescue.arm(c.getSource().getPlayerOrException(),true,false)))
+                .then(literal("cancel").executes(c->VesselRescue.arm(c.getSource().getPlayerOrException(),false,true))));
+        var spares=literal("spares").executes(c->{
+            var p=c.getSource().getPlayerOrException();
+            return VesselStores.command(p,Vessels.aboard(p),0);
+        });
+        for(var op:List.of("deposit","withdraw"))
+            spares.then(literal(op).then(argument("count",IntegerArgumentType.integer(1,VesselStores.CAPACITY))
+                .executes(c->{
+                    var p=c.getSource().getPlayerOrException();
+                    int count=IntegerArgumentType.getInteger(c,"count");
+                    return VesselStores.command(p,Vessels.aboard(p),op.equals("deposit")?count:-count);
+                })));
+        hull.then(spares);
         root.then(hull);
         IaCommands.mount(d,root);
         IaCommands.mount(d,IaCommands.admin().then(literal("vessel").then(literal("conflicts")
