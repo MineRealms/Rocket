@@ -1,6 +1,6 @@
 # GTNN / GTCA 月球工业可选配方
 
-GTNN、GTCA 为月球工业提供可选的制造路线。下表保留 2026-12-09 对材料 ID、来源和配方的核对结果。
+Forge 1.20.1 和 NeoForge 1.21.1 均提供 GTNN、GTCA 可选制造路线。每条路线取决于对应模组及物料是否已注册。下表保留 2026-12-09 对材料 ID、来源和配方的核对结果。
 
 实物采样、月面装卸与存档恢复的覆盖范围见[双端回归记录](audit/2026-12-20-belt-and-freight.md#历史审计边界与仍有效结论)。
 
@@ -47,10 +47,10 @@ GTNN、GTCA 为月球工业提供可选的制造路线。下表保留 2026-12-09
 | ID | 需要 | 输入 | 输出 | 耗时 | 相对基础路线 |
 | --- | --- | --- | --- | --- | --- |
 | `gtca/docking_collar_dural` | GTCA | 硬铝板 4、不锈钢板 2、钢环 2、HV 密封件 4、HV 电动机、HV 集成电路 | `docking_collar` ×1 | 450 t | 硬铝替代 4 钢板，快 50 t |
-| `gtca/lunar_lander_dural` | GTCA | 硬铝板 6、储罐板 4、HV 泵、HV 电动机、HV 传感器、P-01 航电 | `lunar_lander` ×1 | 800 t | 硬铝替代 6 钢板，快 50 t |
+| `gtca/lunar_lander_dural` | GTCA | 硬铝框架 2、铝板 4、储罐板 4、HV 泵、HV 电动机、HV 传感器、P-01 航电 | `lunar_lander` ×1 | 800 t | 硬铝框架与铝板替代钢板，快 50 t |
 | `gtca/s0_station_frame_dural` | GTCA | 硬铝框架 1、硬铝板 4、HV 密封件 2、钢环 2 | `s0_station_frame` ×4 | 360 t | 同产量，替代 4 钢 + 4 铝板，快 90 t |
 | `gtca/hv_seal_plasticized` | GTCA | 橡胶板 1、钢环 1、DINP 144 mB | `hv_seal` ×4 | 120 t | 橡胶用量减半，改用 HV 档并耗 DINP |
-| `gtca/hv_eva_kit_plasticized` | GTCA | 橡胶板 2、玻璃、HV 密封件 2、HV 锂电池、红石粉 2、钢板 2、DINP 500 mB | `hv_eva_kit` ×1 | 600 t | 橡胶 4 → 2，增塑服层 |
+| `gtca/hv_eva_kit_plasticized` | GTCA | 橡胶板 2、玻璃、HV 密封件 2、HV 锂电池、红石粉 2、钢板 2、生命维持补给筒 1、DINP 500 mB | `hv_eva_kit` ×1 | 600 t | 橡胶 4 → 2，增塑服层 |
 | `gtnn/hv_thermal_shield_ceramic` | GTNN | 高岭石粉 4、硅灰石粉 2、钢板 2、不锈钢板 2、HV 密封件 2、铜板 2 | `hv_thermal_shield` ×1 | 600 t | 陶瓷替代 6 碳粉，快 100 t |
 | `gtca_gtnn/hv_thermal_shield_dural_ceramic` | GTCA + GTNN | 硬铝板 2、高岭石粉 8、硅灰石粉 4、HV 密封件 4、铜板 4 | `hv_thermal_shield` ×2 | 900 t | 每件仍耗等量陶瓷/密封/铜，以 1 硬铝板替代 2 钢 + 2 不锈钢板；两件 900 t（陶瓷路线 1200 t） |
 
@@ -58,7 +58,7 @@ GTNN、GTCA 为月球工业提供可选的制造路线。下表保留 2026-12-09
 
 ### 缺失处理
 
-每个外部 ID 先 `containsKey`，再拒绝 `minecraft:air` / `Fluids.EMPTY` 默认值；任一所需 ID 缺失时整条配方不注册。不引用 GTNN / GTCA 类，因此缺少扩展时也不会触发类加载。
+两端按模组与物料分别检查。每个外部 ID 先 `containsKey`，再拒绝 `minecraft:air` / `Fluids.EMPTY` 默认值；任一所需 ID 缺失时整条配方不注册。不引用 GTNN / GTCA 类，因此缺少扩展时也不会触发类加载。
 
 | 环境 | 注册条数 | 配方 |
 | --- | --- | --- |

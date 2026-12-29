@@ -1,0 +1,17 @@
+site,tier,downstream_excluding_same_site,external_count,same_site_non_geological_output
+luna,4,geo_luna_10->mars/optical_sort | geo_luna_10->mercury/prism_sort,2,
+mars,5,geo_mars_09->venus/refine | geo_mars_09->venus/thermal_recovery | geo_mars_09->venus/gtnn_filter,3,geo_mars_09->mars/filter_cartridge->dust_filter
+asteroid_belt,5,geo_asteroid_belt_09->ganymede/refine | geo_asteroid_belt_09->zpm/load_rings | geo_asteroid_belt_09->ganymede/gtnn_shield,3,
+venus,6,geo_venus_09->luv/heat_exchanger | geo_venus_09->luv/thermal_panels,2,
+mercury,6,geo_mercury_10->venus/thermal_recovery | geo_mercury_09->luv/heat_exchanger | geo_mercury_09->luv/thermal_panels,3,
+proxima_centauri_b,7,geo_proxima_centauri_b_09->barnarda_c/selective_filter | geo_proxima_centauri_b_09->uv/resonant_biofilm,2,
+ceres,6,geo_ceres_09->jupiter_orbit/refine | geo_ceres_09->europa/refine | geo_ceres_09->uv/krypton_cell,3,
+jupiter_orbit,7,geo_jupiter_orbit_09->saturn_rings/refine | geo_jupiter_orbit_10->uv/krypton_drive,2,
+io,7,geo_io_09->titan/refine,1,
+europa,7,geo_europa_09->enceladus/refine,1,
+ganymede,7,geo_ganymede_09->uv/krypton_drive | geo_ganymede_09->zpm/load_rings,2,
+saturn_rings,8,,0,geo_saturn_rings_09->saturn_rings/ice_wash->coolant_pack
+enceladus,8,,0,geo_enceladus_09->enceladus/coolant_recovery->geo_ceres_09
+titan,8,geo_titan_09->pluto/refine,1,
+pluto,8,geo_pluto_09->barnarda_c/refine | geo_pluto_09->barnarda_c/magic_membrane,2,
+barnarda_c,8,geo_barnarda_c_10->uv/resonant_biofilm,1,geo_barnarda_c_09->barnarda_c/selective_filter->dust_filter | geo_barnarda_c_10->barnarda_c/selective_filter->dust_filter
