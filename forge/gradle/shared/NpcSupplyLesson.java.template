@@ -80,33 +80,48 @@ public final class NpcSupplyLesson {
                 || event.tick()>now || now-event.tick()>600) return;
         var after=count(chest.getContainer());
         var bag=count(p.getInventory());
-        Item first=null;
-        int delta=0;
+        // One menu is one piece of evidence. Verify the entire movement
+        // before teaching any part of it, even when carrying mixed cargo.
+        var moved=new LinkedHashMap<Item,Integer>();
         var keys=new HashSet<>(event.before().keySet());
         keys.addAll(after.keySet());
-        for (Item item:keys) {
+        keys.addAll(bag.keySet());
+        keys.addAll(event.carried().keySet());
+        int direction=0;
+        Item lead=null;
+        boolean care=false;
+        for (var item:keys) {
             int gain=after.getOrDefault(item,0)-event.before().getOrDefault(item,0);
+            if (gain!=event.carried().getOrDefault(item,0)-bag.getOrDefault(item,0)) return;
             if (gain==0) continue;
-            if (first!=null || gain!=event.carried().getOrDefault(item,0)-bag.getOrDefault(item,0)) return;
-            delta=gain;
-            first=item;
+            if (item==Items.ENCHANTED_GOLDEN_APPLE || moved.size()>=6
+                    || direction!=0 && direction!=Integer.signum(gain)) return;
+            direction=Integer.signum(gain);
+            moved.put(item,gain);
+            boolean remedy=item instanceof PotionItem || edible.test(item.getDefaultInstance());
+            if (lead==null || remedy && !care || remedy==care &&
+                    (Math.abs(gain)>Math.abs(moved.get(lead)) || gain==moved.get(lead)
+                    && BuiltInRegistries.ITEM.getKey(item).compareTo(BuiltInRegistries.ITEM.getKey(lead))<0)) {
+                lead=item;
+                care=remedy;
+            }
         }
-        if (first==null || first==Items.ENCHANTED_GOLDEN_APPLE) return;
+        if (lead==null) return;
         for (UUID id:event.witnesses()) {
             if (!(l.getEntity(id) instanceof PathfinderMob m) || !resident.test(m) || !visible(m,p,at)) continue;
             var data=m.getPersistentData();
-            String itemId=BuiltInRegistries.ITEM.getKey(first).toString();
-            carry(m,p,event,at,first,delta,bag.getOrDefault(first,0),now);
-            if (delta<0) {
+            for (var entry:moved.entrySet())
+                carry(m,p,event,at,entry.getKey(),entry.getValue(),bag.getOrDefault(entry.getKey(),0),now);
+            if (direction<0) {
                 NpcErrand.revise(m,at,false,NpcErrand.STORE);
                 var note=memory(m,at);
-                if (note!=null && itemId.equals(note.getString("What")) && after.getOrDefault(first,0)==0)
-                    NpcRehearsal.trial(note,"Supply",now,false);
+                if (note!=null) for (var item:moved.keySet())
+                    if (BuiltInRegistries.ITEM.getKey(item).toString().equals(note.getString("What"))
+                            && after.getOrDefault(item,0)==0) NpcRehearsal.trial(note,"Supply",now,false);
                 continue;
             }
             NpcErrand.revise(m,at,false,NpcErrand.FETCH);
-            if (first instanceof PotionItem || edible.test(first.getDefaultInstance()))
-                NpcErrand.revise(m,at,false,NpcErrand.CARE);
+            if (care) NpcErrand.revise(m,at,false,NpcErrand.CARE);
             var notes=data.getList(KEY,10);
             notes.removeIf(raw->((CompoundTag)raw).getLong("At")==at.asLong() && world.equals(((CompoundTag)raw).getString("World")));
             if (notes.size()>=4) notes.remove(0);
@@ -115,8 +130,8 @@ public final class NpcSupplyLesson {
             note.putLong("When",now);
             note.putString("World",world);
             note.putLong("At",at.asLong());
-            note.putString("What",BuiltInRegistries.ITEM.getKey(first).toString());
-            note.putBoolean("Care",first instanceof PotionItem || edible.test(first.getDefaultInstance()));
+            note.putString("What",BuiltInRegistries.ITEM.getKey(lead).toString());
+            note.putBoolean("Care",care);
             notes.add(note);
             m.getPersistentData().put(KEY,notes);
         }
@@ -212,9 +227,13 @@ public final class NpcSupplyLesson {
         String key=BuiltInRegistries.ITEM.getKey(item.getItem()).toString();
         String kind=family(item);
         String world=m.level().dimension().location().toString();
+        // No owner means several witnesses may have demonstrated conflicting
+        // destinations. Never use iteration order as a vote. An exact match
+        // outranks analogy, and two halves taught by strangers never combine.
+        CompoundTag exact=null;
         UUID teacher=null;
-        String related=null;
-        boolean pattern=false, conflict=false;
+        Set<UUID> additional=null;
+        boolean pattern=false,conflict=false,origin=false;
         var list=data.getList(DEST,10);
         for (int i=list.size()-1;i>=0;i--) {
             var r=list.getCompound(i);
@@ -222,15 +241,22 @@ public final class NpcSupplyLesson {
             if (age<0 || age>24000 || !world.equals(r.getString("World")) || !r.hasUUID("Who")) continue;
             var who=r.getUUID("Who");
             if (owner!=null && !who.equals(owner)) continue;
-            boolean here=r.getLong("To")==at.asLong();
-            if (key.equals(r.getString("Item"))) return here?-5:r.getLong("From")==at.asLong()?3:0;
-            if (kind.isEmpty() || !kind.equals(r.getString("Family"))) continue;
-            if (teacher==null) teacher=who;
-            if (!teacher.equals(who)) continue;
-            if (!here) { conflict=true; continue; }
-            if (related!=null && !related.equals(r.getString("Item"))) pattern=true;
-            related=r.getString("Item");
+            if (key.equals(r.getString("Item"))) {
+                if (exact!=null && exact.getLong("To")!=r.getLong("To")) return 0;
+                exact=r;
+                origin|=r.getLong("From")==at.asLong();
+            } else if (!kind.isEmpty() && kind.equals(r.getString("Family"))) {
+                if (r.getLong("To")!=at.asLong()) {conflict=true;continue;}
+                // observeTransfer keeps just one row per teacher/item/world.
+                if (teacher==null) teacher=who;
+                else if (teacher.equals(who)) pattern=true;
+                else {
+                    if (additional==null) additional=new HashSet<>();
+                    if (!additional.add(who)) pattern=true;
+                }
+            }
         }
+        if (exact!=null) return exact.getLong("To")==at.asLong()?-5:origin?3:0;
         return pattern && !conflict?-2:0;
     }
 

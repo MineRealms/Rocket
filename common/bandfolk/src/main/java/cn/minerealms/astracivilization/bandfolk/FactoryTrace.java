@@ -27,6 +27,22 @@ final class FactoryTrace {
     private final Lookup lookup;
     private int remaining=48;
     private boolean limited;
+    private int allowance;
+    private final List<Route> proposals=new ArrayList<>(16);
+
+    // Only cache the ingredient predicate for this single survey. Slot
+    // balances and reservations always belong to the individual route.
+    private final Map<Input,BitSet> tests=new IdentityHashMap<>();
+    private boolean matches(Input in,int slot) {
+        if (slot>=256 || tests.size()>=96 && !tests.containsKey(in))
+            return in.accepts.test(stock.get(slot).sample);
+        var bits=tests.computeIfAbsent(in,k->new BitSet());
+        if (!bits.get(slot*2)) {
+            bits.set(slot*2+1,in.accepts.test(stock.get(slot).sample));
+            bits.set(slot*2);
+        }
+        return bits.get(slot*2+1);
+    }
 
     FactoryTrace(List<Stock> stock,Lookup lookup) {
         this.stock=stock;
@@ -38,6 +54,14 @@ final class FactoryTrace {
         final List<String> chain=new ArrayList<>();
         final Map<String,String> faults=new LinkedHashMap<>();
         int runs,used;
+        String origin;
+        boolean grounded() {
+            return used>0 && faults.keySet().stream().noneMatch(k->k.startsWith("Need/") || k.startsWith("Build/"));
+        }
+        int priority(int left) {
+            if (grounded()) return runs<=left?0:1;
+            return runs<=left?2:3;
+        }
         double score;
         Route(int[] free) {this.free=free.clone();}
         void absorb(Route child) {
@@ -76,7 +100,7 @@ final class FactoryTrace {
             for (int i=0;i<source.length && rest>0 && comparisons>0;i++) {
                 if (source[i]<=0) continue;
                 comparisons--;
-                if (in.accepts.test(stock.get(i).sample)) rest-=source[i];
+                if (matches(in,i)) rest-=source[i];
             }
             int points=rest<=0?100:rest<need?40:0;
             if (upstream && rest>0 && rest<=262144) {
@@ -127,7 +151,7 @@ final class FactoryTrace {
                 if (input.count<1 || input.count>64) {invalid=true;break;}
                 int need=input.count*runs;
                 for (int i=0;i<route.free.length && need>0;i++) {
-                    if (route.free[i]<=0 || !input.accepts.test(stock.get(i).sample)) continue;
+                    if (route.free[i]<=0 || !matches(input,i)) continue;
                     int take=Math.min(need,route.free[i]);
                     route.free[i]-=take;
                     need-=take;
@@ -152,7 +176,13 @@ final class FactoryTrace {
             }
             if (invalid) continue;
             route.chain.add(site.name+" "+target.getHoverName().getString()+" ×"+quantity+"（"+runs+" 批）");
-            if (best==null || route.score<best.score || route.score==best.score && route.used>best.used) best=route;
+            if (path.size()==1) {
+                route.origin=site.name+" "+r.id;
+                proposals.add(route);
+            }
+            int preference=best==null?-1:Integer.compare(route.priority(allowance),best.priority(allowance));
+            if (preference<0 || preference==0 && (route.score<best.score
+                    || route.score==best.score && route.used>best.used)) best=route;
             // Reserve the rest of the walk for sibling ingredients. A fully
             // supplied, operational sub-route already explains this input.
             if (path.size()>1 && route.used>0 && route.faults.isEmpty()) break;
@@ -161,10 +191,33 @@ final class FactoryTrace {
         return best;
     }
 
+    // Never propose a hypothetical purchase as a machine workaround. Keep a
+    // second independent, stocked route only if it avoids a specific blocker.
+    private void contrast(CompoundTag trace,Route chosen,int left) {
+        if (chosen.runs<=left && chosen.faults.isEmpty()) return;
+        Route backup=null;
+        for (var candidate:proposals) {
+            if (candidate==chosen || candidate.runs>left || !candidate.grounded()
+                    || candidate.faults.keySet().containsAll(chosen.faults.keySet()) && chosen.runs<=left) continue;
+            if (backup==null || candidate.score<backup.score) backup=candidate;
+        }
+        if (backup==null) return;
+        String condition=backup.faults.isEmpty()?"仍须核对输入面与机台占用":
+                "另需 "+String.join("、",backup.faults.values());
+        trace.putString("Fallback",shorten(backup.origin+"，"+backup.runs+" 批，"+condition,240));
+    }
+
     // Only the selected explanation survives; it is never passed to the
     // executor. A missing or unvisited warehouse cannot prove a shortage.
     void diagnose(CompoundTag job,ItemStack target,int wanted,int left,long now,String unknown) {
         if (!job.hasUUID("Id") || target.isEmpty()) return;
+        proposals.clear();
+        probes.clear();
+        tests.clear();
+        limited=false;
+        remaining=48;
+        comparisons=1536;
+        allowance=Math.max(0,left);
         var route=trace(target,wanted,stock.stream().mapToInt(Stock::free).toArray(),new HashSet<>());
         var trace=existing(job);
         if (trace.isEmpty() || trace.contains("Resume")) {
@@ -172,6 +225,12 @@ final class FactoryTrace {
             trace.putUUID("Order",job.getUUID("Id"));
             trace.putLong("Since",now);
             job.put("FactoryTrace",trace);
+        }
+        trace.remove("Fallback");
+        trace.remove("Compared");
+        if (route!=null && unknown.isEmpty()) {
+            contrast(trace,route,left);
+            trace.putInt("Compared",proposals.size());
         }
         var causes=new CompoundTag();
         StringJoiner steps=new StringJoiner("；");
@@ -291,6 +350,8 @@ final class FactoryTrace {
         if (!trace.isEmpty()) {
             if (!trace.getString("Route").isBlank()) text.add("倒查路线 "+trace.getString("Route"));
             if (!trace.getString("First").equals(trace.getString("Advice"))) text.add("首次排查 "+trace.getString("First"));
+            if (!trace.contains("Resume") && job.getBoolean("Active") && trace.contains("Fallback"))
+                text.add("备选（未领料） "+trace.getString("Fallback"));
             if (trace.contains("Resume")) {
                 text.add("此前 "+trace.getString("Advice")+"。原单重新选定 "+trace.getString("Resume")
                         +(trace.contains("Verified")?"，"+trace.getString("Received"):"，等待实收"));

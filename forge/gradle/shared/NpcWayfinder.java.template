@@ -70,7 +70,7 @@ public final class NpcWayfinder {
         String world=level.dimension().location().toString();
         boolean home=world.equals(map.getString("World"));
         boolean unchanged=home && map.getLong("Last")==p.asLong();
-        if (!data.contains("AstraPassage") && unchanged) return;
+        if (unchanged && (!data.contains("AstraPassage") || !data.getCompound("AstraPassage").contains("Trip"))) return;
         boolean stair=level.getBlockState(p.below()).is(BlockTags.STAIRS);
         boolean threshold=level.getBlockState(p).is(BlockTags.DOORS);
         // Last belongs to the lifetime atlas. A second trip can cross the

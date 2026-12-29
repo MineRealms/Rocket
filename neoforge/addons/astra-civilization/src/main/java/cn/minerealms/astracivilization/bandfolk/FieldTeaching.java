@@ -74,7 +74,7 @@ public final class FieldTeaching {
 
     private String preview() { return observed!=null?observed.preview():flow.preview(); }
 
-    private static final String HELP="手持成品样品，教学 流程 [机器]，教学 连续 机器 机器2，或 教学 推断 机器2 机器。多原料、分支加工请用 教学 观察，允许分次取料、单独退库和空看登记机箱，同机可连做，等出料后取净再换机，中断可在原机续看，少交可回原箱补齐，最多64批。仓库取料、机器加工取件、交付箱放货，再 教学 预览 和 教学 确认。主办在六格内见证，十五分钟内完成";
+    private static final String HELP="手持成品样品，教学 流程 [机器]，教学 连续 机器 机器2，或 教学 推断 机器2 机器。多原料、分支加工请用 教学 观察，允许分次取料、同箱退旧取新、误放中间件后 30 秒内原数取回和空看登记机箱，同机可连做，等出料后取净再换机，中断可在原机续看，少交可回原箱补齐，最多64批。仓库取料、机器加工取件、交付箱放货，再 教学 预览 和 教学 确认。主办在六格内见证，十五分钟内完成";
 
     public static String command(ServerPlayer p,Band b,String[] words) {
         String mode=words.length>1?words[1]:"";

@@ -76,6 +76,19 @@ public final class ResidentErrand170Tests {
         p.containerMenu=p.inventoryMenu;
     }
 
+    private static void mixedLoad(FakePlayer p,Container box,boolean deposit,boolean mismatch) {
+        var menu=ChestMenu.threeRows(43,p.getInventory(),box);
+        p.containerMenu=menu;
+        MinecraftForge.EVENT_BUS.post(new PlayerContainerEvent.Open(p,menu));
+        for (int i=4;i<=5;i++) {
+            if (deposit) box.setItem(i,p.getInventory().removeItem(i,2));
+            else p.getInventory().setItem(i,box.removeItem(i,2));
+        }
+        if (mismatch) p.getInventory().removeItem(5,1);
+        MinecraftForge.EVENT_BUS.post(new PlayerContainerEvent.Close(p,menu));
+        p.containerMenu=p.inventoryMenu;
+    }
+
     private static void verify(GameTestHelper t,BlockPos site) {
         var l=t.getLevel();
         var p=new FakePlayer(l,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"Steward"));
@@ -126,10 +139,36 @@ public final class ResidentErrand170Tests {
                         && NpcSupplyLesson.destination(m,dest,new ItemStack(Items.JUNGLE_LOG),actor)==-5
                         && other.countItem(Items.ACACIA_LOG)==3 && other.countItem(Items.JUNGLE_LOG)==2
                         && barrel.isEmpty(),"Lost an interleaved load "+id);
+                for (boolean mismatch:new boolean[]{true,false}) {
+                    barrel.setItem(4,new ItemStack(Items.IRON_INGOT,2));
+                    barrel.setItem(5,new ItemStack(Items.GOLD_INGOT,2));
+                    other.setItem(4,ItemStack.EMPTY);
+                    other.setItem(5,ItemStack.EMPTY);
+                    mixedLoad(p,barrel,false,mismatch);
+                    mixedLoad(p,other,true,false);
+                    double iron=NpcSupplyLesson.destination(m,dest,new ItemStack(Items.IRON_INGOT),actor);
+                    double copper=NpcSupplyLesson.destination(m,dest,new ItemStack(Items.COPPER_INGOT),actor);
+                    t.assertTrue(iron==(mismatch?0:-5) && copper==(mismatch?0:-2),
+                            "Mixed load ignored or partially accepted "+id+" "+iron+" "+copper);
+                }
+                var second=new FakePlayer(l,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"Sorter"));
+                second.moveTo(site,-90,0);
+                mixedLoad(second,other,false,false);
+                mixedLoad(second,barrel,true,false);
+                var iron=new ItemStack(Items.IRON_INGOT);
+                t.assertTrue(NpcSupplyLesson.destination(m,dest,iron,null)==0
+                        && NpcSupplyLesson.destination(m,at,iron,null)==0
+                        && NpcSupplyLesson.destination(m,dest,iron,actor)==-5
+                        && NpcSupplyLesson.destination(m,at,iron,second.getUUID())==-5
+                        && NpcSupplyLesson.destination(m,dest,new ItemStack(Items.COPPER_INGOT),null)==0,
+                        "Contradictory demonstrators or leaked preference "+id);
+                barrel.clearContent();
+                other.clearContent();
                 total++;
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT190_MIXED balanced=true conflict=true count="+total);
         System.out.println("RESIDENT180_INTERLEAVED split=true count="+total+" witnessed=2 gapRejected=true related=true");
     }
 }

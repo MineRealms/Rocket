@@ -44,6 +44,37 @@ final class ObservedLine {
     private WeakReference<SimpleTieredMachine> active;
     private Container sink;
     private CompoundTag proof;
+    // A misplaced intermediate may be undone, never silently credited. Both
+    // sides are read again before and after the inverse player transfer.
+    private record Undo(Map<String,Integer> atSink,Map<String,Integer> carried,
+                        Map<String,Integer> misplaced,long at) {}
+    private Undo undo;
+    private int corrections,exchanges;
+
+    private boolean reopenUndo(ServerPlayer p,HandEntity h,ChestMenu screen) {
+        var storage=screen.getContainer();
+        long elapsed=p.level().getGameTime()-undo.at;
+        if (elapsed<0 || elapsed>600 || !screen.getCarried().isEmpty()
+                || !storage.stillValid(p) || !"交付箱".equals(chestKey(p,storage))
+                || !sees(p,h,"交付箱") || !counts(storage).equals(undo.atSink)
+                || !counts(p.getInventory()).equals(undo.carried)) return false;
+        menu=screen.containerId;
+        return true;
+    }
+
+    private void reconcile(ServerPlayer p,AbstractContainerMenu screen) {
+        if (!(screen instanceof ChestMenu chest) || !screen.getCarried().isEmpty()
+                || !chest.getContainer().stillValid(p) || !"交付箱".equals(chestKey(p,chest.getContainer()))
+                || !counts(chest.getContainer()).equals(box) || !counts(p.getInventory()).equals(bag)
+                || p.level().getGameTime()<undo.at || p.level().getGameTime()-undo.at>600) {
+            problem("纠错时未还原交付箱和背包，未采纳本次示范");
+            return;
+        }
+        undo=null;
+        corrections++;
+        between=bag;
+        p.sendSystemMessage(Component.literal("已核实撤回，保留此前工序。"+preview()));
+    }
 
     private ObservedLine(ServerPlayer p,Band b,HandEntity h) {
         teacher=new WeakReference<>(p);
@@ -155,6 +186,8 @@ final class ObservedLine {
 
     String preview() {
         if (!problem.isEmpty()) return problem;
+        if (undo!=null) return "保留前 "+graph.size()+" 道工序，误放 "+undo.misplaced
+                +"。请在 30 秒内从原交付箱原数取回，关箱后继续";
         if (proof!=null) return "已核对 "+proof.getList("Operations",10).size()+" 道工序，"+goal(proof)+"。输入 教学 确认";
         if (!graph.taken()) return "从登记仓库分次或一次取料，余料可另行退库。可在同一机器连做多批，取净再换工位，交齐 "+target+"。主办须在六格内看得见";
         String done="已核对 "+graph.size()+" 道工序，取料 "+graph.trips()+" 次，";
@@ -179,6 +212,8 @@ final class ObservedLine {
                 +(note.getInt("LongestRun")>1?"，连做 "+note.getInt("LongestRun")+" 批":"")
                 +(note.getInt("Resumed")>0?"，续看 "+note.getInt("Resumed")+" 次":"")
                 +(note.getInt("Deliveries")>1?"，分 "+note.getInt("Deliveries")+" 次交付":"")
+                +(note.getInt("Corrections")>0?"，纠正误放 "+note.getInt("Corrections")+" 次":"")
+                +(note.getInt("Exchanges")>0?"，同箱换料 "+note.getInt("Exchanges")+" 次":"")
                 +(ignored==0?"":"，忽略查看 "+ignored+" 次")
                 +(other==0?"":"，排除已退库的旁支 "+other+" 批");
     }
@@ -200,6 +235,11 @@ final class ObservedLine {
         if (teacher.get()!=p || h==null || !sites(p.serverLevel(),b)) {problem("人员、授权或工位已变化");return;}
         if (open) {
             if (menu>=0) {problem("未能核对上一界面");return;}
+            if (undo!=null) {
+                if (!(screen instanceof ChestMenu chest) || !reopenUndo(p,h,chest))
+                    problem("纠错超时或原箱、人员与物料不符");
+                return;
+            }
             if (paused!=null) {
                 var mill=active.get();
                 if (mill==null || !(screen instanceof ModularUIContainer ui) || ui.getModularUI().holder!=mill
@@ -246,6 +286,7 @@ final class ObservedLine {
         if (menu<0 || menu!=screen.containerId) return;
         menu=-1;
         if (!sees(p,h,station)) {problem("主办失去视线");return;}
+        if (undo!=null) {reconcile(p,screen);return;}
         if (screen instanceof ChestMenu chest) {
             var storage=chest.getContainer();
             var after=counts(storage);
@@ -256,18 +297,35 @@ final class ObservedLine {
             }
             if (taken.isEmpty()) {
                 inspections++;
-            } else if (station.equals("仓库") && taken.values().stream().allMatch(n->n<0)) {
-                if (!graph.putBack(change(after,box),target)) {problem(graph.problem());return;}
             } else if (station.equals("仓库")) {
-                for (var item:taken.keySet()) {
+                // Net flow is exact for distinct item types. Never treat a
+                // returned stack as a new source or borrow the reserve.
+                Map<String,Integer> debit=new HashMap<>(),credit=new HashMap<>();
+                for (var e:taken.entrySet()) {
+                    if (e.getValue()<0) credit.put(e.getKey(),-e.getValue());
+                    else debit.put(e.getKey(),e.getValue());
+                }
+                for (var item:debit.keySet()) {
                     var sample=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(item)));
                     if (after.getOrDefault(item,0)<WitnessGT.reserve(p.serverLevel(),b,sample)) {problem("动用了保留物资");return;}
                 }
-                if (!graph.take(taken)) {problem(graph.problem());return;}
+                if (!credit.isEmpty() && !graph.putBack(credit,target)
+                        || !debit.isEmpty() && !graph.take(debit)) {problem(graph.problem());return;}
+                if (!credit.isEmpty() && !debit.isEmpty()) exchanges++;
             } else {
                 var transfer=change(after,box);
                 int delta=transfer.getOrDefault(target,0);
                 int required=graph.left().getOrDefault(target,0);
+                // Only a witnessed deposit of tracked *non-target* goods can
+                // be reversed. Wrong counts, extra samples and withdrawals fail closed.
+                var left=graph.left();
+                if (delivered==0 && corrections<4 && !transfer.containsKey(target)
+                        && screen.getCarried().isEmpty() && transfer.entrySet().stream().allMatch(e->
+                        e.getValue()>0 && e.getValue()<=left.getOrDefault(e.getKey(),0))) {
+                    undo=new Undo(after,counts(p.getInventory()),transfer,p.level().getGameTime());
+                    p.sendSystemMessage(Component.literal(preview()));
+                    return;
+                }
                 var result=graph.snapshot(target,required);
                 if (transfer.size()!=1 || delta<1 || delta>required-delivered || result.isEmpty()) {
                     problem("目标未做齐、仍有未退原料或交付量不符");return;
@@ -281,6 +339,8 @@ final class ObservedLine {
                     proof.putInt("Inspections",inspections);
                     proof.putInt("Resumed",interruptions);
                     proof.putInt("Deliveries",deliveries);
+                    proof.putInt("Corrections",corrections);
+                    proof.putInt("Exchanges",exchanges);
                 }
             }
         } else if (screen instanceof ModularUIContainer ui && ui.getModularUI().holder instanceof SimpleTieredMachine mill) {

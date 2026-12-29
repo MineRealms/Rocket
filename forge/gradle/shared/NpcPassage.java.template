@@ -23,8 +23,33 @@ public final class NpcPassage {
         var map=data.getCompound(KEY);
         var dim=m.level().dimension().location().toString();
         if (!dim.equals(map.getString("World"))) {
+            // Keep completed evidence for the last two ports. Do not carry a
+            // partly observed journey or a live turn instruction across worlds.
+            var ports=data.getList("AstraPastPassages",10);
+            CompoundTag found=null;
+            for (int i=ports.size()-1;i>=0;i--) {
+                var page=ports.getCompound(i);
+                if (!dim.equals(page.getString("World"))) continue;
+                if (!create) return page;
+                found=page;
+                ports.remove(i);
+                break;
+            }
             if (!create) return null;
-            map=new CompoundTag();
+            if (!map.getString("World").isEmpty() && !map.getList("Trips",10).isEmpty()) {
+                map.remove("Trip");
+                for (var entry:map.getList("Trips",10)) {
+                    var row=(CompoundTag)entry;
+                    row.remove("Tip");
+                    row.remove("Guide");
+                    row.remove("Junction");
+                }
+                while (ports.size()>=2) ports.remove(0);
+                ports.add(map);
+            }
+            if (!ports.isEmpty()) data.put("AstraPastPassages",ports);
+            else data.remove("AstraPastPassages");
+            map=found==null?new CompoundTag():found;
             map.putString("World",dim);
             data.put(KEY,map);
         }
@@ -51,6 +76,13 @@ public final class NpcPassage {
         trip.putLong("Start",now);
         trip.putLong("From",actor.blockPosition().asLong());
         trip.putLong("To",dest.asLong());
+        for (var entry:map.getList("Trips",10)) {
+            var row=(CompoundTag)entry;
+            if (row.getLong("To")!=dest.asLong() || !fresh(now,row,"Tip",400)
+                    || !room(actor.blockPosition(),BlockPos.of(row.getLong("From")))) continue;
+            trip.putLong("Via",row.getLong("Junction"));
+            break;
+        }
         map.put("Trip",trip);
     }
 
@@ -64,6 +96,8 @@ public final class NpcPassage {
         }
         var from=BlockPos.of(trip.getLong("From"));
         if (p.distSqr(from)>4096) { map.remove("Trip"); return; }
+        if (trip.contains("Via") && trip.getLong("Via")==p.asLong() && !trip.contains("Followed"))
+            trip.putBoolean("Followed",true);
         if (!doorway && Math.abs(p.getY()-from.getY())<1) return;
         var points=trip.getLongArray("Steps");
         if (points.length>=6 || points.length>0 && points[points.length-1]==p.asLong()) return;
@@ -99,10 +133,18 @@ public final class NpcPassage {
         row.putLong("At",now);
         row.putLong("From",from.asLong());
         row.putLong("To",dest.asLong());
+        if (tracking && trip.getBoolean("Followed") && row.hasUUID("Guide")
+                && row.contains("Tip") && trip.getLong("Via")==row.getLong("Junction")
+                && trip.getLong("Start")>=row.getLong("Tip")) {
+            row.putUUID("LastGuide",row.getUUID("Guide"));
+            row.putBoolean("Helped",reached);
+            row.putLong("Checked",now);
+        }
         if (reached) {
             long elapsed=now-trip.getLong("Start");
             row.remove("Failure");
             row.remove("Refuted");
+            row.remove("BadTurn");
             row.remove("Tried");
             row.remove("Tip");
             row.putLongArray("Steps",trip.getLongArray("Steps"));
@@ -114,6 +156,8 @@ public final class NpcPassage {
             row.putInt("Tried",Math.min(5,row.getInt("Tried")+1));
             if (row.contains("Tip")) {
                 row.putLong("Refuted",now);
+                if (tracking && trip.getBoolean("Followed"))
+                    row.putLong("BadTurn",trip.getLong("Via"));
                 row.remove("Tip");
             }
         }
@@ -131,6 +175,8 @@ public final class NpcPassage {
         if (source==null || !source.contains("Trips")) return false;
         var places=pupil.getPersistentData().getCompound("AstraWalkAtlas");
         if (!book.getString("World").equals(places.getString("World"))) return false;
+        var visited=places.getLongArray("Visited");
+        if (visited.length==0) return false;
         var mine=book.getList("Trips",10);
         var theirs=source.getList("Trips",10);
         for (int i=mine.size()-1;i>=0;i--) {
@@ -139,11 +185,17 @@ public final class NpcPassage {
             for (var t:theirs) {
                 var proof=(CompoundTag)t;
                 if (proof.getInt("Good")<2 || proof.contains("Failure") || !fresh(now,proof,"At",2400)
-                        || proof.getLong("At")<=stuck.getLong("Refuted") && stuck.contains("Refuted")
                         || proof.getLong("To")!=stuck.getLong("To")
                         || !room(BlockPos.of(proof.getLong("From")),BlockPos.of(stuck.getLong("From")))) continue;
-                for (long p:proof.getLongArray("Steps")) for (long own:places.getLongArray("Visited")) {
+                // A failed western staircase says nothing about a different
+                // eastern one. Reject a repeated tip, not every other guide.
+                for (long p:proof.getLongArray("Steps")) for (long own:visited) {
                     if (p!=own) continue;
+                    if (stuck.contains("Refuted") && proof.getLong("At")<=stuck.getLong("Refuted")
+                            && (p==stuck.getLong("Junction") || stuck.hasUUID("Guide")
+                            && stuck.getUUID("Guide").equals(other.getUUID()))) continue;
+                    if (stuck.contains("BadTurn") && stuck.getLong("BadTurn")==p
+                            && fresh(now,stuck,"Refuted",240)) continue;
                     if (!pupil.hasLineOfSight(other)) return false;
                     stuck.putLong("Tip",now);
                     stuck.putLong("Junction",p);
@@ -173,6 +225,29 @@ public final class NpcPassage {
             }
         }
         return result;
+    }
+
+    // Project only routes that this resident could have learned. A floor is
+    // part of each endpoint. A failed path is a temporary cost, never a ban.
+    public static double detour(Mob m,BlockPos start,BlockPos dest) {
+        if (m==null || start.equals(dest)) return 0;
+        var book=map(m,false);
+        if (book==null || !book.contains("Trips")) return 0;
+        var list=book.getList("Trips",10);
+        long now=m.level().getGameTime();
+        for (int i=list.size()-1;i>=0;i--) {
+            var r=list.getCompound(i);
+            if (r.getLong("To")!=dest.asLong() || !fresh(now,r,"At",DAY)
+                    || !room(start,BlockPos.of(r.getLong("From")))) continue;
+            if (r.contains("Failure")) {
+                if (!fresh(now,r,"Failure",240)) return 0;
+                if (fresh(now,r,"Tip",400)) return 2;
+                return Math.min(20,6+3*r.getInt("Tried"));
+            }
+            double cost=r.getDouble("Cost");
+            return Double.isFinite(cost)?Math.max(0,Math.min(8,cost)):0;
+        }
+        return 0;
     }
 
     public static double estimate(Mob m,BlockPos dest) {
@@ -210,6 +285,8 @@ public final class NpcPassage {
         String how=fresh(now,r,"Tip",400)?"同伴建议从熟悉的路口绕行，还要现场确认":
                 r.contains("Failure")?(r.contains("Refuted")?"试过同伴的建议仍然受阻，换一条路":"上次受阻，路况待复查"):
                 "亲自走通过 "+r.getInt("Good")+" 次，记住了 "+r.getLongArray("Steps").length+" 处转折";
+        if (fresh(now,r,"Checked",DAY) && r.hasUUID("LastGuide"))
+            how+=r.getBoolean("Helped")?"。上次照同伴指路走通了":"。上次按建议绕行仍受阻";
         return "\n通行经验　"+BlockPos.of(r.getLong("To")).toShortString()+"　"+how;
     }
 }

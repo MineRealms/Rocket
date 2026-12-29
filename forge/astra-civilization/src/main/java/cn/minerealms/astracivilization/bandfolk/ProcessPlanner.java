@@ -376,7 +376,7 @@ final class ProcessPlanner {
         int wait=FactoryDelays.risk(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),r.id.toString(),w.now);
         String title=fluid?liquid.getDisplayName().getString():target.getHoverName().getString();
         cost+=scenario.transport(p.key+" "+title,w.hand.blockPosition(),rows,
-                key->key.startsWith("@")?locations.get(key):w.site(key),!missing.isEmpty() || !reagents.isEmpty(),p.at,destination,wait)/useful;
+                key->key.startsWith("@")?locations.get(key):w.site(key),!missing.isEmpty() || !reagents.isEmpty(),p.at,destination,wait,w.hand)/useful;
         StringJoiner partners=new StringJoiner("、");
         for (var raw:rows) {
             var row=(CompoundTag)raw;

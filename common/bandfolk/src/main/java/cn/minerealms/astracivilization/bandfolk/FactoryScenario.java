@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcPassage;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.function.Function;
@@ -19,7 +20,7 @@ final class FactoryScenario {
     private long runs,ticks,energy,fluid;
     private boolean outside;
     private final Map<String,Long> operations=new LinkedHashMap<>();
-    private long travel,delay;
+    private long travel,delay,detours;
     private boolean unknownLeg;
 
     FactoryScenario(FactoryOutlook.Quote quote,long at,long stored,int duration,int[] stock,int[] free) {
@@ -44,6 +45,7 @@ final class FactoryScenario {
         outside|=child.outside;
         unknownLeg|=child.unknownLeg;
         travel=add(travel,product(repeats,child.travel));
+        detours=add(detours,product(repeats,child.detours));
         delay=add(delay,product(repeats,child.delay));
         child.operations.forEach((name,n)->{
             if (operations.size()<10 || operations.containsKey(name)) operations.merge(name,product(repeats,n),FactoryScenario::add);
@@ -77,26 +79,42 @@ final class FactoryScenario {
     // never a path clearance or a permission to visit an unregistered site.
     double transport(String name,BlockPos start,ListTag rows,Function<String,BlockPos> lookup,
                      boolean upstream,BlockPos machine,BlockPos drop,int wait) {
+        return transport(name,start,rows,lookup,upstream,machine,drop,wait,null);
+    }
+
+    double transport(String name,BlockPos start,ListTag rows,Function<String,BlockPos> lookup,
+                     boolean upstream,BlockPos machine,BlockPos drop,int wait,net.minecraft.world.entity.Mob actor) {
         operations.put(name.substring(0,Math.min(50,name.length())),repeats);
         var previous=start;
         BlockPos first=null;
-        double route=0;
+        double route=0,extra=0;
         for (int i=0;i<rows.size()+(upstream?1:0);i++) {
             String key=i<rows.size()?rows.getCompound(i).getString("From"):"仓库";
             var at=lookup.apply(key);
             if (at==null) {unknownLeg=true;continue;}
             if (first==null) first=at;
-            else route+=Math.sqrt(previous.distSqr(at));
+            else {
+                route+=Math.sqrt(previous.distSqr(at));
+                extra+=NpcPassage.detour(actor,previous,at);
+            }
             previous=at;
         }
         if (first==null) first=machine;
-        else route+=Math.sqrt(previous.distSqr(machine));
-        if (drop!=null) route+=Math.sqrt(machine.distSqr(drop)); else unknownLeg=true;
+        else {
+            route+=Math.sqrt(previous.distSqr(machine));
+            extra+=NpcPassage.detour(actor,previous,machine);
+        }
+        if (drop!=null) {
+            route+=Math.sqrt(machine.distSqr(drop));
+            extra+=NpcPassage.detour(actor,machine,drop);
+        } else unknownLeg=true;
+        detours=Math.round(NpcPassage.detour(actor,start,first)+extra*repeats
+                +(drop==null?0:NpcPassage.detour(actor,drop,first)*(repeats-1)));
         double initial=Math.sqrt(start.distSqr(first));
         double repeat=drop==null?0:Math.sqrt(drop.distSqr(first));
         travel=Math.round(initial+route*repeats+repeat*(repeats-1));
         delay=product(repeats,wait);
-        return (travel*2.0+delay)/repeats;
+        return (travel*2.0+detours*2.0+delay)/repeats;
     }
 
     // Claim only this private search branch. A sibling must choose a
@@ -131,6 +149,7 @@ final class FactoryScenario {
                 +(missing(stock)>0?"，原仓位预计缺 "+missing(stock)+" 件":"")
                 +(outside?"，另计外部供货":"")
                 +(operations.isEmpty()?"":"，搬运直线约 "+travel+" 格"+(unknownLeg?"（部分路段未计）":"")
+                    +(detours>0?"，按本人路况另计约 "+(2*detours)+" 刻":"")
                     +"，同线历史停等估计 "+delay+" 刻。分工序 "+breakdown());
     }
 
@@ -146,6 +165,7 @@ final class FactoryScenario {
         detail(changes,"加工",selected.ticks,other.ticks,"刻");
         detail(changes,"耗电",selected.energy,other.energy," EU");
         detail(changes,"搬运",selected.travel,other.travel," 格");
+        detail(changes,"绕行",selected.detours*2,other.detours*2," 刻");
         detail(changes,"停等风险",selected.delay,other.delay," 刻");
         detail(changes,"补电",selected.gap(),other.gap()," EU");
         detail(changes,"缺货",selected.missing(stock),other.missing(stock)," 件");

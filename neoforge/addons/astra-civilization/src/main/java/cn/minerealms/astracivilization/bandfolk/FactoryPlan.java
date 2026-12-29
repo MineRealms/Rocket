@@ -188,7 +188,7 @@ final class FactoryPlan {
                 int wait=FactoryDelays.risk(w.team.workOrder,w.l.dimension().location().toString(),pos.asLong(),recipe.id(),w.l.getGameTime());
                 var destination=site(w.l,w.team,path.size()==1?"交付箱":"仓库");
                 double logistics=scenario.transport(key+" "+target.getHoverName().getString(),w.actor.blockPosition(),rows,
-                        src->site(w.l,w.team,src),upstream!=null,pos,destination,wait);
+                        src->site(w.l,w.team,src),upstream!=null,pos,destination,wait,w.actor);
                 // Price the whole repeated run. The real GT cycle may overclock.
                 cost+=logistics*estimate.runs()+estimate.eu()/64.0+extra*(estimate.runs()-1);
                 children.forEach(scenario::include);

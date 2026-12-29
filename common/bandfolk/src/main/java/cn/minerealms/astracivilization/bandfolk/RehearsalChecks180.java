@@ -131,11 +131,32 @@ final class IndustrialChecks180 {
         var restored=bag.removeItem(2,8);
         restored.grow(lost.getCount());
         stock.setItem(1,restored);
+        // A sink changed by someone else is never an undo.
+        tell(p,b,"观察");
+        open(p,ChestMenu.threeRows(21,bag,stock));
+        bag.setItem(2,stock.removeItem(1,9));
+        close(p);
+        open(p,ChestMenu.threeRows(22,bag,sink));
+        sink.setItem(0,bag.removeItem(2,9));
+        close(p);
+        var displaced=sink.removeItem(0,1);
+        open(p,ChestMenu.threeRows(23,bag,sink));
+        close(p);
+        t.assertTrue(tell(p,b,"确认").contains("纠错超时") && !h.getPersistentData().contains(ObservedLine.KEY),
+                "Unrelated withdrawal passed an undo");
+        tell(p,b,"取消");
+        displaced.grow(sink.removeItem(0,8).getCount());
+        stock.setItem(1,displaced);
+        stock.setItem(2,new ItemStack(net.minecraft.world.item.Items.FLINT));
         String start=tell(p,b,"观察");
         t.assertTrue(start.startsWith("从登记"),start);
         open(p,ChestMenu.threeRows(12,bag,stock));
-        bag.setItem(1,stock.removeItem(0,27));
+        bag.setItem(6,stock.removeItem(2,1));
         bag.setItem(2,stock.removeItem(1,9));
+        close(p);
+        open(p,ChestMenu.threeRows(24,bag,stock));
+        stock.setItem(2,bag.removeItem(6,1));
+        bag.setItem(1,stock.removeItem(0,27));
         close(p);
         machine(p,press,13);
         t.assertTrue(press.importItems.insertItem(0,bag.removeItem(2,9),false).isEmpty(),"Tin rejected");
@@ -154,6 +175,15 @@ final class IndustrialChecks180 {
                     machine(p,press,14);
                     bag.setItem(4,press.exportItems.extractItem(0,64,false));
                     close(p);
+                    open(p,ChestMenu.threeRows(25,bag,sink));
+                    sink.setItem(0,bag.removeItem(4,1));
+                    close(p);
+                    String misplaced=tell(p,b,"确认");
+                    t.assertTrue(misplaced.contains("保留前 1 道") && !h.getPersistentData().contains(ObservedLine.KEY),misplaced);
+                    open(p,ChestMenu.threeRows(26,bag,sink));
+                    bag.setItem(4,sink.removeItem(0,1));
+                    close(p);
+                    t.assertTrue(tell(p,b,"预览").startsWith("已核对 1 道"),"Lost completed tin batch");
                 }).thenWaitUntil(()->t.assertTrue(WitnessGT.idle(l,b,"机器",press),"Press busy"))
                 .thenExecute(()->{
                     machine(p,press,15);
@@ -182,6 +212,9 @@ final class IndustrialChecks180 {
                     String answer=tell(p,b,"确认");
                     t.assertTrue(answer.startsWith("已学会") && answer.contains("连做 3 批")
                             && answer.contains("续看 1 次") && answer.contains("分 2 次交付"),answer);
+                    t.assertTrue(answer.contains("同箱换料 1 次") && answer.contains("纠正误放 1 次")
+                            && stock.removeItem(2,1).is(net.minecraft.world.item.Items.FLINT),answer);
+                    System.out.println("TEACH190_UNDO wrongSink=true foreignRejected=true swap=true");
                     t.assertTrue(stock.isEmpty() && sink.getItem(0).getCount()==3 && sink.getItem(1).getCount()==1
                             && sink.getItem(0).is(sample.getItem()) && sink.getItem(1).is(sample.getItem())
                             && p.getMainHandItem().getCount()==1 && WitnessGT.empty(press) && WitnessGT.empty(mill),"Stock mismatch");
