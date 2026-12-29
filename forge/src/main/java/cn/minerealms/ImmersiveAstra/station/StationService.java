@@ -68,6 +68,11 @@ public final class StationService {
         return here == null ? publicOrbit(player.getX(),player.getZ()) && publicOrbit(x,z)
                 : here.accessible(player.getUUID()) && here.contains(x,z);
     }
+    public static boolean colonySiteReady(ServerLevel level, StationData.Station station, UUID actor) {
+        return station != null && !station.isElevator() && station.canVisit() && station.orbiting(station.body)
+                && station.canAccessCargo(actor) && station.energy > 0 && station.oxygen > 0 && station.absorber > 0
+                && StationTemplate.readyForInspection(level, station) && StationTemplate.structureIntact(level, station);
+    }
     public static boolean habitable(net.minecraft.world.entity.LivingEntity entity){
         if(entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry && !ferry.freighter())return true;
         if(entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity)return true;
@@ -546,6 +551,7 @@ public final class StationService {
         for(var s:data.tickSet(tick % resourceInterval == 0)){
             if (s.archived) continue;
             boolean occupied=occupiedSlots.contains(s.slot);
+            if (!occupied && s.cabins.job != null) s.cabins.stopUnattended(new CabinPlatform(level,s));
             if (occupied && s.pristine) {
                 s.pristine = false;
                 data.setDirty();

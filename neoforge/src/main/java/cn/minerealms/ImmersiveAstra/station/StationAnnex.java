@@ -22,6 +22,7 @@ final class StationAnnex {
     }
     int roll;
     int battery;
+    final CabinCells cells=new CabinCells();
     java.util.UUID serial;
     boolean operational;
     static StationAnnex custom(Port port, CabinDesign design, int roll, java.util.UUID serial) {
@@ -76,6 +77,7 @@ final class StationAnnex {
             tag.putUUID("Serial", serial);
             tag.putInt("Roll", roll);
             tag.putInt("Battery", battery);
+            if (battery>0) tag.putIntArray("BatterySlots", cells.save(battery));
         }
         tag.putBoolean("OpenPassages", openPassages);
         tag.putLong("Socket", parent.lower().asLong());
@@ -93,7 +95,10 @@ final class StationAnnex {
         var socket = new Port(pos, outward, tag.getBoolean("Single"));
         if (kind == Kind.CUSTOM) {
             var a = custom(socket, CabinDesign.read(tag.getCompound("Spec")), tag.getInt("Roll"), tag.getUUID("Serial"));
-            if (a.battery > 0) a.battery = Math.max(1, Math.min(a.design.tier()+2, tag.getInt("Battery")));
+            if (a.battery > 0) {
+                a.battery = Math.max(1, Math.min(a.design.tier()+2, tag.getInt("Battery")));
+                a.cells.load(tag.getIntArray("BatterySlots"),a.battery,a.design.tier()+2);
+            }
             return a;
         }
         return new StationAnnex(kind, socket, tag.getBoolean("OpenPassages"));

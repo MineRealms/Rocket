@@ -40,7 +40,7 @@
 | **C-20 首次载人生存地月往返** | 本轮整链专服已跨过此前 `DEPLOY_LANDER` 阶段的测试供料空引用并完成地球回收。正式生存验收还要由普通玩家连续走完关键件制造、载人资格面板、真实舱口和重连、带样本回地分析。双真实客户端的驾驶员与乘客跨维度以及队伍隔离需要另验。 此前失败记录 `lunar-program-20261212-010419.json` · 当前整链通过记录 `lunar-program-20261212-163441.json` |
 | **C-20 货运行网扩大** | C-20/H-40 仍负责同维地面与地球轨道短驳；跨天体自动路线使用已服役的 LuV `FREIGHTER`，由货运连接器绑定母站、地表仓口或轨道仓口，支持地面↔地面、地面↔轨道和轨道↔轨道的 Moon/Mars 等不同 body 航段。路线仍按真实端口、权限、泊位、能量、燃料、容量、签收和退款运行，不能靠 JSON 直接改库存。节点编辑器中的 GT 机台控制、AE2 crafting 和实体管线交接见 [物流与自动化工厂](57-logistics-workflow-and-factory.md)。连续翻修复飞、两队并发、多个 LP-2 同时周转以及可选 AE2 或流体端到端仍应分别验收。 [路线验证](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java#L792) · [实体管线](49-pipe-automation-design.md) |
 | **真实节点能控制的范围** | LP-0／LP-1 可运行无人地面动作，LP-2 支持无人试飞和航线发货。LP-2 建站、补给、维修和载人模式继续走各自面板。LP-4 两版可组装、加注、发射、暂停和回收。可按飞船 UUID 查 `signed`、`landed` 和 `recovered`，常规补给以实际签收为准。 [节点覆盖](45-workflow-machine-coverage.md) |
-| **暂时没有生产入口的玩法** | C-20 独立油船、在轨加注和 S-50 载人站船互通仍未开放。多行星货运已经通过 `FREIGHTER` 路线入口接入；魔法推进为现有火箭的可选推进配置，亚尔夫海姆通过单独导航入口开放。 [S-50 出舱限制](../forge/src/main/java/cn/minerealms/ImmersiveAstra/rocket/RocketEntity.java) · [亚尔夫海姆入口](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/AlfheimTravel.java) |
+| **专项航线** | 两版已接入 [C-20 无人油船、在轨加注和 S-50 载人接驳](flight-tanker-and-crew.md)。油船占 F1，载人 C-20 在 P1 或 P2 接油，S-50 载人使用 P3。多行星货运已经通过 `FREIGHTER` 路线入口接入；魔法推进为现有火箭的可选推进配置，亚尔夫海姆通过单独导航入口开放。 [S-50 出舱限制](../forge/src/main/java/cn/minerealms/ImmersiveAstra/rocket/RocketEntity.java) · [亚尔夫海姆入口](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/AlfheimTravel.java) |
 
 ## 开放顺序和验收条件
 

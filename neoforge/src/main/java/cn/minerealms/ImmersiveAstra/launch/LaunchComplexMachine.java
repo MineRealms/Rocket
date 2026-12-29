@@ -178,6 +178,61 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         return ship;
     }
 
+    public static boolean permitsTanker(FlightRocket ship) {
+        var pad = site(ship);
+        return pad != null && pad.craft() == ship && !pad.heavy && pad.vehicle == HvVehicle.C20
+                && (pad.getOwnerUUID() == null || ship.owner().equals(pad.getOwnerUUID()))
+                && pad.clear((ServerLevel)ship.level(), ship);
+    }
+
+    public boolean launchTanker(ServerPlayer pilot, UUID target) {
+        var ship = craft();
+        if (ship == null || !ship.atPad(pad()) || !canAutomate(pilot.getUUID()) || !permitsTanker(ship)
+                || !qualified(pilot, ship.propulsion()) || !pilot.serverLevel().mayInteract(pilot, pad())) return false;
+        var power = port(vehicle.foundationWidth() / 2 - 1);
+        if (!(power instanceof EnergyHatchPartMachine hatch) || !hatch.isWorkingEnabled()
+                || hatch.energyContainer.getEnergyStored() < TankerDepot.POWER
+                || !tankerFluid(0, TankerDepot.FUEL, TankerDepot.FUEL_MB, false)
+                || !tankerFluid(1, "gtceu:liquid_oxygen", TankerDepot.LOX_MB, false)
+                || !ship.startTanker(pilot, target)) return false;
+        drain(tank(0), TankerDepot.FUEL, TankerDepot.FUEL_MB);
+        drain(tank(1), "gtceu:liquid_oxygen", TankerDepot.LOX_MB);
+        hatch.energyContainer.removeEnergy(TankerDepot.POWER);
+        return true;
+    }
+
+    private boolean tankerFluid(int index, String id, int amount, boolean refund) {
+        var inlet = tank(index);
+        var fluid = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse(id));
+        if (inlet == null || !inlet.isWorkingEnabled() || fluid.isEmpty()) return false;
+        var stack = new FluidStack(fluid.get(), amount);
+        var simulate = net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE;
+        return refund ? inlet.tank.fillInternal(stack, simulate) == amount
+                : inlet.tank.drainInternal(stack, simulate).getAmount() == amount;
+    }
+
+    public boolean recoverTanker(ServerPlayer pilot) {
+        var ship = craft();
+        if (ship == null || ship.missionPurpose() != HvMissionPurpose.TANKER || ship.hasLuggage() || ship.isVehicle()
+                || !ship.owner().equals(pilot.getUUID()) || site(ship) != this || !canAutomate(pilot.getUUID())
+                || !pilot.serverLevel().mayInteract(pilot, pad())) return false;
+        if (!ship.staged() && (!ship.landed() || !ship.computer().verifiedFlight()
+                || !ship.computer().verifiedOrbit() || ship.transfers() != 2)) return false;
+        if (ship.tankerCargo()) {
+            var power = port(vehicle.foundationWidth() / 2 - 1);
+            if (!(power instanceof EnergyHatchPartMachine hatch)
+                    || hatch.energyContainer.getEnergyCapacity() - hatch.energyContainer.getEnergyStored() < TankerDepot.POWER
+                    || !tankerFluid(0, TankerDepot.FUEL, TankerDepot.FUEL_MB, true)
+                    || !tankerFluid(1, "gtceu:liquid_oxygen", TankerDepot.LOX_MB, true)) return false;
+            tank(0).tank.fillInternal(new FluidStack(BuiltInRegistries.FLUID.get(ResourceLocation.parse(TankerDepot.FUEL)), TankerDepot.FUEL_MB), EXECUTE);
+            tank(1).tank.fillInternal(new FluidStack(BuiltInRegistries.FLUID.get(ResourceLocation.parse("gtceu:liquid_oxygen")), TankerDepot.LOX_MB), EXECUTE);
+            hatch.energyContainer.addEnergy(TankerDepot.POWER);
+        }
+        if (ship.staged()) ship.cancelTanker();
+        else ship.discard();
+        return true;
+    }
+
     public boolean action(String operation, UUID actor) {
         if (!isFormed() || !(getLevel() instanceof ServerLevel level) || actor == null
                 || getOwnerUUID() != null && !actor.equals(getOwnerUUID())) return false;
@@ -192,6 +247,12 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             return stage(pilot, true);
         }
         if (ship == null || !actor.equals(ship.owner()) || site(ship) != this) return false;
+        if (ship.missionPurpose() == HvMissionPurpose.TANKER) {
+            var pilot = level.getServer().getPlayerList().getPlayer(actor);
+            if ("hold".equals(operation)) return ship.holdCountdown();
+            return pilot != null && pilot.serverLevel() == level && pilot.isAlive() && !pilot.isSpectator()
+                    && "recover".equals(operation) && recoverTanker(pilot);
+        }
         if (!ship.isFreight()) {
             var pilot = level.getServer().getPlayerList().getPlayer(actor);
             if (pilot == null || !pilot.isAlive() || pilot.isSpectator() || !pilot.mayBuild()) return false;
@@ -453,6 +514,8 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             return tell(pilot, "space");
         for (var ship : level.getEntitiesOfClass(FlightRocket.class, new AABB(pad().above()).inflate(2).expandTowards(0, heavy ? 123 : 0, 0))) {
             if (site(ship) != this || !pilot.getUUID().equals(ship.owner())) return tell(pilot, "owner");
+            if (ship.missionPurpose() == HvMissionPurpose.TANKER)
+                return mode == MissionControl.OPEN && recoverTanker(pilot);
             if (ship.isFreight()) return tell(pilot, "blocked");
             if (ship.landed() && mode == MissionControl.OPEN) {
                 if (!LaunchCargo.unload(ship, this)) return tell(pilot, "output");

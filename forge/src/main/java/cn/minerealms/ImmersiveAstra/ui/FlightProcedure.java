@@ -54,7 +54,7 @@ public record FlightProcedure(String title, List<Step> steps, int current, int i
             case CREW -> Step.CREW_DOCK;
             case CONSTRUCTION -> Step.CONSTRUCTION;
             case UNCREWED_TEST -> Step.TEST_ORBIT;
-            case SUPPLY -> Step.SUPPLY;
+            case SUPPLY, TANKER -> Step.SUPPLY;
             case REPAIR -> Step.REPAIR;
             case FREIGHT -> Step.FREIGHT;
         };

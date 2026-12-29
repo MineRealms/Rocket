@@ -28,6 +28,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -137,6 +138,15 @@ public final class HvRocketEntity extends Entity {
         return StationBerths.get(level.getServer()).port(stationId, getUUID());
     }
 
+    private boolean crewLock(ServerLevel level, StationData.Station station) {
+        var port = reservedPort(level);
+        return station != null && station.docked.contains(getUUID()) && station.canDock(owner)
+                && station.travel == StationData.Travel.IDLE && (port == StationBerths.Port.P1 || port == StationBerths.Port.P2)
+                && StationBerths.get(level.getServer()).moored(station.id, getUUID(), port)
+                && position().distanceToSqr(orbitBerth(station)) < .01
+                && StationPassengerPorts.crewReady(level, station, this, port, stationExitStart != null);
+    }
+
     private boolean secondPort(ServerLevel level) { return reservedPort(level) == StationBerths.Port.P2; }
 
     private void releaseBerth(ServerLevel level) { StationBerths.get(level.getServer()).release(stationId, getUUID()); }
@@ -186,7 +196,7 @@ public final class HvRocketEntity extends Entity {
         if (player.getVehicle() != this || owner.equals(player.getUUID()) || !boardingOpen()) return false;
         var level = player.serverLevel();
         var station = StationData.get(player.server).station(stationId);
-        if (docked() && (station == null || !station.accessible(player.getUUID()) || station.travel != StationData.Travel.IDLE)) return false;
+        if (docked() && (!crewLock(level, station) || !station.accessible(player.getUUID()))) return false;
         if (docked() && axialBerth()) {
             if (exitTicks != 0 || passengerTransfer != null || station == null || !sealsStationCollar(station)
                     || StationTemplate.crewVestibule(level,station,player)==null
@@ -246,14 +256,14 @@ public final class HvRocketEntity extends Entity {
         if(!(level() instanceof ServerLevel server)||!boardingOpen()||!player.isAlive()||player.isSpectator()||player.level()!=level()||!availableSeat(player,server)||player.isPassenger()||player.distanceToSqr(hatchPosition())>25)return false;
         if(docking==3){
             var station=crewDockingStation(server);
-            if(station==null||!station.isElevator()&&station.travel!=StationData.Travel.IDLE)return false;
+            if(!crewLock(server, station) || !station.accessible(player.getUUID()))return false;
         }
         if(!player.startRiding(this,true))return false;if(player.getUUID().equals(owner))seatCabin();synchronize();return true;
     }
 
     public boolean boardFromStation(net.minecraft.world.entity.player.Player player, StationData.Station station) {
         if (!(level() instanceof ServerLevel level) || !docked() || !boardingOpen() || !station.id.equals(stationId)
-                || !availableSeat(player,level) || !station.canDock(owner) || !station.docked.contains(getUUID()) || !player.isAlive() || player.isSpectator() || player.isPassenger()
+                || !availableSeat(player,level) || !crewLock(level, station) || !player.isAlive() || player.isSpectator() || player.isPassenger()
                 || player.distanceToSqr(Vec3.atCenterOf(station.core())) > 16
                 || StationPassengerPorts.transfer(level, station, player, secondPort(level)) == null || !player.startRiding(this, true)) return false;
         if (player.getUUID().equals(owner)) seatCabin();
@@ -292,6 +302,19 @@ public final class HvRocketEntity extends Entity {
         if (!id.equals(stationId) || purpose != missionPurpose) invitedPassenger = null;
         stationId=id;missionPurpose=purpose;stationDelivery=purpose==HvMissionPurpose.CONSTRUCTION;synchronize();return true;
     }
+    public boolean refuel(ServerPlayer actor) {
+        var level = actor.serverLevel();
+        var station = crewDockingStation(level);
+        if (pilot() != actor || !actor.isAlive() || actor.isSpectator() || !docked() || !TankerDepot.FUEL.equals(fuelId) || station == null
+                || !station.orbiting("earth") || !station.canAccessCargo(owner) || !station.docked.contains(getUUID())
+                || station.energy <= 0 || !crewLock(level, station)
+                || !StationBerths.get(actor.server).transferFuel(station.id, getUUID(), computer)) return false;
+        station.dock(getUUID(), computer.totalMass());
+        StationData.get(actor.server).setDirty();
+        synchronize();
+        return true;
+    }
+
     public boolean sealsStationCollar(StationData.Station station) {
         if (level() instanceof ServerLevel server
                 && (!server.dimension().equals(StationService.host(server.getServer())) || secondPort(server))) return false;
@@ -419,7 +442,7 @@ public final class HvRocketEntity extends Entity {
             var station=crewDockingStation(server);
             if(station==null)return false;
             if(!station.isElevator()){
-                if(station.travel!=StationData.Travel.IDLE||!secondPort(server)&&!StationTemplate.supportsDockExit(server,station,exit))return false;
+                if(!crewLock(server, station) || !secondPort(server)&&!StationTemplate.supportsDockExit(server,station,exit))return false;
                 requireSupport=true;
             }
         }
@@ -736,6 +759,11 @@ public final class HvRocketEntity extends Entity {
                 return false;
             }
         }
+        if (preflight && missionPurpose == HvMissionPurpose.TANKER
+                && !StationLogistics.targetAllowed(StationData.get(server.getServer()).station(stationId), missionPurpose, owner)) {
+            hold();
+            return false;
+        }
         // P-01 and L-10 have no station or pilot, even though legacy saves default Purpose to CREW.
         if (vehicle() == HvVehicle.C20 && missionPurpose == HvMissionPurpose.CREW && preflight) {
             var station = StationData.get(server.getServer()).station(stationId);
@@ -751,6 +779,8 @@ public final class HvRocketEntity extends Entity {
                 && computer.verifiedOrbit() && transfers > 0 && L10Relays.deploy(this, owner, controller))
             computer.unloadPayload(vehicle().payloadMass);
         if(vehicle().orbitalDelivery()&&computer.phase()==HvFlightComputer.Phase.ORBIT){
+            if (vehicle() == HvVehicle.C20 && missionPurpose == HvMissionPurpose.CREW)
+                StationBerths.get(server.getServer()).replayRefill(stationId, getUUID(), computer);
             var s=StationData.get(server.getServer()).station(stationId);if(s==null){computer.fail("station_missing");finishUpdate();return false;}
             // A saved approach may have started in a different orbit. Acquire the actual berth only after the handoff.
             var stationHost = StationService.host(server.getServer());

@@ -114,13 +114,24 @@ public class FlightRocket extends Entity {
         return true;
     }
 
+    protected boolean hardLocked(ServerLevel space, StationService station) {
+        if (station == null || !docked() || !station.id.equals(crewTarget) || !station.orbiting("earth")) return false;
+        var berths = StationBerths.get(space.getServer());
+        var port = berths.port(station.id, getUUID());
+        return (port == StationBerths.Port.P1 || port == StationBerths.Port.P2)
+                && berths.moored(station.id, getUUID(), port)
+                && StationPassengerPorts.position(station, port).distanceToSqr(position()) < .01
+                && StationPassengerPorts.clear(space, station, port, this);
+    }
+
     public boolean boardCrew(ServerPlayer actor) {
-        if (seatCount() == 0 || isFreight() || !acceptsCrewBoarding() || actor.isPassenger() || !actor.isAlive() || actor.isSpectator() || actor.level() != level()) return false;
+        if (seatCount() == 0 || isFreight() || tankerTarget != null || !acceptsCrewBoarding() || actor.isPassenger() || !actor.isAlive() || actor.isSpectator() || actor.level() != level()) return false;
         if (docked()) {
             var station = currentDock(actor);
-            if (station == null || !station.orbiting("earth")) return false;
+            if (station == null || !station.orbiting("earth") || !station.visit(actor.getUUID())) return false;
             if (crewTarget == null) crewTarget = station.id;
-            if (!station.orbiting("earth") || !StationPassengerPorts.nearConsole(actor, station) || !station.dock(owner())) return false;
+            if (!hardLocked(actor.serverLevel(), station) || !StationPassengerPorts.nearConsole(actor, station)
+                    || !station.dock(owner())) return false;
         } else if (!nearBoardingPoint(actor)) return false;
         return canAddPassenger(actor) && actor.startRiding(this, true);
     }
@@ -212,8 +223,10 @@ public class FlightRocket extends Entity {
         if (!StationPassengerPorts.clear(space, target, port, this)) return false;
         var position = StationPassengerPorts.position(target, port);
         StationBerths.get(space.getServer()).moor(target.id, getUUID());
-        releaseCrew();
+        if (heavy) manifest.forEach(StationSystems::allowSiteTransition);
         moveTo(position.x, position.y, position.z, 0, 0);
+        if (heavy) return true;
+        releaseCrew();
         for (int i = 0; i < manifest.size(); i++) {
             var rider = manifest.get(i);
             var exit = exits.get(i);
@@ -237,7 +250,9 @@ public class FlightRocket extends Entity {
         }
         if (!docked()) return false;
         var level = player.serverLevel();
-        var exits = StationPassengerPorts.exits(level, StationSystems.byId(level.getServer(), crewTarget), List.of(player));
+        var station = StationSystems.byId(level.getServer(), crewTarget);
+        if (!hardLocked(level, station)) return false;
+        var exits = StationPassengerPorts.exits(level, station, List.of(player));
         if (exits.isEmpty()) return false;
         releasingCrew = true;
         try { player.stopRiding(); } finally { releasingCrew = false; }
@@ -260,7 +275,7 @@ public class FlightRocket extends Entity {
     }
 
     private boolean luggageAccess(ServerPlayer actor) {
-        return getClass() == FlightRocket.class && vehicle() == HvVehicle.C20 && !isFreight() && ownedBy(actor)
+        return getClass() == FlightRocket.class && vehicle() == HvVehicle.C20 && !isFreight() && tankerTarget == null && ownedBy(actor)
                 && actor.level() == level() && actor.isAlive() && !actor.isSpectator()
                 && (docked() ? StationPassengerPorts.nearConsole(actor, currentDock(actor))
                         : (staged() || landed()) && nearBoardingPoint(actor));
@@ -318,6 +333,7 @@ public class FlightRocket extends Entity {
 
     @Override public void remove(RemovalReason reason) {
         if (reason.shouldDestroy() && tickCount > 0 && level() instanceof ServerLevel server) {
+            StationBerths.get(server.getServer()).release(tankerTarget, getUUID());
             releaseCrewBerth(server);
             StationBerths.get(server.getServer()).release(freightStation, getUUID());
         }
@@ -349,12 +365,56 @@ public class FlightRocket extends Entity {
     public boolean staged() { return computer != null && computer.phase() == HvFlightComputer.Phase.PAD; }
     public boolean atPad(BlockPos pad) { return staged() && pad.above().equals(home); }
 
+    private UUID tankerTarget;
+    private boolean tankerCargo;
     private UUID freightStation;
+
+    public boolean tankerCargo() {
+        return tankerCargo && (!(level() instanceof ServerLevel server)
+                || !StationBerths.get(server.getServer()).tankerDelivered(tankerTarget, getUUID()));
+    }
+
+    public void cancelTanker() {
+        if (!staged() || tankerTarget == null) return;
+        tankerCargo = false;
+        tankerTarget = null;
+        computer.loadPayload(vehicle().payloadMass);
+    }
+
+    public boolean startTanker(ServerPlayer actor, UUID station) {
+        var target = StationSystems.byId(actor.server, station);
+        if (getClass() != FlightRocket.class || tankerTarget != null || !ownedBy(actor) || !staged() || isFreight() || isVehicle()
+                || hasLuggage() || vehicle() != HvVehicle.C20 || !CrewSystems.vacuumReady(actor)
+                || target == null || !target.ready() || !target.orbiting("earth") || !target.canAccessCargo(owner)
+                || !TankerDepot.FUEL.equals(getPersistentData().getString("AstraFuel"))) return false;
+        var berths = StationBerths.get(actor.server);
+        if (berths.reserve(station, getUUID(), StationBerths.Port.F1) == null) return false;
+        computer.loadPayload(HvCargo.BUS_MASS + TankerDepot.MASS);
+        if (!computer.begin()) {
+            berths.release(station, getUUID());
+            return false;
+        }
+        tankerTarget = station;
+        tankerCargo = true;
+        sync();
+        return true;
+    }
+
+    public boolean refuel(ServerPlayer actor) {
+        var level = actor.serverLevel();
+        var station = currentDock(actor);
+        if (getClass() != FlightRocket.class || !isCrewed() || !docked || actor != pilot() || !actor.isAlive() || actor.isSpectator()
+                || !TankerDepot.FUEL.equals(getPersistentData().getString("AstraFuel"))
+                || station == null || !station.ready() || !station.orbiting("earth") || !station.dock(owner)
+                || !station.canAccessCargo(owner)) return false;
+        var berths = StationBerths.get(actor.server);
+        return hardLocked(level, station) && berths.transferFuel(station.id, getUUID(), computer);
+    }
     private BlockPos returnDock, landing;
     private long rendezvousStarted = -1;
 
     public BlockPos pad() { return home == null ? null : home.below(); }
-    public UUID stationId() { return freightStation == null ? crewTarget : freightStation; }
+    public UUID stationId() { return tankerTarget != null ? tankerTarget : freightStation == null ? crewTarget : freightStation; }
     public UUID missionId() { return getUUID(); }
     public int transfers() { return crossings; }
     public HvFlightComputer computer() { return computer; }
@@ -363,12 +423,12 @@ public class FlightRocket extends Entity {
         if (isCrewed() || phase() != HvFlightComputer.Phase.COUNTDOWN) return false;
         computer.hold();
         if (staged() && level() instanceof ServerLevel level)
-            StationBerths.get(level.getServer()).release(freightStation, getUUID());
+            StationBerths.get(level.getServer()).release(stationId(), getUUID());
         sync();
         return true;
     }
     public HvMissionPurpose missionPurpose() {
-        return isFreight() ? HvMissionPurpose.FREIGHT : isCrewed() ? HvMissionPurpose.CREW : HvMissionPurpose.UNCREWED_TEST;
+        return tankerTarget != null ? HvMissionPurpose.TANKER : isFreight() ? HvMissionPurpose.FREIGHT : isCrewed() ? HvMissionPurpose.CREW : HvMissionPurpose.UNCREWED_TEST;
     }
     public boolean configureStation(UUID actor, UUID target, HvMissionPurpose purpose) {
         if (!isFreight() || !staged() || purpose != HvMissionPurpose.FREIGHT || !owner.equals(actor)
@@ -416,26 +476,39 @@ public class FlightRocket extends Entity {
     }
 
     private boolean exchange(ServerLevel space) {
+        if (tankerTarget != null && !tankerCargo()) {
+            unloadTanker();
+            return true;
+        }
         long now = space.getGameTime();
         if (rendezvousStarted == -1) rendezvousStarted = now;
-        if (!docked && now - rendezvousStarted >= 2400) return true;
+        if (now - rendezvousStarted >= 2400) return true;
         var berths = StationBerths.get(space.getServer());
-        if (berths.reserve(freightStation, getUUID(), vehicle() == HvVehicle.H40 ? StationBerths.Port.H1 : StationBerths.Port.F1) == null)
+        if (berths.reserve(stationId(), getUUID(), vehicle() == HvVehicle.H40 ? StationBerths.Port.H1 : StationBerths.Port.F1) == null)
             return now - rendezvousStarted >= 2400;
-        var berth = StationSystems.cargoBerth(space, freightStation, owner, vehicle() == HvVehicle.H40);
+        var berth = StationSystems.cargoBerth(space, stationId(), owner, vehicle() == HvVehicle.H40);
         if (berth == null) return now - rendezvousStarted >= 2400;
         var area = getBoundingBox().move(berth.subtract(position()));
-        if (!docked && (!space.noCollision(this, area) ||
-                !space.getEntitiesOfClass(FlightRocket.class, area, other -> other != this).isEmpty())) return false;
+        if (!space.noCollision(this, area)
+                || !space.getEntitiesOfClass(FlightRocket.class, area, other -> other != this).isEmpty()) return false;
         setPos(berth);
         space.getChunkSource().addRegionTicket(FLIGHT, chunkPosition(), 2, getUUID());
         if (!docked) {
             docked = true;
-            berths.moor(freightStation, getUUID());
+            berths.moor(stationId(), getUUID());
             // Give telemetry and workflows one observable docked phase before cargo transfer.
             return false;
         }
+        if (tankerTarget != null) {
+            if (berths.transferFuel(tankerTarget, getUUID(), null)) unloadTanker();
+            return true;
+        }
         return FreightData.get(space.getServer()).docked(space.getServer(), this);
+    }
+
+    private void unloadTanker() {
+        tankerCargo = false;
+        computer.unloadPayload(HvCargo.BUS_MASS);
     }
 
     private void recoverFreight(ServerLevel level) {
@@ -447,7 +520,7 @@ public class FlightRocket extends Entity {
     }
 
     public boolean start(ServerPlayer pilot, boolean crew) {
-        if (isFreight()) return false;
+        if (isFreight() || tankerTarget != null) return false;
         if (!ownedBy(pilot) || !staged() || isRemoved() || !crew && (isVehicle() || pilot.isPassenger() || hasLuggage())) return false;
         if (vehicle() == HvVehicle.C20) {
             if (crew ? !CrewSystems.ready(pilot) : !CrewSystems.vacuumReady(pilot)) return false;
@@ -514,6 +587,17 @@ public class FlightRocket extends Entity {
         if (computer == null || owner == null || home == null) { discard(); return; }
         if (landed() && isFreight() && tickCount % 10 == 0) recoverFreight(level);
         if (landed() || staged()) return;
+        if (tankerTarget != null && (computer.phase() == HvFlightComputer.Phase.COUNTDOWN
+                || computer.phase() == HvFlightComputer.Phase.IGNITION)) {
+            var target = StationSystems.byId(level.getServer(), tankerTarget);
+            if (target == null || !target.canAccessCargo(owner) || !target.orbiting("earth")
+                    || !cn.minerealms.ImmersiveAstra.launch.LaunchComplexMachine.permitsTanker(this)) {
+                computer.hold();
+                StationBerths.get(level.getServer()).release(tankerTarget, getUUID());
+                sync();
+                return;
+            }
+        }
         if (isFreight() && computer.phase() == HvFlightComputer.Phase.COUNTDOWN
                 && !FreightData.get(level.getServer()).permitsLaunch(level.getServer(), this)) {
             holdCountdown();
@@ -537,6 +621,13 @@ public class FlightRocket extends Entity {
             }
         }
         if (entityData.get(PARKED)) {
+            if (docked && isCrewed()) {
+                StationBerths.get(level.getServer()).replayRefill(crewTarget, getUUID(), computer);
+            }
+            if (docked && !crewAuthorized(level)) {
+                beginCrewReturn(level);
+                return;
+            }
             if (!docked && tickCount % 20 == 0) {
                 if (crewTarget != null) level.getChunkSource().addRegionTicket(FLIGHT, chunkPosition(), 2, getUUID());
                 if (!crewAuthorized(level)) beginCrewReturn(level);
@@ -571,6 +662,12 @@ public class FlightRocket extends Entity {
                     notifyOwner(level, "orbit_ready");
                     tryDock(level);
                     return;
+                }
+                if (tankerTarget != null) {
+                    sync();
+                    if (!exchange(level)) return;
+                    docked = false;
+                    StationBerths.get(level.getServer()).release(tankerTarget, getUUID());
                 }
                 if (isFreight()) {
                     sync();
@@ -634,7 +731,7 @@ public class FlightRocket extends Entity {
                 || computer.phase() != HvFlightComputer.Phase.ORBIT || orbitPosition == null) return false;
         if (docked) {
             var station = currentDock(pilot);
-            if (station == null || !station.orbiting("earth")
+            if (!hardLocked(pilot.serverLevel(), station) || !crewAuthorized(pilot.serverLevel())
                     || pilot.getVehicle() != this && !StationPassengerPorts.nearConsole(pilot, station)) return false;
         }
         return boardForReturn(pilot) && beginCrewReturn(pilot.serverLevel());
@@ -668,7 +765,7 @@ public class FlightRocket extends Entity {
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
-        if (isFreight()) return InteractionResult.PASS;
+        if (isFreight() || tankerTarget != null) return InteractionResult.PASS;
         if (staged() || level().isClientSide && phase() == HvFlightComputer.Phase.PAD && vehicle() == HvVehicle.C20) {
             if (level().isClientSide) return InteractionResult.SUCCESS;
             if (hand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player instanceof ServerPlayer pilot
@@ -710,6 +807,11 @@ public class FlightRocket extends Entity {
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         if (computer == null) return;
+        if (tankerTarget != null) {
+            tag.putUUID("TankerTarget", tankerTarget);
+            tag.putBoolean("TankerCargo", tankerCargo);
+            tag.putLong("Rendezvous", rendezvousStarted);
+        }
         if (isFreight()) {
             tag.putUUID("FreightStation", freightStation);
             tag.putLong("Rendezvous", rendezvousStarted);
@@ -731,6 +833,11 @@ public class FlightRocket extends Entity {
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         if (!tag.hasUUID("Pilot") || !tag.contains("Flight")) return;
+        if (tag.hasUUID("TankerTarget")) {
+            tankerTarget = tag.getUUID("TankerTarget");
+            tankerCargo = tag.getBoolean("TankerCargo");
+            rendezvousStarted = tag.getLong("Rendezvous");
+        }
         if (tag.hasUUID("FreightStation")) {
             freightStation = tag.getUUID("FreightStation");
             rendezvousStarted = tag.getLong("Rendezvous");

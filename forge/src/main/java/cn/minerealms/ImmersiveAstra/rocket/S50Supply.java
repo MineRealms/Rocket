@@ -112,6 +112,7 @@ public final class S50Supply extends SavedData {
 
     @SubscribeEvent
     public static void commands(RegisterCommandsEvent event) {
+        FlightCommands.register(event.getDispatcher());
         cn.minerealms.ImmersiveAstra.command.IaCommands.mount(event.getDispatcher(), Commands.literal("s50")
                 .then(Commands.literal("collect").executes(ctx -> collect(ctx.getSource().getPlayerOrException()))));
     }

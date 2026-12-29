@@ -76,7 +76,8 @@ public final class StationPassengerPorts {
     }
 
     public static boolean clear(ServerLevel space, StationService station, Port port, FlightRocket ship) {
-        if (!installed(space, station, port) || !station.orbiting("earth")
+        if (station == null || !station.ready() || !station.dock(ship.owner())
+                || !installed(space, station, port) || !station.orbiting("earth")
                 || !StationSystems.intact(space, station.anchor())) return false;
         Vec3 point = position(station, port);
         var feet = BlockPos.containing(point);
@@ -103,7 +104,9 @@ public final class StationPassengerPorts {
                 var feet = station.anchor().offset(offset[0], 0, offset[1]);
                 if (!StationSystems.breathable(space, feet)) continue;
                 var candidate = StationSystems.safe(player, space, feet);
-                if (candidate != null && !result.contains(candidate)) { exit = candidate; break; }
+                if (candidate != null && !result.contains(candidate)
+                        && space.getEntitiesOfClass(ServerPlayer.class, player.getBoundingBox().move(candidate.subtract(player.position())),
+                                other -> other != player).isEmpty()) { exit = candidate; break; }
             }
             if (exit == null) break;
             StationSystems.keepArrival(space, station.anchor(), player);

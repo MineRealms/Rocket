@@ -24,6 +24,7 @@ import java.util.UUID;
 public final class StationService implements IEnergyContainer, IFluidHandler {
     static final int CAPACITY = 16_000_000;
     final CabinYard cabins = new CabinYard();
+    public long constructionMetric(String key){return cabins.reading(key);}
     int capacity(){return cabins.capacity(CAPACITY,annexes);}
     static final int OXYGEN = 64_000;
     final StationOrbit orbit = new StationOrbit();
@@ -110,9 +111,9 @@ public final class StationService implements IEnergyContainer, IFluidHandler {
     public String label() { return name + " [" + id.toString().substring(0,8) + "]"; }
     public boolean docked() {
         if (attached == null) return false;
-        var area = new net.minecraft.world.phys.AABB(center).inflate(52, 28, 12);
+        var area = new net.minecraft.world.phys.AABB(center).inflate(52, 28, 35);
         return !attached.getEntitiesOfClass(cn.minerealms.ImmersiveAstra.hv.FlightRocket.class,
-                area, ship -> ship.docked() && (!ship.isFreight() || id.equals(ship.stationId()))).isEmpty();
+                area, ship -> ship.docked() && (ship.stationId() == null || id.equals(ship.stationId()))).isEmpty();
     }
     private static final net.minecraft.server.level.TicketType<UUID> WORKFLOW =
             net.minecraft.server.level.TicketType.create("astra_station_workflow", java.util.Comparator.<UUID>naturalOrder(), 100);

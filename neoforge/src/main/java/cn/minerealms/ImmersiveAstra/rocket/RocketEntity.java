@@ -6,7 +6,7 @@ import cn.minerealms.ImmersiveAstra.launch.LaunchSystems;
 import cn.minerealms.ImmersiveAstra.launch.LaunchComplexMachine;
 import cn.minerealms.ImmersiveAstra.propulsion.Propulsion;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
-import cn.minerealms.ImmersiveAstra.station.StationSystems;
+import cn.minerealms.ImmersiveAstra.station.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -149,7 +149,7 @@ public final class RocketEntity extends FlightRocket {
         if (!pilot.getUUID().equals(owner) || flight.phase != ORBIT || !crew || isRemoved() || free) return false;
         if (docked) {
             var station = currentDock(pilot);
-            if (station == null || !station.orbiting("earth")) return false;
+            if (!hardLocked(pilot.serverLevel(), station) || !crewAuthorized(pilot.serverLevel())) return false;
         }
         if (!boardForReturn(pilot)) return false;
         releaseCrewBerth(pilot.serverLevel());
@@ -188,8 +188,33 @@ public final class RocketEntity extends FlightRocket {
         discard();
     }
 
+    public boolean dockCrew(ServerPlayer actor, UUID stationId) {
+        if (actor != pilot() || !crew || docked || free || flight.phase != ORBIT
+                || !SpaceRuntime.inSpace(actor.serverLevel()) || crewTarget != null && !crewTarget.equals(stationId)) return false;
+        var target = StationSystems.byId(actor.server, stationId);
+        if (target == null || !target.dock(owner) || !target.orbiting("earth")
+                || crewManifest().stream().anyMatch(rider -> !target.visit(rider.getUUID()))) return false;
+        boolean selected = crewTarget != null;
+        crewTarget = stationId;
+        dock(actor);
+        if (!docked && !selected) {
+            releaseCrewBerth(actor.serverLevel());
+            crewTarget = null;
+        }
+        return docked;
+    }
+
+    @Override protected boolean hardLocked(ServerLevel level, StationService station) {
+        if (station == null || !docked || !crew || flight.phase != ORBIT || !station.id.equals(crewTarget)
+                || level != level() || flight.power <= 0) return false;
+        var port = StationBerths.Port.P3;
+        return StationBerths.get(level.getServer()).moored(station.id, getUUID(), port)
+                && StationPassengerPorts.clear(level, station, port, this)
+                && StationPassengerPorts.position(station, port).distanceToSqr(position()) < .01;
+    }
+
     private void dock(ServerPlayer player) {
-        if (!(level() instanceof ServerLevel space) || docked || flight.phase != ORBIT) return;
+        if (!(level() instanceof ServerLevel space) || !SpaceRuntime.inSpace(space) || docked || free || flight.phase != ORBIT) return;
         if (!landAtReservedBerth(space, true)) {
             player.displayClientMessage(Component.translatable("astra.launch.no_dock"), true);
             return;
@@ -291,7 +316,14 @@ public final class RocketEntity extends FlightRocket {
             player.fallDistance = 0;
             CrewSystems.protect(player);
         }
-        if (!docked && flight.phase == ORBIT && pilot() != null && !crewAuthorized(world)) depart(pilot());
+        if (flight.phase == ORBIT && crew && (docked || pilot() != null) && !crewAuthorized(world)) {
+            releaseCrewBerth(world);
+            docked = false;
+            crewManifest().forEach(StationSystems::allowSiteTransition);
+            restrain();
+            flight.enter(SPS_SETTLE);
+            update();
+        }
         if (docked) return;
         if (tickCount % 40 == 1) world.getChunkSource().addRegionTicket(TICKET, chunkPosition(), 2, getUUID());
         if (flight.phase == COAST && crossings == 0 || flight.phase == REENTRY && crossings == 1) {

@@ -12,6 +12,34 @@ import net.minecraft.world.phys.Vec3;
 public final class StationPassengerPorts {
     private StationPassengerPorts() {}
 
+    public static Vec3 heavyPosition(StationData.Station station) {
+        return station.berth().add(-4, 1.4, 30);
+    }
+
+    public static BlockPos heavyMarker(StationData.Station station) {
+        return BlockPos.containing(heavyPosition(station)).below(14);
+    }
+
+    public static boolean heavyReady(ServerLevel level, StationData.Station station,
+                                     cn.minerealms.ImmersiveAstra.rocket.RocketEntity ship) {
+        if (station == null || !station.stacked() || station.isElevator() || !station.berthGuide
+                || !station.orbiting("earth") || !station.canVisit() || !station.canDock(ship.driverId())
+                || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0
+                || !hullReady(level, station, Port.P3)) return false;
+        var marker = heavyMarker(station);
+        if (!level.getWorldBorder().isWithinBounds(marker)) return false;
+        level.getChunkAt(marker);
+        for (var block : new BlockPos[]{marker, marker.north(), marker.south()})
+            if (!level.isLoaded(block) || !level.getBlockState(block).is(StationBlocks.CASING.get())) return false;
+        Vec3 point = heavyPosition(station);
+        var area = new AABB(point.x - 5.5, point.y - 12, point.z - 5.5,
+                point.x + 5.5, point.y + 5, point.z + 5.5);
+        return level.getWorldBorder().isWithinBounds(area) && level.noCollision(ship, area)
+                && !level.containsAnyLiquid(area)
+                && level.getEntitiesOfClass(cn.minerealms.ImmersiveAstra.rocket.RocketEntity.class, area, other -> other != ship).isEmpty()
+                && level.getEntitiesOfClass(HvRocketEntity.class, area).isEmpty();
+    }
+
     public static BlockPos secondMarker(StationData.Station station) { return station.anchor().offset(14, -5, -12); }
 
     private static boolean secondInstalled(ServerLevel level, StationData.Station station) {
@@ -41,6 +69,19 @@ public final class StationPassengerPorts {
             return legacy ? berths.reserve(station.id, ship.getUUID(), Port.P2)
                           : berths.reserve(station.id, ship.getUUID(), Port.P1, Port.P2);
         return legacy ? null : berths.reserve(station.id, ship.getUUID(), Port.P1);
+    }
+
+    public static boolean crewReady(ServerLevel level, StationData.Station station, HvRocketEntity ship, Port port) {
+        return crewReady(level, station, ship, port, false);
+    }
+
+    public static boolean crewReady(ServerLevel level, StationData.Station station, HvRocketEntity ship, Port port,
+                                    boolean crossing) {
+        if (station.isElevator()) return true;
+        boolean openCollar = crossing && port == Port.P1 && ship.sealsStationCollar(station)
+                && StationTemplate.structureIntact(level, station);
+        return (openCollar || hullReady(level, station, port))
+                && (port == Port.P2 ? secondClear(level, station, ship) : firstClear(level, ship.position(), ship));
     }
 
     public static boolean hullReady(ServerLevel level, StationData.Station station, Port port) {

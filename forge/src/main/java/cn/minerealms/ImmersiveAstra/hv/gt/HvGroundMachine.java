@@ -290,6 +290,21 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             if(!getLevel().hasChunkAt(p)||!getLevel().getBlockState(p).isAir())return false;
         return true;
     }
+    public boolean launchTanker(net.minecraft.server.level.ServerPlayer pilot, UUID target) {
+        var ship = craft();
+        var actor = pilot.getUUID();
+        if (kind != Kind.LP2 || !isFormed() || busy() || ship == null || !ship.loaded()
+                || getOwnerUUID() != null && !actor.equals(getOwnerUUID())
+                || ship.isVehicle() || ship.hasLuggage() || !TankerDepot.FUEL.equals(ship.fuelId())
+                || ship.missionPurpose() == HvMissionPurpose.FREIGHT || constructionMission
+                || StationLogistics.get(pilot.server).prepared(ship) && (ship.missionPurpose() != HvMissionPurpose.TANKER || !target.equals(ship.stationId()))
+                || !ship.configureStation(actor, target, HvMissionPurpose.TANKER)) return false;
+        targetStation = target;
+        serviceMission = HvMissionPurpose.TANKER.name();
+        onChanged();
+        return action("launch", actor);
+    }
+
     public boolean action(String command,UUID actor){
         if(!(getLevel() instanceof ServerLevel server)||!isFormed()||actor==null)return false;
         if(command.equals("hold")){HvRocketEntity rocket=craft();if(rocket!=null&&!actor.equals(rocket.owner()))return false;loading=false;pendingLaunch=false;if(rocket!=null)rocket.hold();if(pad()!=null)pad().resetAccess();status="held";onChanged();return true;}

@@ -94,6 +94,7 @@ public final class HvFlightAssertions {
         cn.minerealms.ImmersiveAstra.hv.L10RelayAssertions.verify();
         cn.minerealms.ImmersiveAstra.rocket.S50SupplyAssertions.verify();
         L10FlightAssertions.verify();
+        TankerAssertions.verify();
         System.out.println("HV flight assertions passed: "+assertions);
         cn.minerealms.ImmersiveAstra.lunar.RendezvousAssertions.verify();
     }

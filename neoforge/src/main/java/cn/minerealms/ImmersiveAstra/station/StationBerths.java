@@ -20,6 +20,25 @@ public final class StationBerths extends SavedData {
     }
     private final Map<UUID, EnumMap<Port, Claim>> stations = new HashMap<>();
 
+    private final cn.minerealms.ImmersiveAstra.hv.TankerDepot depot = new cn.minerealms.ImmersiveAstra.hv.TankerDepot();
+
+    public int tankerStock(UUID station) { return depot.available(station); }
+
+    public boolean tankerDelivered(UUID station, UUID ship) { return depot.delivered(station, ship); }
+
+    public void replayRefill(UUID station, UUID ship, cn.minerealms.ImmersiveAstra.hv.HvFlightComputer flight) {
+        depot.replayRefill(station, ship, flight);
+    }
+
+    public boolean transferFuel(UUID station, UUID ship, cn.minerealms.ImmersiveAstra.hv.HvFlightComputer flight) {
+        Port port = port(station, ship);
+        if (port == null || !claim(station, port).moored() || claim(station, port).shuttle()) return false;
+        boolean accepted = flight == null ? port == Port.F1 && depot.accept(station, ship)
+                : (port == Port.P1 || port == Port.P2) && depot.refuel(station, ship, flight);
+        if (accepted) setDirty();
+        return accepted;
+    }
+
     private MinecraftServer host;
     public static StationBerths get(MinecraftServer server) {
         var data=server.overworld().getDataStorage().computeIfAbsent(new Factory<>(StationBerths::new, StationBerths::load), FILE);
@@ -46,7 +65,8 @@ public final class StationBerths extends SavedData {
     public boolean blocksTransfer(UUID station) {
         if(movingHull(station))return true;
         var slots = stations.get(station);
-        return slots != null && slots.values().stream().anyMatch(c -> c.shuttle() || !c.moored());
+        return slots != null && (slots.containsKey(Port.P3)
+                || slots.values().stream().anyMatch(c -> c.shuttle() || !c.moored()));
     }
 
     public boolean active(UUID station) { return stations.containsKey(station)||movingHull(station); }
@@ -75,6 +95,11 @@ public final class StationBerths extends SavedData {
         stations.get(station).put(port, new Claim(order, false, true));
         setDirty();
         return true;
+    }
+
+    public boolean moored(UUID station, UUID ship, Port port) {
+        var claim = claim(station, port);
+        return claim != null && !claim.shuttle() && claim.moored() && claim.ship().equals(ship);
     }
 
     public void undock(UUID station, UUID ship) {
@@ -124,6 +149,7 @@ public final class StationBerths extends SavedData {
                     : result.reserve(station, ship, port) != null;
             if (reserved && entry.getBoolean("Moored")) result.moor(station, ship);
         }
+        result.depot.load(tag);
         result.setDirty(false);
         return result;
     }
@@ -140,6 +166,7 @@ public final class StationBerths extends SavedData {
             claims.add(entry);
         }));
         tag.put("Claims", claims);
+        depot.save(tag);
         return tag;
     }
 }
