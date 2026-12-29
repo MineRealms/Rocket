@@ -63,7 +63,31 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         static final Attempt STILL = new Attempt(0,0,0,0,0,0);
 
         static Attempt at(ResidentPose p,float t) {
-            if (!p.workingThrough() || t<=0 || t>=56) return STILL;
+            if (t<=0 || t>=64 || !p.workingThrough()) return STILL;
+            if (p.regrouping()) {
+                // Let the weight settle before committing. Familiar work
+                // shortens the hesitation, but never skips the first look.
+                float lag=(p.style()==0?6:p.style()==1?2:0) + (p.fatigued()?2:0);
+                if (p.practiced()) lag=lag*.45f-1;
+                float u=t-lag;
+                if (p.acceptingSupport()) {
+                    float look=pulse(t,0,3,11+lag,20+lag);
+                    float hold=pulse(t,1,5,8+lag,16+lag)*(p.tense()?.94f:.66f);
+                    float release=pulse(u,8,16,22,34);
+                    float meet=pulse(u,20,25,32,42);
+                    float nod=pulse(u,24,29,31,39);
+                    float resume=pulse(u,32,39,43,55);
+                    return new Attempt(look,resume,hold,meet,release,nod);
+                }
+                float avert=pulse(t,0,3,10,18);
+                float hold=pulse(t,2,8,14+lag,24+lag);
+                float falter=pulse(u,9,12,13,17);
+                float release=pulse(u,16,21,23,31);
+                float commit=pulse(u,22,27,40,54);
+                float nod=pulse(u,30,34,36,43);
+                return new Attempt(avert,falter,hold,commit,release,nod);
+            }
+            if (t>=56) return STILL;
             float wait = (p.style()==0?5:p.style()==1?2:0) + (p.tense()?3:0);
             if (p.grateful()) wait *= .6f;
             if (p.practiced()) wait = .4f*wait-2;
@@ -163,7 +187,34 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             // A hand starts out, stalls, then folds in while the other hand
             // takes over. The counter-turn follows the eyes, never the reverse.
             float reach=attempt.reach, hold=attempt.hold, check=attempt.check, nod=attempt.nod;
-            if (p.doubtful()) {
+            if (p.acceptingSupport()) {
+                // The guarded arm relaxes first. A small acknowledgement
+                // follows the breath, then the other hand returns to work.
+                exhale=attempt.release;
+                near=.83f*hold+.61f*check;
+                far=.81f*reach;
+                fold=.57f*hold+.31f*check;
+                lift=.27f*hold-.52f*exhale-.1f*nod;
+                roll=side*(.08f*hold-.12f*check);
+                turn=side*(.087f*hold+.125f*check-.104f*reach);
+                pitch=.14f*hold+.11f*exhale-.13f*check+.11f*nod;
+                lean=-.05f*hold+.064f*check+.09f*reach;
+                open=.24f*check+.09f*reach-.1f*hold;
+            } else if (p.regrouping()) {
+                // The first reach stops short and returns to the chest.
+                // Only after the eyes settle does the torso follow them.
+                float commit=check*ease(check,.4f,1);
+                exhale=.46f*attempt.release;
+                near=.85f*hold+.43f*reach+.26f*commit;
+                far=.17f*hold+1.24f*commit;
+                fold=.7f*hold-.29f*reach+.19f*commit;
+                lift=.43f*hold-.53f*exhale+.14f*commit;
+                roll=side*(.14f*hold-.055f*commit);
+                turn=side*(.086f*hold-.16f*commit);
+                pitch=.24f*hold-.09f*reach+.09f*commit+.14f*nod;
+                lean=-.091f*hold+.059f*reach+.146f*commit;
+                open=-.19f*hold+.12f*commit;
+            } else if (p.doubtful()) {
                 float offer=check*ease(check,.08f,.96f)*(1-.76f*hold);
                 near=1.12f*reach + .75f*hold*(1-reach);
                 far=.21f*hold + 1.03f*offer;
@@ -389,7 +440,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         int old = pose.prior();
         // Freeze a superseded event at its last witnessed phase. In particular a
         // cancelled reaction cannot start a second shiver while fading out.
-        var last = at(pose.priorMood(),pose.priorAge(),pose.priorIntensity(),(old>>>9)&3,old>>>15,seed);
+        var last = at(pose.priorMood(),pose.priorAge(),pose.priorIntensity(),(old>>>9)&3,ResidentPose.decodedCues(old),seed);
         if (next == STILL && last == STILL) return STILL;
         return new NpcNuance(Mth.lerp(blend,last.study,next.study), Mth.lerp(blend,last.wince,next.wince),
                 Mth.lerp(blend,last.resolve,next.resolve), Mth.lerp(blend,last.fear,next.fear),
@@ -404,8 +455,13 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         boolean tired = (cues & ResidentPose.TIRED)!=0;
         float study=0, wince=0, resolve=0, fear=0, gratitude=0, release=0;
         switch (mood) {
-            case "DOUBT" -> study = pulse(t,0,5,12,18) - .88f*pulse(t,13,18,27,35)
-                    + .48f*pulse(t,31,36,40,47);
+            case "DOUBT" -> {
+                // The repeated attempt already has a gaze and a chosen side.
+                // Conversation bearings share its upper bits.
+                int effort=ResidentPose.WORK|ResidentPose.PERSIST;
+                if ((cues&(effort|ResidentPose.TALK))!=effort)
+                    study = pulse(t,0,5,12,18) - .88f*pulse(t,13,18,27,35) + .48f*pulse(t,31,36,40,47);
+            }
             case "THINKING","LEARNED" -> study = .75f*pulse(t,1,6,14,23);
             case "WATCHFUL","WITNESS" -> study = .69f*pulse(t,2,7,14,18) - .52f*pulse(t,17,22,30,40);
             case "HURT" -> {

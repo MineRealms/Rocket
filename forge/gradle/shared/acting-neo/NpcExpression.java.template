@@ -132,7 +132,7 @@ final class NpcExpression {
             } else if (aided >= 0 && aided >= comfort) {
                 mood = "HELP";
                 onset = aided;
-            } else if (comfort >= 0) {
+            } else if (comfort >= 0 && (work == null || work.at() < comfort || talk >= 0)) {
                 mood = "COMFORT";
                 onset = comfort;
             } else if (reaction != null && talk < 0) {

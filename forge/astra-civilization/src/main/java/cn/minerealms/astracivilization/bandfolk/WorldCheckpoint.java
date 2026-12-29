@@ -47,7 +47,7 @@ public final class WorldCheckpoint {
         // few seconds. Vanilla still checks every dirty flag at the real save.
         // Never touch chunks, entities, disabled worlds or save-off servers here.
         int index=tick%6000-5896;
-        if (index>=0 && index<96 && !server.overworld().noSave) {
+        if (index>=0 && index<96 && !server.overworld().noSave && event.haveTime()) {
             for (var level:server.getAllLevels()) if (index--==0) {
                 if (!level.noSave) {
                     long start=System.nanoTime();
@@ -107,7 +107,10 @@ public final class WorldCheckpoint {
     }
 
     public static void enter(boolean periodic) {
-        CheckpointFiles.collect(true);
+        // A slow, unrelated pre-save must not freeze every player. A write
+        // to the same file still joins its predecessor in CheckpointFiles.submit;
+        // metadata waits for the whole batch via barrier(). Explicit saves drain.
+        CheckpointFiles.collect(!periodic || Boolean.getBoolean("bandfolk.syncLevelSave"));
         if (periodic && !Boolean.getBoolean("bandfolk.syncLevelSave")) ACTIVE.set(new Sample());
         else ACTIVE.remove();
     }

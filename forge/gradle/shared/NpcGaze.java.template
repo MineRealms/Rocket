@@ -64,7 +64,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             if (p.scanning() || p.proposing()) return STILL;
             float press=0, cheek=0, inhale=0, nod=0;
             boolean mixed = p.grieving() || p.tense();
-            if (mixed && p.grateful()) {
+            if (mixed && p.grateful() && !p.regrouping()) {
                 // The lips try to smile before the crease lets go. A lasting
                 // mixture recurs quietly on the resident's own breathing clock.
                 float t = (clock + (seed>>>5)%83) % (119+((seed>>>16)&31));
@@ -101,7 +101,15 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             }
             if (attempt!=NpcNuance.Attempt.STILL) {
                 press=Math.max(press,.92f*attempt.hold());
-                if (!p.doubtful()) cheek=Math.max(cheek,.76f*attempt.check());
+                if (p.regrouping()) {
+                    // Hold the breath through the false start. Acknowledging
+                    // support softens the cheeks only after the shoulders drop.
+                    inhale=.78f*attempt.hold()*(1-.55f*attempt.release());
+                    if (p.acceptingSupport()) {
+                        cheek=.64f*attempt.check();
+                        nod=attempt.nod();
+                    } else press=Math.max(press,.43f*attempt.check());
+                } else if (!p.doubtful()) cheek=Math.max(cheek,.76f*attempt.check());
             }
             if (press==0 && cheek==0 && inhale==0 && nod==0) return STILL;
             return new Response(press,Math.min(1,cheek),inhale,nod);
@@ -312,7 +320,39 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             brow=.44f*look-.23f*hold;
             arch=side*(.62f*look-.51f*check);
             tension=Math.max(tension*.64f,.9f*hold)*(1-.88f*release);
-            if (p.doubtful()) {
+            if (p.acceptingSupport()) {
+                // A sidelong glance, a long breath, then an uneven smile.
+                // The gaze drops back to the unfinished task before the hand.
+                float back=pulse(phase,32,36,43,56);
+                x=side*(.81f*look+.36f*check-.51f*back);
+                y=-.41f*look+.29f*hold-.54f*check+.61f*back;
+                follow=side*(.54f*look*ease(phase,3,9)+.21f*check-.43f*reach);
+                depth=.29f*look+.43f*check+.27f*back;
+                brow=.61f*hold-.27f*release+.42f*check;
+                arch=side*(.49f*look-.29f*check);
+                first=.98f*release;
+                second=.79f*release;
+                lift=.32f*check-.27f*hold;
+                curl=side*(.41f*check-.19f*hold);
+                jaw=.76f*release;
+                warmth=.16f+.37f*release+.51f*check;
+                tension=Math.max(.22f*tension,.9f*hold);
+            } else if (p.regrouping()) {
+                // Unequal brows and a tight lip give way to a centred stare.
+                // A brief second glance accompanies the hand's false start.
+                x=side*(.84f*look-.51f*reach)*(1-check);
+                y=.72f*hold-.37f*reach+.35f*check;
+                follow=side*(.55f*look*ease(phase,3,9)-.21f*reach);
+                depth=.16f*look+.55f*check;
+                brow=.73f*hold-.65f*check;
+                arch=side*(.65f*look-.34f*reach);
+                first=pulse(phase,6,7.5f,8,11);
+                second=.81f*pulse(phase-delay,6,7.5f,8,11);
+                lift=-.46f*hold+.09f*attempt.nod();
+                curl=side*(.38f*look-.25f*reach);
+                jaw=.48f*release;
+                tension=Math.max(.96f*hold,.48f*check)*(1-.36f*release);
+            } else if (p.doubtful()) {
                 x=side*(.79f*look-.87f*check);
                 y=.78f*look-.39f*hold+.56f*check;
                 follow=side*(.61f*reach-.63f*check*ease(check,.39f,1));
@@ -590,7 +630,8 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         if (last!=null && dt<36) {
             response = response.blend(last.response,dt,alarm);
             regulation = regulation.blend(last.regulation,dt,alarm);
-            tension = Mth.lerp(ease(dt,0,tension<last.tension?36:3),last.tension,tension);
+            float relax=p.acceptingSupport()?15:36;
+            tension = Mth.lerp(ease(dt,0,tension<last.tension?relax:3),last.tension,tension);
             warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
         }
         return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,

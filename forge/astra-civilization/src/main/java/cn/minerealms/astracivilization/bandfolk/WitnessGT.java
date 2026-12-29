@@ -88,12 +88,38 @@ final class WitnessGT {
         return new ObservedLine.Form(entry.tagPrefix(),entry.material(),count);
     }
 
+    private static com.gregtechceu.gtceu.api.recipe.GTRecipe recipe(ServerLevel l,SimpleTieredMachine machine,String id) {
+        var name=ResourceLocation.tryParse(id);
+        if (machine==null || name==null) return null;
+        var holder=l.getRecipeManager().byKey(name).orElse(null);
+        if (holder==null || !(holder instanceof com.gregtechceu.gtceu.api.recipe.GTRecipe r)
+                || r.getType()!=machine.getRecipeType() || r.getInputEUt().voltage()>machine.getOverclockVoltage()
+                || r.getInputEUt().voltage()<=0 || r.getInputEUt().getTotalEU()<=0 || r.duration<1
+                || r.inputs.size()!=1 || r.outputs.size()!=1 || !r.conditions.isEmpty()
+                || !r.tickOutputs.isEmpty() || r.tickInputs.size()!=1
+                || !r.getTickInputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP).isEmpty()) return null;
+        return r;
+    }
+
+    static boolean powered(ServerLevel l,SimpleTieredMachine machine,String id) {
+        var live=recipe(l,machine,id);
+        return live!=null && machine.getRecipeLogic().isWorkingEnabled()
+                && machine.energyContainer.getEnergyStored()>=live.getInputEUt().getTotalEU();
+    }
+
+    static List<String> producing(ServerLevel l,Band b,String key,String output) {
+        var m=machine(l,b,key);
+        var id=ResourceLocation.tryParse(output);
+        if (m==null || id==null) return List.of();
+        var target=new ItemStack(BuiltInRegistries.ITEM.get(id));
+        if (!plain(target)) return List.of();
+        return ProcessPlanner.candidates(l,m.getRecipeType(),target).stream().limit(8).map(r->r.id.toString()).toList();
+    }
+
     // Recheck the live candidate independently. Never equate recipes by name.
     static ObservedLine.Pattern pattern(ServerLevel l,Band b,String key,String id) {
-        var name=ResourceLocation.tryParse(id);
-        if (name==null) return null;
-        var holder=l.getRecipeManager().byKey(name).orElse(null);
-        if (holder==null || !(holder instanceof com.gregtechceu.gtceu.api.recipe.GTRecipe r)) return null;
+        var r=recipe(l,machine(l,b,key),id);
+        if (r==null) return null;
         var cap=com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP;
         var out=r.getOutputContents(cap);
         if (out.size()!=1 || !(out.get(0).content instanceof Ingredient output)
@@ -104,6 +130,7 @@ final class WitnessGT {
         if (target==null) return null;
         var inputs=new HashMap<String,Integer>();
         var source=new ArrayList<ObservedLine.Form>();
+        var keys=new ArrayList<String>();
         for (var raw:r.getInputContents(cap)) {
             if (raw.chance==0) continue;
             if (!(raw.content instanceof Ingredient part) || source.size()>=7) return null;
@@ -113,11 +140,13 @@ final class WitnessGT {
             var first=form(items[0],n);
             if (first==null) return null;
             for (int i=1;i<items.length;i++) if (!first.equals(form(items[i],n))) return null;
-            inputs.merge(BuiltInRegistries.ITEM.getKey(items[0].getItem()).toString(),n,Integer::sum);
+            var itemId=BuiltInRegistries.ITEM.getKey(items[0].getItem()).toString();
+            keys.add(itemId);
+            inputs.merge(itemId,n,Integer::sum);
             source.add(first);
         }
         if (source.isEmpty() || !matches(l,b,key,id,inputs,BuiltInRegistries.ITEM.getKey(result.getItem()).toString(),units)) return null;
-        return new ObservedLine.Pattern(source,target);
+        return new ObservedLine.Pattern(source,target,keys);
     }
 
     // Ambiguous overlapping tags are matched by bounded search; no input unit
@@ -145,14 +174,11 @@ final class WitnessGT {
         var product=new ItemStack(BuiltInRegistries.ITEM.get(name));
         if (product.isEmpty()) return false;
         var parts=new ArrayList<Part>();
-        var recipeID=ResourceLocation.tryParse(id);
-        if (recipeID==null || !(l.getRecipeManager().byKey(recipeID).orElse(null) instanceof com.gregtechceu.gtceu.api.recipe.GTRecipe r)
-                || r.getType()!=machine.getRecipeType() || r.getInputEUt().voltage()>machine.getOverclockVoltage()
-                || r.getInputEUt().voltage()<=0 || r.inputs.size()!=1 || r.outputs.size()!=1 || !r.conditions.isEmpty()
-                || !r.tickOutputs.isEmpty() || r.tickInputs.size()!=1) return false;
+        var r=recipe(l,machine,id);
+        if (r==null) return false;
         var cap=com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP;
         var products=r.getOutputContents(cap);
-        if (products.size()!=1 || products.get(0).chance!=products.get(0).maxChance
+        if (products.size()!=1 || products.get(0).chance<=0 || products.get(0).chance!=products.get(0).maxChance
                 || !(products.get(0).content instanceof Ingredient out) || out.getItems().length!=1
                 || !CrewOrder.same(product,out.getItems()[0]) || n!=out.getItems()[0].getCount()) return false;
         var circuit=machine.getCircuitInventory();

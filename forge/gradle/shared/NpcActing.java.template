@@ -86,7 +86,10 @@ public final class NpcActing {
             return blend<1 && previous().equals(key)?expression*carry():0;
         }
         public float grief() { return pose.layer(ResidentPose.GRIEF,blend); }
-        public float warmth() { return Math.max(pose.layer(ResidentPose.WARMTH,blend),attention.warmth()); }
+        public float warmth() {
+            if (detail==2 && pose.acceptingSupport()) return attention.warmth();
+            return Math.max(pose.layer(ResidentPose.WARMTH,blend),attention.warmth());
+        }
         public float fatigue() { return pose.layer(ResidentPose.TIRED,blend); }
         public float tension() {
             return attention==NpcGaze.STILL ? pose.layer(ResidentPose.TENSE,blend) : attention.tension();
@@ -143,7 +146,7 @@ public final class NpcActing {
             faceOnset = ease(age,11,23);
             bodyOnset = ease(age,16,28);
         }
-        boolean continuing = blend < 1 && pose.mood().equals(pose.priorMood());
+        boolean continuing = blend < 1 && pose.mood().equals(pose.priorMood()) && !pose.regrouping();
         float expression = Mth.lerp(blend, prev * (continuing ? faceOnset : ease(pose.priorAge(),1,5)), strength * faceOnset);
         float posture = Mth.lerp(blend, prev * (continuing ? bodyOnset : ease(pose.priorAge(),5,13)), strength * bodyOnset);
         float tension = pose.layer(ResidentPose.TENSE, blend);
@@ -151,6 +154,15 @@ public final class NpcActing {
         float tired = pose.layer(ResidentPose.TIRED, blend);
         float watch = pose.layer(ResidentPose.SCAN, blend);
         float focus = pose.layer(ResidentPose.THINK, blend) * (1 - watch);
+        if (pose.regrouping() || blend<1 && pose.wasRegrouping()) {
+            // Ease the original shrug out while the resident steadies. This
+            // also levels paired antennae and fins on non-humanoid rigs.
+            float settle=Mth.lerp(blend,pose.wasRegrouping()?ease(pose.priorAge(),12,28):0,
+                    pose.regrouping()?ease(age,12,28):0);
+            expression*=1-.72f*settle;
+            posture*=1-.8f*settle;
+            focus*=1-.78f*settle;
+        }
         boolean insight = pose.mood().equals("LEARNED");
         if (insight) focus *= 1-ease(age,9,22);
         float yawn = 0, bearing = 0, sigh = 0, startle = 0, laugh = 0, ponder = 0;
@@ -207,6 +219,10 @@ public final class NpcActing {
                 // Breath speed blends between two clocks; a mood change never restarts either clock.
                 float slow = Mth.sin(cycle * .15f);
                 breath = Mth.lerp(tension, slow, Mth.sin(cycle * .46f)) * Math.max(tension, Math.max(tired, grief));
+            }
+            if (!machine && pose.regrouping()) {
+                float held=attention.response().inhale()-attention.motion().exhale();
+                breath=Mth.lerp(pulse(age,0,4,35,51),breath,held);
             }
             if (watch > 0 && handsFree) {
                 float sweep = watch * (1-.8f*nuance.resolve()) * (1-.8f*nuance.wince());
@@ -592,6 +608,15 @@ public final class NpcActing {
             var gaze = f.attention;
             var response = gaze.response();
             var composure = gaze.regulation();
+            if (near && f.pose.regrouping()) {
+                // A level, intent brow over fixed eyes. The inward corners
+                // soften instead when a companion's help is acknowledged.
+                float steady=ease(gaze.convergence(),.27f,.53f);
+                float meet=response.cheek();
+                inner=Mth.lerp(steady,inner,7.53f-1.25f*meet);
+                outer=Mth.lerp(steady,outer,6.73f-.31f*meet);
+                height=Mth.lerp(steady,height,1.79f-.21f*meet);
+            }
             float cheek = Math.max(response.cheek(),.28f*composure.mask()+.47f*composure.settle());
             float press = Math.max(response.press(),.74f*composure.slip()+.43f*composure.brace());
             // The lower lid rises independently of the upper lid, so a

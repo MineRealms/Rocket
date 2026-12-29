@@ -1,6 +1,10 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.function.Function;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.ListTag;
 import java.util.Map;
 import java.util.StringJoiner;
 import net.minecraft.nbt.CompoundTag;
@@ -14,6 +18,9 @@ final class FactoryScenario {
     private final long repeats;
     private long runs,ticks,energy,fluid;
     private boolean outside;
+    private final Map<String,Long> operations=new LinkedHashMap<>();
+    private long travel,delay;
+    private boolean unknownLeg;
 
     FactoryScenario(FactoryOutlook.Quote quote,long at,long stored,int duration,int[] stock,int[] free) {
         runs=repeats=quote.runs();
@@ -35,6 +42,12 @@ final class FactoryScenario {
     void include(FactoryScenario child) {
         if (child==null) {outside=true;return;}
         outside|=child.outside;
+        unknownLeg|=child.unknownLeg;
+        travel=add(travel,product(repeats,child.travel));
+        delay=add(delay,product(repeats,child.delay));
+        child.operations.forEach((name,n)->{
+            if (operations.size()<10 || operations.containsKey(name)) operations.merge(name,product(repeats,n),FactoryScenario::add);
+        });
         runs=add(runs,product(repeats,child.runs));
         ticks=add(ticks,product(repeats,child.ticks));
         energy=add(energy,product(repeats,child.energy));
@@ -57,6 +70,39 @@ final class FactoryScenario {
         long units=draw==0?0:1+(draw-1)/size;
         use[container]=add(Math.max(0,use[container]-repeats),units);
         fluid=product(units,size);
+    }
+
+    // Estimate the actual pickup sequence, then the machine and destination.
+    // Subsequent lots start at the preceding drop. This is a distance estimate,
+    // never a path clearance or a permission to visit an unregistered site.
+    double transport(String name,BlockPos start,ListTag rows,Function<String,BlockPos> lookup,
+                     boolean upstream,BlockPos machine,BlockPos drop,int wait) {
+        operations.put(name.substring(0,Math.min(50,name.length())),repeats);
+        var previous=start;
+        BlockPos first=null;
+        double route=0;
+        for (int i=0;i<rows.size()+(upstream?1:0);i++) {
+            String key=i<rows.size()?rows.getCompound(i).getString("From"):"仓库";
+            var at=lookup.apply(key);
+            if (at==null) {unknownLeg=true;continue;}
+            if (first==null) first=at;
+            else route+=Math.sqrt(previous.distSqr(at));
+            previous=at;
+        }
+        if (first==null) first=machine;
+        else route+=Math.sqrt(previous.distSqr(machine));
+        if (drop!=null) route+=Math.sqrt(machine.distSqr(drop)); else unknownLeg=true;
+        double initial=Math.sqrt(start.distSqr(first));
+        double repeat=drop==null?0:Math.sqrt(drop.distSqr(first));
+        travel=Math.round(initial+route*repeats+repeat*(repeats-1));
+        delay=product(repeats,wait);
+        return (travel*2.0+delay)/repeats;
+    }
+
+    // Claim only this private search branch. A sibling must choose a
+    // different feed if the first one already budgeted these exact slots.
+    void accountFor(int[] remaining) {
+        for (int i=0;i<use.length;i++) remaining[i]=(int)Math.max(0,remaining[i]-use[i]);
     }
 
     long missing(int[] stock) {
@@ -83,7 +129,32 @@ final class FactoryScenario {
                 +"，基础 "+ticks+" 刻 / "+energy+" EU，需补电 "+gap()+" EU"
                 +(fluid>0?"，注液 "+fluid+" mB":"")
                 +(missing(stock)>0?"，原仓位预计缺 "+missing(stock)+" 件":"")
-                +(outside?"，另计外部供货":"");
+                +(outside?"，另计外部供货":"")
+                +(operations.isEmpty()?"":"，搬运直线约 "+travel+" 格"+(unknownLeg?"（部分路段未计）":"")
+                    +"，同线历史停等估计 "+delay+" 刻。分工序 "+breakdown());
+    }
+
+    private String breakdown() {
+        var text=new StringJoiner("、");
+        for (var e:operations.entrySet()) text.add(e.getKey()+" "+e.getValue()+" 批");
+        return text.toString();
+    }
+
+    static String difference(FactoryScenario selected,FactoryScenario other,int[] stock) {
+        if (selected==null || other==null) return "";
+        var changes=new StringJoiner("，");
+        detail(changes,"加工",selected.ticks,other.ticks,"刻");
+        detail(changes,"耗电",selected.energy,other.energy," EU");
+        detail(changes,"搬运",selected.travel,other.travel," 格");
+        detail(changes,"停等风险",selected.delay,other.delay," 刻");
+        detail(changes,"补电",selected.gap(),other.gap()," EU");
+        detail(changes,"缺货",selected.missing(stock),other.missing(stock)," 件");
+        if (changes.length()==0) return "。两者测算相同，再按工位经验、其他成本和登记顺序选择";
+        return "。与备选相比，"+changes;
+    }
+
+    private static void detail(StringJoiner changes,String key,long value,long other,String unit) {
+        if (other!=value) changes.add(key+(value>other?"多":"少")+Math.abs(value-other)+unit);
     }
 
     static String compare(int count,String first,String second) {

@@ -1,0 +1,215 @@
+package @PACKAGE@;
+
+import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
+
+/**
+ * Travel evidence for previously known stops. A crossing is only proved by reaching
+ * the other end. We never give a neighbour a new destination, access or inventory.
+ */
+public final class NpcPassage {
+    private NpcPassage() {}
+    private static final String KEY="AstraPassage";
+    private static final long DAY=24000;
+    private static final int CAP=6;
+
+    static CompoundTag map(Mob m,boolean create) {
+        var data=m.getPersistentData();
+        if (!create && !data.contains(KEY)) return null;
+        var map=data.getCompound(KEY);
+        var dim=m.level().dimension().location().toString();
+        if (!dim.equals(map.getString("World"))) {
+            if (!create) return null;
+            map=new CompoundTag();
+            map.putString("World",dim);
+            data.put(KEY,map);
+        }
+        return map;
+    }
+
+    private static boolean fresh(long now,CompoundTag r,String when,long ttl) {
+        long dt=now-r.getLong(when);
+        return r.contains(when) && dt>=0 && dt<ttl;
+    }
+
+    private static boolean room(BlockPos a,BlockPos b) {
+        return Math.abs(a.getY()-b.getY())<=1 && a.distSqr(b)<=25;
+    }
+
+    static void begin(Mob actor,BlockPos dest) {
+        if (!(actor.level() instanceof ServerLevel level) || actor.distanceToSqr(dest.getCenter())<=12.25
+                || !level.hasChunkAt(dest) || actor.isPassenger()) return;
+        var map=map(actor,true);
+        long now=level.getGameTime();
+        var trip=map.getCompound("Trip");
+        if (fresh(now,trip,"Start",600) && trip.getLong("To")==dest.asLong()) return;
+        trip=new CompoundTag();
+        trip.putLong("Start",now);
+        trip.putLong("From",actor.blockPosition().asLong());
+        trip.putLong("To",dest.asLong());
+        map.put("Trip",trip);
+    }
+
+    static void observe(Mob actor,BlockPos p,boolean doorway) {
+        var map=map(actor,false);
+        if (map==null || !map.contains("Trip")) return;
+        var trip=map.getCompound("Trip");
+        if (actor.getTarget()!=null || actor.isPassenger() || !fresh(actor.level().getGameTime(),trip,"Start",600)) {
+            map.remove("Trip");
+            return;
+        }
+        var from=BlockPos.of(trip.getLong("From"));
+        if (p.distSqr(from)>4096) { map.remove("Trip"); return; }
+        if (!doorway && Math.abs(p.getY()-from.getY())<1) return;
+        var points=trip.getLongArray("Steps");
+        if (points.length>=6 || points.length>0 && points[points.length-1]==p.asLong()) return;
+        var copy=java.util.Arrays.copyOf(points,points.length+1);
+        copy[points.length]=p.asLong();
+        trip.putLongArray("Steps",copy);
+    }
+
+    /** Empty inventory or a closed supply menu never counts as a blocked road. */
+    static void result(Mob m,BlockPos dest,boolean reached) {
+        if (!(m.level() instanceof ServerLevel l) || m.isPassenger() || m.getTarget()!=null || !l.hasChunkAt(dest)) return;
+        var map=map(m,false);
+        if (map==null) return;
+        long now=l.getGameTime();
+        var trip=map.getCompound("Trip");
+        boolean tracking=fresh(now,trip,"Start",600) && trip.getLong("To")==dest.asLong();
+        if (reached && m.distanceToSqr(dest.getCenter())>12.25) return;
+        if (!tracking && reached) return;
+        var from=tracking?BlockPos.of(trip.getLong("From")):m.blockPosition();
+        if (tracking) map.remove("Trip");
+        if (from.distSqr(dest)<12 || from.distSqr(dest)>4096) return;
+        var rows=map.getList("Trips",10);
+        CompoundTag row=null;
+        for (int i=rows.size()-1;i>=0;i--) {
+            var old=rows.getCompound(i);
+            if (old.getLong("To")!=dest.asLong() || !room(from,BlockPos.of(old.getLong("From")))) continue;
+            if (!reached && !old.contains("Tip") && fresh(now,old,"Failure",40)) return;
+            rows.remove(i);
+            if (fresh(now,old,"At",DAY)) row=old;
+            break;
+        }
+        if (row==null) row=new CompoundTag();
+        row.putLong("At",now);
+        row.putLong("From",from.asLong());
+        row.putLong("To",dest.asLong());
+        if (reached) {
+            long elapsed=now-trip.getLong("Start");
+            row.remove("Failure");
+            row.remove("Refuted");
+            row.remove("Tried");
+            row.remove("Tip");
+            row.putLongArray("Steps",trip.getLongArray("Steps"));
+            row.putInt("Good",Math.min(20,row.getInt("Good")+1));
+            double effort=Math.min(8,Math.max(0,elapsed/6d-Math.sqrt(from.distSqr(dest))));
+            row.putDouble("Cost",row.getInt("Good")==1?effort:(row.getDouble("Cost")+effort)*.5);
+        } else {
+            row.putLong("Failure",now);
+            row.putInt("Tried",Math.min(5,row.getInt("Tried")+1));
+            if (row.contains("Tip")) {
+                row.putLong("Refuted",now);
+                row.remove("Tip");
+            }
+        }
+        while (rows.size()>=CAP) rows.remove(0);
+        rows.add(row);
+        map.put("Trips",rows);
+    }
+
+    // Share a route suggestion only after both parties have independently attempted
+    // this stop. Exchange an intersecting landmark, never a private chest position.
+    static boolean consult(Mob pupil,Mob other,long now) {
+        var book=map(pupil,false);
+        if (book==null || !book.contains("Trips")) return false;
+        var source=map(other,false);
+        if (source==null || !source.contains("Trips")) return false;
+        var places=pupil.getPersistentData().getCompound("AstraWalkAtlas");
+        if (!book.getString("World").equals(places.getString("World"))) return false;
+        var mine=book.getList("Trips",10);
+        var theirs=source.getList("Trips",10);
+        for (int i=mine.size()-1;i>=0;i--) {
+            var stuck=mine.getCompound(i);
+            if (!fresh(now,stuck,"Failure",1200) || fresh(now,stuck,"Tip",400)) continue;
+            for (var t:theirs) {
+                var proof=(CompoundTag)t;
+                if (proof.getInt("Good")<2 || proof.contains("Failure") || !fresh(now,proof,"At",2400)
+                        || proof.getLong("At")<=stuck.getLong("Refuted") && stuck.contains("Refuted")
+                        || proof.getLong("To")!=stuck.getLong("To")
+                        || !room(BlockPos.of(proof.getLong("From")),BlockPos.of(stuck.getLong("From")))) continue;
+                for (long p:proof.getLongArray("Steps")) for (long own:places.getLongArray("Visited")) {
+                    if (p!=own) continue;
+                    if (!pupil.hasLineOfSight(other)) return false;
+                    stuck.putLong("Tip",now);
+                    stuck.putLong("Junction",p);
+                    stuck.putUUID("Guide",other.getUUID());
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Only apply to a bound work target, not an arbitrary neighbouring room.
+    static Set<Long> guidance(Mob m,java.util.List<BlockPos> goals) {
+        var book=map(m,false);
+        if (book==null || !book.contains("Trips")) return Set.of();
+        var result=new HashSet<Long>();
+        long now=m.level().getGameTime();
+        for (var entry:book.getList("Trips",10)) {
+            var r=(CompoundTag)entry;
+            if (!fresh(now,r,"At",DAY) || !room(m.blockPosition(),BlockPos.of(r.getLong("From")))) continue;
+            var target=BlockPos.of(r.getLong("To"));
+            for (var g:goals) if (target.distManhattan(g)<=1) {
+                if (fresh(now,r,"Tip",400)) result.add(r.getLong("Junction"));
+                else if (r.getInt("Good")>0 && !r.contains("Failure"))
+                    for (var p:r.getLongArray("Steps")) result.add(p);
+                break;
+            }
+        }
+        return result;
+    }
+
+    public static double estimate(Mob m,BlockPos dest) {
+        var book=map(m,false);
+        if (book==null || !book.contains("Trips")) return 0;
+        long now=m.level().getGameTime();
+        int similar=0;
+        double sum=0;
+        var list=book.getList("Trips",10);
+        for (int i=list.size()-1;i>=0;i--) {
+            var r=list.getCompound(i);
+            if (!fresh(now,r,"At",DAY) || !room(m.blockPosition(),BlockPos.of(r.getLong("From")))) continue;
+            if (r.getLong("To")==dest.asLong()) {
+                if (fresh(now,r,"Tip",400)) return -.8;
+                if (r.contains("Failure")) return fresh(now,r,"Failure",240)?2:0;
+                return r.getDouble("Cost")-1;
+            }
+            if (r.getInt("Good")>0 && !r.contains("Failure") && room(BlockPos.of(r.getLong("To")),dest)) {
+                sum+=r.getDouble("Cost");
+                similar++;
+            }
+        }
+        // Require two different deliveries before inferring the price of a floor change.
+        return similar>=2 ? (sum/similar-1)*.4 : 0;
+    }
+
+    static String describe(Mob m) {
+        var book=map(m,false);
+        if (book==null) return "";
+        var list=book.getList("Trips",10);
+        if (list.isEmpty()) return "";
+        var r=list.getCompound(list.size()-1);
+        long now=m.level().getGameTime();
+        if (!fresh(now,r,"At",DAY)) return "";
+        String how=fresh(now,r,"Tip",400)?"同伴建议从熟悉的路口绕行，还要现场确认":
+                r.contains("Failure")?(r.contains("Refuted")?"试过同伴的建议仍然受阻，换一条路":"上次受阻，路况待复查"):
+                "亲自走通过 "+r.getInt("Good")+" 次，记住了 "+r.getLongArray("Steps").length+" 处转折";
+        return "\n通行经验　"+BlockPos.of(r.getLong("To")).toShortString()+"　"+how;
+    }
+}

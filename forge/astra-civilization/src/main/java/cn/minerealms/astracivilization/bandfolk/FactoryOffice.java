@@ -257,6 +257,12 @@ final class FactoryOffice {
         var job=CrewOrders.build(band,r.getUUID("Issuer"),worker,null,ItemStack.of(r.getCompound("Sample")),r.getInt("Target"));
         if (r.hasUUID("DeferredOrder")) {
             job.putUUID("Id",r.getUUID("DeferredOrder"));
+            // Only carry evidence across a clean deferral with the same order.
+            // The history may identify a prior ticket, but carries no live lot or freight.
+            for (var field:List.of("FactoryTrace","PlantChecks","StalledLot")) {
+                if (r.contains(field)) job.put(field,r.get(field).copy());
+                r.remove(field);
+            }
             r.remove("DeferredOrder");
         }
         job.putUUID("Rule",r.getUUID("Id"));
@@ -282,7 +288,13 @@ final class FactoryOffice {
         for (String key:List.of("Cycles","Misses","Spent","MaxDepth","ProcessMade","DeliveredMB","LiquidIn","LiquidOut"))
             if (w.job.contains(key)) r.put(key,w.job.get(key).copy());
         int failures=Math.min(4,r.getInt("Retries")+1);
-        if (w.job.hasUUID("Id")) r.putUUID("DeferredOrder",w.job.getUUID("Id"));
+        if (w.job.hasUUID("Id")) {
+            r.putUUID("DeferredOrder",w.job.getUUID("Id"));
+            for (var field:List.of("FactoryTrace","PlantChecks","StalledLot")) {
+                if (w.job.contains(field)) r.put(field,w.job.get(field).copy());
+                else r.remove(field);
+            }
+        }
         r.putInt("Retries",failures);
         r.putLong("After",w.now+(100L<<failures));
         r.putString("Note","待复查 "+w.actor.getString("LastAlert"));

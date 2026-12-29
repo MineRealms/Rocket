@@ -85,12 +85,38 @@ final class WitnessGT {
         return new ObservedLine.Form(entry.tagPrefix(),entry.material(),count);
     }
 
+    private static com.gregtechceu.gtceu.api.recipe.kind.GTRecipe recipe(ServerLevel l,SimpleTieredMachine machine,String id) {
+        var name=ResourceLocation.tryParse(id);
+        if (machine==null || name==null) return null;
+        var holder=l.getRecipeManager().byKey(name).orElse(null);
+        if (holder==null || !(holder.value() instanceof com.gregtechceu.gtceu.api.recipe.kind.GTRecipe r)
+                || r.getType()!=machine.getRecipeType() || r.getInputEUt().voltage()>machine.getOverclockVoltage()
+                || r.getInputEUt().voltage()<=0 || r.getInputEUt().getTotalEU()<=0 || r.duration<1
+                || r.inputs.size()!=1 || r.outputs.size()!=1 || !r.conditions.isEmpty()
+                || !r.tickOutputs.isEmpty() || r.tickInputs.size()!=1
+                || !r.getTickInputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP).isEmpty()) return null;
+        return r;
+    }
+
+    static boolean powered(ServerLevel l,SimpleTieredMachine machine,String id) {
+        var live=recipe(l,machine,id);
+        return live!=null && machine.getRecipeLogic().isWorkingEnabled()
+                && machine.energyContainer.getEnergyStored()>=live.getInputEUt().getTotalEU();
+    }
+
+    static List<String> producing(ServerLevel l,Band b,String key,String output) {
+        var m=machine(l,b,key);
+        var id=ResourceLocation.tryParse(output);
+        if (m==null || id==null) return List.of();
+        var target=new ItemStack(BuiltInRegistries.ITEM.get(id));
+        if (!plain(target)) return List.of();
+        return FactoryGT.formulas(l,m,target,null).stream().limit(8).map(FactoryGT.Formula::id).toList();
+    }
+
     // Recheck the live candidate independently. Never equate recipes by name.
     static ObservedLine.Pattern pattern(ServerLevel l,Band b,String key,String id) {
-        var name=ResourceLocation.tryParse(id);
-        if (name==null) return null;
-        var holder=l.getRecipeManager().byKey(name).orElse(null);
-        if (holder==null || !(holder.value() instanceof com.gregtechceu.gtceu.api.recipe.kind.GTRecipe r)) return null;
+        var r=recipe(l,machine(l,b,key),id);
+        if (r==null) return null;
         var cap=com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP;
         var out=r.getOutputContents(cap);
         if (out.size()!=1 || !(out.get(0).content instanceof net.neoforged.neoforge.common.crafting.SizedIngredient output)
@@ -101,6 +127,7 @@ final class WitnessGT {
         if (target==null) return null;
         var inputs=new HashMap<String,Integer>();
         var source=new ArrayList<ObservedLine.Form>();
+        var keys=new ArrayList<String>();
         for (var raw:r.getInputContents(cap)) {
             if (raw.chance==0) continue;
             if (!(raw.content instanceof net.neoforged.neoforge.common.crafting.SizedIngredient part) || source.size()>=7) return null;
@@ -110,11 +137,13 @@ final class WitnessGT {
             var first=form(items[0],n);
             if (first==null) return null;
             for (int i=1;i<items.length;i++) if (!first.equals(form(items[i],n))) return null;
-            inputs.merge(BuiltInRegistries.ITEM.getKey(items[0].getItem()).toString(),n,Integer::sum);
+            var itemId=BuiltInRegistries.ITEM.getKey(items[0].getItem()).toString();
+            keys.add(itemId);
+            inputs.merge(itemId,n,Integer::sum);
             source.add(first);
         }
         if (source.isEmpty() || !matches(l,b,key,id,inputs,BuiltInRegistries.ITEM.getKey(result.getItem()).toString(),units)) return null;
-        return new ObservedLine.Pattern(source,target);
+        return new ObservedLine.Pattern(source,target,keys);
     }
 
     // Ambiguous overlapping tags are matched by bounded search; no input unit
@@ -142,11 +171,23 @@ final class WitnessGT {
         var product=new ItemStack(BuiltInRegistries.ITEM.get(name));
         if (product.isEmpty()) return false;
         var parts=new ArrayList<Part>();
-        for (var recipe:FactoryGT.formulas(l,machine,product,null)) {
-            if (!recipe.id().equals(id) || recipe.product().getCount()!=n) continue;
-            for (var input:recipe.inputs()) parts.add(new Part(input.ingredient(),input.count()));
-            return fit(parts,0,new HashMap<>(debit),new int[]{128});
+        var r=recipe(l,machine,id);
+        if (r==null) return false;
+        var cap=com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP;
+        var products=r.getOutputContents(cap);
+        if (products.size()!=1 || products.get(0).chance<=0 || products.get(0).chance!=products.get(0).maxChance
+                || !(products.get(0).content instanceof net.neoforged.neoforge.common.crafting.SizedIngredient out)
+                || out.getItems().length!=1 || !ProductionLesson.same(product,out.getItems()[0]) || n!=out.count()) return false;
+        var circuit=machine.getCircuitInventory();
+        for (var raw:r.getInputContents(cap)) {
+            if (!(raw.content instanceof net.neoforged.neoforge.common.crafting.SizedIngredient part)) return false;
+            if (raw.chance==0) {
+                if (circuit==null || circuit.getSlots()==0 || !part.ingredient().test(circuit.getStackInSlot(0))) return false;
+                continue;
+            }
+            if (raw.chance!=raw.maxChance || parts.size()>=7) return false;
+            parts.add(new Part(part.ingredient(),part.count()));
         }
-        return false;
+        return fit(parts,0,new HashMap<>(debit),new int[]{128});
     }
 }

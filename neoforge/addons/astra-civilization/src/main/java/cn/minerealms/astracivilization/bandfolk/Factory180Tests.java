@@ -1,0 +1,189 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("bandfolk")
+@PrefixGameTestTemplate(false)
+public final class Factory180Tests {
+    @GameTest(template="job_yard",batch="neo_factory180_delay")
+    public static void delayNeedsSameOrderAndReceipt(GameTestHelper t) {
+        var job=new CompoundTag();
+        job.putUUID("Id",UUID.randomUUID());
+        var lot=new CompoundTag();
+        lot.putLong("At",41);
+        lot.putLong("EU",8);
+        lot.putString("Recipe","test");
+        var ticket=UUID.randomUUID();
+        var trace=new CompoundTag();
+        trace.putUUID("Order",job.getUUID("Id"));
+        job.put("FactoryTrace",trace);
+        FactoryTrace.resumed(job,lot,1);
+        FactoryTrace.armed(job,lot,ticket);
+        FactoryTrace.running(job,lot,ticket,10,0,false,false,12,"");
+        FactoryTrace.running(job,lot,ticket,30,0,false,false,12,"");
+        var restored=job.copy();
+        FactoryTrace.running(restored,lot,ticket,301,20,true,false,12,"");
+        FactoryTrace.received(restored,lot,UUID.randomUUID(),1,302);
+        var check=restored.getCompound("StalledLot");
+        t.assertTrue(!check.contains("Moved") && !check.contains("Finished") && lot.getLong("ObservedWait")==20
+                && !restored.getCompound("FactoryTrace").contains("Verified"),
+                "Gap, charged buffer or foreign ticket counted as production");
+        FactoryTrace.running(restored,lot,ticket,310,20,true,true,13,"");
+        FactoryTrace.received(restored,lot,ticket,1,320);
+        t.assertTrue(check.contains("Moved") && check.getInt("Actual")==1
+                && restored.getCompound("FactoryTrace").contains("Verified"),"Valid receipt not matched");
+        var book=new CompoundTag();
+        FactoryDelays.finish(book,"a",lot,ticket,320);
+        t.assertTrue(FactoryDelays.risk(book,"a",41,"test",320)==20 && FactoryDelays.risk(book,"b",41,"test",320)==0
+                && FactoryDelays.risk(book,"a",41,"other",320)==0 && FactoryDelays.risk(book,"a",41,"test",48320)==0,
+                "Expired or unrelated history used");
+        var source=new CompoundTag();
+        source.putString("From","仓库");
+        source.putInt("Qty",1);
+        var rows=new ListTag();
+        rows.add(source);
+        var quote=FactoryOutlook.estimate(rows,2,1,10,10,250);
+        var a=new FactoryScenario(quote,1,250,10,new int[]{2},new int[]{1});
+        var b=new FactoryScenario(quote,2,250,10,new int[]{2},new int[]{1});
+        var at=BlockPos.ZERO;
+        double fast=a.transport("A",at,rows,k->at.east(),false,at.east(2),at.east(3),0);
+        double slow=b.transport("B",at,rows,k->at.west(4),false,at.east(2),at.east(3),20);
+        t.assertTrue(fast<slow && b.describe(new int[]{2},2).contains("停等估计 40 刻"),"Route or wait ignored");
+        int[] privateView={3};
+        a.accountFor(privateView);
+        t.assertTrue(privateView[0]==1,"A sibling reused the same two items");
+        b.accountFor(privateView);
+        t.assertTrue(privateView[0]==0 && b.missing(new int[]{2})==0,"A bid mutated another branch");
+        t.succeed();
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory180_alloy",timeoutTicks=3500)
+    public static void bronzeResumesWithVerifiedReceipt(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.run(t);
+    }
+
+    private static final class Machines {
+        static void run(GameTestHelper t) {
+            var s=new Factory160Tests.Site(t,302);
+            var level=s.l;
+            var team=s.team;
+            var box=s.box;
+            var sample=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:bronze_ingot")));
+            var nugget=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:tin_nugget"));
+            var hint=FactoryAdvice.preview(level,sample,new String[]{"推演","4"});
+            var tin=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:tin_ingot")));
+            String press=FactoryAdvice.preview(level,tin,new String[]{"推演","1"});
+            t.assertTrue(press.contains("压缩机") && press.contains("×9"),"No nine-nugget upstream recipe "+press);
+            t.assertTrue(hint.contains("合金炉") && hint.contains("EU") && hint.contains("产 4") && sample.getCount()==1
+                    && !team.workOrder.contains("Job"),"Preview consumed the sample or dispatched a job "+hint);
+            var catalogue=FactoryAdvice.guide(level,java.util.List.of(
+                    new FactoryGuide.Station<>(com.gregtechceu.gtceu.data.recipe.GTRecipeTypes.COMPRESSOR_RECIPES,
+                            "press",32L,2048L,0L,ItemStack.EMPTY,java.util.Map.of()),
+                    new FactoryGuide.Station<>(com.gregtechceu.gtceu.data.recipe.GTRecipeTypes.ALLOY_SMELTER_RECIPES,
+                            "alloy",32L,0L,0L,ItemStack.EMPTY,java.util.Map.of())));
+            var survey=new CompoundTag();
+            survey.putUUID("Id",UUID.randomUUID());
+            var bits=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:copper_nugget")),27);
+            new FactoryTrace(java.util.List.of(new FactoryTrace.Stock(bits,27),
+                    new FactoryTrace.Stock(new ItemStack(nugget,9),9)),catalogue).diagnose(survey,sample,4,12,0,"");
+            var report=survey.getCompound("FactoryTrace");
+            var flags=report.getCompound("Causes");
+            t.assertTrue(flags.getBoolean("Power") && !flags.getBoolean("Need") && !flags.getBoolean("Build")
+                            && report.getString("Route").split("press",-1).length==3
+                            && hint.contains("/copper_ingot_and_tin_ingot_into_bronze"),
+                    "Stocked precursor route was missed "+report+" "+hint+" "+catalogue.options(sample).stream()
+                            .map(s0->s0.rule().id()).toList());
+            var machines=new com.gregtechceu.gtceu.api.machine.SimpleTieredMachine[3];
+            for (int i=0;i<3;i++) {
+                var pos=s.pad.east(2).south(i-1);
+                var def=i==0?com.gregtechceu.gtceu.data.machine.GTMachines.COMPRESSOR[1]
+                        :com.gregtechceu.gtceu.data.machine.GTMachines.ALLOY_SMELTER[1];
+                level.setBlockAndUpdate(pos,def.defaultBlockState());
+                var m=(com.gregtechceu.gtceu.api.machine.SimpleTieredMachine)
+                        com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level,pos);
+                String key=i==0?"机器":"机器"+(i+1);
+                CrewOrders.bind(team.workOrder,key,level,pos,Direction.UP);
+                team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
+                m.energyContainer.setEnergyStored(i==0?m.energyContainer.getEnergyCapacity():0);
+                if (i!=0) m.getRecipeLogic().setWorkingEnabled(false);
+                machines[i]=m;
+            }
+            box.setItem(0,new ItemStack(Items.COPPER_INGOT,3));
+            box.setItem(1,new ItemStack(nugget,8));
+            CrewOrders.submit(level,team,team.commander,sample,4,0,2);
+            var id=s.job().getUUID("Id");
+            int[] phase={0};
+            long[] source={24000},stopped={0};
+            UUID[] paid={null};
+            t.onEachTick(()->{
+                var j=s.job();
+                var trace=j.getCompound("FactoryTrace");
+                var causes=trace.getCompound("Causes");
+                var lot=j.getCompound("Lot");
+                if (phase[0]==0 && !trace.isEmpty()) {
+                    t.assertTrue(causes.getBoolean("Switch") && causes.getBoolean("Power") && causes.getBoolean("Need")
+                            && trace.getString("Advice").contains("×1") && box.countItem(nugget)==8 && box.countItem(Items.COPPER_INGOT)==3
+                            && lot.isEmpty(),"Missing independent causes or early withdrawal "+trace);
+                    for (int i=1;i<3;i++) machines[i].getRecipeLogic().setWorkingEnabled(true);
+                    phase[0]=1;
+                    s.reload();
+                }
+                if (phase[0]>0) for (var m:machines)
+                    if (source[0]>0) source[0]-=m.energyContainer.changeEnergy(Math.min(32,source[0]));
+                if (phase[0]==1 && causes.getBoolean("Need") && !causes.getBoolean("Power") && !causes.getBoolean("Switch")) {
+                    t.assertTrue(box.countItem(nugget)==8 && lot.isEmpty(),"Restarted without final nugget");
+                    box.setItem(1,new ItemStack(nugget,9));
+                    phase[0]=2;
+                }
+                if (phase[0]==2 && lot.contains("Recipe")) {
+                    String summary=j.getString("Alternatives");
+                    t.assertTrue("机器".equals(lot.getString("Key")) && summary.contains("备选") && summary.contains("搬运直线")
+                            && summary.contains("分工序") && id.equals(j.getUUID("Id")),"Wrong first step or lost comparison "+j);
+                    phase[0]=3;
+                }
+                if (phase[0]<3 || j.getInt("Cycles")!=1 || !j.hasUUID("Ticket")) return;
+                var machine=machines["机器2".equals(lot.getString("Key"))?1:2];
+                var logic=machine.getRecipeLogic();
+                var ticket=j.getUUID("Ticket");
+                if (phase[0]==3 && logic.getProgress()>=4) {
+                    paid[0]=ticket;
+                    logic.setWorkingEnabled(false);
+                    phase[0]=4;
+                }
+                if (phase[0]==4 && j.getCompound("StalledLot").hasUUID("Ticket")) {
+                    stopped[0]=level.getGameTime();
+                    phase[0]=5;
+                    s.reload();
+                }
+                if (phase[0]==5 && level.getGameTime()-stopped[0]>=65) {
+                    t.assertTrue(ticket.equals(paid[0]) && s.sink.isEmpty() && box.isEmpty(),"Changed paid lot while stalled "+j);
+                    logic.setWorkingEnabled(true);
+                    phase[0]=6;
+                }
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                var rec=j.getCompound("StalledLot");
+                t.assertTrue(phase[0]==6 && !j.getBoolean("Active") && id.equals(j.getUUID("Id")) && j.getInt("Cycles")==2
+                        && rec.hasUUID("Ticket") && rec.getUUID("Ticket").equals(paid[0]) && rec.getInt("Actual")==4
+                        && j.getCompound("FactoryTrace").contains("Verified") && sample.getCount()==1
+                        && box.isEmpty() && s.sink.countItem(sample.getItem())==4,"Bronze phase="+phase[0]+" "+j);
+                com.mojang.logging.LogUtils.getLogger().info("BAND180_BRONZE_OK version=neo faults=3 orders=1 cycles=2 bronze=4");
+                s.done();
+            });
+        }
+    }
+}

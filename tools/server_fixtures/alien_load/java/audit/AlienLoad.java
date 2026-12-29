@@ -205,6 +205,8 @@ public final class AlienLoad {
         monitor.start();
     }
 
+    private static long priorStart;
+
     @SubscribeEvent
     public static void measure(TickEvent.ServerTickEvent event) {
         if (!Boolean.getBoolean("astra.residentTrial") || tier==TIERS.length) return;
@@ -212,6 +214,10 @@ public final class AlienLoad {
             if (monitor==null) profile();
             part="engine";
             started=System.nanoTime();
+            int phase=event.getServer().getTickCount()%6000;
+            if (priorStart!=0 && (phase<=3 || phase>=5998))
+                LogUtils.getLogger().info("CHECKPOINT180 phase={} betweenStartsUs={}",phase,(started-priorStart)/1000);
+            priorStart=started;
             sample(event);
             return;
         }
@@ -357,6 +363,17 @@ public final class AlienLoad {
                                         || !saved.getList("Failed",10).getCompound(0).getBoolean("Path")
                                         || mob.getPersistentData().getCompound("AstraErrands").contains("TrialCare"))
                                     throw new AssertionError("Lost paused errand, cause or interruption");
+                                if (holder.contains("TrialLanding180")) {
+                                    long landing=holder.getLong("TrialLanding180");
+                                    boolean found=false;
+                                    for (var raw:holder.getCompound("AstraPassage").getList("Trips",10)) {
+                                        var trip=(net.minecraft.nbt.CompoundTag)raw;
+                                        if (trip.getLong("To")==landing && trip.contains("Failure")) found=true;
+                                    }
+                                    if (!found) throw new AssertionError("Forgot failed landing "+mob.getUUID());
+                                    NpcErrand.finish(mob,BlockPos.of(landing),"Trial180");
+                                    holder.remove("TrialLanding180");
+                                }
                                 NpcErrand.finish(mob,site,"TrialWork");
                                 errands++;
                                 recoveries++;
@@ -620,6 +637,13 @@ public final class AlienLoad {
                 NpcLifeMap.learn(mob,"trial160",true,56);
                 // A deferred job and a higher-priority interruption. No real container
                 // or transport reservation is created by the persistence fixture.
+                // A failed delivery on another floor, with a separate root cause.
+                // The destination is a fixture, never open it.
+                mob.setTarget(null);
+                BlockPos landing=mob.blockPosition().above(5);
+                NpcErrand.depart(mob,landing,"Trial180");
+                NpcErrand.fail(mob,landing,"Trial180",true);
+                holder.putLong("TrialLanding180",landing.asLong());
                 NpcErrand.depart(mob,site,"TrialWork");
                 NpcErrand.fail(mob,site,"TrialWork",true);
                 NpcErrand.depart(mob,site.above(),"TrialCare");

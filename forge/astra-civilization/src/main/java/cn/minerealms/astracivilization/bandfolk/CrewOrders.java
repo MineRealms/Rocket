@@ -126,6 +126,8 @@ final class CrewOrders {
             BandData.get(level).setDirty();
             return reply(p,"供氧优先已"+(text.endsWith("开")?"启用，告急时延后本维度新加工批次":"关闭"));
         }
+        if (words[0].equals("推演")) return reply(p,ModList.get().isLoaded("gtceu")
+                ?FactoryAdvice.preview(level,p.getMainHandItem(),words):"配方推演需要 GTCEu");
         if (words[0].equals("核实")) return reply(p,StockInquiry.request(p,band,words));
         if (text.equals("为什么")) return reply(p,WorkEvidence.explain(band,level.getGameTime()));
         if (words[0].equals("复盘") || words[0].equals("诊断")) return reply(p,FactoryReview.report(book));
@@ -368,7 +370,7 @@ final class CrewOrders {
         var target = TARGET.matcher(text);
         boolean freightOnly = text.equals("月球") || text.startsWith("你们两个把维修物资送到月球");
         if (!target.find() && !freightOnly)
-            return reply(p,"/ia crew 蓝图 查看产线建造，登记仓库、协作箱、交付箱、机器等。手持样品 /ia crew 协作 16、联产 16 32、并线 8 16、流体 1000 4、补货 16 或月球 16。另有主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
+            return reply(p,"/ia crew 蓝图 查看产线建造，登记仓库、协作箱、交付箱、机器等。手持样品 /ia crew 协作 16、联产 16 32、推演 4、并线 8 16、流体 1000 4、补货 16 或月球 16。另有主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
         int count = freightOnly ? 0 : Integer.parseInt(target.group(1));
         if (!freightOnly && (count<1 || sample.isEmpty() || count>sample.getMaxStackSize()))
             return reply(p,"主手拿目标样品，数量一组以内");

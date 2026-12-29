@@ -76,6 +76,7 @@ public final class NpcErrand {
 
     public static void depart(Mob actor,BlockPos pos,String need) {
         record(actor,pos,need,true);
+        NpcPassage.begin(actor,pos);
     }
 
     private static void record(Mob actor,BlockPos pos,String need,boolean reserve) {
@@ -117,6 +118,7 @@ public final class NpcErrand {
     public static void fail(Mob m,BlockPos pos,String need,boolean path) {
         release(m,pos);
         if (!m.level().hasChunkAt(pos)) return;
+        NpcPassage.result(m,pos,!path);
         var r=active(m,need);
         if (r==null) {
             record(m,pos,need,false);
@@ -158,6 +160,7 @@ public final class NpcErrand {
     }
 
     public static void finish(Mob m,BlockPos at,String need) {
+        NpcPassage.result(m,at,true);
         release(m,at);
         var r=active(m,need);
         if (r==null) return;

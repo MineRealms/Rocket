@@ -1,0 +1,30 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(Bandfolk.ID)
+@PrefixGameTestTemplate(false)
+public final class MotionNeo180Tests {
+    @GameTest(template="hand_meadow",batch="motion180_retry")
+    public static void repeatedSetbackTurnsIntoResolve(GameTestHelper t) {
+        Motion180Checks.persist(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion180_help")
+    public static void helpReleasesTensionWithoutClaimingSuccess(GameTestHelper t) {
+        Motion180Checks.support(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion180_lesson",timeoutTicks=140)
+    public static void relevantAdviceSettlesAfterBothTurns(GameTestHelper t) {
+        Motion180Checks.lesson(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion180_interrupt")
+    public static void dangerCancelsTheAcknowledgement(GameTestHelper t) {
+        Motion180Checks.interrupt(t);
+    }
+}

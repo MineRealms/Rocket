@@ -42,7 +42,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     private static final int BASE=(1<<15)-1, FEATURES=((1<<11)-1) | 255<<15;
     // The upper bits hold a bearing during conversation or a gesture epoch
     // during a solo gesture. Only a silent, empty slot may carry work effort.
-    static final int WORK=1<<10, STEADY=1<<11;
+    static final int WORK=1<<10, STEADY=1<<11, PERSIST=1<<12, ACKNOWLEDGE=1<<13;
     static final int TURN_TICKS=31;
     public boolean grieving() { return (cues & GRIEF)!=0; }
     public boolean grateful() { return (cues & WARMTH)!=0; }
@@ -58,6 +58,9 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 && gesture.equals("NONE") && (doubtful() || mood.equals("PRIDE"));
     }
     public boolean practiced() { return workingThrough() && (cues & STEADY)!=0; }
+    public boolean regrouping() { return doubtful() && (cues & PERSIST)!=0 && workingThrough(); }
+    public boolean acceptingSupport() { return (cues & ACKNOWLEDGE)!=0 && regrouping(); }
+    boolean wasRegrouping() { return (effort(prior)&PERSIST)!=0; }
     /** The second speaker keeps this role throughout the exchange, including their listening turn. */
     public boolean respondent() { return inConversation() && (cues&ANSWER)!=0; }
     public boolean listening() { return inConversation() && !speaking; }
@@ -105,10 +108,15 @@ public record ResidentPose(String mood, float intensity, int age, int style,
 
     // Look up just the current event and its own practice row. Neither the
     // task, the number of attempts nor the site goes to observers.
-    record Work(String mood,long at,boolean steady) {
-        int effort() { return WORK | (steady ? STEADY : 0) | (mood.equals("DOUBT") ? THINK : 0); }
-        int social() { return mood.equals("DOUBT") ? TENSE : WARMTH; }
+    record Work(String mood,long at,int effort) {
+        int social() { return mood.equals("DOUBT") ? TENSE | (effort&WARMTH) : WARMTH; }
     }
+
+    // Only the server samples these clocks. A blocked job can report the
+    // same failure on many successive ticks. Remember its first repeated
+    // attempt, without retaining the mob, a level or its practice record.
+    private record Retry(String topic,long stuck,long at) {}
+    private static final WeakHashMap<UUID,Retry> retries=new WeakHashMap<>();
 
     static Work work(PathfinderMob mob,long now,long interrupted) {
         var root=mob.getPersistentData();
@@ -127,21 +135,60 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             success=false;
             at=chapters.getCompound(event).getLong("At");
         }
-        if (at<=interrupted || at>now || now-at>=80) return null;
+        if (at>now || success && (at<=interrupted || now-at>=80)) return null;
         var row=chapters.getCompound(event);
-        if (!row.contains("At") || row.getLong("At")!=at
-                || !mob.level().dimension().location().toString().equals(row.getString("Level"))) return null;
-        var practice=data.getCompound("Practice").getCompound(row.getString("Topic"));
-        if (!practice.contains("ResultAt") || practice.getLong("ResultAt")<at || practice.getLong("ResultAt")>now
-                || !row.getString("Level").equals(practice.getString("World"))
-                || practice.getBoolean("OK")!=success) return null;
+        if (!row.contains("At") || row.getLong("At")!=at || !row.contains("Topic")) return null;
+        String topic=row.getString("Topic");
+        var practice=data.getCompound("Practice").getCompound(topic);
+        long result=practice.getLong("ResultAt");
+        if (!practice.contains("ResultAt") || result<at || result>now || practice.getBoolean("OK")!=success) return null;
+        long together=data.contains("Together") ? data.getLong("Together") : -1;
+        long lesson=data.contains("Talked") ? data.getLong("Talked") : -1;
+        boolean advice=lesson>=result && lesson>interrupted && lesson<=now && lesson-result<=1200
+                && now-lesson<2*TURN_TICKS+80 && data.getBoolean("Listener");
+        if (now-result>=80 && !advice && (together<result || together-result>1200 || now-together>=80)) return null;
+        String level=row.getString("Level");
+        if (!level.equals(practice.getString("World")) || !level.equals(mob.level().dimension().location().toString())) return null;
         boolean steady=practice.getInt("Turns")>(success?1:0) || practice.getInt("Proved")>=(success?3:2);
-        return new Work(success?"PRIDE":"DOUBT",at,steady);
+        int cues=WORK | (steady ? STEADY : 0);
+        if (success) return new Work("PRIDE",at,cues);
+        if (!practice.contains("StuckAt") || practice.getLong("StuckAt")!=at || practice.getInt("Missed")<=0) return null;
+        if (practice.getInt("Missed")>=2 && result>at) {
+            var id=mob.getUUID();
+            var prior=retries.get(id);
+            if (prior==null || prior.stuck!=at || prior.at>result || !prior.topic.equals(topic)) {
+                prior=new Retry(topic,at,result);
+                retries.put(id,prior);
+            }
+            at=prior.at;
+            cues|=PERSIST|TENSE;
+        }
+        // Support can arrive while the obstacle still exists. The work must
+        // remain doubtful until a separate, verified success is recorded.
+        long support=together>=at && together<=now && together-result<=1200 && level.equals(data.getString("GroupWorld"))
+                ? together : -1;
+        if (advice && data.hasUUID("TalkPeer") && data.contains("Tips")) {
+            // Only the pupil with this exact, still unused suggestion settles
+            // after the reply. A casual visit or a different lesson cannot do it.
+            var tip=data.getCompound("Tips").getCompound(topic);
+            if (tip.hasUUID("Who") && tip.getUUID("Who").equals(data.getUUID("TalkPeer"))
+                    && tip.contains("At") && tip.getLong("At")==lesson && level.equals(tip.getString("World"))) {
+                cues|=WARMTH;
+                if (now-lesson>=2*TURN_TICKS) support=Math.max(support,lesson+2*TURN_TICKS);
+            }
+        }
+        if (support>=at) {
+            at=support;
+            cues|=PERSIST|ACKNOWLEDGE|WARMTH;
+        }
+        if (at<=interrupted || now-at>=80) return null;
+        return new Work("DOUBT",at,cues|THINK);
     }
 
     private static int effort(int bits) {
-        return (bits & ((TALK|ANSWER)<<15 | 15<<11))==0 ? (bits>>>15)&(WORK|STEADY) : 0;
+        return (bits & ((TALK|ANSWER)<<15 | 15<<11))==0 ? (bits>>>15)&(WORK|STEADY|PERSIST|ACKNOWLEDGE) : 0;
     }
+    static int decodedCues(int bits) { return (bits>>>15)&1023 | effort(bits); }
     private static SimpleChannel channel;
     private static Function<PathfinderMob,NpcSocial> residents;
 
@@ -275,7 +322,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
 
     private static ResidentPose unpack(int bits,int age,int motion,int prior,int transition,int priorAge,NpcGaze previousGaze) {
-        int cues=(bits>>>15)&1023 | effort(bits);
+        int cues=decodedCues(bits);
         String gesture=GESTURES[(bits>>>11)&7];
         boolean spoken=(bits&(1<<14))!=0;
         boolean paired=(cues&TALK)!=0;

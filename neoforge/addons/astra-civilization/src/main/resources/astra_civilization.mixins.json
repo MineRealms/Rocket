@@ -4,6 +4,8 @@
   "package": "cn.minerealms.astracivilization.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "BandfolkPeriodicMixin",
+    "BandfolkLevelWriterMixin",
     "BandfolkCycleMixin",
     "BandfolkVillagerTypeMixin",
     "BandfolkVillagerBreedingMixin",

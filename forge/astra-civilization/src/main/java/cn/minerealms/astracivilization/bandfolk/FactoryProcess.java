@@ -74,6 +74,8 @@ final class FactoryProcess {
             if (lot.getBoolean("Sent")) {
                 var logic=p.machine.getRecipeLogic();
                 FactoryOutlook.observe(lot,p.energy,logic.getProgress(),logic.isWorkingEnabled(),logic.isWorking(),w.now);
+                FactoryTrace.running(job,lot,lot.getUUID("Ticket"),w.now,p.energy,logic.isWorkingEnabled(),logic.isWorking(),
+                        logic.getProgress(),logic.isWaiting() && logic.getWaitingReason()!=null?logic.getWaitingReason().getString():"");
                 var message=FactoryGT.report(w.level,p.at);
                 if (!message.isEmpty() && w.now-lot.getLong("Started")>40) w.pause(message+" "+p.at.toShortString());
                 else w.actor.putString("Message",p.key+" 已投料，等待实际完工");
@@ -195,6 +197,7 @@ final class FactoryProcess {
         MethodTrial.start(w,lot);
         w.job.remove("LastLesson");
         state.put("Lot",lot);
+        FactoryTrace.resumed(w.job,lot,w.now);
         w.job.putInt("MaxDepth",Math.max(w.job.getInt("MaxDepth"),lot.getInt("Depth")));
         if (!lot.getBoolean("Direct") && !lot.contains("Buy")) ProcessPlanner.inspect(w,lot.getString("Key"),lot.contains("ReserveEU")?lot.getLong("ReserveEU"):lot.getLong("EU")*20);
         w.job.putString("Plan",plan.steps());
@@ -284,6 +287,7 @@ final class FactoryProcess {
                 lot.putLong("Before",p.fluidOutput());
                 if (lot.contains("Carrier")) lot.putInt("PriorMB",FluidDelivery.output(p,FluidDelivery.outputKind(w,lot)));
                 if (!CycleReceipt.arm(p,lot)) { issue(w,state,lot,"设备正被占用"); return; }
+                FactoryTrace.armed(w.job,lot,lot.getUUID("Ticket"));
                 w.stage("联产投料");
             }
             if (amount>0) {
@@ -343,6 +347,8 @@ final class FactoryProcess {
             job.putLong("LiquidOut",job.getLong("LiquidOut")+produced);
             lot.putBoolean("Checked",true);
             if (lot.contains("Forecast")) FactoryOutlook.close(job,lot,lot.getInt("Actual"));
+            FactoryTrace.received(job,lot,lot.getUUID("Ticket"),lot.getInt("Actual"),w.now);
+            FactoryDelays.finish(w.band.workOrder,w.level.dimension().location().toString(),lot,lot.getUUID("Ticket"),w.now);
             OfficeRelief.recordOutput(w,lot);
             ShopWitness.collect(w,p,lot);
             w.stage("联产归库");

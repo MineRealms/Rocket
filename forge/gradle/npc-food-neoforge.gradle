@@ -5,8 +5,8 @@ def foodSources = tasks.register('generateNpcFood', Copy) {
     from(templates) {
         include 'NpcFood.java.template', 'NpcKitchen.java.template', 'NpcFarm.java.template', 'NpcMeals.java.template', 'NpcFoodEvents.java.template'
         include 'NpcLifeMap.java.template', 'NpcWayfinder.java.template', 'NpcDiagnosis.java.template', 'NpcRehearsal.java.template'
-        include 'NpcSupplyLesson.java.template', 'NpcErrand.java.template'
-        if (addon) include 'Errand170Tests.java.template'
+        include 'NpcSupplyLesson.java.template', 'NpcErrand.java.template', 'NpcPassage.java.template'
+        if (addon) include 'Errand170Tests.java.template', 'Insight180Tests.java.template'
         if (addon) include 'NpcFoodGameTests.java.template', 'ObservedLine.java.template', 'Life160Tests.java.template'
         filter { line -> line.replace('net.minecraftforge.event.OnDatapackSyncEvent', 'net.neoforged.neoforge.event.OnDatapackSyncEvent')
                 .replace('net.minecraftforge.eventbus.api.SubscribeEvent', 'net.neoforged.bus.api.SubscribeEvent')

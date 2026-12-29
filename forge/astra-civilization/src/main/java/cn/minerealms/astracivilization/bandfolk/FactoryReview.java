@@ -133,6 +133,7 @@ final class FactoryReview {
             if (task.contains("Reason")) text.add("最近调查  "+task.getString("Reason"));
             if (task.contains("Investigation")) text.add(task.getString("Investigation"));
             if (task.contains("PlantChecks")) text.add(FactoryScenario.report(task));
+            if (task.contains("FactoryTrace") || task.contains("StalledLot")) text.add(FactoryTrace.report(task));
             if (task.contains("Alternatives")) text.add(task.getString("Alternatives"));
             if (task.contains("SupplyChain")) text.add("最近核查 "+task.getString("SupplyChain"));
             if (task.contains("Apprentice")) text.add("现场带教 "+task.getString("Apprentice"));

@@ -69,10 +69,14 @@ public final class NpcWayfinder {
         var map=data.getCompound(KEY);
         String world=level.dimension().location().toString();
         boolean home=world.equals(map.getString("World"));
-        if (home && map.getLong("Last")==p.asLong()) return;
-        if (home && mob.getNavigation().isDone() && mob.getDeltaMovement().horizontalDistanceSqr()<1.0E-4) return;
+        boolean unchanged=home && map.getLong("Last")==p.asLong();
+        if (!data.contains("AstraPassage") && unchanged) return;
         boolean stair=level.getBlockState(p.below()).is(BlockTags.STAIRS);
         boolean threshold=level.getBlockState(p).is(BlockTags.DOORS);
+        // Last belongs to the lifetime atlas. A second trip can cross the
+        // very same stair before the next sample; it still needs its own proof.
+        NpcPassage.observe(mob,p,stair || threshold);
+        if (unchanged || home && mob.getNavigation().isDone() && mob.getDeltaMovement().horizontalDistanceSqr()<1.0E-4) return;
         if (home && !stair && !threshold) {
             var last=BlockPos.of(map.getLong("Last"));
             if (last.getY()==p.getY() && last.distSqr(p)<64) return;
@@ -180,6 +184,7 @@ public final class NpcWayfinder {
         if (level.dimension().location().toString().equals(map.getString("World")))
             for (long v:map.getLongArray("Visited")) if (known.size()<MAX_POINTS) known.add(v);
 
+        var proven=NpcPassage.guidance(mob,options);
         var queue=new PriorityQueue<Step>(Comparator.comparingDouble(Step::score).thenComparingInt(Step::depth));
         var best=new HashMap<BlockPos,Double>();
         var tested=new HashMap<BlockPos,Site>();
@@ -208,7 +213,7 @@ public final class NpcWayfinder {
                 if (!tested.containsKey(q)) tested.put(q,check(mob,level,q,allowed));
                 var next=tested.get(q);
                 if (next==null || !edge.test(p,q) || !crossing(level,mob,step.site,next)) continue;
-                double cost=step.cost+(known.contains(q.asLong())?.92:1.05)+Math.abs(next.height-step.site.height)*.35;
+                double cost=step.cost+(proven.contains(q.asLong())?.92:known.contains(q.asLong())?1.0:1.05)+Math.abs(next.height-step.site.height)*.35;
                 if (cost>=best.getOrDefault(q,Double.POSITIVE_INFINITY)) break;
                 double guidance=estimate(q,options,tolerance);
                 best.put(q,cost);

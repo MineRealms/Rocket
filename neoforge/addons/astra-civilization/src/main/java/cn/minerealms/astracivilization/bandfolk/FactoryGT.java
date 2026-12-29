@@ -74,15 +74,19 @@ public final class FactoryGT {
         return recipes;
     }
 
+    static List<GTRecipe> candidates(ServerLevel l,GTRecipeType type,ItemStack target) {
+        var manager=l.getRecipeManager();
+        return INDEX.computeIfAbsent(manager,k->new IdentityHashMap<>())
+                .computeIfAbsent(type,key->index(manager,key)).getOrDefault(target.getItem(),List.of());
+    }
+
     static List<Formula> formulas(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons) {
         return production(l,m,target,reasons).stream().filter(f->f.liquid()==null).toList();
     }
 
     // Solid-only teaching must not infer a wet method from the visible item slots.
     static List<Formula> production(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons) {
-        var manager=l.getRecipeManager();
-        var recipes=INDEX.computeIfAbsent(manager,k->new IdentityHashMap<>())
-                .computeIfAbsent(m.getRecipeType(),type->index(manager,type)).getOrDefault(target.getItem(),List.of());
+        var recipes=candidates(l,m.getRecipeType(),target);
         var circuit=m.getCircuitInventory();
         var setting=circuit==null || circuit.getSlots()==0?ItemStack.EMPTY:circuit.getStackInSlot(0);
         var result=new ArrayList<Formula>();

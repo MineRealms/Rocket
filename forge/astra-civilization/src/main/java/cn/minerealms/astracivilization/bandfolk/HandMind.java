@@ -144,7 +144,7 @@ final class HandMind {
     }
 
     void idle(ServerLevel level) {
-        if (self.tickCount < 80 || (self.tickCount + self.getId()) % 40 != 0 || !self.atLeisure(level)) return;
+        if (self.tickCount < 80 || !cn.minerealms.astracivilization.storage.NpcLifeMap.visitDue(self,40) || !self.atLeisure(level)) return;
         social.life.duty(self.cityGuardPost() != null || self.profession() == BandData.Profession.WARDEN);
         social.idle(level, HandEntity.class,
                 peer -> sameCommunity(peer) && peer.atLeisure(level) ? peer.mind.social : null);

@@ -240,10 +240,11 @@ public final class NpcLifeMap {
                 || !mentor.isAlive() || !pupil.isAlive() || mentor.isSleeping() || pupil.isSleeping()
                 || pupil.getTarget()!=null || mentor.getTarget()!=null || pupil.distanceToSqr(mentor)>16) return false;
         var source=book(mentor,false);
-        if (source==null || !source.contains("Latest")) return false;
         long now=level.getGameTime();
         int relation=trust(pupil,mentor.getUUID());
         if (relation<0) return false;
+        if (NpcPassage.consult(pupil,mentor,now)) return true;
+        if (source==null || !source.contains("Latest")) return false;
         var d=book(pupil,true);
         var practiced=source.getCompound("Practice");
         var learned=d.getCompound("Practice");
@@ -313,6 +314,17 @@ public final class NpcLifeMap {
         learn(helper,"AID",true,ticks);
     }
 
+    /** Keep optional visits off the default checkpoint tick. Offset only the
+     * actors due then, distributing them over the next eight ticks. Never delay
+     * work, injury, rescue, security or a transaction in progress. */
+    public static boolean visitDue(Mob m,int interval) {
+        int phase=Math.floorMod(m.tickCount+m.getId(),interval);
+        if (phase>8 || !(m.level() instanceof ServerLevel server)) return false;
+        int now=Math.floorMod(server.getServer().getTickCount(),6000);
+        if (phase==0) return now!=0;
+        return phase==now && phase==1+Math.floorMod(m.getUUID().hashCode(),8);
+    }
+
     public static void tick(Mob mob) {
         if (!(mob.level() instanceof ServerLevel level) || mob.isNoAi() || !mob.isAlive() || mob.isSleeping()) return;
         if (mob.getLastHurtByMob()!=null && mob.tickCount-mob.getLastHurtByMobTimestamp()<40) {
@@ -343,7 +355,7 @@ public final class NpcLifeMap {
 
     static String describe(Mob actor,boolean includeRescue) {
         var d=book(actor,false);
-        if (d==null) return NpcErrand.explain(actor);
+        if (d==null) return NpcErrand.explain(actor)+NpcPassage.describe(actor);
         String event=d.getString("Important");
         var chapter=d.getCompound("Chapters").getCompound(event);
         StringBuilder s=new StringBuilder();
@@ -363,6 +375,6 @@ public final class NpcLifeMap {
                     .append(tip.getInt("Mean")).append(" 刻");
             break;
         }
-        return s.toString()+NpcErrand.explain(actor);
+        return s.toString()+NpcErrand.explain(actor)+NpcPassage.describe(actor);
     }
 }

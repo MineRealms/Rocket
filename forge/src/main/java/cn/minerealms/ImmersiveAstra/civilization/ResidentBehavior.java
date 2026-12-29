@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
 import cn.minerealms.ImmersiveAstra.storage.NpcSupplyLesson;
 import cn.minerealms.ImmersiveAstra.storage.NpcErrand;
+import cn.minerealms.ImmersiveAstra.storage.NpcPassage;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.diplomacy.Envoys;
 import cn.minerealms.ImmersiveAstra.frontier.raid.StarRaider;
@@ -727,7 +728,7 @@ public final class ResidentBehavior {
         var mind = of(mob);
         if (mind == null && !(mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)) return;
         if ((mob.tickCount + mob.getId()) % 20 == 0) NpcLifeMap.tick(mob);
-        if (mob.tickCount >= 80 && (mob.tickCount + mob.getId()) % 40 == 0 && available(mob, mind)) {
+        if (mob.tickCount >= 80 && NpcLifeMap.visitDue(mob,40) && available(mob, mind)) {
             var memory = social(mob);
             if (memory != null) memory.idle(level, PathfinderMob.class, peer -> companion(mob, peer, true));
         }
@@ -949,7 +950,7 @@ public final class ResidentBehavior {
                         int i = care.medicine(candidate);
                         return i >= 0 && inventory().canAddItem(candidate.getItem(i).copyWithCount(1)) ? i : -1;
                     }, point -> learning.storeCost(point) + .23 * NpcStoragePath.delay(level, mob, point)
-                            + NpcSpatial.floorCost(mob.position(), point) + NpcSupplyLesson.rank(mob,point,true) + NpcErrand.cost(mob,point,purpose));
+                            + NpcSpatial.floorCost(mob.position(), point) + NpcPassage.estimate(mob,point) + NpcSupplyLesson.rank(mob,point,true) + NpcErrand.cost(mob,point,purpose));
             int attempts = 0;
             for (var at : choices) {
                 if (!reaches(level, at)) {
@@ -998,7 +999,7 @@ public final class ResidentBehavior {
                 int delay=NpcStoragePath.delay(level,mob,point);
                 double stairs = NpcSpatial.floorCost(mob.position(), point);
                 ranked.add(new Stop(point,learning.storeCost(point)+.23*delay+stairs
-                        + NpcSupplyLesson.rank(mob,point,patient!=null || needsCare()) + intention(point,carried)));
+                        + NpcPassage.estimate(mob,point) + NpcSupplyLesson.rank(mob,point,patient!=null || needsCare()) + intention(point,carried)));
             }
             ranked.sort(Comparator.comparingDouble(Stop::cost));
             for (var candidate:ranked) {

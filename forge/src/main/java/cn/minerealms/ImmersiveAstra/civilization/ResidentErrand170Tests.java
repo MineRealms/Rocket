@@ -63,6 +63,19 @@ public final class ResidentErrand170Tests {
         p.containerMenu=p.inventoryMenu;
     }
 
+    private static void transferLeg(FakePlayer p,Container box,boolean deposit,int slot,int amount) {
+        var menu=ChestMenu.threeRows(42,p.getInventory(),box);
+        p.containerMenu=menu;
+        MinecraftForge.EVENT_BUS.post(new PlayerContainerEvent.Open(p,menu));
+        if (deposit) {
+            var delivered=p.getInventory().removeItem(slot,amount);
+            if (box.getItem(slot).isEmpty()) box.setItem(slot,delivered);
+            else box.getItem(slot).grow(delivered.getCount());
+        } else p.getInventory().setItem(slot,box.removeItem(slot,amount));
+        MinecraftForge.EVENT_BUS.post(new PlayerContainerEvent.Close(p,menu));
+        p.containerMenu=p.inventoryMenu;
+    }
+
     private static void verify(GameTestHelper t,BlockPos site) {
         var l=t.getLevel();
         var p=new FakePlayer(l,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"Steward"));
@@ -100,10 +113,23 @@ public final class ResidentErrand170Tests {
                         "Inapplicable category "+id);
                 t.assertTrue(other.countItem(Items.BIRCH_LOG)==3 && barrel.isEmpty() && p.getInventory().getItem(1).isEmpty(),
                         "Observation changed the transfer");
+                barrel.setItem(2,new ItemStack(Items.ACACIA_LOG,3));
+                barrel.setItem(3,new ItemStack(Items.JUNGLE_LOG,2));
+                transferLeg(p,barrel,false,2,3);
+                transferLeg(p,barrel,false,3,2);
+                transferLeg(p,other,true,2,1);
+                var acacia=new ItemStack(Items.ACACIA_LOG);
+                t.assertTrue(NpcSupplyLesson.destination(m,dest,acacia,actor)==-2,"Short load taken as proof "+id);
+                transferLeg(p,other,true,3,2);
+                transferLeg(p,other,true,2,2);
+                t.assertTrue(NpcSupplyLesson.destination(m,dest,acacia,actor)==-5
+                        && NpcSupplyLesson.destination(m,dest,new ItemStack(Items.JUNGLE_LOG),actor)==-5
+                        && other.countItem(Items.ACACIA_LOG)==3 && other.countItem(Items.JUNGLE_LOG)==2
+                        && barrel.isEmpty(),"Lost an interleaved load "+id);
                 total++;
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
-        System.out.println("RESIDENT170_TRANSFER count="+total+" witnessed=2 gapRejected=true related=true");
+        System.out.println("RESIDENT180_INTERLEAVED split=true count="+total+" witnessed=2 gapRejected=true related=true");
     }
 }

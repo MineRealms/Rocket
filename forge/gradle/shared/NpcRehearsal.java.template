@@ -11,7 +11,7 @@ import net.minecraft.nbt.ListTag;
  * borrowed inputs and unrelated "successful" steps padded onto a recording.
  */
 public final class NpcRehearsal {
-    public static final int LIMIT=32;
+    public static final int LIMIT=64;
     private final Map<String,Integer> stock=new LinkedHashMap<>();
     private final Set<String> products=new HashSet<>();
     private final ListTag operations=new ListTag();
@@ -24,7 +24,35 @@ public final class NpcRehearsal {
     public boolean taken() { return trips>0; }
     public int trips() { return trips; }
     public boolean tracks(String key) { return stock.containsKey(key) || products.contains(key); }
-    public Map<String,Integer> left() { return Map.copyOf(stock); }
+    public Map<String,Integer> left() {
+        var visible=new LinkedHashMap<>(stock);
+        visible.values().removeIf(n->n==0);
+        return Collections.unmodifiableMap(visible);
+    }
+
+    // A repeated action has a material guard, never a timer or an unconditional loop.
+    public int remainingRuns() {
+        if (size()==0 || size()>=LIMIT || !problem.isEmpty()) return 0;
+        int runs=LIMIT-size();
+        var input=operations.getCompound(size()-1).getCompound("Debit");
+        for (var key:input.getAllKeys()) runs=Math.min(runs,stock.getOrDefault(key,0)/input.getInt(key));
+        return runs;
+    }
+
+    public static boolean sameBatch(CompoundTag a,CompoundTag b) {
+        return a.getString("Key").equals(b.getString("Key")) && a.getString("Recipe").equals(b.getString("Recipe"))
+                && a.getCompound("Debit").equals(b.getCompound("Debit"))
+                && a.getString("Made").equals(b.getString("Made")) && a.getInt("Amount")==b.getInt("Amount");
+    }
+
+    private static int longestRun(ListTag steps) {
+        int longest=0,run=0;
+        for (int i=0;i<steps.size();i++) {
+            run=i>0 && sameBatch(steps.getCompound(i-1),steps.getCompound(i))?run+1:1;
+            longest=Math.max(run,longest);
+        }
+        return longest;
+    }
 
     private boolean reject(String reason) { problem=reason; return false; }
 
@@ -36,7 +64,6 @@ public final class NpcRehearsal {
     }
 
     public boolean take(Map<String,Integer> debit) {
-
         if (!problem.isEmpty() || trips>=LIMIT || !sane(debit)) return reject("取料记录不完整");
         for (var part:debit.entrySet()) {
             String key=part.getKey();
@@ -63,12 +90,24 @@ public final class NpcRehearsal {
     }
 
     public boolean append(String station,String recipe,Map<String,Integer> inputs,String product,int quantity) {
+        return append(station,recipe,inputs,product,quantity,0);
+    }
+
+    public boolean append(String station,String recipe,Map<String,Integer> inputs,String product,int quantity,long elapsed) {
         if (!problem.isEmpty() || !taken() || size()>=LIMIT || station.isBlank() || station.length()>64 || recipe.isBlank()
                 || recipe.length()>256 || !sane(inputs) || !sane(Map.of(product,quantity))) return reject("工序过多或账目不全");
         if (inputs.containsKey(product) || returned.contains(product) || stock.containsKey(product) && !products.contains(product))
             return reject("原料与成品混存，无法核实来源");
         for (var part:inputs.entrySet())
             if (stock.getOrDefault(part.getKey(),0)<part.getValue()) return reject("缺少已见证的投入 "+part.getKey());
+        if (products.contains(product)) {
+            var parents=new HashSet<>(inputs.keySet());
+            for (int i=size()-1;i>=0;i--) {
+                var prior=operations.getCompound(i);
+                if (parents.contains(prior.getString("Made"))) parents.addAll(prior.getCompound("Debit").getAllKeys());
+            }
+            if (parents.contains(product)) return reject("这批把中间料又绕回了前一道产物");
+        }
         if (stock.getOrDefault(product,0)>1_000_000-quantity) return reject("超出单次示范数量");
         var step=new CompoundTag();
         var feed=new CompoundTag();
@@ -81,6 +120,7 @@ public final class NpcRehearsal {
         step.put("Debit",feed);
         step.putString("Made",product);
         step.putInt("Amount",quantity);
+        if (elapsed>0) step.putLong("Ticks",elapsed);
         if (parents(operations,step)>0) step.putBoolean("Linked",true);
         step.putBoolean("Joined",inputs.size()>1);
         operations.add(step);
@@ -131,6 +171,7 @@ public final class NpcRehearsal {
         }
         var proof=new CompoundTag();
         proof.put("Operations",kept);
+        proof.putInt("LongestRun",longestRun(kept));
         proof.put("Sources",sources);
         proof.putInt("Trips",trips);
         proof.putInt("Excluded",size()-kept.size());
@@ -143,7 +184,8 @@ public final class NpcRehearsal {
     // without a Sources field. Replaying inventory here never touches the world.
     public static boolean balanced(CompoundTag proof) {
         var trace=proof.getList("Operations",10);
-        if (trace.isEmpty() || trace.size()>LIMIT) return false;
+        if (trace.isEmpty() || trace.size()>LIMIT
+                || proof.contains("LongestRun") && proof.getInt("LongestRun")!=longestRun(trace)) return false;
         var demand=new HashMap<String,Integer>();
         String target=proof.getString("Target");
         int count=proof.getInt("Count");

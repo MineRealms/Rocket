@@ -95,32 +95,14 @@ public final class NpcSupplyLesson {
         for (UUID id:event.witnesses()) {
             if (!(l.getEntity(id) instanceof PathfinderMob m) || !resident.test(m) || !visible(m,p,at)) continue;
             var data=m.getPersistentData();
-            var transfer=data.getCompound(TRANSIT);
-            boolean same=transfer.hasUUID("Who") && p.getUUID().equals(transfer.getUUID("Who"));
             String itemId=BuiltInRegistries.ITEM.getKey(first).toString();
+            carry(m,p,event,at,first,delta,bag.getOrDefault(first,0),now);
             if (delta<0) {
-                var seen=new CompoundTag();
-                seen.putUUID("Who",p.getUUID());
-                seen.putLong("From",at.asLong());
-                seen.putString("World",world);
-                seen.putLong("At",now);
-                seen.putString("Item",itemId);
-                seen.putInt("Qty",-delta);
-                seen.putInt("Total",bag.getOrDefault(first,0));
-                data.put(TRANSIT,seen);
                 NpcErrand.revise(m,at,false,NpcErrand.STORE);
                 var note=memory(m,at);
                 if (note!=null && itemId.equals(note.getString("What")) && after.getOrDefault(first,0)==0)
                     NpcRehearsal.trial(note,"Supply",now,false);
                 continue;
-            }
-            if (same) {
-                long age=now-transfer.getLong("At");
-                if (age>=0 && age<=600 && transfer.getString("World").equals(world)
-                        && at.asLong()!=transfer.getLong("From") && transfer.getString("Item").equals(itemId)
-                        && delta==transfer.getInt("Qty") && transfer.getInt("Total")==event.carried().getOrDefault(first,0))
-                    observeTransfer(m,transfer,at,first,now);
-                data.remove(TRANSIT);
             }
             NpcErrand.revise(m,at,false,NpcErrand.FETCH);
             if (first instanceof PotionItem || edible.test(first.getDefaultInstance()))
@@ -138,6 +120,57 @@ public final class NpcSupplyLesson {
             notes.add(note);
             m.getPersistentData().put(KEY,notes);
         }
+    }
+
+    // Up to six interleaved kinds of cargo. Inventory deltas must balance on every
+    // leg, including split deliveries. A partial or ambiguous trail is not a lesson.
+    private static void carry(Mob m,ServerPlayer p,Watch event,BlockPos at,Item item,int delta,int held,long now) {
+        var data=m.getPersistentData();
+        var legs=data.getList("AstraObservedLoads",10);
+        var id=BuiltInRegistries.ITEM.getKey(item).toString();
+        var who=p.getUUID();
+        String world=event.world();
+        int prior=event.carried().getOrDefault(item,0);
+        CompoundTag leg=null;
+        for (int i=legs.size()-1;i>=0;i--) {
+            var r=legs.getCompound(i);
+            long age=now-r.getLong("At");
+            if (age<0 || age>600 || !world.equals(r.getString("World")) || !r.hasUUID("Who")) {
+                legs.remove(i);
+                continue;
+            }
+            if (who.equals(r.getUUID("Who")) && id.equals(r.getString("Item"))) {
+                legs.remove(i);
+                if (r.getInt("Total")==prior) leg=r;
+            }
+        }
+        data.remove(TRANSIT); // Pre-upgrade single-leg observation, not yet a confirmed delivery.
+        if (delta<0) {
+            if (leg!=null && (leg.getLong("From")!=at.asLong() || leg.contains("To"))) leg=null;
+            if (leg==null) {
+                leg=new CompoundTag();
+                leg.putUUID("Who",who);
+                leg.putLong("From",at.asLong());
+                leg.putString("World",world);
+                leg.putLong("At",now);
+                leg.putString("Item",id);
+            }
+            leg.putInt("Qty",leg.getInt("Qty")-delta);
+        } else {
+            if (leg==null || leg.getLong("From")==at.asLong()
+                    || leg.contains("To") && leg.getLong("To")!=at.asLong()) return;
+            int given=leg.getInt("Given")+delta;
+            if (given>=leg.getInt("Qty")) {
+                if (given==leg.getInt("Qty")) observeTransfer(m,leg,at,item,now);
+                return;
+            }
+            leg.putLong("To",at.asLong());
+            leg.putInt("Given",given);
+        }
+        leg.putInt("Total",held);
+        while (legs.size()>=6) legs.remove(0);
+        legs.add(leg);
+        data.put("AstraObservedLoads",legs);
     }
 
     private static boolean plain(ItemStack stack) {
@@ -179,21 +212,26 @@ public final class NpcSupplyLesson {
         String key=BuiltInRegistries.ITEM.getKey(item.getItem()).toString();
         String kind=family(item);
         String world=m.level().dimension().location().toString();
+        UUID teacher=null;
         String related=null;
-        boolean pattern=false;
+        boolean pattern=false, conflict=false;
         var list=data.getList(DEST,10);
         for (int i=list.size()-1;i>=0;i--) {
             var r=list.getCompound(i);
             long age=m.level().getGameTime()-r.getLong("At");
-            if (age<0 || age>24000 || !world.equals(r.getString("World"))
-                    || owner!=null && (!r.hasUUID("Who") || !r.getUUID("Who").equals(owner))) continue;
+            if (age<0 || age>24000 || !world.equals(r.getString("World")) || !r.hasUUID("Who")) continue;
+            var who=r.getUUID("Who");
+            if (owner!=null && !who.equals(owner)) continue;
             boolean here=r.getLong("To")==at.asLong();
             if (key.equals(r.getString("Item"))) return here?-5:r.getLong("From")==at.asLong()?3:0;
-            if (!here || kind.isEmpty() || !kind.equals(r.getString("Family"))) continue;
+            if (kind.isEmpty() || !kind.equals(r.getString("Family"))) continue;
+            if (teacher==null) teacher=who;
+            if (!teacher.equals(who)) continue;
+            if (!here) { conflict=true; continue; }
             if (related!=null && !related.equals(r.getString("Item"))) pattern=true;
             related=r.getString("Item");
         }
-        return pattern?-2:0;
+        return pattern && !conflict?-2:0;
     }
 
     public static List<BlockPos> storageOrder(Mob m,Collection<BlockPos> sites,ItemStack item,UUID owner) {

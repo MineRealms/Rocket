@@ -29,7 +29,7 @@ final class CrewOrders {
         SITES=List.copyOf(list);
     }
     static final String BAG="BandfolkIndustrial";
-    private static final String HELP="对准受雇伙计登记 主办 或 协办。对准容器登记 仓库、原料箱、交付箱、成品仓，对准机器输入面登记 机器 至 机器8。手持样品 联产 16 32 或 常备 格雷 8 16。另有 保留 仓库 1、进度、复盘、教学、巡检、暂停、继续、撤单";
+    private static final String HELP="对准受雇伙计登记 主办 或 协办。对准容器登记 仓库、原料箱、交付箱、成品仓，对准机器输入面登记 机器 至 机器8。手持样品 联产 16 32 或 常备 格雷 8 16。另有 保留 仓库 1、推演 4、进度、复盘、教学、巡检、暂停、继续、撤单";
     private CrewOrders() {}
 
     static boolean gt() { return ModList.get().isLoaded("gtceu"); }
@@ -108,6 +108,7 @@ final class CrewOrders {
         var l=p.serverLevel();
         String key=words[0];
         if (key.equals("进度") || key.equals("复盘") || key.equals("诊断")) return report(team);
+        if (key.equals("推演")) return gt()?FactoryAdvice.preview(l,p.getMainHandItem(),words):"配方推演需要 GTCEu";
         if (key.equals("教学")) return FieldTeaching.command(p,team,words);
         if (key.equals("巡检")) return gt()?MachineWatch.command(p,team,words):"巡检需要 GTCEu";
         if (key.equals("暂停") || key.equals("继续") || key.equals("撤单")) {
@@ -255,7 +256,8 @@ final class CrewOrders {
                 +" 批次 "+j.getInt("Cycles")+"/"+j.getInt("Limit")+" 交接 "+j.getInt("Shifts")
                 +"\n"+j.getString("Reason")+"\n"+j.getString("Plan")+"\n"+j.getString("BatchEvidence")
                 +(j.contains("Alternatives")?"\n"+j.getString("Alternatives"):"")
-                +(j.contains("PlantChecks")?"\n"+FactoryScenario.report(j):"");
+                +(j.contains("PlantChecks")?"\n"+FactoryScenario.report(j):"")
+                +(j.contains("FactoryTrace") || j.contains("StalledLot")?"\n"+FactoryTrace.report(j):"");
     }
 
     static boolean tick(ServerLevel l,HandEntity hand,BandData.Band team) {
