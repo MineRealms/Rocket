@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.hv;
 
+import cn.minerealms.ImmersiveAstra.cargo.CargoMenu;
 import cn.minerealms.ImmersiveAstra.freight.FreightData;
 import cn.minerealms.ImmersiveAstra.freight.VehicleCargoHold;
 
@@ -896,7 +897,7 @@ public final class HvRocketEntity extends Entity {
             if(docking<3&&(missionPurpose.returnsAutomatically() || missionPurpose == HvMissionPurpose.CREW)){
                 dockingSeconds+=dt;
                 if(dockingSeconds>=120){
-                    if(missionPurpose.logistics())StationLogistics.get(server.getServer()).abort(this,"Docking timeout; cargo returning");
+                    if(missionPurpose.logistics())StationLogistics.get(server.getServer()).abort(this,"ia.ui.station.timeout");
                     returnAutomatically(server,s);return false;
                 }
             }
@@ -1199,7 +1200,7 @@ public final class HvRocketEntity extends Entity {
         };
         net.minecraft.world.Container luggageInventory = container;
         player.openMenu(new net.minecraft.world.SimpleMenuProvider((id, inv, viewer) ->
-                new net.minecraft.world.inventory.ChestMenu(net.minecraft.world.inventory.MenuType.GENERIC_9x3, id, inv, container, 3) {
+                new CargoMenu(id, inv, container) {
                     {
                         for (int index = 0; index < 27; index++) {
                             var original = slots.get(index);

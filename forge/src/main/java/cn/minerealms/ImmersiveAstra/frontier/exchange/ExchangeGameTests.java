@@ -305,14 +305,14 @@ public final class ExchangeGameTests {
         var rules = cells.stream().map(level::getBlockEntity)
                 .filter(net.minecraft.world.level.block.entity.SignBlockEntity.class::isInstance)
                 .map(net.minecraft.world.level.block.entity.SignBlockEntity.class::cast)
-                .filter(sign -> "安全须知".equals(sign.getFrontText().getMessage(0, false).getString()))
+                .filter(sign -> ExchangeNotices.matches(sign.getFrontText().getMessage(0, false), "safety", 0))
                 .findFirst().orElseThrow();
-        t.assertTrue("射箭开枪即通缉".equals(rules.getFrontText().getMessage(2, false).getString()), "New firing notice missing");
+        t.assertTrue(ExchangeNotices.matches(rules.getFrontText().getMessage(2, false), "safety", 2), "New firing notice missing");
         rules.setText(rules.getFrontText().setMessage(2, net.minecraft.network.chat.Component.literal("双手都检查")), true);
         var signChunk = level.getChunkAt(rules.getBlockPos());
         ExchangeLaw.loadBooths(new net.minecraftforge.event.level.ChunkEvent.Load(signChunk, false));
         ExchangeSite.index(level).finishBooths(level);
-        t.assertTrue("射箭开枪即通缉".equals(rules.getFrontText().getMessage(2, false).getString()), "Old firing notice not upgraded");
+        t.assertTrue(ExchangeNotices.matches(rules.getFrontText().getMessage(2, false), "safety", 2), "Old firing notice not upgraded");
         var oldFixture = site.center.offset(-11, 1, -10);
         var chunk = level.getChunkAt(oldFixture);
         var original = level.getBlockState(oldFixture);

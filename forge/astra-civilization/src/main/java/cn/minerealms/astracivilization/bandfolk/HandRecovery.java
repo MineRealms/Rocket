@@ -92,8 +92,8 @@ final class HandRecovery {
             work.actor.putString("Meal",message);
             BandData.get(level).setDirty();
             var player=level.getServer().getPlayerList().getPlayer(work.job.getUUID("Issuer"));
-            if (player!=null) player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                    hand.getName().getString()+"  "+message+"  "+hand.blockPosition().toShortString()));
+            if (player!=null) player.sendSystemMessage(hand.getName().copy().append("  ")
+                    .append(CrewText.text(message)).append("  "+hand.blockPosition().toShortString()));
         }
     }
 

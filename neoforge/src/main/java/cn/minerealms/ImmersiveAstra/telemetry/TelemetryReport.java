@@ -71,7 +71,8 @@ record TelemetryReport(List<Row> rows) {
             for (var ship : rockets) {
                 var flight = ship.telemetry();
                 if (flight == null) continue;
-                rows.add(new Row("flight", ship.missionId(), message("rocket", ship.getName(), flight.phase().toString()),List.of(
+                rows.add(new Row("flight", ship.missionId(), message("rocket", ship.getName(), Component.translatable(
+                        "immersiveastra.lunar.flight.phase." + flight.phase().name().toLowerCase(java.util.Locale.ROOT))),List.of(
                         message("flight", Math.round(flight.elapsed()), Math.round(flight.altitude())),
                         message("velocity", Math.round(flight.radialSpeed()), Math.round(flight.tangentSpeed())),
                         message("fuel", Math.round(flight.propellant1()), Math.round(flight.propellant2())),

@@ -42,9 +42,8 @@ def build():
                          "nbt": (10, {"id": (8, NS + kind), "PersistenceRequired": (1, 1),
                                       "Tags": (9, (8, ["astra_exchange_staff"]))})})
 
-    def sign(x, y, z, lines, rot=8):
-        messages = [json.dumps({"text": text, "bold": i == 0}, ensure_ascii=False) for i, text in enumerate(lines)]
-        assert len(messages) == 4
+    def sign(x, y, z, notice, rot=8):
+        messages = [json.dumps({"translate": f"ia.outreach.sign.{notice}.{i}", "bold": i == 0}) for i in range(4)]
         text = (10, {"messages": (9, (8, messages)), "color": (8, "black")})
         put(x, y, z, "birch_sign", {"id": (8, "minecraft:sign"), "is_waxed": (1, 1),
                                     "front_text": text, "back_text": text}, rotation=rot, waterlogged="false")
@@ -116,12 +115,9 @@ def build():
             for y in list(range(8, 14)) + list(range(15, 21)):
                 put(x, y, z, gold if y in (12, 19) else light if y in (9, 16) else "quartz_pillar")
 
-    for x, lines in [(8, ["星际交易所", "禁止抢劫", "违规全场通缉", "持续四十分钟"]),
-                     (11, ["安全须知", "持械三秒报警", "射箭开枪即通缉", "禁止攻击员工"]),
-                     (21, ["严禁施工", "禁止破坏放置", "禁架枪禁倒桶", "禁止饮用药水"]),
-                     (24, ["开箱或开电梯", "全场通缉四十分钟", "守卫分层执勤", "通缉期间禁售"])]:
+    for x, notice in [(8, "entry"), (11, "safety"), (21, "building"), (24, "alert")]:
         put(x, 8, 0, trim)
-        sign(x, 9, 0, lines)
+        sign(x, 9, 0, notice)
 
     # Private booths, two independent stairs, counters and the elevated reception desk.
     for flip in (False, True):
@@ -151,8 +147,8 @@ def build():
             for x in range(5, 9):
                 put(side(x), 15, z, NS + "exchange_lottery" if x == 7 else "polished_blackstone")
             put(side(6), 16, z, light)
-        sign(side(7), 16, 6, ["每抽八绿宝石", "55% 零返还", "30% 返四颗", "13% 返二十四"])
-        sign(side(7), 16, 11, ["大奖概率 2%", "返一百二十八", "盈亏自负", "禁用诅咒币"])
+        sign(side(7), 16, 6, "draw")
+        sign(side(7), 16, 11, "prize")
         for z in (12, 17):
             for x in range(10, 14):
                 put(side(x), 8, z, "dark_prismarine")
@@ -182,16 +178,19 @@ def build():
             for z in range(23, 28):
                 put(x, y, z, gold if max(abs(x - 16), abs(z - 25)) == 2 else trim)
         put(16, y, 25, NS + "exchange_lift")
-    sign(14, 15, 25, ["金库专梯", "手持本所钥匙", "原地等三十秒", "启动全场通缉"])
-    sign(14, 2, 25, ["返回二层", "无需钥匙", "原地等三十秒", "启动全场通缉"])
+    sign(14, 15, 25, "down")
+    sign(14, 2, 25, "up")
     for x in range(14, 19):
         for z in range(9, 14):
             put(x, 2, z, "emerald_block" if x in (14, 18) or z in (9, 13) else trim)
     put(16, 3, 11, NS + "exchange_vault")
-    sign(14, 3, 13, ["金库重地", "开箱全场通缉", "绿宝石被诅咒", "死亡时会消失"])
+    sign(14, 3, 13, "vault")
     root = {"DataVersion": (3, 3465), "size": (9, (3, [33, 25, 33])), "palette": (9, (10, palette)),
             "blocks": (9, (10, list(blocks.values()))), "entities": (9, (10, entities))}
-    (DATA / "structures" / (NAME + ".nbt")).write_bytes(gzip.compress(bytes([10, 0, 0]) + encode(10, root), mtime=0))
+    structure = gzip.compress(bytes([10, 0, 0]) + encode(10, root), mtime=0)
+    (DATA / "structures" / (NAME + ".nbt")).write_bytes(structure)
+    neo = Path(__file__).resolve().parents[1] / "neoforge/src/main/resources/data/immersiveastra/structure"
+    (neo / (NAME + ".nbt")).write_bytes(structure)
     print(NAME, len(blocks), "blocks,", len(entities), "staff")
     for kind in ("structure", "structure_set", "template_pool"):
         directory = DATA / "worldgen" / kind

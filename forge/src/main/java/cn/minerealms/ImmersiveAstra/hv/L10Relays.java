@@ -102,6 +102,18 @@ public final class L10Relays extends SavedData {
                 .then(Commands.literal("unload").then(Commands.argument("controller", BlockPosArgument.blockPos())
                         .executes(ctx -> payload(ctx.getSource().getPlayerOrException(), BlockPosArgument.getLoadedBlockPos(ctx, "controller"), false))))
                 .then(Commands.literal("service").then(Commands.argument("flight", UuidArgument.uuid())
+                        .suggests((ctx, builder) -> {
+                            var player = ctx.getSource().getPlayer();
+                            if (player != null) {
+                                long now = player.server.overworld().getGameTime();
+                                get(player.server).relays.entries().stream()
+                                        .filter(r -> r.owner().equals(player.getUUID()) && !r.active(now))
+                                        .filter(r -> r.flight().toString().startsWith(builder.getRemainingLowerCase()))
+                                        .forEach(r -> builder.suggest(r.flight().toString(),
+                                                Component.translatable("ia.actions.relay", r.station().toShortString())));
+                            }
+                            return builder.buildFuture();
+                        })
                         .executes(ctx -> service(ctx.getSource().getPlayerOrException(), UuidArgument.getUuid(ctx, "flight"))))));
     }
 

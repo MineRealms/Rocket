@@ -71,11 +71,19 @@ public final class StationMachine extends MultiblockControllerMachine implements
             if (s.expansionJob != 0) {
                 text.add(Component.translatable("immersiveastra.station.expansion.progress", s.expansionCursor,
                         StationTemplate.expansionCells(s, s.expansionJob).size()));
-                if (!s.failure.isEmpty()) text.add(Component.literal(s.failure));
+                if (!s.failure.isEmpty()) text.add(failure(s.failure));
             }
         }
-        if(!s.failure.isEmpty())text.add(Component.literal(s.failure));
+        if(!s.failure.isEmpty())text.add(failure(s.failure));
     }
+    // Legacy stations stored plain diagnostic text. Keep those saves readable.
+    private static Component failure(String message) {
+        if (!message.startsWith("ia.ui.station.")) return Component.literal(message);
+        int at = message.indexOf('|');
+        return at < 0 ? Component.translatable(message)
+                : Component.translatable(message.substring(0, at), message.substring(at + 1));
+    }
+
     private void action(String command,Player player){
         if(!(getLevel() instanceof ServerLevel level)||player.level()!=getLevel()||!player.isAlive()||player.distanceToSqr(Vec3.atCenterOf(getPos()))>64||!isFormed())return;
         var s=station();

@@ -102,10 +102,15 @@ def read_dump(dump, jar, loader):
             for name in sorted(names):
                 if name.startswith(('assets/immersiveastra', 'assets/ia_weather/')) and name.endswith(f'/lang/{locale}.json'):
                     lang.update(json.loads(archive.read(name)))
+            prefix = '沉浸式航天 | ' if locale == 'zh_cn' else 'IA | '
+            for page in set(pages.values()):
+                tab = f'itemGroup.immersiveastra.{page}'
+                title = lang.get(tab, '')
+                check(title.startswith(prefix) and title[len(prefix):].strip(), f'{jar.name}: invalid {locale} {tab}: {title}')
             for path, page in pages.items():
                 tab = f'itemGroup.immersiveastra.{page}'
                 key = items[path][1]
-                check(lang.get(tab) and lang.get(key), f'{jar.name}: missing {locale} {tab} or {key}')
+                check(lang.get(key), f'{jar.name}: missing {locale} {key}')
                 if locale == 'zh_cn':
                     labels[path] = lang[key], lang[tab]
     print(f'{jar.name}: {len(items)} registered, {len(pages)} visible, {len(set(pages.values()))} tabs')

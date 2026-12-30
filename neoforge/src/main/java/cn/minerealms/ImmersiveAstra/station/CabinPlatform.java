@@ -50,8 +50,8 @@ public final class CabinPlatform {
     }
     static void open(ServerPlayer player){
         var site=current(player);
-        if(site==null) player.displayClientMessage(Component.literal("请在已授权的空间站内操作"),true);
-        else CabinYard.show(player,site,"");
+        if(site==null) player.displayClientMessage(Component.translatable("ia.ui.yard.station_access"),true);
+        else CabinYard.show(player,site,null,false);
     }
     List<Port> ports(){
         var list=new ArrayList<Port>(StationTopology.phased().freePorts());

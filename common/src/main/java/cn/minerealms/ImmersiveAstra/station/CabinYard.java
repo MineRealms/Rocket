@@ -46,7 +46,7 @@ public final class CabinYard {
         int cursor, arms, step;
         boolean relocating, railConflict;
         boolean paused;
-        String status="备料";
+        Component status=Component.translatable("ia.ui.yard.prepare");
         Job(UUID owner,StationAnnex a,int count){
             builder=owner; wing=a; arms=Math.min(3,Math.max(1,count));
             rail=CabinRail.path(wing);
@@ -144,7 +144,7 @@ public final class CabinYard {
     }
     public static void ground(ServerPlayer player,TelemetryCenterMachine machine){
         if(machine==null || !machine.canDesign(player) || !player.mayBuild() || player.isSpectator()){
-            player.displayClientMessage(Component.literal("需要在已供电并获授权的遥测控制器附近操作"),true);
+            player.displayClientMessage(Component.translatable("ia.ui.yard.near"),true);
             return;
         }
         var t=new CompoundTag();
@@ -169,13 +169,13 @@ public final class CabinYard {
                 || !(MetaMachine.getMachine(p.level(),at) instanceof TelemetryCenterMachine m)
                 || !m.canDesign(p) || m.workflowTier()<4+d.tier())return;
         if(!canPay(p,CabinPlatform.blank(),1)||!canPay(p,CabinPlatform.sensor(d.tier()),1)||p.getInventory().getFreeSlot()<0){
-            p.displayClientMessage(Component.literal("需要节点套件、同级传感器和一个空物品栏位"),false);
+            p.displayClientMessage(Component.translatable("ia.ui.yard.needs"),false);
             return;
         }
         take(p,CabinPlatform.blank(),1);take(p,CabinPlatform.sensor(d.tier()),1);
         var stack=issue(p.serverLevel(),d);
         p.getInventory().add(stack);
-        p.displayClientMessage(Component.literal("已封存  "+d.title()+"   ·   蹲下右键核心获取精确货运过滤器"),false);
+        p.displayClientMessage(Component.translatable("ia.ui.yard.sealed", d.title()),false);
     }
     static void handle(ServerPlayer p,CompoundTag t){
         if(p.isSpectator() || !p.mayBuild() || last.getOrDefault(p,-10)+2>p.tickCount)return;
@@ -185,10 +185,9 @@ public final class CabinYard {
             if(t.contains("Center",4)){fabricate(p,t);return;}
             var site=CabinPlatform.current(p);
             if(site==null || !t.hasUUID("Site") || !site.id.equals(t.getUUID("Site")))return;
-            String msg=site.yard.apply(p,site,t);
-            if(t.getBoolean("Poll"))msg="@"+msg;
-            show(p,site,msg);
-        }catch(IllegalArgumentException ex){p.displayClientMessage(Component.literal("舱段参数无效"),true);}
+            Component msg=site.yard.apply(p,site,t);
+            show(p,site,msg,t.getBoolean("Poll"));
+        }catch(IllegalArgumentException ex){p.displayClientMessage(Component.translatable("ia.ui.yard.invalid"),true);}
     }
     /** Stable one-to-one key for the bounded dimensions. Serial numbers remain unique per core. */
     public static String specKey(ItemStack stack) {
@@ -220,14 +219,14 @@ public final class CabinYard {
         var current=CabinPlatform.current(player);
         return current!=null && site.id.equals(current.id);
     }
-    String apply(ServerPlayer p,CabinPlatform site,CompoundTag t){
+    Component apply(ServerPlayer p,CabinPlatform site,CompoundTag t){
         var action=t.getString("Do");
-        if(action.isEmpty())return "";
-        if((action.equals("Start")||action.equals("Upgrade"))&&!site.ready())return "空间站未就绪，检查供电、主结构及航行状态";
+        if(action.isEmpty())return null;
+        if((action.equals("Start")||action.equals("Upgrade"))&&!site.ready())return Component.translatable("ia.ui.yard.offline");
         if(action.equals("Start")){
-            if(job!=null || site.wings.size()>=32)return "已有工单或已达 32 节附舱上限";
+            if(job!=null || site.wings.size()>=32)return Component.translatable("ia.ui.yard.limit");
             var port=site.ports().stream().filter(v->v.lower().asLong()==t.getLong("Port")).findFirst().orElse(null);
-            if(port==null || !t.hasUUID("coreId"))return "端口已占用或核心缺失";
+            if(port==null || !t.hasUUID("coreId"))return Component.translatable("ia.ui.yard.busy");
             var id=t.getUUID("coreId");
             for(var stack:p.getInventory().items){
                 if(!matches(site.level,stack))continue;
@@ -236,7 +235,7 @@ public final class CabinYard {
                 var wing=StationAnnex.custom(port,CabinDesign.read(data),t.getInt("Roll"),id);
                 var next=new Job(p.getUUID(),wing,t.getInt("Arms"));
                 var reason=validate(site,next);
-                if(!reason.isEmpty())return reason;
+                if(reason!=null)return reason;
                 var ledger=CabinPlatform.Ledger.get(site.level);
                 ledger.outstanding.remove(id);
                 ledger.setDirty();
@@ -244,37 +243,37 @@ public final class CabinYard {
                 job=next;
                 fund(p);
                 site.dirty();
-                return "工单已锁定  ·  "+wing.design.title();
+                return Component.translatable("ia.ui.yard.locked", wing.design.title());
             }
-            return "找不到已签发的实体核心";
+            return Component.translatable("ia.ui.yard.missing");
         }
         if(action.equals("Upgrade") && t.hasUUID("Target")){
             for(var a:site.wings)if(a.battery>0 && t.getUUID("Target").equals(a.serial)){
                 return CabinSupply.upgrade(site,p,a,-1);
             }
         }
-        if(job==null || !t.hasUUID("Job") || !job.wing.serial.equals(t.getUUID("Job")))return "工单已变更";
-        if(!t.contains("Revision",3)||job.revision!=t.getInt("Revision"))return "工单已变更，请刷新";
+        if(job==null || !t.hasUUID("Job") || !job.wing.serial.equals(t.getUUID("Job")))return Component.translatable("ia.ui.yard.changed");
+        if(!t.contains("Revision",3)||job.revision!=t.getInt("Revision"))return Component.translatable("ia.ui.yard.refresh");
         boolean owner=site.s.owns(p.getUUID());
         if(action.equals("Assign")){
-            if(!owner || !job.paused || !t.hasUUID("Worker"))return "请由站主在暂停后指派施工员";
+            if(!owner || !job.paused || !t.hasUUID("Worker"))return Component.translatable("ia.ui.yard.pause_first");
             var worker=site.level.getServer().getPlayerList().getPlayer(t.getUUID("Worker"));
-            if(!eligible(site,worker) || job.builder.equals(worker.getUUID()))return "施工员已离站、已在施工或无建造权";
+            if(!eligible(site,worker) || job.builder.equals(worker.getUUID()))return Component.translatable("ia.ui.yard.invalid_worker");
             job.input.clear(site,job);
             job.builder=worker.getUUID();
             job.supply=null;
             job.revision++;
             site.dirty();
-            return "已指派 "+worker.getGameProfile().getName()+"，请重新确认供料后继续";
+            return Component.translatable("ia.ui.yard.assigned", worker.getGameProfile().getName());
         }
         if(action.equals("Take")){
-            if(!owner)return "仅站主可接管";
+            if(!owner)return Component.translatable("ia.ui.yard.owner");
             job.input.clear(site,job);
             job.builder=p.getUUID();job.supply=null;job.revision++;site.dirty();
-            return "已接管，施工进度和材料已保留";
+            return Component.translatable("ia.ui.yard.taken");
         }
         if(action.equals("Cancel")){
-            if(!owner || !job.paused)return "请由站主先暂停施工";
+            if(!owner || !job.paused)return Component.translatable("ia.ui.yard.pause_owner");
             job.input.clear(site,job);
             for(int i=0;i<Math.min(job.cursor,job.arms);i++){
                 var at=site.root.offset(i==0?job.rail.get(job.step):job.work.get(i).getKey());
@@ -291,18 +290,18 @@ public final class CabinYard {
                     n-=count;
                 }
             });
-            return "已结清有记录的余料，已施工方块保留";
+            return Component.translatable("ia.ui.yard.settled");
         }
-        if(!Set.of("Supply","Bus","Pause").contains(action))return "未知施工操作";
+        if(!Set.of("Supply","Bus","Pause").contains(action))return Component.translatable("ia.ui.yard.unknown");
         if(action.equals("Supply"))fund(p);
         if(action.equals("Bus")){
-            if(!p.getUUID().equals(job.builder))return "仅当前施工员可绑定收货总线";
+            if(!p.getUUID().equals(job.builder))return Component.translatable("ia.ui.yard.bind_owner");
             boolean wasGt=job.input.gt!=null;
             job.input.clear(site,job);
             if(job.supply!=null || wasGt)job.supply=null;
             else{
                 var bus=cn.minerealms.ImmersiveAstra.freight.FreightData.get(site.level.getServer()).constructionBus(p);
-                if(bus==null)return "请站在自己未封存的收货总线上";
+                if(bus==null)return Component.translatable("ia.ui.yard.bus");
                 job.supply=bus;
                 job.input.id=cn.minerealms.ImmersiveAstra.freight.FreightData.get(site.level.getServer()).constructionPortId(p,bus);
             }
@@ -313,7 +312,7 @@ public final class CabinYard {
             if(job.paused)job.input.stop(site,job);
         }
         site.dirty();
-        return "";
+        return null;
     }
     void fund(ServerPlayer p){
         job.missing.replaceAll((item,n)->{
@@ -322,13 +321,13 @@ public final class CabinYard {
             return n-count;
         });
     }
-    static String validate(CabinPlatform site,Job next){
+    static Component validate(CabinPlatform site,Job next){
         var level=site.level;
         var root=site.root;
         for(var at:next.wing.parent().panels()){
             var p=root.offset(at);
             if(!level.hasChunkAt(p)||!level.getBlockState(p).is(CabinPlatform.block('P'))
-                    && !(STARTER.contains(next.wing.parent()) && level.getBlockState(p).is(CabinPlatform.block('W'))))return "母站接口缺失";
+                    && !(STARTER.contains(next.wing.parent()) && level.getBlockState(p).is(CabinPlatform.block('W'))))return Component.translatable("ia.ui.yard.socket");
         }
         var cells=new HashSet<>(next.geometry.rooms());
         for(var part:next.work)cells.add(part.getKey());
@@ -336,12 +335,12 @@ public final class CabinYard {
         for(var local:cells){
             var p=root.offset(local);
             if(!StationAnnex.withinSite(local)||level.isOutsideBuildHeight(p)||!level.getWorldBorder().isWithinBounds(p))
-                return "超出当前附舱范围  "+local.toShortString();
-            if(site.protectedCell(local))return "占用预留结构  "+local.toShortString();
-            if(!level.hasChunkAt(p))return "等待区块加载  "+p.toShortString();
-            if(!level.isEmptyBlock(p))return "现场有障碍  "+p.toShortString();
+                return Component.translatable("ia.ui.yard.outside", local.toShortString());
+            if(site.protectedCell(local))return Component.translatable("ia.ui.yard.reserved", local.toShortString());
+            if(!level.hasChunkAt(p))return Component.translatable("ia.ui.yard.loading", p.toShortString());
+            if(!level.isEmptyBlock(p))return Component.translatable("ia.ui.yard.obstacle", p.toShortString());
         }
-        return "";
+        return null;
     }
     static boolean intact(CabinPlatform site,Map<BlockPos,Character> walls){
         for(var cell:walls.entrySet()){
@@ -374,9 +373,9 @@ public final class CabinYard {
             }
         }
         if(job==null || job.paused)return;
-        if(!site.ready()){job.input.stop(site,job);job.status="等待站务恢复";return;}
+        if(!site.ready()){job.input.stop(site,job);job.status=Component.translatable("ia.ui.yard.waiting");return;}
         var player=site.level.getServer().getPlayerList().getPlayer(job.builder);
-        if(!eligible(site,player)){job.input.stop(site,job);job.status="等待施工员回站";return;}
+        if(!eligible(site,player)){job.input.stop(site,job);job.status=Component.translatable("ia.ui.yard.builder");return;}
         if(!job.supplied() && site.level.getGameTime()%20==0)job.input.tick(site,job,player);
         if(job.supplied()){
             job.input.stop(site,job);
@@ -388,21 +387,21 @@ public final class CabinYard {
         var root=site.root;
         var current=job;
         if(current==null)return;
-        if(site.energy()<current.eu()+5000){current.status="供电不足";return;}
+        if(site.energy()<current.eu()+5000){current.status=Component.translatable("ia.ui.yard.power");return;}
         if(!CabinRail.authorized(site,builder,current,current.revision)
                 || !CabinRail.consistent(site,current))return;
         for(var part:job.wing.parent().panels()){
             var socket=root.offset(part);
             if(!level.hasChunkAt(socket)||!level.getBlockState(socket).is(CabinPlatform.block('P'))
                     && !(STARTER.contains(job.wing.parent()) && level.getBlockState(socket).is(CabinPlatform.block('W')))){
-                job.status="母站接口失联";return;
+                job.status=Component.translatable("ia.ui.yard.lost");return;
             }
         }
         for(int i=0;i<Math.min(job.cursor,job.arms);i++){
             var at=root.offset(i==0?job.rail.get(job.step):job.work.get(i).getKey());
             if(!level.hasChunkAt(at) || !level.getBlockState(at).is(CabinPlatform.block(MOTOR))
                     || !level.getBlockState(at).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.EXTENDED)){
-                job.status="机械臂缺失";return;
+                job.status=Component.translatable("ia.ui.yard.arm_missing");return;
             }
         }
         while(budget-->0 && job.cursor<job.work.size()){
@@ -418,16 +417,16 @@ public final class CabinYard {
                     var support=root.offset(job.rail.get(job.rail.size()-1).relative(side.getOpposite()));
                     char bearing=job.wing.design.generation()>=3?'B':(char)('t'+job.wing.design.tier());
                     if(!level.hasChunkAt(support) || !level.getBlockState(support).is(CabinPlatform.state(bearing,axis).getBlock())){
-                        job.status="等待加强圈基座  "+support.toShortString();return;
+                        job.status=Component.translatable("ia.ui.yard.base", support.toShortString());return;
                     }
                     if(!CabinRail.move(site,builder,job,false))return;
                 }
             }
             var at=root.offset(part.getKey());
-            if(!level.hasChunkAt(at)){job.status="等待区块";return;}
-            if(site.energy()<job.eu()+5000){job.status="供电不足";return;}
+            if(!level.hasChunkAt(at)){job.status=Component.translatable("ia.ui.yard.chunk");return;}
+            if(site.energy()<job.eu()+5000){job.status=Component.translatable("ia.ui.yard.power");return;}
             if(!level.isEmptyBlock(at) || !level.getEntitiesOfClass(LivingEntity.class,new AABB(at)).isEmpty()){
-                job.status="受阻  "+at.toShortString();return;
+                job.status=Component.translatable("ia.ui.yard.obstructed", at.toShortString());return;
             }
             var before=level.getBlockState(at);
             var placed=CabinPlatform.state(part.getValue(),job.wing.parent().outward());
@@ -436,30 +435,30 @@ public final class CabinYard {
             if(part.getValue()=='W')placed=net.minecraft.world.level.block.Block.updateFromNeighbourShapes(placed,level,at);
             int revision=job.revision;
             if(!site.place(builder,at,placed)){
-                current.status="建造受保护  "+at.toShortString();return;
+                current.status=Component.translatable("ia.ui.yard.protected", at.toShortString());return;
             }
             if(!CabinRail.authorized(site,builder,current,revision) || !level.hasChunkAt(at)
                     || level.getBlockState(at)!=placed || !level.mayInteract(builder,at)
                     || !level.getEntitiesOfClass(LivingEntity.class,new AABB(at)).isEmpty()){
                 CabinRail.rollback(site,at,placed,before);
-                current.status="施工条件已改变  "+at.toShortString();return;
+                current.status=Component.translatable("ia.ui.yard.changed_at", at.toShortString());return;
             }
             if(part.getValue()>='a' && part.getValue()<='c'){
                 var machine=MetaMachine.getMachine(level,at);
                 var face=job.wing.parent().outward().getOpposite();
                 if(machine!=null && face.getAxis().isHorizontal())machine.setFrontFacing(face);
             }
-            site.pay(job.eu());job.cursor++;job.status="外壳装配";site.dirty();
+            site.pay(job.eu());job.cursor++;job.status=Component.translatable("ia.ui.yard.build");site.dirty();
         }
         if(job.cursor<job.work.size())return;
         if(!CabinRail.move(site,builder,job,true))return;
         if(!CabinRail.consistent(site,job))return;
-        if(!intact(site,job.geometry.walls())){job.status="检查缺块";return;}
+        if(!intact(site,job.geometry.walls())){job.status=Component.translatable("ia.ui.yard.check_gaps");return;}
         var wing=job.wing;
         int revision=job.revision;
         if (CabinPlatform.wideStarter(wing)) {
             if (!site.installStarter(builder, wing.parent())) {
-                job.status="母站转接受阻或受保护"; return;
+                job.status=Component.translatable("ia.ui.yard.blocked"); return;
             }
         } else if(STARTER.contains(wing.parent())){
             var at=root.offset(wing.parent().lower());
@@ -467,12 +466,12 @@ public final class CabinYard {
             if(before.is(CabinPlatform.block('W'))){
                 var placed=CabinPlatform.state('P',wing.parent().outward());
                 if(!site.place(builder,at,placed)){
-                    current.status="母站转接被拒绝";return;
+                    current.status=Component.translatable("ia.ui.yard.denied");return;
                 }
                 if(!CabinRail.authorized(site,builder,current,revision) || level.getBlockState(at)!=placed
                         || !CabinRail.clear(site,new AABB(at))){
                     CabinRail.rollback(site,at,placed,before);
-                    current.status="母站转接条件改变";return;
+                    current.status=Component.translatable("ia.ui.yard.recheck");return;
                 }
             }
         }
@@ -485,12 +484,13 @@ public final class CabinYard {
         job=null;
         site.finish(wing);
     }
-    static void show(ServerPlayer p,CabinPlatform site,String message){
+    static void show(ServerPlayer p,CabinPlatform site,Component message,boolean poll){
         var t=new CompoundTag();
         t.putUUID("Site",site.id); t.putString("Station",site.name);
         t.putInt("EU",site.energy()); t.putInt("Capacity",site.capacity()); t.putBoolean("Ready",site.ready());
-        t.putString("Message",message);
-        if(!message.startsWith("@"))t.putLongArray("Hull",site.hull());
+        t.putBoolean("Poll",poll);
+        t.putString("Message",TerminalPlatform.encode(message,p.level()));
+        if(!poll)t.putLongArray("Hull",site.hull());
         ListTag ports=new ListTag(),wings=new ListTag(),cores=new ListTag();
         for(var port:site.ports()){
             var tag=new CompoundTag();
@@ -524,7 +524,7 @@ public final class CabinYard {
             t.putBoolean("Bus",job.supply!=null || job.input.gt!=null);
             t.put("Work",job.wing.save());
             t.putInt("Done",job.cursor);t.putInt("Total",job.work.size());
-            t.putString("Status",job.paused?"暂停":!job.supplied()?"等待投料":job.status);
+            t.putString("Status",TerminalPlatform.encode(job.paused?Component.translatable("ia.ui.yard.pause"):!job.supplied()?Component.translatable("ia.ui.yard.input"):job.status,p.level()));
             var bill=new ListTag();
             job.missing.forEach((item,count)->{
                 if(count>0){

@@ -30,22 +30,22 @@ public final class WallFeed {
             if(viewers.isEmpty()) continue;
             var data=wall.copy(); var lines=new ListTag();
             String category=TelemetryWall.PAGES.get(wall.getInt("page"));
-            add(lines,Component.literal("ASTRA   /   "+category.toUpperCase(java.util.Locale.ROOT)));
+            add(lines,Component.translatable("ia.outreach.wall.title",TelemetryAssets.status(category)));
             var ref=wall.hasUUID("center")?assets.registered(wall.getUUID("center")):null;
             var source=ref==null?null:l.getServer().getLevel(ref.dimension());
-            if(ref==null) add(lines,Component.literal("AWAITING LINK"));
-            else if(source==null || !source.hasChunkAt(ref.pos()) || !(MetaMachine.getMachine(source,ref.pos()) instanceof TelemetryCenterMachine m) || !m.powered()) add(lines,Component.literal("CENTER OFFLINE"));
+            if(ref==null) add(lines,Component.translatable("ia.outreach.wall.awaiting"));
+            else if(source==null || !source.hasChunkAt(ref.pos()) || !(MetaMachine.getMachine(source,ref.pos()) instanceof TelemetryCenterMachine m) || !m.powered()) add(lines,TelemetryAssets.status("offline"));
             else {
                 var asset=assets.at(m.address()); int focus=wall.getInt("focus");
                 if(category.equals("flight")){
                     var tasks=assets.tasks(l.getServer(),asset,asset.owner);
                     if(!tasks.isEmpty()){
-                        var task=tasks.get(Math.floorMod(focus,tasks.size())); add(lines,Component.literal(task.name()+"   T+"+(long)task.elapsed()+"s")); add(lines,task.height());
+                        var task=tasks.get(Math.floorMod(focus,tasks.size())); add(lines,Component.translatable("ia.outreach.wall.time",task.name(),(long)task.elapsed())); add(lines,task.height());
                         var flow=task.procedure(); for(int i=0;i<flow.steps().size();i++) add(lines,Component.empty().append(flow.steps().get(i).label()).append("  ").append(flow.at(i).label()));
-                    }else add(lines,Component.literal("NO FLIGHTS"));
+                    }else add(lines,TelemetryAssets.status("no_task"));
                 }else{
                     var rows=assets.rows(l.getServer(),asset,asset.owner).stream().filter(r->r.category().equals(category)).toList();
-                    if(rows.isEmpty()) add(lines,Component.literal("NO RECORDS"));
+                    if(rows.isEmpty()) add(lines,Component.translatable("ia.outreach.wall.empty"));
                     for(int i=0;i<Math.min(3,rows.size());i++){
                         var row=rows.get(Math.floorMod((long)focus+i,rows.size())); add(lines,row.label());add(lines,row.status());
                     }

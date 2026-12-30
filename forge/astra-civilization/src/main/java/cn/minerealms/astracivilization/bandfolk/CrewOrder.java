@@ -106,7 +106,7 @@ final class CrewOrder {
         // alert separate so an unchanged shortage doesn't spam the issuer.
         if (!why.equals(actor.getString("LastAlert")) || now - actor.getLong("AlertAt") >= 1200) {
             var player = level.getServer().getPlayerList().getPlayer(job.getUUID("Issuer"));
-            if (player != null) player.sendSystemMessage(Component.literal(hand.getName().getString() + "  " + why));
+            if (player != null) player.sendSystemMessage(hand.getName().copy().append("  ").append(CrewText.report(why)));
             actor.putString("LastAlert",why);
             actor.putLong("AlertAt",now);
         }
@@ -516,7 +516,7 @@ final class CrewOrder {
         receipt();
         job.putBoolean("Active", false);
         var player = level.getServer().getPlayerList().getPlayer(job.getUUID("Issuer"));
-        if (player != null) player.sendSystemMessage(Component.literal("订单完成  " + CrewOrders.describe(job)));
+        if (player != null) player.sendSystemMessage(CrewText.tr("progress.completed", CrewOrders.describeMessage(job)));
     }
 
     void pack() {

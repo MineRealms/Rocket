@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.rocket;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
@@ -419,6 +420,35 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         passenger.fallDistance = 0;
     }
 
+    // Keep the action results stable for integrations and translate them at the player boundary.
+    static Component feedback(String result) {
+        if (result.startsWith("Test state: "))
+            return Component.translatable("ia.outreach.rocket.test",
+                    Component.translatable("immersiveastra.phase." + result.substring("Test state: ".length())));
+        String key = switch (result) {
+            case "Launch is only available on the pad" -> "pad";
+            case "Board the capsule first" -> "board";
+            case "Ground launch sequence requested" -> "sequence";
+            case "Ground launch interlocks are not satisfied" -> "interlocks";
+            case "Countdown started" -> "countdown";
+            case "A safe orbit is required" -> "orbit";
+            case "Crew transfer unavailable" -> "transfer";
+            case "RCS turning to retrograde; SPS ignition is interlocked" -> "retrograde";
+            case "Docked" -> "docked";
+            case "Restraints secured" -> "secured";
+            case "Cabin movement is interlocked during flight operations" -> "locked";
+            case "Restraints released" -> "released";
+            case "Attitude hold enabled" -> "hold";
+            case "Manual RCS enabled" -> "manual";
+            case "Ground operations held" -> "ground_hold";
+            case "Recovery test requires Overworld" -> "overworld";
+            case "Recovery test requires loaded terrain beneath the entire capsule" -> "terrain";
+            case "Unknown state" -> "unknown";
+            default -> null;
+        };
+        return key == null ? Component.literal(result) : Component.translatable("ia.outreach.rocket." + key);
+    }
+
     public String launch() {
         if (phase != MissionPhase.PAD) return "Launch is only available on the pad";
         if (!launchCrewReady()) return "Board the capsule first";
@@ -586,7 +616,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
             case 7 -> { holdGround();if(groundController!=null){var site=cn.minerealms.ImmersiveAstra.launch.GroundOperations.get(level(),groundController);if(site!=null)site.action(3);}result="Ground operations held"; }
             default -> {}
         }
-        if (result != null) sender.displayClientMessage(net.minecraft.network.chat.Component.literal(result), true);
+        if (result != null) sender.displayClientMessage(feedback(result), true);
         if(action!=0)sync();
     }
     private static float clamp(float value) { return Float.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0; }

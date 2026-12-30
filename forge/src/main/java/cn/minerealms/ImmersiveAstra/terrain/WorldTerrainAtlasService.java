@@ -48,13 +48,13 @@ public final class WorldTerrainAtlasService {
         IaCommands.mount(event.getDispatcher(), IaCommands.admin()
                 .then(Commands.literal("terrain").then(Commands.literal("status").executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
-                    context.getSource().sendSuccess(() -> Component.literal(status(player)), false); return 1;
+                    context.getSource().sendSuccess(() -> OrbitalTerrainAtlas.report(player), false); return 1;
                 })).then(Commands.literal("refresh").executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
                     data(player.server.overworld()).clear();
                     // Refresh all viewers of this shared source to avoid a completed cursor retaining stale data.
                     OrbitalTerrainAtlas.reset();
-                    context.getSource().sendSuccess(() -> Component.literal("Terrain cache cleared; active views will resample without loading chunks."), false);
+                    context.getSource().sendSuccess(() -> Component.translatable("ia.outreach.terrain.cleared"), false);
                     return 1;
                 }))));
     }

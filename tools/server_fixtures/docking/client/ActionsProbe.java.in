@@ -1,0 +1,120 @@
+package test;
+
+import cn.minerealms.ImmersiveAstra.client.command.ActionScreen;
+import java.io.File;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.network.chat.Component;
+
+/** Call tick after rendering in a disposable integrated client. No flight or cargo action is submitted. */
+public final class ActionsProbe {
+    private static final List<String> SHOTS = List.of("actions-vessel.png", "actions-shift.png",
+            "actions-salvage.png", "actions-shuttle.png");
+    private static int stage, frames;
+    private static long deadline;
+
+    private static void check(boolean good, String detail) {
+        if (!good) throw new IllegalStateException("IA_ACTIONS_CLIENT FAIL " + detail);
+    }
+
+    private static String tr(String key) {
+        var full = "ia.actions." + key;
+        var message = Component.translatable(full).getString();
+        check(!message.equals(full), "missing translation " + full);
+        return message;
+    }
+
+    private static Button button(ActionScreen screen, String text) {
+        for (var child : screen.children()) {
+            if (child instanceof Button b && b.visible && b.getMessage().getString().equals(text)) return b;
+        }
+        throw new IllegalStateException("IA_ACTIONS_CLIENT missing button " + text);
+    }
+
+    private static void click(ActionScreen screen, String label) {
+        var b = button(screen, label);
+        int x = b.getX() + b.getWidth() / 2;
+        int y = b.getY() + b.getHeight() / 2;
+        check(b.active && screen.mouseClicked(x, y, 0), "inactive " + label);
+        screen.mouseReleased(x, y, 0);
+    }
+
+    private static EditBox input(Minecraft mc) {
+        return mc.screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
+                .findFirst().orElseThrow();
+    }
+
+    private static void shot(Minecraft mc, int index) {
+        Screenshot.grab(mc.gameDirectory, SHOTS.get(index), mc.getMainRenderTarget(),
+                msg -> System.out.println("IA_ACTIONS_CLIENT SHOT " + msg.getString()));
+    }
+
+    public static boolean tick(Minecraft mc) {
+        if (stage == 7) return true;
+        if (mc.getOverlay() != null) return false;
+        if (stage == 0) {
+            if (mc.getSingleplayerServer() == null || mc.player == null || mc.level == null || mc.screen != null
+                    || mc.getConnection() == null || mc.getConnection().getCommands().findNode(List.of("ia","gui","vessel")) == null)
+                return false;
+            deadline = System.currentTimeMillis() + 45_000;
+            mc.getConnection().sendCommand("ia gui vessel");
+            stage++;
+            return false;
+        }
+        check(System.currentTimeMillis() < deadline, "timeout at stage " + stage);
+        if (stage == 6) {
+            for (String file : SHOTS) if (new File(mc.gameDirectory, "screenshots/" + file).length() < 4096) return false;
+            stage++;
+            System.out.println("IA_ACTIONS_CLIENT PASS server open, shift, search, salvage, empty shuttle");
+            return true;
+        }
+        if (stage == 1 && mc.screen == null) return false;
+        if (++frames < 6) return false;
+        if (stage == 5) {
+            check(mc.screen instanceof ChatScreen, "expected a chat draft");
+            check("/ia vessel shift start 15".equals(input(mc).getValue()), "wrong shift duration");
+            mc.screen.onClose();
+        } else {
+            check(mc.screen instanceof ActionScreen, "expected action panel, stage " + stage);
+            var screen = (ActionScreen) mc.screen;
+            check(screen.getTitle().getString().equals(tr("title")), "wrong screen title");
+            if (stage == 1) {
+                shot(mc, 0);
+                click(screen, tr("do.vessel.shift.start"));
+                click(screen, "15");
+                click(screen, "+");
+            } else if (stage == 2) {
+                shot(mc, 1);
+                screen.onClose();
+                input(mc).setValue("salvage cut");
+                click(screen, tr("do.salvage.cut"));
+                // Cancel without cutting. Clear the search by selecting the salvage tab.
+                screen.onClose();
+                click(screen, tr("page.salvage"));
+                check(input(mc).getValue().isEmpty(), "search not cleared");
+            } else if (stage == 3) {
+                shot(mc, 2);
+                click(screen, tr("page.shuttle"));
+                click(screen, tr("do.elevator.shuttle.book"));
+            } else if (stage == 4) {
+                // The test character is outside a station, so no valid destination should be selected.
+                if (frames < 30) return false;
+                check(!button(screen, tr("apply")).active, "shuttle submission without a destination");
+                shot(mc, 3);
+                screen.onClose();
+                click(screen, tr("page.vessel"));
+                click(screen, tr("do.vessel.shift.start"));
+                click(screen, "15");
+                click(screen, "+");
+                click(screen, tr("edit"));
+            }
+        }
+        stage++;
+        frames = 0;
+        return false;
+    }
+}

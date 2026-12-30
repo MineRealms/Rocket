@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
+import cn.minerealms.ImmersiveAstra.cargo.CargoMenu;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
 import net.minecraft.core.BlockPos;
@@ -13,8 +14,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
-import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
@@ -134,7 +133,7 @@ public final class LunarCraftEntity extends Entity {
         }
         if ("cargo".equals(key) && cargoAccessible(pilot)) {
             pilot.openMenu(new SimpleMenuProvider((id, inventory, viewer) ->
-                    new ChestMenu(MenuType.GENERIC_9x1, id, inventory, cargo, 1),
+                    new CargoMenu(id, inventory, cargo),
                     Component.translatable("immersiveastra.lunar.cargo.title")));
             return true;
         }

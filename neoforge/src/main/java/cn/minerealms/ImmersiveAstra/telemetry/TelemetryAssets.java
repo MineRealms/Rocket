@@ -142,7 +142,9 @@ public final class TelemetryAssets extends SavedData {
             var address = Address.read(data);
             if (address == null) continue;
             var title = TelemetryCenterMachine.message(data.getBoolean("Recovered") ? "stored" : "last_contact",
-                    data.getString("Vehicle"),data.getString("Phase"));
+                    data.getString("Vehicle"),net.minecraft.network.chat.Component.translatableWithFallback(
+                            "immersiveastra.lunar.flight.phase." + data.getString("Phase").toLowerCase(java.util.Locale.ROOT),
+                            data.getString("Phase")));
             rows.add(new TelemetryReport.Row("flight",entry.getKey(),title,java.util.List.of(
                     TelemetryCenterMachine.message("flight",Math.round(data.getDouble("Seconds")),Math.round(data.getDouble("Altitude"))),
                     TelemetryCenterMachine.message("peak",Math.round(data.getDouble("Peak"))),

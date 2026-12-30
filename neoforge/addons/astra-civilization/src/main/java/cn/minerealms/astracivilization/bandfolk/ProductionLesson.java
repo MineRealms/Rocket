@@ -240,7 +240,7 @@ final class ProductionLesson {
 
     private void say(String text) {
         var p=teacher.get();
-        if (p!=null) p.sendSystemMessage(Component.literal(text));
+        if (p!=null) p.sendSystemMessage(CrewText.report(text));
     }
 
     private void stop(String why) {

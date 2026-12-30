@@ -1,20 +1,26 @@
 package cn.minerealms.ImmersiveAstra.command;
 
+import cn.minerealms.ImmersiveAstra.station.DirectoryBridge;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.UuidArgument;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.level.ServerPlayer;
 
 /** Every contributor merges into the same unrestricted root, regardless of loader event order. */
 public final class IaCommands {
@@ -33,7 +39,12 @@ public final class IaCommands {
         cn.minerealms.ImmersiveAstra.diplomacy.Envoys.install(dispatcher);
         cn.minerealms.ImmersiveAstra.freight.FreightRecovery.install(dispatcher);
         cn.minerealms.ImmersiveAstra.freight.LunarHandling.install(dispatcher);
+        var gui = Commands.literal("gui").requires(s -> s.getPlayer() != null)
+                .executes(c -> panel(c.getSource().getPlayerOrException(), ActionCatalog.HOME));
+        for (var page : ActionCatalog.values())
+            gui.then(Commands.literal(page.id()).executes(c -> panel(c.getSource().getPlayerOrException(), page)));
         dispatcher.register(Commands.literal("ia")
+                .then(gui)
                 .executes(ctx -> show(dispatcher,ctx.getSource(),""))
                 .then(admin().executes(ctx -> show(dispatcher,ctx.getSource(),"op")))
                 .then(Commands.literal("help")
@@ -52,6 +63,24 @@ public final class IaCommands {
                                     return tail.buildFuture();
                                 })
                                 .executes(ctx -> show(dispatcher,ctx.getSource(),StringArgumentType.getString(ctx,"path"))))));
+    }
+
+    public static RequiredArgumentBuilder<CommandSourceStack, UUID> flightStation(boolean tanker) {
+        return Commands.argument("station", UuidArgument.uuid()).suggests((ctx, builder) -> {
+            var player = ctx.getSource().getPlayer();
+            if (player != null) DirectoryBridge.visible(player)
+                    .filter(s -> !s.archived() && (tanker ? s.cargo() : s.crew() && "earth".equals(s.body())))
+                    .filter(s -> s.id().toString().startsWith(builder.getRemainingLowerCase()))
+                    .forEach(s -> builder.suggest(s.id().toString(), Component.literal(s.name())));
+            return builder.buildFuture();
+        });
+    }
+
+    public static int panel(ServerPlayer player, ActionCatalog page) {
+        var data = new CompoundTag();
+        data.putString("Actions", page.id());
+        DirectoryBridge.send(player, data);
+        return 1;
     }
 
     private static CommandNode<CommandSourceStack> find(CommandDispatcher<CommandSourceStack> dispatcher,
@@ -78,9 +107,14 @@ public final class IaCommands {
 
     private static Component description(String path, CommandNode<CommandSourceStack> child) {
         String token = child.getName();
+        if (path.equals("gui")) return Component.translatable("ia.actions.page." + token);
         // Some identical words have different meanings in the operator, ship and station trees.
         String key = switch (path + " " + token) {
-            case "op flight", "op station", "op expedition", "op vessel", "op lunar",
+            case "vessel shift start", "vessel shift stop", "vessel hull salvage",
+                    "vessel hull commission", "vessel hull rescue", "salvage spin", "salvage align",
+                    "lunar bus clear", "yard order", "yard stop", "satellite service flight", "tanker launch pad", "tanker recover pad",
+                    "tanker launch pad station", "s50 dock station", "diplomacy dispatch", "diplomacy destination", "colony relocate preview",
+                    "op flight", "op station", "op expedition", "op vessel", "op lunar",
                     "op expedition weather", "op flight site", "op flight board", "op flight test coast",
                     "op expedition weather preview", "station risk align", "station id restore",
                     "station id strip", "station id team confirm", "station team confirm",
@@ -143,6 +177,11 @@ public final class IaCommands {
                     .withColor(ChatFormatting.YELLOW).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, follow))
                     .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(follow)))));
             source.sendSuccess(() -> line, false);
+        }
+        if (path.isEmpty() && source.getPlayer() != null) {
+            source.sendSuccess(() -> Component.translatable("ia.actions.open").withStyle(style -> style
+                    .withColor(ChatFormatting.GREEN).withUnderlined(true)
+                    .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/ia gui"))), false);
         }
         return 1;
     }

@@ -226,7 +226,7 @@ public final class CelestialService {
                     sky.bodyId(), sky.seconds(), sky.starId(), sky.starDirection().getX(), sky.starDirection().getY(),
                     sky.starDirection().getZ(), sky.starDistance(), sky.starAngularRadius(), sky.irradiance(),
                     sky.visibleFraction(), sky.estimated()));
-        } catch (Exception error) { source.sendFailure(Component.literal(error.getMessage())); return 0; }
+        } catch (Exception error) { source.sendFailure(Component.translatable("ia.outreach.systems.observe", String.valueOf(error.getMessage()))); return 0; }
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
@@ -235,7 +235,10 @@ public final class CelestialService {
                         .then(Commands.literal("environment").executes(c -> {
                             var id=c.getSource().getLevel().dimension().location();
                             var frame=environment(id);
-                            if (frame==null) return output(c.getSource(), "No surface profile for "+id);
+                            if (frame==null) {
+                                c.getSource().sendSuccess(() -> Component.translatable("ia.outreach.systems.no_profile", id.toString()), false);
+                                return 1;
+                            }
                             var p=frame.profile();
                             return output(c.getSource(),String.format(Locale.ROOT,
                                     "%s TT=%f star=%s distance=%.0f m flux=%.3f W/m² horizontal=%.3f W/m² visible=%.3f daylight=%.3f spin=%.3f h solarDay=%.3f h B=%.3f nT P=%.6g Pa estimated=%b gases=%s",
@@ -270,7 +273,7 @@ public final class CelestialService {
                                         active = true;
                                         diagnostic = "ready; model=JPL-DE430; hash=" + engine.definitions().hash();
                                         return output(c.getSource(), "ASTRA_CELESTIAL_TIME " + seconds);
-                                    } catch (Exception e) { c.getSource().sendFailure(Component.literal(e.getMessage())); return 0; }
+                                    } catch (Exception e) { c.getSource().sendFailure(Component.translatable("ia.outreach.systems.time", String.valueOf(e.getMessage()))); return 0; }
                                 })))
                         .then(Commands.literal("pause").then(Commands.argument("paused", BoolArgumentType.bool())
                                 .executes(c -> {
@@ -290,7 +293,7 @@ public final class CelestialService {
                                 return output(c.getSource(), "ASTRA_PROGRESSION tier=" + tier + " aerospace=" + tier.allowsAerospace()
                                         + " basicMaterials=" + tier.isBasicMaterialsTier() + " families=" + families
                                         + "; catalog query only; research and recipes not yet registered");
-                            } catch (IllegalArgumentException e) { c.getSource().sendFailure(Component.literal("Unknown voltage tier")); return 0; }
+                            } catch (IllegalArgumentException e) { c.getSource().sendFailure(Component.translatable("ia.outreach.systems.unknown_tier")); return 0; }
                         }))));
     }
 }

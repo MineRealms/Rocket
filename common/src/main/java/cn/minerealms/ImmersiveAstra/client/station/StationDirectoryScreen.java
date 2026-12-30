@@ -172,7 +172,7 @@ public final class StationDirectoryScreen extends Screen {
         }
         }
         button(g,8,200,69,text("refresh"),DIM,() -> page(page));
-        if (freight) button(g,81,200,70,text("back"),WHITE,() -> run("stations"));
+        if (freight) button(g,81,200,70,text("back"),WHITE,() -> run("ia station directory"));
         if (!rows.isEmpty()) {
             var row = rows.getCompound(selected);
             if (!dialog.isEmpty()) {

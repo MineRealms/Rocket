@@ -1,0 +1,9 @@
+{
+  "ia.cargo.cabin": "舱内货架",
+  "ia.cargo.cabin_double": "舱内双联货架",
+  "ia.cargo.rack": "货架",
+  "ia.cargo.bay": "%s 区",
+  "ia.cargo.units": "物品总数",
+  "ia.cargo.free": "空余货位",
+  "ia.cargo.move": "Shift + 单击快速转移"
+}

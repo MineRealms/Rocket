@@ -19,6 +19,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids;
 import cn.minerealms.ImmersiveAstra.belt.asteroid.DebrisWork;
 import cn.minerealms.ImmersiveAstra.belt.ruins.RuinLayout;
+import cn.minerealms.ImmersiveAstra.cargo.CargoMenu;
 import cn.minerealms.ImmersiveAstra.expedition.BeltRegions;
 import cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
@@ -540,7 +541,7 @@ public final class Salvage {
         for(String action:ACTIONS){
             root.then(Commands.literal(action).executes(ctx->{
                 var p=ctx.getSource().getPlayerOrException();
-                if(!act(p,action)){tell(p,"refused",action);return 0;}
+                if(!act(p,action)){tell(p,"refused",Component.translatable("ia.actions.do.salvage."+action));return 0;}
                 return 1;
             }));
         }
@@ -548,14 +549,12 @@ public final class Salvage {
     }
     static int help(ServerPlayer p){
         p.sendSystemMessage(Component.translatable("immersiveastra.salvage.help"));
-        var line=Component.empty();
+        var line=Component.translatable("ia.actions.open").withStyle(style -> style
+                .withColor(0x91d5b0).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/ia gui salvage"))).append("  ");
         for(String s:ACTIONS){
-            var label = switch (s) {
-                case "ruin", "frame", "fracture", "split", "spin", "align" -> Component.literal(s);
-                default -> Component.translatable("immersiveastra.salvage.cmd."+s);
-            };
+            var label = Component.translatable("ia.actions.do.salvage."+s);
             line.append(label.withStyle(style->style
-                    .withColor(0x78d9ea).withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/ia salvage "+s)))).append("  ");
+                    .withColor(0x78d9ea).withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND,"/ia salvage "+s)))).append("  ");
         }
         p.sendSystemMessage(line);return 1;
     }
@@ -585,7 +584,7 @@ public final class Salvage {
         var l=p.serverLevel();
         var anchor=l.getBlockState(pos).is(Blocks.BARREL)?pos.below():pos;
         if(!l.getBlockState(anchor).is(SalvagePlatform.CLAMP.get()))return false;
-        help(p);return true;
+        IaCommands.panel(p,cn.minerealms.ImmersiveAstra.command.ActionCatalog.SALVAGE);return true;
     }
     static boolean act(ServerPlayer p,String action){
         var l=p.serverLevel();
@@ -752,7 +751,7 @@ public final class Salvage {
         boolean[] dirty={false};
         inventory.addListener(ignored->dirty[0]=true);
         var menu=p.openMenu(new net.minecraft.world.SimpleMenuProvider((id,inv,player)->
-            new net.minecraft.world.inventory.ChestMenu(net.minecraft.world.inventory.MenuType.GENERIC_9x3,id,inv,inventory,3){
+            new CargoMenu(id,inv,inventory){
                 @Override public boolean stillValid(net.minecraft.world.entity.player.Player pl){
                     return b.writable()&&r.active()&&pl==p&&sameOwner(p,r)&&r.view!=null&&p.position().distanceToSqr(r.pos)<=64;
                 }

@@ -460,7 +460,7 @@ final class CommissionGT {
         String result=report(job);
         w.band.workOrder.putString("TrialReceipt",result);
         var player=w.level.getServer().getPlayerList().getPlayer(job.getUUID("Issuer"));
-        if (player!=null) player.sendSystemMessage(Component.literal(result));
+        if (player!=null) player.sendSystemMessage(CrewText.report(result));
     }
 
     static String report(CompoundTag job) {

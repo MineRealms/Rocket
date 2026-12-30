@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import net.minecraft.network.chat.Component;
+
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -39,14 +41,14 @@ final class CabinRail {
         var motor=CabinPlatform.block('M');
         int expected=job.cursor==0?-1:job.step;
         if(job.railConflict || job.step<0 || job.step>=job.rail.size() || job.step!=0 && (!job.relocating || job.cursor<job.arms)){
-            job.status="机械臂轨道记录异常";return false;
+            job.status=Component.translatable("ia.ui.yard.rail_invalid");return false;
         }
         for(int i=0;i<job.rail.size();i++){
             var pos=site.root.offset(job.rail.get(i));
-            if(!level.hasChunkAt(pos)){job.status="等待轨道区块";return false;}
+            if(!level.hasChunkAt(pos)){job.status=Component.translatable("ia.ui.yard.rail_chunk");return false;}
             var state=level.getBlockState(pos);
             if(state.is(motor)!=(i==expected) || i==expected && !state.getValue(BlockStateProperties.EXTENDED)){
-                job.status="机械臂位置冲突  "+pos.toShortString();return false;
+                job.status=Component.translatable("ia.ui.yard.arm_conflict", pos.toShortString());return false;
             }
         }
         return true;
@@ -81,37 +83,37 @@ final class CabinRail {
         var area=new AABB(from).minmax(new AABB(at)).inflate(.15);
         int revision=job.revision;
         if(!level.hasChunkAt(from) || !level.hasChunkAt(at) || !level.isEmptyBlock(at) || !clear(site,area)){
-            job.status="移臂受阻  "+at.toShortString();return false;
+            job.status=Component.translatable("ia.ui.yard.arm_blocked", at.toShortString());return false;
         }
         var arm=level.getBlockState(from);
         if(!arm.is(CabinPlatform.block('M')) || !arm.getValue(BlockStateProperties.EXTENDED)){
-            job.status="机械臂缺失";return false;
+            job.status=Component.translatable("ia.ui.yard.arm_missing");return false;
         }
-        if(site.energy()<job.eu()+5000){job.status="移臂供电不足";return false;}
+        if(site.energy()<job.eu()+5000){job.status=Component.translatable("ia.ui.yard.rail_power");return false;}
         if(!site.mayMoveArm(worker,from) || !authorized(site,worker,job,revision)
                 || !level.hasChunkAt(from) || !level.hasChunkAt(at) || level.getBlockState(from)!=arm
                 || !level.isEmptyBlock(at) || !clear(site,area)){
-            job.status="移臂受保护  "+at.toShortString();return false;
+            job.status=Component.translatable("ia.ui.yard.arm_protected", at.toShortString());return false;
         }
         var air=level.getBlockState(at);
         // Stage a folded drive so a callback replacing it with an active arm is
         // distinguishable. Preserve any replacement and stop on ambiguous state.
         var staged=arm.setValue(BlockStateProperties.EXTENDED,false);
         if(!site.place(worker,at,staged)){
-            job.status="移臂受保护  "+at.toShortString();return false;
+            job.status=Component.translatable("ia.ui.yard.arm_protected", at.toShortString());return false;
         }
         if(!authorized(site,worker,job,revision) || !level.hasChunkAt(from) || !level.hasChunkAt(at)
                 || level.getBlockState(from)!=arm || level.getBlockState(at)!=staged || !clear(site,area)
                 || !level.mayInteract(worker,from) || !level.mayInteract(worker,at)
                 || !level.setBlock(from,Blocks.AIR.defaultBlockState(),2)){
             rollback(site,at,staged,air);
-            job.status="移臂中断，检查基座";return false;
+            job.status=Component.translatable("ia.ui.yard.arm_check");return false;
         }
         if(level.getBlockState(at)!=staged || !level.setBlock(at,arm,2)){
-            job.status="移臂中断，检查基座";return false;
+            job.status=Component.translatable("ia.ui.yard.arm_check");return false;
         }
         site.pay(job.eu());job.step=next;site.dirty();
-        job.status=home?"机械臂回位":"机械臂转移至加强圈";
+        job.status=home?Component.translatable("ia.ui.yard.arm_home"):Component.translatable("ia.ui.yard.arm_rib");
         return false; // advance at most one grid position per simulation step
     }
 }

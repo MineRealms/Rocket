@@ -32,13 +32,13 @@ public final class RocketCommands {
         Vec3 center=p.add(24,0,0);
         var occupied=new net.minecraft.world.phys.AABB(center,center).inflate(64,160,64);
         if(!source.getLevel().getEntitiesOfClass(LaunchPadEntity.class,occupied).isEmpty()){
-            source.sendFailure(Component.literal("A launch site already occupies this area. Move at least 128 blocks before building another."));return 0;
+            source.sendFailure(Component.translatable("ia.outreach.rocket.site_busy"));return 0;
         }
         LaunchPadEntity pad=RocketRegistry.PAD.get().create(source.getLevel()); RocketEntity rocket=RocketRegistry.ROCKET.get().create(source.getLevel());
         if(pad==null||rocket==null)return 0;
         pad.setPos(p.x+24,p.y,p.z); rocket.setPos(p.x+24,p.y+121.1,p.z); rocket.initializePad(p.y+121.1); pad.attach(rocket);
         source.getLevel().addFreshEntity(pad);source.getLevel().addFreshEntity(rocket);
-        source.sendSuccess(()->Component.literal("Launch site ready. /ia op flight board"),false);return 1;
+        source.sendSuccess(()->Component.translatable("ia.outreach.rocket.site_ready", "/ia op flight board"),false);return 1;
     }
     private static RocketEntity nearest(CommandSourceStack source) {
         if(source.getEntity() instanceof ServerPlayer player && player.getVehicle() instanceof RocketEntity rocket)return rocket;
@@ -49,12 +49,12 @@ public final class RocketCommands {
                 e->e.isPrimaryCraft()&&e.getPassengers().isEmpty()&&(e.phase()==MissionPhase.PAD||e.phase()==MissionPhase.LANDED)).stream()
                 .min(java.util.Comparator.<RocketEntity>comparingInt(e->e.phase()==MissionPhase.PAD?0:1).thenComparingDouble(e->e.distanceToSqr(source.getPosition()))).orElse(null);
         boolean success=rocket!=null&&rocket.board(source.getPlayerOrException());
-        source.sendSuccess(()->Component.literal(success?"Boarded command module":"No available capsule within 200 blocks"),false);return success?1:0;
+        source.sendSuccess(()->Component.translatable(success?"ia.outreach.rocket.boarded":"ia.outreach.rocket.no_capsule"),false);return success?1:0;
     }
     private static int command(CommandSourceStack source,String action) {
-        RocketEntity rocket=nearest(source);if(rocket==null){source.sendFailure(Component.literal("No rocket within 200 blocks"));return 0;}
-        if(!source.hasPermission(2) && !(source.getEntity() instanceof ServerPlayer player && player.getVehicle()==rocket)){source.sendFailure(Component.literal("Board the capsule first"));return 0;}
+        RocketEntity rocket=nearest(source);if(rocket==null){source.sendFailure(Component.translatable("ia.outreach.rocket.no_rocket"));return 0;}
+        if(!source.hasPermission(2) && !(source.getEntity() instanceof ServerPlayer player && player.getVehicle()==rocket)){source.sendFailure(Component.translatable("ia.outreach.rocket.board"));return 0;}
         String result=switch(action){case "launch"->rocket.launch();case "return"->rocket.deorbit();case "cabin"->rocket.toggleCabin();case "seat"->{rocket.seat();yield "Restraints secured";}default->rocket.testState(action);};
-        source.sendSuccess(()->Component.literal(result),false);return 1;
+        source.sendSuccess(()->RocketEntity.feedback(result),false);return 1;
     }
 }

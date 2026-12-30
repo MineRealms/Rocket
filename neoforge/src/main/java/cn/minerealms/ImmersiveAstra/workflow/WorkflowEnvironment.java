@@ -142,7 +142,7 @@ final class WorkflowEnvironment {
             if (boundMachine == null || player == null
                     || !com.gregtechceu.gtceu.common.machine.owner.MachineOwner.canOpenOwnerMachine(player, boundMachine)) continue;
             var block = world == null ? null : BuiltInRegistries.BLOCK.getKey(world.getBlockState(pos).getBlock());
-            add("machine", (block == null ? "GT machine" : block.getPath()) + " 路 " + pos.toShortString(), entry.getKey(),
+            add("machine", (block == null ? "GT machine" : block.getPath()) + " · " + pos.toShortString(), entry.getKey(),
                     new WorkflowStore.MachineAddress(entry.getKey(), key, pos));
         }
         if (level != null) {

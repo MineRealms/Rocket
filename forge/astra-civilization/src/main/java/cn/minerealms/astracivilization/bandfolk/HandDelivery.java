@@ -66,7 +66,7 @@ final class HandDelivery {
     boolean active() { return goods != null; }
     int remaining() { return task.getInt("Remaining"); }
     boolean belongsTo(Band band) { return task.hasUUID("Team") && band.commander.equals(task.getUUID("Team")); }
-    private String details() {
+    private Component details() {
         String action = task.getString("Action");
         String reason = task.getString("Reason");
         String work = switch (action) {
@@ -99,16 +99,17 @@ final class HandDelivery {
             case "MISMATCH" -> "货物数量不符";
             default -> "";
         };
-        return cause.isEmpty() ? work : work + "  " + cause + " (" + reason + ")";
+        return cause.isEmpty() ? CrewText.text(work) : CrewText.text(work).append("  ").append(CrewText.text(cause)).append(" (" + reason + ")");
     }
 
-    String status() {
-        if (task.isEmpty()) return "没有送货记录";
+    String status() { return statusMessage().getString(); }
+
+    Component statusMessage() {
+        if (task.isEmpty()) return CrewText.tr("errand.none");
         String result = active() ? "执行中" : task.hasUUID("Assigned") ? "已转交" : remaining() == 0 ? "已送达" : "已停止";
-        return result + "  " + task.getString("Title") + "  已送 " + (task.getInt("Count") - remaining())
-                + "/" + task.getInt("Count") + "  " + details()
-                + "  重复失败 " + task.getInt("Repeats") + "  恢复用时 " + task.getLong("Recovery") + " 刻"
-                + "  平均决策 " + task.getLong("DecisionNs") / Math.max(1, task.getInt("Decisions")) / 1000 + " 微秒";
+        return CrewText.tr("errand.report", CrewText.text(result), goods == null ? task.getString("Title") : goods.item.getDescription(),
+                task.getInt("Count") - remaining(), task.getInt("Count"), details(), task.getInt("Repeats"),
+                task.getLong("Recovery"), task.getLong("DecisionNs") / Math.max(1, task.getInt("Decisions")) / 1000);
     }
 
     void observe(ServerLevel level, HandEntity hand, Band band, BlockPos pos, Container box) {
@@ -180,7 +181,7 @@ final class HandDelivery {
 
     private void tell(ServerLevel level, HandEntity hand) {
         var player = level.getServer().getPlayerList().getPlayer(task.getUUID("Issuer"));
-        if (player != null) player.sendSystemMessage(Component.literal(hand.getName().getString() + "  " + status()));
+        if (player != null) player.sendSystemMessage(hand.getName().copy().append("  ").append(statusMessage()));
     }
 
     void finish(ServerLevel level, HandEntity hand, Reason why) {

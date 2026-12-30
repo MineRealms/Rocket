@@ -133,8 +133,12 @@ public final class LiftPassengerShuttle extends SavedData {
                             return builder.buildFuture();
                         }).executes(context ->
                         book(context.getSource().getPlayerOrException(), UuidArgument.getUuid(context, "destination")) ? 1 : 0)))
-                .then(Commands.literal("cancel").executes(context ->
-                        cancel(context.getSource().getPlayerOrException()) ? 1 : 0))));
+                .then(Commands.literal("cancel").executes(context -> {
+                    var player = context.getSource().getPlayerOrException();
+                    if (cancel(player)) return 1;
+                    player.displayClientMessage(Component.translatable("ia.actions.no_trip"), true);
+                    return 0;
+                }))));
     }
 
     public static List<Stop> destinations(ServerPlayer player) {

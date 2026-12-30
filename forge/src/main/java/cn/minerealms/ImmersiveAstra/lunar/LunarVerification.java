@@ -337,7 +337,7 @@ public final class LunarVerification extends SavedData {
                 var closed=host.getBlockState(stationHatch);
                 host.setBlockAndUpdate(stationHatch,closed.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN,true));
                 check("open station hatch blocks departure",!StationService.depart(s,OWNER,"moon",host)
-                        &&s.failure.equals("Close the station hatch before departure"),s.failure);
+                        &&s.failure.equals("ia.ui.station.hatch"),s.failure);
                 host.setBlockAndUpdate(stationHatch,closed);
                 check("closing station hatch restores the seal",StationTemplate.matches(host,s),stationHatch.toShortString());
                 var cell=StationTemplate.cells(s).get(0);host.setBlockAndUpdate(s.anchor().offset(cell.local()),Blocks.AIR.defaultBlockState());check("damaged station departure rejected",!StationService.depart(s,OWNER,"moon",host),s.failure);host.setBlockAndUpdate(s.anchor().offset(cell.local()),cell.state());

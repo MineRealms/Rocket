@@ -32,23 +32,23 @@ public final class LunarHandling {
                 lander->lander.phase()==LunarCraftEntity.Phase.LANDED && player.getUUID().equals(lander.owner())
                         && lander.distanceToSqr(player)<=256);
         if(player.isSpectator() || !player.mayBuild() || craft.size()!=1){
-            player.sendSystemMessage(Component.literal("请在自己唯一一艘已着陆的登陆舱 16 格内操作"));
+            player.sendSystemMessage(Component.translatable("ia.actions.bus.lander"));
             return 0;
         }
         var handling=craft.get(0).handling();
         if(clear){
             handling.inbound=handling.outbound=null;
-            player.sendSystemMessage(Component.literal("已停用月面自动装卸"));
+            player.sendSystemMessage(Component.translatable("ia.actions.bus.cleared"));
             return 1;
         }
         var port=FreightData.get(level.getServer()).port(new FreightAddress(level,player.blockPosition().below()));
         if(!valid(level,craft.get(0),port) || !level.mayInteract(player,port.address.pos())){
-            player.sendSystemMessage(Component.literal("请站在自己的普通收货或发货总线上"));
+            player.sendSystemMessage(Component.translatable("ia.actions.bus.required"));
             return 0;
         }
         if(port.sending)handling.outbound=port.id;
         else handling.inbound=port.id;
-        player.sendSystemMessage(Component.literal(port.sending?"绑定月面样品发货总线":"绑定月面耗材收货总线"));
+        player.sendSystemMessage(Component.translatable(port.sending?"ia.actions.bus.out":"ia.actions.bus.in"));
         return 1;
     }
 

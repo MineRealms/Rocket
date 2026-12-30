@@ -94,20 +94,18 @@ public final class ElevatorTerminalMachine extends MultiblockControllerMachine
 
     @Override
     public void addDisplayText(List<Component> text) {
-        text.add(Component.literal((layout.heavy ? "巨型太空电梯" : "太空电梯")
-                + (layout.ground ? "地面主控" : "轨道主控")));
+        text.add(Component.translatable("ia.outreach.lift." + (layout.heavy ? "heavy_" : "")
+                + (layout.ground ? "ground" : "orbit")));
         if (!isFormed()) {
             text.add(Component.translatable("gtceu.multiblock.invalid_structure"));
             return;
         }
         var route = route();
         if (route == null) {
-            text.add(Component.literal(layout.ground
-                    ? "在主世界登记地面站，附近电梯须相距 1024 格以上"
-                    : "主控须位于为地面站预留的轨道坐标并面向北方"));
+            text.add(Component.translatable(layout.ground ? "ia.outreach.lift.register" : "ia.outreach.lift.orientation"));
             return;
         }
-        text.add(Component.literal("轨道主控坐标  " + ElevatorTerminalLayout.orbitalController(route.anchor(), layout.heavy).toShortString()));
+        text.add(Component.translatable("ia.outreach.lift.position", ElevatorTerminalLayout.orbitalController(route.anchor(), layout.heavy).toShortString()));
         if (getLevel() instanceof ServerLevel server) {
             if (layout.heavy) text.add(Component.translatable("immersiveastra.elevator.control.signed_materials",
                     HeavyElevatorConstruction.delivered(server, route), HeavyElevatorConstruction.PRICE));
@@ -118,14 +116,14 @@ public final class ElevatorTerminalMachine extends MultiblockControllerMachine
             if (obstruction != null) text.add(Component.translatable(
                     "immersiveastra.elevator.control.obstruction", obstruction.toShortString()));
         }
-        text.add(Component.literal(relayActive() ? "两端可配对传输" : "等待轨道站成型并启用"));
+        text.add(Component.translatable(relayActive() ? "ia.outreach.lift.online" : "ia.outreach.lift.wait"));
     }
 
     boolean activate(Player player) {
         if (!(getLevel() instanceof ServerLevel level) || !isFormed() || player.level() != level
                 || !player.isAlive() || player.distanceToSqr(Vec3.atCenterOf(getPos())) > 64) return false;
         if (layout.heavy && getFrontFacing() != Direction.NORTH) {
-            player.displayClientMessage(Component.literal("巨型电梯主控须面向北方"), false);
+            player.displayClientMessage(Component.translatable("ia.outreach.lift.north"), false);
             return false;
         }
         var stations = StationData.get(level.getServer());
@@ -133,17 +131,17 @@ public final class ElevatorTerminalMachine extends MultiblockControllerMachine
             var datum = layout.groundDatum(getPos(), getFrontFacing());
             if (layout.heavy && (datum.getY() - 12 < level.getMinBuildHeight()
                     || datum.getY() + 192 >= level.getMaxBuildHeight())) {
-                player.displayClientMessage(Component.literal("当前地基高度无法容纳完整巨型塔身"), false);
+                player.displayClientMessage(Component.translatable("ia.outreach.lift.tall"), false);
                 return false;
             }
             try {
                 var route = stations.reserveElevator(player.getUUID(), getPos(), layout.heavy);
                 installGroundAccess(player);
-                player.displayClientMessage(Component.literal(
-                        "轨道主控坐标  " + ElevatorTerminalLayout.orbitalController(route.anchor(), layout.heavy).toShortString()), false);
+                player.displayClientMessage(Component.translatable("ia.outreach.lift.position",
+                        ElevatorTerminalLayout.orbitalController(route.anchor(), layout.heavy).toShortString()), false);
                 return true;
             } catch (IllegalArgumentException conflict) {
-                player.displayClientMessage(Component.literal(conflict.getMessage()), false);
+                player.displayClientMessage(Component.translatable(conflict.getMessage()), false);
             }
         } else if (!layout.ground) {
             var route = route();
@@ -168,8 +166,8 @@ public final class ElevatorTerminalMachine extends MultiblockControllerMachine
         var route = route();
         if (layout.ground && route != null && route.owns(player.getUUID())
                 && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64) {
-            player.displayClientMessage(Component.literal(ElevatorGroundAccess.install(this)
-                    ? "通道和泊位控制台已就绪" : "井道或泊位控制台被挡住，请清空该位置后重试。"), false);
+            player.displayClientMessage(Component.translatable(ElevatorGroundAccess.install(this)
+                    ? "ia.outreach.lift.access" : "ia.outreach.lift.blocked"), false);
         }
     }
 

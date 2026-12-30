@@ -28,7 +28,11 @@ final class LineOrders {
     static boolean handles(String cmd) { return COMMANDS.contains(cmd); }
 
     private static MutableComponent button(String label, String cmd) {
-        return Component.literal(" ["+label+"]").withStyle(style -> style.withColor(ChatFormatting.AQUA)
+        return button(CrewText.text(label),cmd);
+    }
+
+    private static MutableComponent button(Component label, String cmd) {
+        return Component.literal(" [").append(label).append("]").withStyle(style -> style.withColor(ChatFormatting.AQUA)
                 .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/ia crew "+cmd)));
     }
 
@@ -101,8 +105,7 @@ final class LineOrders {
                 hide(p);
             pending.put(p,new Selection(band.commander,name,tier,now(p)+PREVIEW_TICKS));
             p.closeContainer();
-            p.displayClientMessage(Component.literal(name.isEmpty()
-                    ? "拿账册 Shift + 右键建材箱或木桶" : name + " · 拿账册 Shift + 右键地面预览"), true);
+            p.displayClientMessage(name.isEmpty() ? CrewText.tr("plan.hold") : CrewText.tr("plan.select", planName(name)), true);
             return true;
         }
         String action = switch (button) {
@@ -116,7 +119,7 @@ final class LineOrders {
         if (action == null) return false;
         if (button != BandMenu.PROGRESS && button != BandMenu.MATERIALS && !view.contains("draft")) return false;
         p.closeContainer();
-        if (button == BandMenu.PROGRESS) say(p, CrewOrders.summary(band.workOrder));
+        if (button == BandMenu.PROGRESS) p.sendSystemMessage(CrewOrders.summaryMessage(band.workOrder));
         else command(p, band, new String[]{action}, true);
         return true;
     }
@@ -136,12 +139,12 @@ final class LineOrders {
         if (band == null || !p.isAlive() || p.isSpectator() || !BandLedger.held(p)
                 || pick != null && pick.until < now(p)) {
             hide(p);
-            say(p,"选址已过期或管理权限有变，请重新打开账册");
+            say(p,CrewText.tr("plan.expired"));
             return true;
         }
         if (!(p.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK
                 || !clicked.equals(hit.getBlockPos())) {
-            say(p,"请在 6 格内对准目标重试");
+            say(p,CrewText.tr("plan.range"));
             return true;
         }
         if (pick != null && pick.name.isEmpty()) {
@@ -150,7 +153,7 @@ final class LineOrders {
             if (draft != null) command(p,band,new String[]{"材料"},true);
             else BandLedger.show(p,new BandMenu.View(BandMenu.Page.BLUEPRINTS,null,0,band.commander));
         } else if (hit.getDirection() != Direction.UP) {
-            say(p,"请用账册 Shift + 右键地面的上表面");
+            say(p,CrewText.tr("plan.ground"));
         } else if (pick != null) {
             pending.remove(p);
             command(p,band,new String[]{"预览",pick.name,pick.tier},true);
@@ -167,7 +170,7 @@ final class LineOrders {
     }
 
     private static int command(ServerPlayer p, Band band, String[] words, boolean fromLedger) {
-        if (!ModList.get().isLoaded("gtceu")) return say(p,"建造产线需要 GTCEu");
+        if (!ModList.get().isLoaded("gtceu")) return say(p,CrewText.tr("orders.line_gt"));
         try {
             var level = p.serverLevel();
             var book = band.workOrder;
@@ -176,49 +179,49 @@ final class LineOrders {
             switch (words[0]) {
                 case "试车","联检","试车报告" -> { return say(p,CommissionGT.command(p,band,words)); }
                 case "蓝图" -> {
-                    var menu = Component.literal("对准地面上表面，点击预览");
-                    for (String preset : LinePlan.PRESETS) menu.append(button(preset,"预览 "+preset));
-                    for (String saved : new TreeSet<>(library.getAllKeys())) menu.append(button(saved,"预览 "+saved));
+                    var menu = CrewText.tr("plan.aim");
+                    for (String preset : LinePlan.PRESETS) menu.append(button(planName(preset),"预览 "+preset));
+                    for (String saved : new TreeSet<>(library.getAllKeys())) menu.append(button(Component.literal(saved),"预览 "+saved));
                     p.sendSystemMessage(menu);
-                    say(p,"从原料反推整条产线 /ia crew 规划 铜线 16 粗铜 LV。多种原料用 + 分开。");
-                    say(p,"按目标产量设计例子 /ia crew 设计 铜线 120 LV。单位为件/分钟。");
-                    say(p,"带储罐的工位 /ia crew 工艺 配方ID LV。登记设备后 /ia crew 联检 机器 配方ID，持目标样品用 试车，结果用 试车报告。");
-                    return say(p,"预设默认 LV，可用 /ia crew 预览 拉丝线 MV。复制设备请对准两角分别输入 /ia crew 框选 和 /ia crew 记录 名称");
+                    say(p,CrewText.tr("plan.chain"));
+                    say(p,CrewText.tr("plan.rate"));
+                    say(p,CrewText.tr("plan.tank"));
+                    return say(p,CrewText.tr("plan.copy"));
                 }
                 case "收图" -> {
                     hide(p);
                     corners.remove(p);
-                    return say(p,"已收起预览，已开工的订单仍继续执行");
+                    return say(p,CrewText.tr("plan.hide"));
                 }
                 case "框选" -> {
                     corners.put(p,GlobalPos.of(level.dimension(),target(p,false)));
-                    return say(p,"已记下第一角，对准包含设备的对角方块输入 /ia crew 记录 名称");
+                    return say(p,CrewText.tr("plan.corner"));
                 }
                 case "记录" -> {
                     GlobalPos first = corners.get(p);
                     if (first==null || !first.dimension().equals(level.dimension()))
-                        return say(p,"请在本维度先 /ia crew 框选");
+                        return say(p,CrewText.tr("plan.dimension"));
                     if (!name.matches("[一-鿿A-Za-z0-9_-]{1,16}") || LinePlan.PRESETS.contains(name)
                             || library.contains(name) || library.size()>=8)
-                        return say(p,"每队最多 8 张。请用未占用的 1 至 16 位汉字、字母、数字、下划线或短横线命名");
+                        return say(p,CrewText.tr("plan.name"));
                     var last = target(p,false);
                     var plan = LineGT.capture(level,band.commander,name,first.pos(),last);
                     var min = new BlockPos(Math.min(first.pos().getX(),last.getX()),Math.min(first.pos().getY(),last.getY()),
                             Math.min(first.pos().getZ(),last.getZ()));
                     for (var cell:plan.cells()) {
-                        if (!level.mayInteract(p,min.offset(cell.pos()))) return say(p,"无权记录该区域");
+                        if (!level.mayInteract(p,min.offset(cell.pos()))) return say(p,CrewText.tr("plan.denied"));
                     }
                     library.put(name,plan.save());
                     book.put(LIBRARY,library);
                     BandData.get(level).setDirty();
                     corners.remove(p);
-                    return say(p,"已记录 "+plan.cells().size()+" 格布局，不含库存、能量、流体和覆盖板。选址后 /ia crew 预览 "+name);
+                    return say(p,CrewText.tr("plan.saved", plan.cells().size(), name));
                 }
                 case "删除蓝图" -> {
-                    if (!band.commander.equals(p.getUUID()) || !library.contains(name)) return say(p,"仅队长能删除已有自定义蓝图");
+                    if (!band.commander.equals(p.getUUID()) || !library.contains(name)) return say(p,CrewText.tr("plan.delete"));
                     library.remove(name);
                     BandData.get(level).setDirty();
-                    return say(p,"已移除蓝图 "+name+"，不拆除任何设备");
+                    return say(p,CrewText.tr("plan.deleted", name));
                 }
                 case "预览", "设计", "规划", "工艺" -> {
                     boolean designing = !words[0].equals("预览");
@@ -251,7 +254,7 @@ final class LineOrders {
                                 report(p,bill,missing(book,bill,store(p,band)));
                             }
                             if (!problem.isEmpty()) return say(p,problem);
-                            p.sendSystemMessage(Component.literal("请对准 6 格内地面上表面，然后点击")
+                            p.sendSystemMessage(CrewText.tr("plan.click")
                                     .append(button("生成预览",String.join(" ",words))));
                             return 1;
                         }
@@ -274,13 +277,13 @@ final class LineOrders {
             if (draft==null && words[0].equals("材料") && active.getBoolean("Active") && active.contains("Line")) {
                 var plan=LinePlan.read(active.getCompound("Line"));
                 int placed=active.getInt("Placed");
-                if (placed>=plan.cells().size()) return say(p,"设备已放完，正在复检");
+                if (placed>=plan.cells().size()) return say(p,CrewText.tr("plan.recheck"));
                 var remaining=LineSite.remaining(active,plan);
                 for (String role:LineSite.slots(active)) {
                     var a=active.getCompound(role);
                     if (!a.hasUUID("Worker")) continue;
                     if (!(level.getEntity(a.getUUID("Worker")) instanceof HandEntity worker))
-                        return say(p,"伙计未加载，暂时无法核对所携材料");
+                        return say(p,CrewText.tr("plan.worker"));
                     for (int slot=0; slot<LineWork.MATERIAL_SLOTS; slot++) {
                         var cargo=worker.jobs.freight.getItem(slot);
                         if (cargo.isEmpty()) continue;
@@ -288,18 +291,18 @@ final class LineOrders {
                         if (!CrewOrder.same(cargo,new ItemStack(next))) continue;
                         int carried=cargo.getCount();
                         remaining.computeIfPresent(next,(key,count)->count>carried?count-carried:null);
-                        p.sendSystemMessage(Component.literal("伙计携带 ").append(next.getName()).append(" ×"+carried));
+                        p.sendSystemMessage(CrewText.tr("plan.carried").append(next.getName()).append(" ×"+carried));
                     }
                 }
                 var inventory=store(p,band);
-                if (inventory==null) return say(p,"建材箱不可用，请检查区块、权限及箱锁");
-                say(p,"剩余待取材料");
+                if (inventory==null) return say(p,CrewText.tr("plan.unavailable"));
+                say(p,CrewText.tr("plan.left"));
                 report(p,remaining,missing(book,remaining,inventory));
                 return 1;
             }
             if (draft==null || !draft.owner.equals(band.commander) || !draft.start.dimension().equals(level.dimension()))
-                return say(p,"先对准地面 /ia crew 预览 拉丝线，或查看 /ia crew 蓝图");
-            if (!draft.start.pos().closerToCenterThan(p.position(),32)) return say(p,"请回到工地 32 格内操作");
+                return say(p,CrewText.tr("plan.start"));
+            if (!draft.start.pos().closerToCenterThan(p.position(),32)) return say(p,CrewText.tr("plan.near"));
             Rotation orientation = words[0].equals("旋转") ? draft.rotation.getRotated(Rotation.CLOCKWISE_90) : draft.rotation;
             draft = new Draft(draft.owner,draft.start,draft.plan,orientation,now(p)+PREVIEW_TICKS);
             drafts.put(p,draft);
@@ -312,8 +315,7 @@ final class LineOrders {
             var markers = markers(plan,issues,needs,missing);
             BandNetwork.preview(p,plan.name(),markers);
             if (!fromLedger || words[0].equals("材料")) {
-                p.sendSystemMessage(Component.literal(plan.name()+"  "+plan.cells().size()+" 格  "+draft.start.pos().toShortString()
-                        +"  绿 可建 / 黄 缺料 / 红 受阻"));
+                p.sendSystemMessage(CrewText.tr("plan.legend", planName(plan.name()), plan.cells().size(), draft.start.pos().toShortString()));
                 report(p,needs,missing);
             }
             if (!issues.isEmpty()) say(p,issues.values().iterator().next());
@@ -324,24 +326,25 @@ final class LineOrders {
                         .append(button("确认开工","开工")).append(button("收图","收图")));
                 return 1;
             }
-            if (box==null || !issues.isEmpty()) return say(p,"尚未开工，处理上方提示后再确认");
-            if (book.getCompound("Job").getBoolean("Active")) return say(p,"本队已有订单，输入 /ia crew 进度");
+            if (box==null || !issues.isEmpty()) return say(p,CrewText.tr("plan.failed"));
+            if (book.getCompound("Job").getBoolean("Active")) return say(p,CrewText.tr("plan.busy"));
             if (plan.cells().stream().anyMatch(cell-> !cell.pos().closerThan(boxPos,32)))
-                return say(p,"工地各处需在建材箱 32 格内");
+                return say(p,CrewText.tr("plan.radius"));
             var workers = level.getEntitiesOfClass(HandEntity.class,p.getBoundingBox().inflate(32),
                     h -> CrewOrders.eligible(h,band) && (!book.hasUUID("First") || book.getUUID("First").equals(h.getUUID())));
             boolean reserveSecond=plan.cells().size()>=24 && book.hasUUID("Second") && !book.hasUUID("First");
             var hand = workers.stream().min(Comparator.comparing((HandEntity h)->reserveSecond && h.getUUID().equals(book.getUUID("Second")))
                     .thenComparing(h->h.recovery.hungry())
                     .thenComparingDouble(h->boxPos.distToCenterSqr(h.position()))).orElse(null);
-            if (hand==null) return say(p,"需要附近空闲且处于干活状态的雇佣伙计，请检查主办人");
+            if (hand==null) return say(p,CrewText.tr("plan.idle"));
             if (words.length>2 || words.length==2 && !words[1].matches("[1-9]|1[0-9]|2[0-4]"))
-                return say(p,"开工 [人数上限]，可选 1 到 24 人");
+                return say(p,CrewText.tr("plan.size"));
             start(band,p.getUUID(),hand,plan,words.length==2 ? Integer.parseInt(words[1]) : 0);
             BandData.get(level).setDirty();
             hide(p);
             int size=Math.max(1,book.getCompound("Job").getInt("SiteSize"));
-            return say(p,hand.getName().getString()+" 已接单 "+plan.name()+"，"+size+" 人施工"+(missing.isEmpty()?"，正在取料":"，材料放齐将自动施工"));
+            return say(p,CrewText.tr("plan.accepted", hand.getName(), planName(plan.name()), size,
+                    CrewText.tr(missing.isEmpty() ? "plan.collect" : "plan.waiting")));
         } catch (IllegalArgumentException bad) {
             return say(p,bad.getMessage());
         }
@@ -401,7 +404,7 @@ final class LineOrders {
             var block = entry.getKey();
             int lack = missing.getOrDefault(block,0);
             p.sendSystemMessage(Component.literal("  ").append(block.getName()).append(" ×"+entry.getValue())
-                    .append(Component.literal(lack>0 ? "  缺 "+lack : "  已齐").withStyle(lack>0?ChatFormatting.GOLD:ChatFormatting.GREEN)));
+                    .append((lack>0 ? CrewText.tr("plan.missing",lack) : CrewText.tr("plan.ready")).withStyle(lack>0?ChatFormatting.GOLD:ChatFormatting.GREEN)));
         }
     }
 
@@ -432,8 +435,17 @@ final class LineOrders {
         return hit.getBlockPos();
     }
 
+    private static Component planName(String name) {
+        int index = LinePlan.PRESETS.indexOf(name);
+        return index < 0 ? Component.literal(name) : Component.translatable("ledger.bandfolk.plan." + index);
+    }
+
     private static int say(ServerPlayer p,String text) {
-        p.sendSystemMessage(Component.literal(text));
+        return say(p, CrewText.report(text));
+    }
+
+    private static int say(ServerPlayer p,Component text) {
+        p.sendSystemMessage(text);
         return 1;
     }
 }

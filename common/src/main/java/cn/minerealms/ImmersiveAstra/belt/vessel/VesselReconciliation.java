@@ -24,9 +24,9 @@ final class VesselReconciliation {
             n++;
             var outside=ship.landing==null?ship.source:ship.landing;
             op.sendSystemMessage(Component.literal(ship.id+"  "+ship.world+" "+outside.toShortString()
-                    +" / "+ship.plot.toShortString()+(ship.paired()?"  绑定船，需人工对账":"")));
+                    +" / "+ship.plot.toShortString()).append(ship.paired()?Component.translatable("ia.ui.vessel.paired"):Component.empty()));
         }
-        if(n==0)op.sendSystemMessage(Component.literal(book.offline?"船籍索引离线":"没有隔离船籍"));
+        if(n==0)op.sendSystemMessage(book.offline?Component.translatable("ia.ui.vessel.offline"):Component.translatable("ia.ui.vessel.clear"));
         return n;
     }
 
@@ -81,19 +81,19 @@ final class VesselReconciliation {
         var book=Vessels.log(server);
         var ship=book.ships.get(id);
         if(book.offline || ship==null || ship.phase!=Phase.CONFLICT || ship.paired() || ship.drive!=null){
-            op.sendFailure(Component.literal("船籍不可用或需人工核对绑定设备"));return 0;
+            op.sendFailure(Component.translatable("ia.ui.vessel.unavailable"));return 0;
         }
         try{
             var phase=inspect(ship,book.journal(ship),Vessels.interior(server),Vessels.exterior(server,ship));
             if(phase==Phase.CONFLICT){
-                op.sendFailure(Component.literal("未能证明只有一份完整船体。请检查两端区块、库存及交接日志，继续隔离"));return 0;
+                op.sendFailure(Component.translatable("ia.ui.vessel.conflict"));return 0;
             }
             var inside=Vessels.interior(server);
             var expected=new HashSet<BlockPos>();
             if(phase==Phase.LIVE)for(var row:book.journal(ship).getList("Blocks",Tag.TAG_COMPOUND))
                 expected.add(BlockPos.of(((CompoundTag)row).getLong("Offset")));
             if(!Vessels.read(inside,ship).keySet().equals(expected)){
-                op.sendFailure(Component.literal("舱内另有未登记方块，继续隔离"));return 0;
+                op.sendFailure(Component.translatable("ia.ui.vessel.unknown"));return 0;
             }
             if(commit){
                 ship.phase=phase;
@@ -101,16 +101,16 @@ final class VesselReconciliation {
                 ship.checkSource=true;
                 if(!book.write(ship)){
                     ship.phase=Phase.CONFLICT;
-                    op.sendFailure(Component.literal("船籍写入失败，保留日志"));return 0;
+                    op.sendFailure(Component.translatable("ia.ui.vessel.io"));return 0;
                 }
                 book.clearIntent(ship);
                 LogUtils.getLogger().info("Vessel {} reconciled as {} by {}",id,phase,op.getTextName());
             }
-            op.sendSystemMessage(Component.literal(id+"  "+phase+(commit?"  已结算":"  仅核对，未写入")));
+            op.sendSystemMessage(Component.translatable(commit?"ia.ui.vessel.done":"ia.ui.vessel.preview",id.toString(),phase.name()));
             return 1;
         }catch(Exception ex){
             LogUtils.getLogger().warn("Cannot reconcile vessel {}",id,ex);
-            op.sendFailure(Component.literal("日志或船体数据异常，继续隔离"));return 0;
+            op.sendFailure(Component.translatable("ia.ui.vessel.corrupt"));return 0;
         }
     }
 }

@@ -277,8 +277,11 @@ final class NpcExpression {
             if (heard.contains(AUDIENCE) && ago>=0 && ago<80
                     && (ago<30 || heard.getInt("BandfolkHeardWeight")>=r.weight)) continue;
             if (!p.hasLineOfSight(self)) continue;
-            if (speech==null) speech=Component.empty().append(self.getName())
-                    .append("〔"+r.mood+"〕"+line(r,d,book,null));
+            if (speech==null) {
+                var mood = Component.translatableWithFallback("bandfolk.crew.mood."+r.name().toLowerCase(java.util.Locale.ROOT), r.mood);
+                speech = Component.empty().append(self.getName()).append("〔").append(mood).append("〕")
+                        .append(line(r,d,book,null).component());
+            }
             p.displayClientMessage(speech,true);
             heard.putLong(AUDIENCE,now);
             heard.putInt("BandfolkHeardWeight",r.weight);
@@ -297,26 +300,42 @@ final class NpcExpression {
         }
     }
 
-    private static String line(Reaction r,CompoundTag d,CompoundTag book,UUID listener) {
+    // Keep the original text in the cross-mod conversation protocol. Nearby players
+    // receive components so each client can render the same event in its own language.
+    private record Utterance(String key, String format, String who) {
+        Utterance(String key, String format) { this(key, format, ""); }
+        String plain() { return format.replace("%s", who); }
+        Component component() {
+            String id = "bandfolk.crew.emotion." + key;
+            if (who.isEmpty()) return Component.translatableWithFallback(id, format);
+            var name = who.equals("那位同伴") ? Component.translatableWithFallback("bandfolk.crew.talk.friend", who)
+                    : Component.literal(who);
+            return Component.translatableWithFallback(id, format, name);
+        }
+    }
+
+    private static Utterance line(Reaction r,CompoundTag d,CompoundTag book,UUID listener) {
         boolean direct=listener!=null && d.hasUUID("Who") && listener.equals(d.getUUID("Who"));
         boolean reserved=book.getInt("Sociability")+book.getInt("Openness")<40;
         boolean close=d.getBoolean("Close");
         String name=d.getString("Name");
         String who=direct?"你":name.isBlank()?"那位同伴":name;
         return switch (r) {
-            case HURT -> direct?"是你打的我。先别靠近。":reserved?"痛！离远点。":"小心！有人动手了！";
-            case WITNESS -> direct?"我看见你动手了！":"别打了！我朋友受伤了！";
-            case LOSS -> close?(reserved?"我想念"+who+"。让我静静。":"我还没来得及跟"+who+"道别。"):"方才还在一起，转眼人就没了。";
-            case HELP -> "我刚帮了"+who+"，得看看伤势稳没稳。";
-            case RESCUE -> reserved?"谢谢，我缓过来了。":"多亏"+who+"救了我，刚才真险。";
-            case COMFORT -> d.getString("After").equals("LOSS")?"我还是想念故去的人。谢谢你陪我。"
-                    :reserved?"嗯，好些了。":"有人肯听我说，心里轻松多了。";
-            case FRIEND -> reserved?"以后有事，算我一个。":"和"+who+"这么投缘，真好。";
-            case DELAY -> "等的东西没来。我有点失望。";
-            case AMENDS -> "上回耽误的事补上了，我不怪"+who+"了。";
-            case KEPT -> who+"说到做到，我放心了。";
-            case DELIVERY -> "货收到了。这趟没白等！";
-            case LEARNED -> "刚听"+who+"讲了个办法，想亲手试试。";
+            case HURT -> direct ? new Utterance("hurt_self","是你打的我。先别靠近。")
+                    : reserved ? new Utterance("hurt_quiet","痛！离远点。") : new Utterance("hurt","小心！有人动手了！");
+            case WITNESS -> direct ? new Utterance("witness_self","我看见你动手了！") : new Utterance("witness","别打了！我朋友受伤了！");
+            case LOSS -> !close ? new Utterance("loss","方才还在一起，转眼人就没了。")
+                    : reserved ? new Utterance("loss_quiet","我想念%s。让我静静。",who) : new Utterance("loss_close","我还没来得及跟%s道别。",who);
+            case HELP -> new Utterance("help","我刚帮了%s，得看看伤势稳没稳。",who);
+            case RESCUE -> reserved ? new Utterance("rescue_quiet","谢谢，我缓过来了。") : new Utterance("rescue","多亏%s救了我，刚才真险。",who);
+            case COMFORT -> d.getString("After").equals("LOSS") ? new Utterance("comfort_loss","我还是想念故去的人。谢谢你陪我。")
+                    : reserved ? new Utterance("comfort_quiet","嗯，好些了。") : new Utterance("comfort","有人肯听我说，心里轻松多了。");
+            case FRIEND -> reserved ? new Utterance("friend_quiet","以后有事，算我一个。") : new Utterance("friend","和%s这么投缘，真好。",who);
+            case DELAY -> new Utterance("delay","等的东西没来。我有点失望。");
+            case AMENDS -> new Utterance("amends","上回耽误的事补上了，我不怪%s了。",who);
+            case KEPT -> new Utterance("kept","%s说到做到，我放心了。",who);
+            case DELIVERY -> new Utterance("delivery","货收到了。这趟没白等！");
+            case LEARNED -> new Utterance("learned","刚听%s讲了个办法，想亲手试试。",who);
         };
     }
 
@@ -341,9 +360,9 @@ final class NpcExpression {
             // A valid path can remain open while the resident stands right beside the speaker.
             // Never cancel a delivery or redirect a working resident's gaze just to acknowledge them.
             if (self.getNavigation().isDone()) self.getLookControl().setLookAt(p,30,30);
-            return line(Reaction.COMFORT,book.getCompound(RECORD),book,p.getUUID());
+            return line(Reaction.COMFORT,book.getCompound(RECORD),book,p.getUUID()).plain();
         }
-        if (r!=null) return line(r,d,book,p.getUUID());
+        if (r!=null) return line(r,d,book,p.getUUID()).plain();
         if (wary) return "我还没忘记上回的事。";
         if (grieving(book,now)) {
             String name=book.getString("MissedName");

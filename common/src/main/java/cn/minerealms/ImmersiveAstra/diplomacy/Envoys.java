@@ -101,8 +101,11 @@ public final class Envoys {
     }
 
     private static String group(CompoundTag data, String key) { return data.getCompound(key).getString("Group"); }
-    static int say(ServerPlayer player, boolean success, String message) {
-        player.sendSystemMessage(Component.literal("[星际使团] "+message));
+    private static Component text(String key, Object... args) {
+        return Component.translatable("ia.outreach.envoy." + key, args);
+    }
+    static int say(ServerPlayer player, boolean success, String key, Object... args) {
+        player.sendSystemMessage(text("message", text(key, args)));
         return success ? 1 : 0;
     }
     private static boolean pay(ServerPlayer player, Item item, int amount) {
@@ -114,41 +117,41 @@ public final class Envoys {
 
     private static int negotiate(ServerPlayer p, CompoundTag data, boolean peace) {
         Mob envoy=contact(p.serverLevel(),p.blockPosition(),"");
-        if (envoy==null) return say(p,false,"12 格内没有可谈判的代表。");
+        if (envoy==null) return say(p,false,"contact");
         String g=faction(envoy);
         if (peace) {
             if (!war(data,g,now(p)) || !pay(p,Items.GOLD_INGOT,4))
-                return say(p,false,"仅限交战期间，手持 4 金锭赔偿。");
+                return say(p,false,"reparations");
             data.remove("War."+g);
             data.putLong("Peace."+g, now(p)+12000);
             if (envoy.getTarget()==p) envoy.setTarget(null);
-            return say(p,true,g+" 已停火，恢复通商。");
+            return say(p,true,"ceasefire",text("group."+g));
         }
         if (data.getBoolean("Pact."+g) || war(data,g,now(p)) || data.getInt("Trust."+g)<2
-                || !pay(p,Items.EMERALD,2)) return say(p,false,"需完成两单贸易、处于和平且手持 2 绿宝石，已缔约无需重复签署。");
+                || !pay(p,Items.EMERALD,2)) return say(p,false,"pact_cost");
         data.putBoolean("Pact."+g,true);
-        return say(p,true,g+" 商约生效。交付折价并允许工程人员定居。");
+        return say(p,true,"signed",text("group."+g));
     }
 
     private static int register(ServerPlayer p, CompoundTag data, String key) {
         var world=p.serverLevel();
         var pos=p.blockPosition();
-        if (!p.mayBuild() || !world.mayInteract(p,pos.below()) || !clear(world,pos)) return say(p,false,"请站在铜块上，留出 5×5、高 30 格的露天航道。");
+        if (!p.mayBuild() || !world.mayInteract(p,pos.below()) || !clear(world,pos)) return say(p,false,"clearance");
         var port=new CompoundTag();
         if (MissionLog.orbital(world)) {
             UUID site=MissionLog.station(world,pos,p.getUUID());
-            if (site==null || HOME.equals(key)) return say(p,false,"空间站只接受到访，需同时具有建造、停靠和货运权限。");
+            if (site==null || HOME.equals(key)) return say(p,false,"station");
             port.putUUID("Station",site);
             port.putString("Group","orbit");
         } else {
             var envoy=contact(world,pos,"");
-            if (envoy==null) return say(p,false,"港口 12 格内需要当地文明代表。");
+            if (envoy==null) return say(p,false,"local");
             port.putString("Group",faction(envoy));
         }
         port.putString("World",world.dimension().location().toString());
         port.putLong("Pos",pos.asLong());
         data.put(key,port);
-        return say(p,true,key+" · "+port.getString("Group")+" 已登记。");
+        return say(p,true,"registered",text(HOME.equals(key)?"home":"away"),text("group."+port.getString("Group")));
     }
 
     static boolean clear(ServerLevel world, BlockPos pos) {
@@ -183,28 +186,28 @@ public final class Envoys {
         switch (action) {
             case "status" -> {
                 String state=switch (phase) {
-                    case BOARDING -> "升空";
-                    case TRANSIT -> "航行中，抵达后请到目的港 32 格内接船";
-                    case VISIT -> "到访，主手持铜锭交付或申请定居";
-                    default -> "待命";
+                    case BOARDING -> "boarding";
+                    case TRANSIT -> "transit";
+                    case VISIT -> "visit";
+                    default -> "idle";
                 };
-                return say(p,true,state+" · "+relation(data,a,now(p))+" → "+relation(data,b,now(p))
-                        +" · 剩余 "+Math.max(0,data.getLong("Due")-now(p))/20+" 秒");
+                return say(p,true,"status",text(state),relation(data,a,now(p)),relation(data,b,now(p)),
+                        Math.max(0,data.getLong("Due")-now(p))/20);
             }
             case "cancel" -> {
                 if (phase==IDLE) return 0;
                 cancel(p,data);
-                return say(p,true,"任务已撤销。");
+                return say(p,true,"cancelled");
             }
             case "ceasefire","treaty" -> { return negotiate(p,data,action.equals("ceasefire")); }
             case "claim","settle" -> {
                 if (phase!=VISIT || now(p)>=data.getLong("Due") || !authorized(p,dest)
                         || !BlockPos.of(dest.getLong("Pos")).closerThan(p.blockPosition(),6)
-                        || !Delegation.present(p)) return say(p,false,"须在有效访问期内靠近使团并保有目的港授权。");
+                        || !Delegation.present(p)) return say(p,false,"authority");
                 boolean pact=data.getBoolean("Pact."+a);
                 if (action.equals("settle")) {
                     if (!pact || b.equals("orbit") || !Delegation.settle(p,dest))
-                        return say(p,false,"定居需要始发地商约、地面空位和当地人员名额。");
+                        return say(p,false,"settlement");
                 } else {
                     int price = (pact ? 6 : 8) + IndustrialSecurity.surcharge(p, b);
                     if (!pay(p, Items.COPPER_INGOT, price)) {
@@ -217,26 +220,28 @@ public final class Envoys {
                 data.putInt("Trust."+a,Math.min(10,data.getInt("Trust."+a)+1));
                 if (!b.equals(a)) data.putInt("Trust."+b,Math.min(10,data.getInt("Trust."+b)+1));
                 cancel(p,data);
-                return say(p,true,action.equals("claim") ? "订单已结算。":"领航员已加入当地聚落。");
+                return say(p,true,action.equals("claim") ? "claimed":"settled");
             }
             default -> { }
         }
-        if (phase!=IDLE) return say(p,false,"已有航班，请先交付或取消。");
+        if (phase!=IDLE) return say(p,false,"busy");
         if (action.equals("origin") || action.equals("destination"))
             return register(p,data,action.equals("origin")?HOME:AWAY);
         var home=data.getCompound(HOME);
         if (a.isEmpty() || b.isEmpty() || home.getString("World").equals(dest.getString("World"))
                 || war(data,a,now(p)) || war(data,b,now(p)) || !authorized(p,home))
-            return say(p,false,"需要两个不同维度的有效港口、和平关系，并在始发港附近。");
+            return say(p,false,"departure");
         data.putInt(PHASE,BOARDING);
         data.putLong("Due",now(p)+LEG);
         data.putLong("Expires",now(p)+48000);
-        return say(p,true,"领航员准备升空。约 65 秒后请在目的地接船。");
+        return say(p,true,"dispatch");
     }
 
-    private static String relation(CompoundTag data, String g, long now) {
-        return g.isEmpty()?"未登记":g+" "+(war(data,g,now)?"交战":data.getBoolean("Pact."+g)?"商约":
-                data.getLong("Peace."+g)>now?"停火":"和平")+" 信任 "+data.getInt("Trust."+g);
+    private static Component relation(CompoundTag data, String g, long now) {
+        if (g.isEmpty()) return text("unregistered");
+        String state = war(data,g,now) ? "war" : data.getBoolean("Pact."+g) ? "pact" :
+                data.getLong("Peace."+g)>now ? "truce" : "peace";
+        return text("relation", text("group."+g), text(state), data.getInt("Trust."+g));
     }
     static void cancel(ServerPlayer p, CompoundTag data) {
         data.remove(PHASE);

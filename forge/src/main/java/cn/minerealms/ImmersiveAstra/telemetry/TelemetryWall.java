@@ -103,7 +103,7 @@ public final class TelemetryWall extends SavedData {
         int x=t.getBoolean("east")?delta.getX():delta.getZ(),z=t.getBoolean("east")?delta.getZ():delta.getX();
         return z==0 && x>=0 && x<t.getInt("width") && delta.getY()>=0 && delta.getY()<t.getInt("height");
     }
-    static void say(ServerPlayer p,String msg){p.displayClientMessage(Component.literal(msg),true);}
+    static void say(ServerPlayer p,String key){p.displayClientMessage(Component.translatable(key),true);}
     static void click(ServerPlayer p,InteractionHand hand,BlockHitResult hit) {
         var l=p.serverLevel(); var wall=form(l,hit.getBlockPos());
         if(wall==null || !contains(wall,hit.getBlockPos())) {
@@ -113,21 +113,21 @@ public final class TelemetryWall extends SavedData {
         var db=TelemetryAssets.get(p.server); var held=p.getItemInHand(hand); var binding=held.getTagElement("Telemetry");
         if(binding!=null && binding.hasUUID("Center") && (held.is(TelemetryCenter.PAD.get()) || held.is(POINTER.get()) && p.isShiftKeyDown())) {
             var id=binding.getUUID("Center");
-            if(!db.canView(id,p.getUUID()) || wall.hasUUID("center") && !db.canView(wall.getUUID("center"),p.getUUID())) {say(p,"Access denied");return;}
+            if(!db.canView(id,p.getUUID()) || wall.hasUUID("center") && !db.canView(wall.getUUID("center"),p.getUUID())) {say(p,"immersiveastra.telemetry.denied");return;}
             long count=0;
             for(var dim:p.server.getAllLevels()) count+=get(dim).walls.values().stream().filter(t->t!=wall && t.hasUUID("center") && t.getUUID("center").equals(id)).count();
-            if(count>=2){say(p,"Two displays already linked");return;}
-            wall.putUUID("center",id); get(l).setDirty(); say(p,"Display linked");return;
+            if(count>=2){say(p,"ia.outreach.wall.limit");return;}
+            wall.putUUID("center",id); get(l).setDirty(); say(p,"ia.outreach.wall.linked");return;
         }
-        if(!wall.hasUUID("center")) {say(p,"Use a bound telemetry pad to link this display");return;}
-        if(!db.canView(wall.getUUID("center"),p.getUUID())) {say(p,"Access denied");return;}
+        if(!wall.hasUUID("center")) {say(p,"ia.outreach.wall.link");return;}
+        if(!db.canView(wall.getUUID("center"),p.getUUID())) {say(p,"immersiveastra.telemetry.denied");return;}
         var a=BlockPos.of(wall.getLong("anchor")); var loc=hit.getLocation();
         double x=(wall.getBoolean("east")?loc.x-a.getX():loc.z-a.getZ())/wall.getInt("width");
         if(hit.getDirection()==Direction.NORTH || hit.getDirection()==Direction.EAST) x=1-x;
         String key=loc.y-a.getY()<1+(wall.getInt("height")-2)*.30?"focus":"page";
         int n=wall.getInt(key)+(x<.5?-1:1);
         wall.putInt(key,key.equals("page")?Math.floorMod(n,PAGES.size()):n);get(l).setDirty();
-        say(p,PAGES.get(wall.getInt("page")));
+        say(p,"immersiveastra.telemetry."+PAGES.get(wall.getInt("page")));
     }
     static class Pointer extends Item {
         Pointer(){super(new Properties().stacksTo(1));}
@@ -151,7 +151,7 @@ public final class TelemetryWall extends SavedData {
             else if(MetaMachine.getMachine(l,pos) instanceof TelemetryCenterMachine center){
                 var asset=TelemetryAssets.get(p.server).at(center.address());
                 if(center.isFormed() && TelemetryAssets.mayView(asset,p.getUUID())){
-                    var tag=center.address().write(); tag.putUUID("Center",asset.id); p.getItemInHand(h).getOrCreateTag().put("Telemetry",tag);say(p,"Pointer linked");
+                    var tag=center.address().write(); tag.putUUID("Center",asset.id); p.getItemInHand(h).getOrCreateTag().put("Telemetry",tag);say(p,"ia.outreach.wall.pointer");
                 }
             } else if(l.getBlockState(pos).is(TelemetryCenter.WALL_DISPLAY.get())) TelemetryPad.openConsole(p,pos,h);
         }

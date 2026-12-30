@@ -1,0 +1,9 @@
+{
+  "ia.cargo.cabin": "Cabin cargo",
+  "ia.cargo.cabin_double": "Paired cabin cargo",
+  "ia.cargo.rack": "Cargo rack",
+  "ia.cargo.bay": "Bay %s",
+  "ia.cargo.units": "Items",
+  "ia.cargo.free": "Free slots",
+  "ia.cargo.move": "Shift + click to transfer"
+}

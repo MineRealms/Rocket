@@ -1,5 +1,6 @@
 package audit;
 
+import cn.minerealms.ImmersiveAstra.command.ActionCatalog;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestion;
 import java.util.Arrays;
@@ -13,6 +14,44 @@ final class CommandChecks {
     private static List<String> complete(CommandDispatcher<CommandSourceStack> d, CommandSourceStack source, String command) {
         return d.getCompletionSuggestions(d.parse(command,source)).join().getList().stream().map(Suggestion::getText).toList();
     }
+    private static void checkActions(CommandDispatcher<CommandSourceStack> d, CommandSourceStack source, boolean neo) {
+        String uuid = " 00000000-0000-0000-0000-000000000000";
+        var otherLoader = neo ? List.of("elevator board","elevator exit","elevator invite","elevator revoke")
+                : List.of("flight board","flight uninvite");
+        int mapped = 0;
+        for (var page : ActionCatalog.values()) {
+            var entry = d.parse("ia gui " + page.id(), source);
+            check(!entry.getReader().canRead() && entry.getContext().getCommand()!=null,"panel " + page.id());
+            for (var action : page.actions) {
+                String path = action.path();
+                check(!path.startsWith("op") && !path.contains("confirm"), "unsafe panel button " + path);
+                if (otherLoader.contains(path)) continue;
+                String args = switch (action.input()) {
+                    case DIRECT, REVIEW -> "";
+                    case VECTOR -> " 0.0 -1.0 0.5";
+                    case MINUTES -> " 15";
+                    case COUNT -> " 64";
+                    case PLAYER -> " TestPlayer";
+                    case PAD -> " 1 64 -1";
+                    case TANKER -> " 1 64 -1" + uuid;
+                    case WRECK, STATION, ORDER, STOP, RELAY -> uuid;
+                };
+                var parsed = d.parse("ia " + path + args, source);
+                check(!parsed.getReader().canRead() && parsed.getContext().getCommand()!=null, "panel action " + path);
+                mapped++;
+            }
+        }
+        check(complete(d,source,"ia vessel shift start ").containsAll(List.of("1","5","10","15")), "shift durations");
+        check(complete(d,source,"ia vessel hull spares deposit ").contains("64"), "patch quantities");
+        for (String prefix : List.of("vessel hull field","elevator shuttle book","refund redirect","s50 dock",
+                "satellite service","tanker launch 1 64 -1"))
+            check(complete(d,source,"ia " + prefix + " ").isEmpty(), "private suggestion " + prefix);
+        check(d.parse("ia gui op",source).getReader().canRead(), "panel admin path");
+        check(d.parse("ia vessel shift start 16",source).getReader().canRead(), "invalid duration");
+        check(d.parse("ia vessel hull spares withdraw 65",source).getReader().canRead(), "invalid patch count");
+        System.out.println("IA_ACTIONS_PASS pages="+ActionCatalog.values().length+" mapped="+mapped);
+    }
+
     static void run(net.minecraft.server.MinecraftServer server, net.minecraft.server.level.ServerPlayer player, boolean neo) {
         try {
             var dispatcher = server.getCommands().getDispatcher();
@@ -31,6 +70,8 @@ final class CommandChecks {
             elevated.stream().filter(path->!normal.contains(path)).forEach(path->System.out.println("IA_ADMIN /ia "+path));
             check(normal.stream().noneMatch(path->path.startsWith("op")), "admin path visible");
             check(elevated.containsAll(normal), "operator lost public commands");
+            check(normal.contains("gui") && !ia.getChild("gui").canUse(server.createCommandSourceStack()),"player-only panel");
+            checkActions(dispatcher,ordinary,neo);
             if(!neo)check(normal.contains("sin"),"sin status under /ia");
             for (String path : List.of("refund","refund redirect <order>","lunar bus","lunar bus clear","station directory","station risk status","station <id> rename <name>",
                     neo ? "lunar status" : "flight launch", neo ? "flight passenger <guest>" : "flight passenger <player>","expedition weather","vessel hull shield",

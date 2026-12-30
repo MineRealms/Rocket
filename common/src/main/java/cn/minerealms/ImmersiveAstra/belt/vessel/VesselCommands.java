@@ -86,6 +86,18 @@ final class VesselCommands {
                 net.minecraft.commands.SharedSuggestionProvider.suggest(List.of("-1","-0.5","0","0.5","1"),builder));
     }
 
+    private static int patches(ServerPlayer player, int amount) {
+        int result = VesselStores.command(player, Vessels.aboard(player), amount);
+        if (result == 0) player.sendSystemMessage(Component.translatable("ia.actions.patches.denied"));
+        return result;
+    }
+
+    private static int hull(ServerPlayer player, String action) {
+        int result = BeltWeather.command(player, current(player), action);
+        if (result == 0) player.sendSystemMessage(Component.translatable("ia.actions.hull.denied"));
+        return result;
+    }
+
     static void register(CommandDispatcher<CommandSourceStack> d){
         var root=literal("vessel").executes(c->run(c.getSource().getPlayerOrException(),"help"));
         for(String op:List.of("first","second","assemble","enter","exit","bind","align","helm","brake","coast","restore","status"))
@@ -103,17 +115,12 @@ final class VesselCommands {
                 .executes(c->VesselShift.command(c.getSource().getPlayerOrException(),-1))
                 .then(literal("stop").executes(c->VesselShift.command(c.getSource().getPlayerOrException(),0)))
                 .then(literal("start").then(argument("minutes",IntegerArgumentType.integer(1,15))
+                        .suggests((ctx,b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(List.of("1","5","10","15"),b))
                         .executes(c->VesselShift.command(c.getSource().getPlayerOrException(),
                                 IntegerArgumentType.getInteger(c,"minutes"))))));
-        var hull=literal("hull").executes(c->{
-            var p=c.getSource().getPlayerOrException();
-            return BeltWeather.command(p,current(p),"status");
-        });
+        var hull=literal("hull").executes(c->hull(c.getSource().getPlayerOrException(),"status"));
         for(String op:List.of("repair","shield","drone","rescue"))
-            hull.then(literal(op).executes(c->{
-                var p=c.getSource().getPlayerOrException();
-                return BeltWeather.command(p,current(p),op);
-            }));
+            hull.then(literal(op).executes(c->hull(c.getSource().getPlayerOrException(),op)));
         hull.then(literal("salvage")
                 .executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),false))
                 .then(literal("confirm").executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),true))));
@@ -123,6 +130,11 @@ final class VesselCommands {
         hull.then(literal("field")
                 .executes(c->VesselFieldRecovery.list(c.getSource().getPlayerOrException()))
                 .then(argument("wreck",UuidArgument.uuid())
+                        .suggests((ctx,b) -> {
+                            var player=ctx.getSource().getPlayer();
+                            if(player!=null)VesselFieldRecovery.suggest(player,b);
+                            return b.buildFuture();
+                        })
                         .executes(c->VesselFieldRecovery.transfer(c.getSource().getPlayerOrException(),
                                 UuidArgument.getUuid(c,"wreck"),false))
                         .then(literal("confirm").executes(c->VesselFieldRecovery.transfer(c.getSource().getPlayerOrException(),
@@ -131,16 +143,14 @@ final class VesselCommands {
                 .executes(c->VesselRescue.arm(c.getSource().getPlayerOrException(),false,false))
                 .then(literal("confirm").executes(c->VesselRescue.arm(c.getSource().getPlayerOrException(),true,false)))
                 .then(literal("cancel").executes(c->VesselRescue.arm(c.getSource().getPlayerOrException(),false,true))));
-        var spares=literal("spares").executes(c->{
-            var p=c.getSource().getPlayerOrException();
-            return VesselStores.command(p,Vessels.aboard(p),0);
-        });
+        var spares=literal("spares").executes(c->patches(c.getSource().getPlayerOrException(),0));
         for(var op:List.of("deposit","withdraw"))
             spares.then(literal(op).then(argument("count",IntegerArgumentType.integer(1,VesselStores.CAPACITY))
+                .suggests((ctx,b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(List.of("1","4","16","32","64"),b))
                 .executes(c->{
                     var p=c.getSource().getPlayerOrException();
                     int count=IntegerArgumentType.getInteger(c,"count");
-                    return VesselStores.command(p,Vessels.aboard(p),op.equals("deposit")?count:-count);
+                    return patches(p,op.equals("deposit")?count:-count);
                 })));
         hull.then(spares);
         root.then(hull);

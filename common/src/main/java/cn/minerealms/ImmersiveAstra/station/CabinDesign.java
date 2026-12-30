@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import net.minecraft.network.chat.Component;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -16,7 +18,13 @@ record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int g
     }
     static final int SERVICE=0, THROUGH=1, FACTORY=2;
     static final String[] TIERS={"EV","IV","LuV"};
-    static final String[] TYPES={"服务舱","贯通舱","加工舱"};
+    static Component type(int kind) {
+        return Component.translatable(switch(kind) {
+            case 0 -> "ia.ui.yard.service";
+            case 1 -> "ia.ui.yard.passage";
+            default -> "ia.ui.yard.process";
+        });
+    }
     static final String KEY="immersiveastra:module";
     CabinDesign {
         if(generation<1 || generation>4 || radius<3 || radius>8 || depth<7 || depth>31 || tier<0 || tier>2 || kind<0 || kind>2 || generation<4 && throughTail!=(kind==THROUGH))
@@ -36,7 +44,7 @@ record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int g
         return new CabinDesign(t.getInt("radius"),t.getInt("depth"),t.getBoolean("box"),t.getInt("tier"),t.getInt("kind"),t.getInt("gen"),
                 t.getInt("gen") >= 4 && t.contains("throughTail",1) ? t.getBoolean("throughTail") : t.getInt("kind")==THROUGH);
     }
-    String title(){ return TIERS[tier]+" "+TYPES[kind]+"  "+(box?"方":"Ø")+(2*radius+1)+" × "+depth; }
+    Component title(){ return Component.translatable("ia.ui.yard.design", TIERS[tier], type(kind), box?Component.translatable("ia.ui.yard.box"):Component.literal("Ø"), 2*radius+1, depth); }
     boolean inside(int x,int y){
         return box ? Math.max(Math.abs(x),Math.abs(y))<=radius : 4*(x*x+y*y)<=(2*radius+1)*(2*radius+1);
     }

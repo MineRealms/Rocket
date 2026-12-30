@@ -54,7 +54,11 @@ final class ErrandCommand {
     }
 
     private static int reply(ServerPlayer player, String message) {
-        player.sendSystemMessage(Component.literal(message));
+        return reply(player, CrewText.text(message));
+    }
+
+    private static int reply(ServerPlayer player, Component message) {
+        player.sendSystemMessage(message);
         return 0;
     }
 
@@ -62,7 +66,7 @@ final class ErrandCommand {
         if (player.isSpectator() || !player.isAlive()) return 0;
         String text = message.strip();
         if (text.length() > 160 || text.isEmpty() || text.equals("帮助"))
-            return reply(player, "找附近处于干活状态的受雇伙计。示例 /ia errand 天黑前把8份小麦送到厨房。也可输入 进度、取消、确认、住所、取消住所。");
+            return reply(player, CrewText.tr("errand.help"));
         var level = player.serverLevel();
         var data = BandData.get(level);
         var workers = level.getEntitiesOfClass(HandEntity.class, player.getBoundingBox().inflate(12), h -> {
@@ -71,7 +75,7 @@ final class ErrandCommand {
                     && band != null && band.canManage(player.getUUID()) && band.commander.equals(h.commander());
         });
         workers.sort(Comparator.comparingDouble(h -> h.distanceToSqr(player)));
-        if (workers.isEmpty()) return reply(player, "12 格内没看到你有权指挥的受雇伙计。");
+        if (workers.isEmpty()) return reply(player, CrewText.tr("errand.range"));
         if (text.equals("住所") || text.equals("取消住所")) return quarters(player, workers.get(0), text.equals("取消住所"));
         if (text.equals("进度") || text.equals("取消")) {
             boolean cancel = text.equals("取消");
@@ -82,7 +86,7 @@ final class ErrandCommand {
                 if (!job.belongsTo(data.forHand(hand.getUUID())) || cancel && !job.active()) continue;
                 found = true;
                 if (cancel) job.finish(level, hand, Reason.CANCELLED);
-                else reply(player, hand.getName().getString() + "  " + job.status());
+                else player.sendSystemMessage(hand.getName().copy().append("  ").append(job.statusMessage()));
                 if (cancel) return 1;
             }
             if (!found) return reply(player, cancel ? "附近没有可取消的任务。" : "附近的伙计没有送货记录。");
@@ -95,12 +99,12 @@ final class ErrandCommand {
         }
         Request order = parse(text);
         if (text.equals("确认")) {
-            if (pending == null || pending.request == null) return reply(player, "没有待确认的送货请求。");
+            if (pending == null || pending.request == null) return reply(player, CrewText.tr("errand.pending"));
             UUID worker = pending.worker;
             workers.removeIf(h -> !worker.equals(h.getUUID()));
             order = pending.request;
         } else if (order == null) {
-            if (pending != null && pending.request == null) return reply(player, "伙计还在理解上一条请求。");
+            if (pending != null && pending.request == null) return reply(player, CrewText.tr("errand.parsing"));
             return interpret(player, workers.get(0).getUUID(), text);
         }
         PENDING.remove(player);
@@ -112,7 +116,7 @@ final class ErrandCommand {
             var job = hand.jobs.delivery;
             failure = job.accept(level, hand, band, player.getUUID(), order.item, order.count);
             if (failure == Reason.NONE) {
-                reply(player, hand.getName().getString() + " 已接单，天黑前送 " + order.count + " 份" + order.item.title);
+                player.sendSystemMessage(CrewText.tr("errand.accepted", hand.getName(), order.count, order.item.item.getDescription()));
                 return 1;
             }
         }
@@ -133,22 +137,22 @@ final class ErrandCommand {
         if (clear) member.quarters = null;
         else {
             if (!(player.pick(5, 1, false) instanceof net.minecraft.world.phys.BlockHitResult hit))
-                return reply(player, "请对准住处的一张床。");
+                return reply(player, CrewText.tr("errand.bed"));
             var pos = hit.getBlockPos();
             var state = level.getBlockState(pos);
             if (hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK
                     || !(state.getBlock() instanceof net.minecraft.world.level.block.BedBlock))
-                return reply(player, "请对准住处的一张床。");
+                return reply(player, CrewText.tr("errand.bed"));
             if (state.getValue(net.minecraft.world.level.block.BedBlock.PART)
                     == net.minecraft.world.level.block.state.properties.BedPart.FOOT)
                 pos = pos.relative(state.getValue(net.minecraft.world.level.block.BedBlock.FACING));
             var address = net.minecraft.core.GlobalPos.of(level.dimension(), pos);
             for (var band : data.bands()) for (var other : band.hands.values())
-                if (other != member && address.equals(other.quarters)) return reply(player, "已有伙计住在这里。");
+                if (other != member && address.equals(other.quarters)) return reply(player, CrewText.tr("errand.occupied"));
             member.quarters = address;
         }
         data.setDirty();
-        reply(player, hand.getName().getString() + (clear ? " 已取消住所" : " 已记住住处，夜间空闲时会回来。"));
+        player.sendSystemMessage(CrewText.tr(clear ? "errand.clear" : "errand.home", hand.getName()));
         return 1;
     }
 
@@ -160,7 +164,7 @@ final class ErrandCommand {
     private static int interpret(ServerPlayer player, UUID worker, String text) {
         var cfg = BandConfig.get();
         if (cfg.errandModelPort < 1 || cfg.errandModelPort > 65535 || cfg.errandModel == null || cfg.errandModel.isBlank())
-            return reply(player, "伙计没听懂。试试 /ia errand 把8份小麦送到厨房 或 /ia errand 把4根原木送到材料仓");
+            return reply(player, CrewText.tr("errand.unknown"));
         var server = player.serverLevel().getServer();
         var ticket = new Pending(worker, player.serverLevel().getGameTime() + 220, null);
         PENDING.put(player, ticket);
@@ -184,14 +188,14 @@ final class ErrandCommand {
             if (player.isRemoved() || PENDING.get(player) != ticket) return;
             PENDING.remove(player);
             if (request == null || player.serverLevel().getGameTime() > ticket.expires) {
-                reply(player, "未得到有效的送货请求，没有派工。");
+                reply(player, CrewText.tr("errand.invalid"));
                 return;
             }
             PENDING.put(player, new Pending(worker, player.serverLevel().getGameTime() + 600, request));
-            reply(player, "伙计理解为天黑前送 " + request.count + " 份" + request.item.title
-                    + (request.item == Goods.OAK_LOG ? "到材料仓" : "到厨房") + "。30 秒内输入 /ia errand 确认");
+            player.sendSystemMessage(CrewText.tr("errand.confirm", request.count, request.item.item.getDescription(),
+                    CrewText.tr(request.item == Goods.OAK_LOG ? "errand.depot" : "errand.kitchen")));
         }));
-        reply(player, "正在请本机模型理解这条送货请求。");
+        reply(player, CrewText.tr("errand.model"));
         return 1;
     }
     private ErrandCommand() {}

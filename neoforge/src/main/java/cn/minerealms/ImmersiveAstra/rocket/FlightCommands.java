@@ -20,7 +20,7 @@ final class FlightCommands {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         IaCommands.mount(dispatcher, Commands.literal("tanker")
                 .then(Commands.literal("launch").then(Commands.argument("pad", BlockPosArgument.blockPos())
-                        .then(Commands.argument("station", UuidArgument.uuid()).executes(ctx -> {
+                        .then(IaCommands.flightStation(true).executes(ctx -> {
                             var player = ctx.getSource().getPlayerOrException();
                             var pad = pad(player, BlockPosArgument.getLoadedBlockPos(ctx, "pad"));
                             return pad != null && pad.launchTanker(player, UuidArgument.getUuid(ctx, "station")) ? 1 : 0;
@@ -40,11 +40,11 @@ final class FlightCommands {
                     if (station == null || !station.canAccessCargo(player.getUUID())
                             || !player.blockPosition().closerThan(station.core(), 8)) return 0;
                     int stock = StationBerths.get(player.server).tankerStock(station.id);
-                    player.sendSystemMessage(Component.literal("C-20 / " + stock * 1000 + " mB light fuel + " + stock * 1800 + " mB LOX"));
+                    player.sendSystemMessage(Component.translatable("ia.actions.tanker.stock", stock * 1000, stock * 1800));
                     return 1;
                 })));
         IaCommands.mount(dispatcher, Commands.literal("s50")
-                .then(Commands.literal("dock").then(Commands.argument("station", UuidArgument.uuid()).executes(ctx -> {
+                .then(Commands.literal("dock").then(IaCommands.flightStation(false).executes(ctx -> {
                     var player = ctx.getSource().getPlayerOrException();
                     return player.getVehicle() instanceof RocketEntity ship
                             && ship.dockCrew(player, UuidArgument.getUuid(ctx, "station")) ? 1 : 0;

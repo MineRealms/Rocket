@@ -1,11 +1,11 @@
 package cn.minerealms.ImmersiveAstra.freight;
 
+import cn.minerealms.ImmersiveAstra.cargo.CargoMenu;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraftforge.items.ItemStackHandler;
@@ -70,10 +70,7 @@ public final class VehicleCargoHold extends ItemStackHandler {
                 return viewer instanceof ServerPlayer server && accessible.test(server);
             }
         };
-        player.openMenu(new SimpleMenuProvider((id, inv, viewer) ->
-                new ChestMenu(getSlots() == 9 ? net.minecraft.world.inventory.MenuType.GENERIC_9x1
-                        : net.minecraft.world.inventory.MenuType.GENERIC_9x3, id, inv, container, getSlots() / 9),
-                title));
+        player.openMenu(new SimpleMenuProvider((id, inv, viewer) -> new CargoMenu(id, inv, container), title));
         return true;
     }
 }

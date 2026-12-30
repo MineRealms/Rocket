@@ -168,7 +168,7 @@ final class VesselConsole extends Screen {
             g.fill(1,1,W-1,35,PANEL);g.fill(0,0,97,2,MINT);
             for(int j=0;j<3;j++)g.fill(14+4*j,11+j*3,16+4*j,25,MINT);
             text(g,title.getString(),35,14,TEXT,225);
-            text(g,yes("port")?"IA   /   BERTH":"IA   /   FLIGHT",317,14,ICE,99);
+            text(g,Component.translatable(yes("port")?"ia.ui.deck.berth":"ia.ui.deck.flight").getString(),317,14,ICE,99);
             button(g,W-32,7,24,-1,"×",RED,true);
             if(data.contains("kit")){kit(g);return;}
             if(!str("phase").equals("live")){

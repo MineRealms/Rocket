@@ -11,11 +11,11 @@ import net.minecraft.world.phys.Vec3;
 /** Station panel with a server-checked physical link, no inventory slots. */
 final class TerminalScreen extends Screen {
     private static final int INK=0xff0a1621, WHITE=0xffedf5f7, FAINT=0xff96b8c8, AQUA=0xff65edca, GOLD=0xffffbf73;
-    private static final String[] NAMES={"能源监测","维生检修","实验观测","接驳调度","物流补给","加工监测"};
+    private static final Component[] NAMES={Component.translatable("ia.ui.terminal.power"),Component.translatable("ia.ui.terminal.life"),Component.translatable("ia.ui.terminal.science"),Component.translatable("ia.ui.terminal.dock"),Component.translatable("ia.ui.terminal.freight"),Component.translatable("ia.ui.terminal.industry")};
     private CompoundTag data;
     private int age,wait;
     private String message="";
-    private TerminalScreen(CompoundTag t) {super(Component.literal("站务终端"));data=t;}
+    private TerminalScreen(CompoundTag t) {super(Component.translatable("ia.ui.terminal.title"));data=t;}
     static void receive(CompoundTag tag) {
         var mc=Minecraft.getInstance();
         if(!tag.getBoolean("Poll"))mc.setScreen(new TerminalScreen(tag));
@@ -23,7 +23,7 @@ final class TerminalScreen extends Screen {
                 && screen.data.getUUID("Site").equals(tag.getUUID("Site"))) {
             screen.data=tag;
             screen.wait=0;
-            if(!tag.getString("Result").isEmpty())screen.message=tag.getString("Result");
+            if(!tag.getString("Result").isEmpty())screen.message=TerminalPlatform.decode(tag.getString("Result"),mc.level);
         }
     }
     private void request(int key) {
@@ -51,21 +51,21 @@ final class TerminalScreen extends Screen {
         g.renderOutline(x,y,296,190,0xff385766);
         g.fill(x+1,y+1,x+295,y+29,0xff163142);
         g.fill(x+1,y+1,x+4,y+29,ok?AQUA:GOLD);
-        label(g,NAMES[kind]+"   /   "+font.plainSubstrByWidth(data.getString("Name"),145),x+12,y+11,WHITE);
-        label(g,ok?"在线":"离线",x+257,y+11,ok?AQUA:GOLD);
+        label(g,NAMES[kind].getString()+"   /   "+font.plainSubstrByWidth(data.getString("Name"),145),x+12,y+11,WHITE);
+        label(g,ok?Component.translatable("ia.ui.terminal.online").getString():Component.translatable("ia.ui.terminal.offline").getString(),x+257,y+11,ok?AQUA:GOLD);
         int eu=data.getInt("EU"), cap=Math.max(1,data.getInt("Cap"));
-        label(g,"储能",x+13,y+41,FAINT);
+        label(g,Component.translatable("ia.ui.terminal.energy").getString(),x+13,y+41,FAINT);
         label(g,String.format(java.util.Locale.ROOT,"%,d  /  %,d EU",eu,cap),x+65,y+41,WHITE);
         g.fill(x+13,y+55,x+283,y+59,0xff243c4c);
         g.fill(x+13,y+55,x+13+(int)Math.min(270,270L*eu/cap),y+59,AQUA);
-        String[] rows={"氧气储备","工业热量","附加舱段","停靠飞船","太阳可见度","附舱光伏"};
+        String[] rows={Component.translatable("ia.ui.terminal.oxygen").getString(),Component.translatable("ia.ui.terminal.heat").getString(),Component.translatable("ia.ui.terminal.wings").getString(),Component.translatable("ia.ui.terminal.ships").getString(),Component.translatable("ia.ui.terminal.sun").getString(),Component.translatable("ia.ui.terminal.pv").getString()};
         String[] keys={"O2","Heat","Wings","Ships","Sun","PV"};
         boolean meter=kind==0 && data.getInt("Budget")>0;
-        if(meter)rows=new String[]{"墙面输出","20 刻均值","可用余量","负载率","太阳可见度","附舱光伏"};
+        if(meter)rows=new String[]{Component.translatable("ia.ui.terminal.wall").getString(),Component.translatable("ia.ui.terminal.avg").getString(),Component.translatable("ia.ui.terminal.spare").getString(),Component.translatable("ia.ui.terminal.load").getString(),Component.translatable("ia.ui.terminal.sun").getString(),Component.translatable("ia.ui.terminal.pv").getString()};
         for(int i=0;i<rows.length;i++){
             int a=x+13+i%2*141,b=y+71+i/2*18;
             label(g,rows[i],a,b,FAINT);
-            String value=data.getInt(keys[i])+(i==4?"%":i==5?" 块":"");
+            String value=data.getInt(keys[i])+(i==4?"%":i==5?Component.translatable("ia.ui.terminal.panels").getString():"");
             if(meter && i<4) {
                 int load=data.getInt("Load"), max=data.getInt("Budget");
                 value=switch(i) {
@@ -77,12 +77,12 @@ final class TerminalScreen extends Screen {
             }
             label(g,value,a+68,b,WHITE);
         }
-        label(g,font.plainSubstrByWidth(message.isEmpty()?"轨道  /  "+data.getString("Body").toUpperCase(java.util.Locale.ROOT):message,268),x+13,y+130,GOLD);
+        label(g,font.plainSubstrByWidth(message.isEmpty()?Component.translatable("ia.ui.terminal.orbit", data.getString("Body").toUpperCase(java.util.Locale.ROOT)).getString():message,268),x+13,y+130,GOLD);
         for(int i=0;i<2;i++) {
             int a=x+12+140*i;
             boolean hot=mx>=a && mx<a+132 && my>=y+151 && my<y+178;
             g.fill(a,y+151,a+132,y+178,hot&&ok?0xff235363:0xff162f40);
-            String label=i==0?data.getString("Action"):"舱段建造与升级";
+            String label=i==0?TerminalPlatform.decode(data.getString("Action"),minecraft.level):Component.translatable("ia.ui.terminal.build").getString();
             label(g,label,a+66-font.width(label)/2,y+161,ok?AQUA:FAINT);
         }
     }

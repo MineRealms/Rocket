@@ -29,7 +29,8 @@ public final class DirectoryBridge {
                 .encoder((p,b) -> b.writeNbt(p.tag)).decoder(b -> new Page(b.readNbt()))
                 .consumerMainThread((p,c) -> {
                     if (p.tag == null) return;
-                    if (p.tag.getBoolean("Colony")) cn.minerealms.ImmersiveAstra.client.colony.ColonyScreen.show(p.tag);
+                    if (p.tag.contains("Actions", 8)) cn.minerealms.ImmersiveAstra.client.command.ActionScreen.show(p.tag.getString("Actions"));
+                    else if (p.tag.getBoolean("Colony")) cn.minerealms.ImmersiveAstra.client.colony.ColonyScreen.show(p.tag);
                     else cn.minerealms.ImmersiveAstra.client.station.StationDirectoryScreen.show(p.tag, false);
                 }).add();
         CHANNEL.messageBuilder(ColonyAction.class, 1, NetworkDirection.PLAY_TO_SERVER)

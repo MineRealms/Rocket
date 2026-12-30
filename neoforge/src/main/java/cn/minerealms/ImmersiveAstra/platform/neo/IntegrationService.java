@@ -191,8 +191,8 @@ public final class IntegrationService {
         IaCommands.mount(event.getDispatcher(), IaCommands.admin()
                 .then(Commands.literal("integration").requires(source -> source.hasPermission(2)).executes(context -> {
                     IntegrationSnapshot snapshot = serverState;
-                    context.getSource().sendSuccess(() -> Component.literal(snapshot == null ? "not ready"
-                            : snapshot.diagnostic() + "; epoch=" + snapshot.epoch() + "; revision=" + snapshot.revision()
+                    context.getSource().sendSuccess(() -> snapshot == null ? Component.translatable("ia.outreach.systems.not_ready")
+                            : Component.literal(snapshot.diagnostic() + "; epoch=" + snapshot.epoch() + "; revision=" + snapshot.revision()
                             + "; hash=" + snapshot.catalog().hash() + "; "
                             + "acknowledged=" + ACKNOWLEDGED.size() + "; "
                             + "GCYR=" + ModList.get().isLoaded("gcyr")), false);

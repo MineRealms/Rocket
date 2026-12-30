@@ -58,10 +58,10 @@ public final class TelemetryScreenNetwork {
             var lines = new ListTag();
             var details = new java.util.ArrayList<Component>();
             details.add(Component.literal(task.name() + " · " + task.id().toString().substring(0, 8)));
-            details.add(Component.literal(task.phase() + "  T+" + (long) task.elapsed() + "s"));
+            details.add(Component.translatable("ia.outreach.wall.time", task.phaseLabel(), (long) task.elapsed()));
             details.add(task.height());
             details.add(Component.literal(shorten(task.dimension().toString())));
-            if (!task.failure().isBlank()) details.add(Component.literal(shorten(task.failure())));
+            if (!task.failure().isBlank()) details.add(task.failureLabel());
             for (var detail : details) lines.add(StringTag.valueOf(Component.Serializer.toJson(detail)));
             packet.put("Focus", lines);
             packet.put("Procedure", task.procedure().save());

@@ -188,8 +188,8 @@ public final class IntegrationService {
         IaCommands.mount(event.getDispatcher(), IaCommands.admin()
                 .then(Commands.literal("integration").executes(context -> {
                     IntegrationSnapshot snapshot = serverState;
-                    context.getSource().sendSuccess(() -> Component.literal(snapshot == null ? "not ready"
-                            : snapshot.diagnostic() + "; epoch=" + snapshot.epoch() + "; revision=" + snapshot.revision()
+                    context.getSource().sendSuccess(() -> snapshot == null ? Component.translatable("ia.outreach.systems.not_ready")
+                            : Component.literal(snapshot.diagnostic() + "; epoch=" + snapshot.epoch() + "; revision=" + snapshot.revision()
                             + "; hash=" + snapshot.catalog().hash() + "; "
                             + "acknowledged=" + ACKNOWLEDGED.size() + "; "
                             + cn.minerealms.ImmersiveAstra.compat.GcyrCompatibility.status()), false);

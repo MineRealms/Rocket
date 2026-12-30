@@ -8,11 +8,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
@@ -128,36 +126,7 @@ final class ExchangeSite {
                     if (before != null) level.sendBlockUpdated(chest, before, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 }
             }
-            updateSign(chunk, site.center.offset(new BlockPos(-5, 2, -16).rotate(rotation)), "安全须知");
-            updateSign(chunk, site.center.offset(new BlockPos(5, 2, -16).rotate(rotation)), "严禁施工");
-            updateSign(chunk, site.center.offset(new BlockPos(8, 2, -16).rotate(rotation)), "禁止开公箱");
-            updateSign(chunk, site.center.offset(new BlockPos(-2, UPPER + 1, 9).rotate(rotation)), "金库专梯");
-            updateSign(chunk, site.center.offset(new BlockPos(-2, LOWER + 1, 9).rotate(rotation)), "返回二层");
-        }
-    }
-
-    private static void updateSign(LevelChunk chunk, BlockPos pos, String oldTitle) {
-        if (!chunk.getPos().equals(new ChunkPos(pos))
-                || !(chunk.getBlockEntity(pos) instanceof SignBlockEntity sign)) return;
-        for (boolean front : new boolean[]{true, false}) {
-            var text = front ? sign.getFrontText() : sign.getBackText();
-            if (!oldTitle.equals(text.getMessage(0, false).getString())) continue;
-            if ("安全须知".equals(oldTitle)) {
-                if (!"双手都检查".equals(text.getMessage(2, false).getString())) continue;
-                text = text.setMessage(2, Component.literal("射箭开枪即通缉"));
-            } else if ("严禁施工".equals(oldTitle)) {
-                if (!"禁止倒水倒桶".equals(text.getMessage(2, false).getString())) continue;
-                text = text.setMessage(2, Component.literal("禁架枪禁倒桶"));
-            } else if ("禁止开公箱".equals(oldTitle)) {
-                text = text.setMessage(0, Component.literal("开箱或开电梯").withStyle(net.minecraft.ChatFormatting.BOLD))
-                        .setMessage(1, Component.literal("全场通缉四十分钟"))
-                        .setMessage(2, Component.literal("守卫分层执勤"));
-            } else if ("请勿离开电梯".equals(text.getMessage(3, false).getString())) {
-                text = text.setMessage(2, Component.literal("原地等三十秒"))
-                        .setMessage(3, Component.literal("启动全场通缉"));
-            } else continue;
-            sign.setText(text, front);
-            sign.setChanged();
+            ExchangeNotices.upgrade(chunk, site.center, rotation);
         }
     }
 

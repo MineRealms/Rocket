@@ -1,10 +1,22 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import net.minecraft.network.chat.Component;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.*;
 import java.util.UUID;
 
 final class TerminalPlatform {
+    // Keep translatable components intact across the station snapshot channel.
+    static String encode(Component text, net.minecraft.world.level.Level level) {
+        return text == null ? "" : Component.Serializer.toJson(text, level.registryAccess());
+    }
+    static String decode(String text, net.minecraft.world.level.Level level) {
+        if (!text.startsWith("{") || level == null) return text;
+        var message = Component.Serializer.fromJson(text, level.registryAccess());
+        return message == null ? "" : message.getString();
+    }
+
     static TerminalService.HabitatStatus habitatStatus(ServerPlayer player, BlockPos pos) {
         var level = player.serverLevel();
         var station = StationSystems.sceneStation(level, pos);
@@ -25,19 +37,23 @@ final class TerminalPlatform {
         var s=StationSystems.stationAt(p.serverLevel(),p.blockPosition());
         return s!=null && s.id.equals(id) && s.visit(p.getUUID());
     }
-    static String action(int kind) {return switch(kind) {
-        case 1 -> "检查舱室密封";
-        case 2 -> "测量太阳可见度";
-        case 3 -> "检查泊位";
-        default -> "检查站务系统";
+    static Component action(int kind) {return switch(kind) {
+        case 1 -> Component.translatable("ia.ui.terminal.integrity");
+        case 2 -> Component.translatable("ia.ui.terminal.visibility");
+        case 3 -> Component.translatable("ia.ui.terminal.berth");
+        default -> Component.translatable("ia.ui.terminal.systems");
     };}
-    static String perform(ServerPlayer p,int kind) {
+    static Component perform(ServerPlayer p,int kind) {
         var s=StationSystems.stationAt(p.serverLevel(),p.blockPosition());
         return switch(kind) {
-            case 1 -> "已密封空间 "+s.sealedCells(p.serverLevel()).size()+" m³";
-            case 2 -> String.format(java.util.Locale.ROOT,"太阳可见度 %.2f%%",StationService.view(s).light().visibleFraction()*100);
-            case 3 -> s.docked()?"泊位已锁定":"暂无飞船停靠";
-            default -> s.operational()?"站务系统正常":"请检查核心、能源、供氧和航行状态";
+            case 1 -> Component.translatable("ia.ui.terminal.sealed", s.sealedCells(p.serverLevel()).size());
+            case 2 -> {
+                var view=StationService.view(s);
+                yield view==null ? Component.translatable("ia.ui.terminal.no_reading")
+                        : Component.translatable("ia.ui.terminal.sun_view",String.format(java.util.Locale.ROOT,"%.2f",view.light().visibleFraction()*100));
+            }
+            case 3 -> s.docked()?Component.translatable("ia.ui.terminal.locked"):Component.translatable("ia.ui.terminal.empty");
+            default -> s.operational()?Component.translatable("ia.ui.terminal.nominal"):Component.translatable("ia.ui.terminal.fault");
         };
     }
 }

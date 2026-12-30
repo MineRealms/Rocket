@@ -4,6 +4,7 @@ import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 import java.util.*;
@@ -31,6 +32,15 @@ public final class StationData extends SavedData {
         long offerRevision;
         public String specialization = "general";
         public String label() { return name + " [IA-" + (slot + 1) + "]"; }
+        public Component displayLabel() {
+            if (isElevator() && elevatorGround != null) {
+                String coords = elevatorGround.getX() + " / " + elevatorGround.getZ();
+                // Old saves kept the Chinese display name in the station record.
+                if (name.equals("EL " + coords) || name.equals("太空电梯 " + coords))
+                    return Component.translatable("ia.outreach.lift.name", coords).append(" [IA-" + (slot + 1) + "]");
+            }
+            return Component.literal(label());
+        }
         void completeRefit(int decks) {
             layout = StationLayout.PHASED;
             openPassages = true;
@@ -344,7 +354,7 @@ public final class StationData extends SavedData {
 
     public Station reserve(UUID actor, String name, String body) {
         if (!cn.minerealms.ImmersiveAstra.core.station.StationBodies.valid(body))
-            throw new IllegalArgumentException("Invalid station orbit body");
+            throw new IllegalArgumentException("ia.outreach.station.body");
         return allocate(actor, name, null, false, body);
     }
 
@@ -352,7 +362,7 @@ public final class StationData extends SavedData {
         int available = nextAvailable();
         if(actor==null||name==null||name.isBlank()||name.length()>40 || !hasRoom(actor, ground!=null)
                 || available < 0)
-            throw new IllegalArgumentException("站点数量或名称无效");
+            throw new IllegalArgumentException("ia.outreach.station.invalid");
         Station s = new Station();
         s.id = UUID.randomUUID();
         s.owner = actor;
@@ -382,17 +392,17 @@ public final class StationData extends SavedData {
     public Station reserveElevator(UUID actor,BlockPos ground,boolean heavy){
         var existing=elevatorAt(ground);
         if(existing!=null){
-            if(!existing.owns(actor))throw new IllegalArgumentException("该电梯已有所有者");
-            if(existing.isHeavyElevator()!=heavy)throw new IllegalArgumentException("地面主控型号与已登记线路不符");
+            if(!existing.owns(actor))throw new IllegalArgumentException("ia.outreach.lift.owner");
+            if(existing.isHeavyElevator()!=heavy)throw new IllegalArgumentException("ia.outreach.lift.model");
             return existing;
         }
         for(var station:elevators){
             if(station.elevatorGround==null)continue;
             long dx=(long)ground.getX()-station.elevatorGround.getX();
             long dz=(long)ground.getZ()-station.elevatorGround.getZ();
-            if(dx*dx+dz*dz<=1024L*1024L)throw new IllegalArgumentException("太空电梯之间须相距 1024 格以上");
+            if(dx*dx+dz*dz<=1024L*1024L)throw new IllegalArgumentException("ia.outreach.lift.distance");
         }
-        return allocate(actor, "太空电梯 "+ground.getX()+" / "+ground.getZ(), ground, heavy, "earth");
+        return allocate(actor, "EL "+ground.getX()+" / "+ground.getZ(), ground, heavy, "earth");
     }
     private void retireElevator(Station station){
         if(station.elevatorGround==null)return;

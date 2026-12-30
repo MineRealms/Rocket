@@ -29,17 +29,19 @@ public final class TerminalService {
     record Power(int load, int eu20, int budget) {}
     record Link(UUID id,String name,int energy,int capacity,int oxygen,int heat,int wings,int docks,
                 String body,int sun,int solar,boolean online,Power power) {
+        // Compact message IDs and a single value, resolved in each viewer's language.
         String[] lines(int k) {
-            if(!online)return new String[0];
-            return switch(k) {
-                case 0 -> power.budget()>0 ? new String[]{"WALL BUS",power.load()+" EU/t",
-                        String.format(java.util.Locale.ROOT,"AVG %.1f",power.eu20()/20.0)}
-                        : new String[]{"POWER",energy/1000+" kEU",solar+" PV"};
-                case 1 -> new String[]{"LIFE SUPPORT","O2 "+oxygen,"HEAT "+heat};
-                case 2 -> new String[]{"OBSERVATION",body.toUpperCase(java.util.Locale.ROOT),"SUN "+sun+"%"};
-                case 3 -> new String[]{"BERTH",docks+" DOCKED",docks>0?"LOCKED":"STANDBY"};
-                case 4 -> new String[]{"LOGISTICS","BAYS "+wings,"PORT "+docks};
-                default -> new String[]{"PROCESS","HEAT "+heat,energy/1000+" kEU"};
+            if (!online) return new String[0];
+            return switch (k) {
+                case 0 -> power.budget() > 0 ? new String[]{"ia.ui.lcd.wall", power.load() + " EU/t",
+                        "ia.ui.lcd.avg|" + String.format(java.util.Locale.ROOT, "%.1f", power.eu20() / 20.0)}
+                        : new String[]{"ia.ui.lcd.power", energy / 1000 + " kEU", "ia.ui.lcd.pv|" + solar};
+                case 1 -> new String[]{"ia.ui.lcd.life", "O2 " + oxygen, "ia.ui.lcd.heat|" + heat};
+                case 2 -> new String[]{"ia.ui.lcd.observe", body.toUpperCase(java.util.Locale.ROOT), "ia.ui.lcd.sun|" + sun + "%"};
+                case 3 -> new String[]{"ia.ui.lcd.berth", "ia.ui.lcd.docked|" + docks,
+                        docks > 0 ? "ia.ui.lcd.locked" : "ia.ui.lcd.standby"};
+                case 4 -> new String[]{"ia.ui.lcd.logistics", "ia.ui.lcd.bays|" + wings, "ia.ui.lcd.ports|" + docks};
+                default -> new String[]{"ia.ui.lcd.process", "ia.ui.lcd.heat|" + heat, energy / 1000 + " kEU"};
             };
         }
     }
@@ -64,7 +66,7 @@ public final class TerminalService {
         if(hit.getType()!=HitResult.Type.BLOCK || !hit.getBlockPos().equals(p))return;
         var link=TerminalPlatform.link(level,p.relative(face.getOpposite()));
         if(link==null || !TerminalPlatform.access(player,link.id())) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.literal("请检查舱壁连接和访问权限"),true);
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable("ia.ui.terminal.access"),true);
             return;
         }
         int kind=state.getValue(InteriorTerminal.KIND);
@@ -72,7 +74,7 @@ public final class TerminalService {
         int action=request==null ? 0 : request.getInt("Command");
         if(action!=0 && !link.online)return;
         if(action==2){CabinPlatform.open(player);return;}
-        String message=action==1 ? TerminalPlatform.perform(player,kind) : "";
+        var message=action==1 ? TerminalPlatform.perform(player,kind) : null;
         var out=new CompoundTag();
         out.putLong("Terminal",p.asLong());
         out.putUUID("Site",link.id);
@@ -92,8 +94,8 @@ public final class TerminalService {
         out.putInt("Load",link.power.load());
         out.putInt("Sum20",link.power.eu20());
         out.putInt("Budget",link.power.budget());
-        out.putString("Action",TerminalPlatform.action(kind));
-        out.putString("Result",message);
+        out.putString("Action",TerminalPlatform.encode(TerminalPlatform.action(kind),level));
+        out.putString("Result",TerminalPlatform.encode(message,level));
         CabinPlatform.send(player,out);
     }
 }

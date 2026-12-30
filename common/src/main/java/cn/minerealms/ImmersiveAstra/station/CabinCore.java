@@ -13,7 +13,7 @@ final class CabinCore extends Item {
     @Override public Component getName(ItemStack stack){
         try {
             var t=CabinPlatform.data(stack);
-            return Component.literal(CabinDesign.read(t).title()+"  ·  "+t.getUUID("coreId").toString().substring(0,8));
+            return CabinDesign.read(t).title().copy().append("  ·  "+t.getUUID("coreId").toString().substring(0,8));
         } catch(IllegalArgumentException ex){return super.getName(stack);}
     }
     @Override public InteractionResultHolder<ItemStack> use(Level level,Player p,InteractionHand hand){

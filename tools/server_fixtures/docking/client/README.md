@@ -26,6 +26,12 @@ $neoArgs = @('--no-configuration-cache', '-I', "$root/tools/neo-mods.init.gradle
 & "$env:IA_WORK_ROOT/gcyr-run.ps1" -GradleArguments $neoArgs
 ```
 
-测试会在主带 `86 224 92` 附近组装一艘带玻璃、普通箱和潜影盒的磁石船。位置已占用会中止。服务端调用船体的潜行交互入口，在客户端实际显示容器后登船，再离船核对箱内仍有 7 颗绿宝石。该步骤不模拟鼠标瞄准，也不替代双人联机、翻滚和跨维航行测试。
+测试会在主带 `86 224 92` 附近组装一艘带玻璃、普通箱和潜影盒的磁石船。位置已占用会中止。服务端调用船体的潜行交互入口。测试角色的背包需事先清空绿宝石。探针确认客户端显示 `CargoScreen`，并核对第 10 号槽的 7 颗绿宝石。通过客户端快捷转移将绿宝石取到背包，等服务端核实后放回原位，检查日志中的 `TRANSFER PASS`。登船再离船时会核对箱内仍有 7 颗绿宝石。该步骤不模拟鼠标瞄准，也不替代双人联机、翻滚和跨维航行测试。
 
-验收时核对游戏正常退出、无新崩溃报告，`game/logs/latest.log` 或控制台中包含 `CABIN_CLIENT SHIP`、`WINDOW PASS`、`BOARD PASS`、`EXIT PASS`、`CABIN_CLIENT COMPLETE`，无 `CABIN_CLIENT FAIL` 和 `TIMEOUT`。检查输出目录下 `game/screenshots` 中的 `outside.png`、`window.png`、`inside.png`。分别确认外部船体、真实箱子菜单和舱内视角，不能只看构建退出码。正常构建不要传测试初始化脚本，正式产物不应包含 `CabinProbe`。
+验收时核对游戏正常退出、无新崩溃报告，`game/logs/latest.log` 或控制台中包含 `CABIN_CLIENT SHIP`、`WINDOW PASS`、`BOARD PASS`、`EXIT PASS`、`CABIN_CLIENT COMPLETE`，无 `CABIN_CLIENT FAIL` 和 `TIMEOUT`。检查输出目录下 `game/screenshots` 中的 `outside.png`、`window.png`、`inside.png`。分别确认外部船体、隔窗货架控制台和舱内视角。控制台应显示 A2 货架占用 4 格、物品总数 50、空余货位 23。正常构建不要传测试初始化脚本，正式产物不应包含 `CabinProbe`。
+
+### 创造栏和航务操作台
+
+给 `prepare.ps1` 加 `-IncludeUI` 可在离船后继续检查界面。测试沿用副本的语言设置，建议分别用简体中文和英语运行。它会逐个选择 IA 的九个标签，检查是否同页，再从服务端打开航务操作台，检查班次时长、搜索、打捞的取消路径和无目的地时的穿梭预约。最后仅核对聊天栏中的命令草稿，不发送。
+
+日志中应同时出现 `IA_CREATIVE PASS`、`IA_ACTIONS_CLIENT PASS` 和 `CABIN_CLIENT COMPLETE`。检查副本截图目录下的 `creative-*.png`、`actions-*.png` 和货舱的 `window.png`。若整合包内其他模组调整了标签顺序或分页容量，应同时核对日志里的实际页码。

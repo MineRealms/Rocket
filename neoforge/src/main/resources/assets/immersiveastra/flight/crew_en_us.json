@@ -17,7 +17,7 @@
   "astra.crew.warning": "Cabin oxygen runs out in %s seconds. Use a spare life support unit now.",
   "astra.flight.berth_unavailable": "No compatible station berth is available",
   "astra.flight.berth_reserved": "Reserved berth %s",
-  "astra.flight.berth_status": "%s 路 %s %s",
+  "astra.flight.berth_status": "%s · %s %s",
   "astra.flight.berth_free": "Available",
   "astra.flight.berth_moored": "Moored",
   "astra.flight.berth_reserved_status": "Reserved",

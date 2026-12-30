@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station.interior;
 
+import cn.minerealms.ImmersiveAstra.cargo.CargoMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -9,7 +10,6 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.EntityBlock;
@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** One chest menu with an independent inventory and a static furniture model. */
+/** Individually persisted storage with a static furniture model. */
 abstract class HabitatStorage extends BaseContainerBlockEntity {
     private static final int SLOTS = 27;
     protected NonNullList<ItemStack> items = NonNullList.withSize(SLOTS, ItemStack.EMPTY);
@@ -57,7 +57,7 @@ abstract class HabitatStorage extends BaseContainerBlockEntity {
     @Override protected Component getDefaultName() { return getBlockState().getBlock().getName(); }
 
     @Override protected AbstractContainerMenu createMenu(int id, Inventory inventory) {
-        return ChestMenu.threeRows(id, inventory, this);
+        return new CargoMenu(id, inventory, this);
     }
 
     static final class Unit extends HabitatFurnitureBlock implements EntityBlock {

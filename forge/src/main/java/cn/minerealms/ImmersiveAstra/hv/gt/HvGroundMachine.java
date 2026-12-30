@@ -453,7 +453,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                         &&s.orbiting(body)&&s.status==StationData.Status.RESERVED&&s.delivery==null).findFirst().orElse(null);
                 if (available == null) {
                     if (!data.hasRoom(actor, false) || !data.hasFreeSlot()) return false;
-                    available = data.reserve(actor, "Homeport " + (data.count(actor,false)+1), body);
+                    available = data.reserve(actor, "IA-H" + (data.count(actor,false)+1), body);
                 }
                 targetStation=available.id;constructionMission=true;serviceMission="";this.actor=actor;status="station_construction";onChanged();return true;
             }
@@ -709,13 +709,22 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         text.add(Component.translatable("immersiveastra.hv.status",Component.translatable("immersiveastra.hv.state."+status)));
         HvRocketEntity craft=craft();if(craft!=null){
             var profile=craft.computer().propulsion();
-            text.add(Component.literal(craft.vehicle().display+" / "+craft.computer().phase()));
+            text.add(Component.literal(craft.vehicle().display+" / ").append(Component.translatable(
+                    "immersiveastra.lunar.flight.phase." + craft.computer().phase().name().toLowerCase(Locale.ROOT))));
             if(profile.arcane())text.add(Component.translatable("immersiveastra.hv.arcane_resources",
                     ArcaneContent.engine(profile).getDescription(),craft.fuelLoaded(),craft.fuelCapacity(),craft.batteryLoaded()));
             else text.add(Component.translatable("immersiveastra.hv.resources",craft.fuelLoaded(),craft.oxygenLoaded(),craft.batteryLoaded()));
             text.add(Component.translatable("immersiveastra.hv.altitude",Math.round(craft.computer().altitude()),Math.round(craft.computer().speed())));
         }
-        if(targetStation!=null&&getLevel() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(targetStation);if(s!=null){text.add(Component.literal(s.label()+" / "+s.status));text.add(Component.translatable("immersiveastra.hv.purpose",Component.translatable("immersiveastra.hv.purpose."+purpose().name().toLowerCase(Locale.ROOT))));}}
+        if (targetStation != null && getLevel() instanceof ServerLevel server) {
+            var station = StationData.get(server.getServer()).station(targetStation);
+            if (station != null) {
+                text.add(station.displayLabel().copy().append(" / ").append(Component.translatable(
+                        "immersiveastra.station.status." + station.status.name().toLowerCase(Locale.ROOT))));
+                text.add(Component.translatable("immersiveastra.hv.purpose",
+                        Component.translatable("immersiveastra.hv.purpose." + purpose().name().toLowerCase(Locale.ROOT))));
+            }
+        }
         if(running)text.add(Component.translatable("immersiveastra.hv.progress",workTicks,researchDuration()));
         if(kind==Kind.SOLAR)text.add(Component.translatable("immersiveastra.hv.power",String.format(java.util.Locale.ROOT,"%.3f",solarRate),generatedEu));
     }
@@ -753,7 +762,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if (freightCarrier() && getLevel() instanceof ServerLevel level) {
             var station = targetStation == null ? null : StationData.get(level.getServer()).station(targetStation);
             destination = station == null ? Component.translatable("immersiveastra.procedure.no_destination")
-                    : Component.translatable("immersiveastra.procedure.destination", station.label());
+                    : Component.translatable("immersiveastra.procedure.destination", station.displayLabel());
         }
         boolean formed = isFormed();
         return new ControlPanel.LaunchReadout(Component.translatable("immersiveastra.hv.status",

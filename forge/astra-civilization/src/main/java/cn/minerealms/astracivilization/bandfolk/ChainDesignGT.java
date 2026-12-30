@@ -61,10 +61,11 @@ final class ChainDesignGT {
             main.node.explain(p);
             if (extra!=null) extra.node.explain(p);
             var text=Component.literal(recipe.machine()+"  ").append(main.node.item.getHoverName()).append(" ×"+main.amount);
-            if (extra!=null) text.append(extra.node.raw()?" + 顶部 ":" + 支路 ")
+            if (extra!=null) text.append(CrewText.tr(extra.node.raw()?"design.top":"design.branch"))
                     .append(extra.node.item.getHoverName()).append(" ×"+extra.amount);
-            p.sendSystemMessage(text.append(" → ").append(item.getHoverName()).append(" ×"+recipe.output()
-                    +(recipe.circuit()>=0?"，电路 "+recipe.circuit():"")+"，"+recipe.ticks()+"t / "+recipe.eut()+" EU/t")
+            p.sendSystemMessage(text.append(" → ").append(item.getHoverName()).append(" ×"+recipe.output())
+                    .append(recipe.circuit()>=0 ? CrewText.tr("design.circuit",recipe.circuit()) : Component.empty())
+                    .append(" · "+recipe.ticks()+"t / "+recipe.eut()+" EU/t")
                     .withStyle(style->style.withHoverEvent(new net.minecraft.network.chat.HoverEvent(
                             net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT,Component.literal(recipe.recipe().toString())))));
         }
@@ -73,18 +74,17 @@ final class ChainDesignGT {
     record Design(Node root,int rate,int lanes,long voltage,int amps,int loss,LinePlan plan,String problem,boolean limited) {
         void describe(ServerPlayer p) {
             root.explain(p);
-            p.sendSystemMessage(Component.literal("每分钟 "+rate+" 件，"+lanes+" 路，共 "+((long)lanes*root.size)
-                    +" 台，稳态上限 "+(long)Math.floor(lanes*root.perMinute+1e-9)+" 件/分钟"));
+            p.sendSystemMessage(CrewText.tr("design.chain",rate,lanes,(long)lanes*root.size,
+                    (long)Math.floor(lanes*root.perMinute+1e-9)));
             if (plan==null) return;
             var needs=new LinkedHashMap<Item,Long>();
             root.needs(rate,needs);
-            var list=Component.literal("生产 "+rate+" 件原料预算（整批取整）");
+            var list=CrewText.tr("design.materials",rate);
             needs.forEach((item,count)->list.append("  ").append(item.getDescription()).append(" ×"+count));
             p.sendSystemMessage(list);
-            p.sendSystemMessage(Component.literal("满载 "+(lanes*root.eut)+" EU/t，不含线损。使用 "+voltage+"V 电源"
-                    +"，电缆 "+amps+"A，每格损耗 "+loss+" EU，共 "+plan.cells().size()+" 格"));
-            p.sendSystemMessage(Component.literal("每路首端漏斗进料，末端木桶收货。双原料按上方清单分口进料。请预留线损和冷启动时间。"));
-            if (limited) p.sendSystemMessage(Component.literal("已达单次搜索上限，本次仅比较了部分方案"));
+            p.sendSystemMessage(CrewText.tr("design.load",lanes*root.eut,voltage,amps,loss,plan.cells().size()));
+            p.sendSystemMessage(CrewText.tr("design.inputs"));
+            if (limited) p.sendSystemMessage(CrewText.tr("design.limited"));
         }
     }
 

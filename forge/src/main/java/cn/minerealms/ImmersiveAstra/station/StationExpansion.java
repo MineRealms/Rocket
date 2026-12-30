@@ -87,7 +87,7 @@ final class StationExpansion {
             var old = level.getBlockState(pos);
             if (old.equals(cell.state())) continue;
             if (!old.isAir() || !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos)).isEmpty()) {
-                station.failure = "Expansion obstructed at " + pos.toShortString();
+                station.failure = "ia.ui.station.expansion"+"|" + pos.toShortString();
                 return;
             }
             if (!level.setBlock(pos, cell.state(), Block.UPDATE_CLIENTS)) return;

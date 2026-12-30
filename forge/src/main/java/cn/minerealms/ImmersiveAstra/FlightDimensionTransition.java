@@ -60,7 +60,7 @@ public final class FlightDimensionTransition {
 
     private static boolean requireDebug(ServerPlayer player) {
         if (!Config.debugElytraSpaceFlight) {
-            player.sendSystemMessage(Component.literal("Debug Elytra flight is disabled in immersiveastra-common.toml. Use an authorized spacecraft."));
+            player.sendSystemMessage(Component.translatable("ia.outreach.transition.disabled"));
             return false;
         }
         return true;
@@ -70,11 +70,11 @@ public final class FlightDimensionTransition {
         if (!requireDebug(player)) return 0;
         ItemStack chest = player.getItemBySlot(EquipmentSlot.CHEST);
         if (!chest.isEmpty() && !chest.is(Items.ELYTRA)) {
-            player.sendSystemMessage(Component.literal("Empty your chest equipment slot before requesting the flight kit."));
+            player.sendSystemMessage(Component.translatable("ia.outreach.transition.empty"));
             return 0;
         }
         if (chest.is(Items.ELYTRA) && !ElytraItem.isFlyEnabled(chest)) {
-            player.sendSystemMessage(Component.literal("Repair or remove your damaged Elytra before requesting the flight kit."));
+            player.sendSystemMessage(Component.translatable("ia.outreach.transition.repair"));
             return 0;
         }
         if (chest.isEmpty()) {
@@ -85,7 +85,7 @@ public final class FlightDimensionTransition {
         ItemStack rockets = new ItemStack(Items.FIREWORK_ROCKET, 64);
         rockets.getOrCreateTagElement("Fireworks").putByte("Flight", (byte) 3);
         if (!player.getInventory().add(rockets)) player.drop(rockets, false);
-        player.sendSystemMessage(Component.literal("Flight kit ready. Glide and use fireworks to climb through Y=" + Config.flightTransitionAltitude + ". Glide down through space Y=64 to return."));
+        player.sendSystemMessage(Component.translatable("ia.outreach.transition.ready", Config.flightTransitionAltitude));
         return 1;
     }
 
@@ -94,7 +94,7 @@ public final class FlightDimensionTransition {
         if (!player.level().dimension().equals(Level.OVERWORLD) || player.isPassenger() || player.isSpectator()
                 || !player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)
                 || !ElytraItem.isFlyEnabled(player.getItemBySlot(EquipmentSlot.CHEST))) {
-            player.sendSystemMessage(Component.literal("Launch requires an unmounted player wearing Elytra in the Overworld. Use /ia op transition kit first."));
+            player.sendSystemMessage(Component.translatable("ia.outreach.transition.launch", "/ia op transition kit"));
             return 0;
         }
         int groundY = player.serverLevel().getHeight(Heightmap.Types.MOTION_BLOCKING, player.getBlockX(), player.getBlockZ());
@@ -121,7 +121,7 @@ public final class FlightDimensionTransition {
         player.setDeltaMovement(Vec3.ZERO);
         player.hurtMarked = true;
         player.fallDistance = 0;
-        player.sendSystemMessage(Component.literal("Emergency return to Overworld spawn."));
+        player.sendSystemMessage(Component.translatable("ia.outreach.transition.return"));
         return 1;
     }
 }

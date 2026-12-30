@@ -40,7 +40,8 @@ public final class DirectoryBridge {
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> StationDirectory.register(e.getDispatcher()));
         bus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("2")
                 .playToClient(Page.TYPE, Page.CODEC, (p,c) -> {
-                    if (p.tag.getBoolean("Colony")) cn.minerealms.ImmersiveAstra.client.colony.ColonyScreen.show(p.tag);
+                    if (p.tag.contains("Actions", 8)) cn.minerealms.ImmersiveAstra.client.command.ActionScreen.show(p.tag.getString("Actions"));
+                    else if (p.tag.getBoolean("Colony")) cn.minerealms.ImmersiveAstra.client.colony.ColonyScreen.show(p.tag);
                     else cn.minerealms.ImmersiveAstra.client.station.StationDirectoryScreen.show(p.tag, true);
                 })
                 .playToServer(ColonyAction.TYPE, ColonyAction.CODEC, (p,c) -> {

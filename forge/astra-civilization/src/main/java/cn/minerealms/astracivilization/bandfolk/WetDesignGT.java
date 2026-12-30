@@ -48,13 +48,11 @@ final class WetDesignGT {
 
     record Design(Sheet sheet,LinePlan plan,String problem,long load,int loss,long headroom,int ticks) {
         void describe(ServerPlayer p) {
-            p.sendSystemMessage(Component.literal(sheet.notes()));
+            p.sendSystemMessage(CrewText.report(sheet.notes()));
             if (plan==null) return;
-            p.sendSystemMessage(Component.literal("预计 "+load+" EU/t × "+ticks+"t。单格进线每安损耗 "+loss
-                    +" EU，按一安进线估算余量 "+headroom+" EU/t。概率产物按最大值留空，按实收结算。"));
-            p.sendSystemMessage(Component.literal("站在机器正面，左侧原料箱与输入罐，右侧交付箱与输出罐，后方副产物桶。"
-                    +"罐按清单分开，不直连。请核对介质与罐材质，用装液容器备料，登记仓库、成品仓、交付箱或流体交付罐及机器。"));
-            p.sendSystemMessage(Component.literal("持目标样品 /ia crew 试车 机器 "+sheet.recipe.id+"，流体目标再加 空格 流体"));
+            p.sendSystemMessage(CrewText.tr("design.wet",load,ticks,loss,headroom));
+            p.sendSystemMessage(CrewText.tr("design.layout"));
+            p.sendSystemMessage(CrewText.tr("design.trial",sheet.recipe.id.toString()));
         }
     }
 

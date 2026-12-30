@@ -7,6 +7,7 @@ import net.minecraft.core.QuartPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -145,6 +146,14 @@ final class OrbitalTerrainAtlas {
                 x, z, span, span, rgba, session.status(), argb == 0));
     }
 
+    static Component report(ServerPlayer player) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null) return Component.translatable("ia.outreach.terrain.inactive");
+        int count = session.received.cardinality(), approx = session.estimated.cardinality();
+        return Component.translatable("ia.outreach.terrain.status", count, ORDER.size(), count - approx, approx, session.failed);
+    }
+
+    // The tile protocol and terrain probes use this stable diagnostic format.
     public static String status(ServerPlayer player) {
         Session session = SESSIONS.get(player.getUUID());
         return session == null ? "inactive (Overworld Y>=300 or Earth orbit required)" : session.status();

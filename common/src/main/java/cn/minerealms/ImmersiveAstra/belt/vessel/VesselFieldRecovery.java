@@ -43,11 +43,26 @@ final class VesselFieldRecovery {
                 &&book.clearForRecovery(wreck)&&access(p,wreck);
     }
 
+    private static boolean canList(ServerPlayer p, VesselLedger book, Ship ship){
+        return ship!=null && ship.owner.equals(p.getUUID()) && p.mayBuild() && access(p,ship)
+                && book.clearForRecovery(ship);
+    }
+
+    static void suggest(ServerPlayer p, com.mojang.brigadier.suggestion.SuggestionsBuilder builder){
+        var book=Vessels.log(p.server);
+        var ship=Vessels.aboard(p);
+        if(!canList(p,book,ship))return;
+        for(var wreck:book.ships.values()){
+            if(!wreck.id.toString().startsWith(builder.getRemainingLowerCase()) || !available(p,book,wreck))continue;
+            builder.suggest(wreck.id.toString(),Component.translatable("ia.actions.beacon",
+                    wreck.display,Math.round(ship.origin.distanceTo(wreck.origin))));
+        }
+    }
+
     static int list(ServerPlayer p){
         var book=Vessels.log(p.server);
         var ship=Vessels.aboard(p);
-        if(ship==null||!ship.owner.equals(p.getUUID())||!p.mayBuild()||!access(p,ship)
-                ||!book.clearForRecovery(ship))return denied(p);
+        if(!canList(p,book,ship))return denied(p);
         int count=0;
         for(var wreck:book.ships.values()){
             if(!available(p,book,wreck))continue;

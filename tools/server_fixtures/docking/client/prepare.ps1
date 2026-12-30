@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][string]$TestClient,
     [Parameter(Mandatory)][ValidatePattern('^[\p{L}\p{N}_ -]+$')][string]$World,
     [Parameter(Mandatory)][string]$Output,
-    [ValidatePattern('^[^\\/:*?"<>|]+$')][string]$RocketFlow
+    [ValidatePattern('^[^\\/:*?"<>|]+$')][string]$RocketFlow,
+    [switch]$IncludeUI
 )
 $ErrorActionPreference='Stop'
 if ($RocketFlow -and $Loader -ne 'forge') { throw 'This preset requires a Forge client with Oculus.' }
@@ -58,5 +59,9 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 $template=Get-Content -LiteralPath "$PSScriptRoot/CabinProbe.java.in" -Raw -Encoding UTF8
 $template.Replace('%imports%',$imports).Replace('%event%',$event) |
     Set-Content -LiteralPath "$Output/src/CabinProbe.java" -Encoding utf8
+foreach($probe in 'CreativeTabsProbe','ActionsProbe'){
+    Copy-Item -LiteralPath "$PSScriptRoot/$probe.java.in" -Destination "$Output/src/$probe.java"
+}
+if($IncludeUI){ New-Item -ItemType File -Path "$game/ia-ui-qa.flag" | Out-Null }
 $Loader | Set-Content -LiteralPath "$game/ia-cabin-qa.flag" -Encoding ascii
 Write-Host "Prepared $Output"

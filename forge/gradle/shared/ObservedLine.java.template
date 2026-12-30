@@ -73,7 +73,7 @@ final class ObservedLine {
         undo=null;
         corrections++;
         between=bag;
-        p.sendSystemMessage(Component.literal("已核实撤回，保留此前工序。"+preview()));
+        p.sendSystemMessage(CrewText.tr("life.demonstration").append(CrewText.report(preview())));
     }
 
     private ObservedLine(ServerPlayer p,Band b,HandEntity h) {
@@ -262,7 +262,7 @@ final class ObservedLine {
     private void problem(String why) {
         if (!problem.isEmpty()) return;
         problem="第 "+(graph.size()+1)+" 步 "+station+" "+why+"，请重新使用 教学 观察";
-        if (teacher.get()!=null) teacher.get().sendSystemMessage(Component.literal(problem));
+        if (teacher.get()!=null) teacher.get().sendSystemMessage(CrewText.report(problem));
     }
 
     String preview() {
@@ -404,7 +404,7 @@ final class ObservedLine {
                         && screen.getCarried().isEmpty() && transfer.entrySet().stream().allMatch(e->
                         e.getValue()>0 && e.getValue()<=left.getOrDefault(e.getKey(),0))) {
                     undo=new Undo(after,counts(p.getInventory()),transfer,p.level().getGameTime());
-                    p.sendSystemMessage(Component.literal(preview()));
+                    p.sendSystemMessage(CrewText.report(preview()));
                     return;
                 }
                 var result=graph.snapshot(target,required);
@@ -435,7 +435,7 @@ final class ObservedLine {
                     problem("原料消失，未见对应加工");return;
                 }
                 paused=counts(p.getInventory());
-                p.sendSystemMessage(Component.literal(preview()));
+                p.sendSystemMessage(CrewText.report(preview()));
                 return;
             }
             ACTIVE.remove(mill);
@@ -443,7 +443,7 @@ final class ObservedLine {
             if (graph.size()==sessionStart) inspections++;
         }
         between=counts(p.getInventory());
-        p.sendSystemMessage(Component.literal(preview()));
+        p.sendSystemMessage(CrewText.report(preview()));
     }
 
     private HandEntity live() {

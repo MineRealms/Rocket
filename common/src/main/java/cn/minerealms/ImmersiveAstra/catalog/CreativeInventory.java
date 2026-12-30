@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.catalog;
 
+import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -18,9 +19,18 @@ public final class CreativeInventory {
                 .orElse(Items.AIR);
     }
 
-    public static CreativeModeTab build(CatalogPage page, Predicate<String> loaded) {
+    public static List<CreativeModeTab> screenTabs(List<CreativeModeTab> tabs) {
+        // Both loaders omit the pinned search tab from normal sorting. A full
+        // creative_mode_tab_ordering.json explicitly includes it and takes precedence.
+        if (tabs.stream().anyMatch(tab -> tab.getType() == CreativeModeTab.Type.SEARCH)) return tabs;
+        return CatalogPage.groupForScreen(tabs, page -> BuiltInRegistries.CREATIVE_MODE_TAB
+                .get(ResourceLocation.fromNamespaceAndPath(ItemCatalog.MOD_ID, page.path)));
+    }
+
+    public static CreativeModeTab build(CatalogPage page, ResourceLocation previous, Predicate<String> loaded) {
         var entries = ItemCatalog.entries().stream().filter(e -> e.page() == page).toList();
         return CreativeModeTab.builder()
+                .withTabsBefore(previous)
                 .title(Component.translatable(page.titleKey()))
                 .icon(() -> {
                     var icon = resolve(page.icon);

@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -98,34 +99,35 @@ final class CrewDeck {
             lightQuad(pose, out, i*.703f-.07f, 1.881f, -1.226f, .14f, -.026f, 0, GREEN);
         var panel = new Panel(pose, out, true);
         double throttle = t.getDouble("Throttle");
-        panel.begin(-1, "PROPULSION");
-        panel.text("THR", 5, 19, BLUE);
+        panel.begin(-1, I18n.get("ia.ui.deck.propulsion"));
+        panel.text(I18n.get("ia.ui.deck.throttle"), 5, 19, BLUE);
         panel.right(format("%.0f%%", throttle * 100), 16, 1.6f, ICE);
         panel.meter(31, throttle);
-        panel.row(42, "MASS", format("%.1f t", t.getDouble("Propellant") / 1000), ICE);
-        panel.row(57, "PWR", percent(t.getDouble("Energy") / HvVehicle.C20.batteryEu), GREEN);
+        panel.row(42, I18n.get("ia.ui.deck.mass"), format("%.1f t", t.getDouble("Propellant") / 1000), ICE);
+        panel.row(57, I18n.get("ia.ui.deck.power"), percent(t.getDouble("Energy") / HvVehicle.C20.batteryEu), GREEN);
         panel.end();
 
-        panel.begin(0, "FLIGHT   C-20");
-        panel.center(t.getString("Phase"), 16, 1.25f, t.getString("Failure").isEmpty() ? GOLD : WARN);
+        panel.begin(0, I18n.get("ia.ui.deck.c20"));
+        panel.center(net.minecraft.network.chat.Component.translatableWithFallback(
+                "ia.ui.deck.phase." + t.getString("Phase"), t.getString("Phase")).getString(), 16, 1.25f, t.getString("Failure").isEmpty() ? GOLD : WARN);
         double alt = t.getDouble("Altitude");
         panel.center(Math.abs(alt) < 1000 ? format("%.0f m", alt) : format("%.1f km", alt / 1000), 32, 1.65f, ICE);
-        panel.row(57, "PITCH", format("%+.1f", t.getFloat("Pitch")), BLUE);
+        panel.row(57, I18n.get("ia.ui.deck.pitch"), format("%+.1f", t.getFloat("Pitch")), BLUE);
         panel.end();
 
-        panel.begin(1, "CREW   /   ECS");
+        panel.begin(1, I18n.get("ia.ui.deck.crew"));
         int docking = t.getInt("Docking");
         String status = switch (docking) {
-            case 1 -> "APPROACH";
-            case 2 -> "CAPTURE";
-            case 3 -> "DOCKED";
-            default -> t.getBoolean("Free") ? "CABIN FREE" : "SEATED";
+            case 1 -> I18n.get("ia.ui.deck.approach");
+            case 2 -> I18n.get("ia.ui.deck.capture");
+            case 3 -> I18n.get("ia.ui.deck.docked");
+            default -> t.getBoolean("Free") ? I18n.get("ia.ui.deck.free") : I18n.get("ia.ui.deck.seated");
         };
         panel.center(status, 16, 1.24f, docking == 3 ? GREEN : GOLD);
         panel.row(31, "O2", percent(t.getDouble("CabinOxygen") / 3600), ICE);
         panel.meter(43, t.getDouble("CabinOxygen") / 3600);
         boolean open = t.getBoolean("PressureHatch");
-        panel.row(57, "HATCH", open ? "OPEN" : "CLOSED", open ? GOLD : GREEN);
+        panel.row(57, I18n.get("ia.ui.deck.hatch"), open ? I18n.get("ia.ui.deck.open") : I18n.get("ia.ui.deck.closed"), open ? GOLD : GREEN);
         panel.end();
         pose.popPose();
     }
@@ -138,30 +140,30 @@ final class CrewDeck {
         var panel = new Panel(pose, out, false);
         boolean nav = t.getBoolean("NavigationValid");
         boolean orbit = t.getBoolean("OrbitAvailable");
-        panel.begin(-1, "FLIGHT / " + ship.phase().name());
-        panel.row(15, nav ? "ALT" : "RADAR", nav ? format("%.1f km", t.getDouble("Altitude") / 1000)
+        panel.begin(-1, I18n.get("immersiveastra.phase." + ship.phase().name().toLowerCase(Locale.ROOT)));
+        panel.row(15, nav ? I18n.get("ia.ui.deck.altitude") : I18n.get("ia.ui.deck.radar"), nav ? format("%.1f km", t.getDouble("Altitude") / 1000)
                 : t.getBoolean("RadarValid") ? format("%.1f m", t.getDouble("RadarAltitude")) : "--", ICE);
-        panel.row(27, nav ? "V" : "BODY V", format("%.1f m/s", t.getDouble(nav ? "Speed" : "WorldSpeed")), ICE);
-        panel.row(39, "VERT", format("%.1f m/s", t.getDouble(nav ? "VerticalSpeed" : "WorldVerticalSpeed")), ICE);
-        panel.row(56, "MET", t.getInt("MissionTicks") / 20 + " s", GOLD);
+        panel.row(27, nav ? I18n.get("ia.ui.deck.speed") : I18n.get("ia.ui.deck.body"), format("%.1f m/s", t.getDouble(nav ? "Speed" : "WorldSpeed")), ICE);
+        panel.row(39, I18n.get("ia.ui.deck.vertical"), format("%.1f m/s", t.getDouble(nav ? "VerticalSpeed" : "WorldVerticalSpeed")), ICE);
+        panel.row(56, I18n.get("ia.ui.deck.met"), t.getInt("MissionTicks") / 20 + " s", GOLD);
         panel.end();
 
-        panel.begin(0, "NAVIGATION");
-        panel.row(15, "PE", orbit ? format("%.1f km", t.getDouble("Periapsis") / 1000) : "--", ICE);
-        panel.row(27, "AP", orbit ? format("%.1f km", t.getDouble("Apoapsis") / 1000) : "--", ICE);
-        panel.row(39, "SPS DV", format("%.1f m/s", t.getDouble("DeltaV")), ICE);
+        panel.begin(0, I18n.get("ia.ui.deck.navigation"));
+        panel.row(15, I18n.get("ia.ui.deck.pe"), orbit ? format("%.1f km", t.getDouble("Periapsis") / 1000) : "--", ICE);
+        panel.row(27, I18n.get("ia.ui.deck.ap"), orbit ? format("%.1f km", t.getDouble("Apoapsis") / 1000) : "--", ICE);
+        panel.row(39, I18n.get("ia.ui.deck.sps"), format("%.1f m/s", t.getDouble("DeltaV")), ICE);
         panel.center(switch (t.getString("TelemetryMode")) {
-            case "RETURN" -> "RETURN / RADAR";
-            case "SURFACE" -> "ON SURFACE";
-            default -> t.getBoolean("SafeOrbit") ? "SAFE ORBIT" : nav ? "ORBIT PENDING" : "NAV UNAVAILABLE";
+            case "RETURN" -> I18n.get("ia.ui.deck.return");
+            case "SURFACE" -> I18n.get("ia.ui.deck.surface");
+            default -> t.getBoolean("SafeOrbit") ? I18n.get("ia.ui.deck.safe") : nav ? I18n.get("ia.ui.deck.pending") : I18n.get("ia.ui.deck.unavailable");
         }, 56, 1.08f, t.getBoolean("SafeOrbit") ? GREEN : GOLD);
         panel.end();
 
-        panel.begin(1, "SYSTEMS");
-        panel.row(15, "FUEL " + percent(t.getDouble("Fuel")), "RCS " + percent(t.getDouble("Rcs")), GREEN);
-        panel.row(27, "PWR " + percent(t.getDouble("Power")), "O2 " + percent(t.getDouble("Oxygen")), ICE);
-        panel.row(39, "CABIN", format("%.1f kPa", t.getDouble("Pressure")), ICE);
-        panel.center(ship.isCabinFree() ? "CABIN FREE" : "RESTRAINTS SECURED", 56, 1, GOLD);
+        panel.begin(1, I18n.get("ia.ui.deck.systems"));
+        panel.row(15, I18n.get("ia.ui.deck.fuel") + " " + percent(t.getDouble("Fuel")), "RCS " + percent(t.getDouble("Rcs")), GREEN);
+        panel.row(27, I18n.get("ia.ui.deck.power") + " " + percent(t.getDouble("Power")), "O2 " + percent(t.getDouble("Oxygen")), ICE);
+        panel.row(39, I18n.get("ia.ui.deck.cabin"), format("%.1f kPa", t.getDouble("Pressure")), ICE);
+        panel.center(ship.isCabinFree() ? I18n.get("ia.ui.deck.free") : I18n.get("ia.ui.deck.secured"), 56, 1, GOLD);
         panel.end();
     }
 
@@ -205,8 +207,16 @@ final class CrewDeck {
 
         void end() { pose.popPose(); }
 
+        private static boolean atlasText(String text) {
+            for (int i = 0; i < text.length(); i++) {
+                if (text.charAt(i) > 127) return false;
+            }
+            return true;
+        }
+
         void text(String value, float x, float y, int color) {
-            if (medium) {
+            // The emissive instrument atlas only covers ASCII. Use the game font for CJK.
+            if (medium && atlasText(value)) {
                 for (int i = 0; i < value.length(); i++) {
                     char glyph = value.charAt(i);
                     float advance = font().width(String.valueOf(glyph));

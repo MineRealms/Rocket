@@ -229,6 +229,13 @@ public final class TelemetryAssets extends SavedData {
     record Row(String category, Component label, Component status) {}
     record Task(UUID id, String name, String phase, double elapsed, double altitude, double peak, double propellant,
                 ResourceLocation dimension, String failure, FlightProcedure procedure) {
+        Component phaseLabel() {
+            return phase.equals("RECOVERED") ? Component.translatable("ia.outreach.flight.recovered")
+                    : flightPhase(phase, name.equals("S-50"));
+        }
+        Component failureLabel() {
+            return Component.translatableWithFallback("ia.outreach.failure." + failure, failure);
+        }
         Component height() {
             if (Double.isFinite(altitude)) return Component.translatable("immersiveastra.telemetry.altitude", (long)altitude);
             if (Double.isFinite(peak)) return Component.translatable("immersiveastra.telemetry.peak", (long)peak);
@@ -333,7 +340,7 @@ public final class TelemetryAssets extends SavedData {
             if (asset.craft != null) {
                 for (var world : server.getAllLevels()) {
                     if (world.getEntity(asset.craft) instanceof RocketEntity rocket) {
-                        rows.add(new Row("flight", Component.literal("S-50"), Component.literal(rocket.phase().name())));
+                        rows.add(new Row("flight", Component.literal("S-50"), flightPhase(rocket.phase().name(), true)));
                         break;
                     }
                 }
@@ -353,22 +360,22 @@ public final class TelemetryAssets extends SavedData {
             }
             if (mission.active || mission.landed && !mission.collected) {
                 rows.add(new Row("flight", Component.literal(mission.vehicle.display + " · " + mission.id.toString().substring(0, 8)),
-                        Component.literal(mission.phase)));
+                        flightPhase(mission.phase, false)));
             }
         }
         for (var station : StationData.get(server).all()) {
             if (station.archived) continue;
             if (!allowed.test(station.owner) || station.isElevator() && station.elevatorGround() == null) continue;
             var stationState = Component.translatable("immersiveastra.station.status." + station.status.name().toLowerCase(java.util.Locale.ROOT));
-            var label = station.isElevator() ? Component.literal(station.label()) : Component.translatable(
-                    "immersiveastra.telemetry.station_resources", station.label(), (long)station.energy, (int)station.oxygen);
+            var label = station.isElevator() ? station.displayLabel() : Component.translatable(
+                    "immersiveastra.telemetry.station_resources", station.displayLabel(), (long)station.energy, (int)station.oxygen);
             rows.add(new Row("station", label, stationState));
             if (station.isElevator() && station.status == StationData.Status.READY) {
                 for (var lane : cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.get(server).snapshot(station)) {
                     boolean ground = lane.departure() == cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.Dock.GROUND;
                     var state = lane.remaining() > 0 ? ground ? "ascending" : "descending"
                             : ground ? "ground_dock" : "orbital_dock";
-                    rows.add(new Row("lane", Component.translatable("immersiveastra.telemetry.lane_number", station.label(), lane.lane() + 1),
+                    rows.add(new Row("lane", Component.translatable("immersiveastra.telemetry.lane_number", station.displayLabel(), lane.lane() + 1),
                             lane.remaining() > 0 ? Component.translatable("immersiveastra.telemetry.lane_eta",
                                     status(state), (lane.remaining() + 19) / 20) : status(state)));
                 }
@@ -401,6 +408,11 @@ public final class TelemetryAssets extends SavedData {
     private static Component located(Component name, Address address) {
         return Component.translatable("immersiveastra.telemetry.located", name, address.dimension.location(),
                 address.pos.toShortString());
+    }
+
+    private static Component flightPhase(String phase, boolean heavy) {
+        String prefix = heavy ? "immersiveastra.phase." : "immersiveastra.lunar.flight.phase.";
+        return Component.translatableWithFallback(prefix + phase.toLowerCase(java.util.Locale.ROOT), phase);
     }
 
     static net.minecraft.network.chat.MutableComponent status(String name) {

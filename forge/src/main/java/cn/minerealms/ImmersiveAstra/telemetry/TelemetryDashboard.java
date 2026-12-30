@@ -141,12 +141,12 @@ final class TelemetryDashboard {
             if (task == null) text.add(TelemetryAssets.status("no_task"));
             else {
                 procedure = task.procedure();
-                text.add(Component.translatable("immersiveastra.telemetry.focus", task.name(), task.phase(),
+                text.add(Component.translatable("immersiveastra.telemetry.focus", task.name(), task.phaseLabel(),
                         task.id().toString().substring(0, 8)));
                 text.add(Component.translatable("immersiveastra.telemetry.metrics", (long) task.elapsed(),
                         task.height(), task.dimension().toString()));
                 if (task.propellant() >= 0) text.add(Component.translatable("immersiveastra.telemetry.propellant", (long)task.propellant()));
-                if (!task.failure().isBlank()) text.add(Component.literal(task.failure()).withStyle(net.minecraft.ChatFormatting.RED));
+                if (!task.failure().isBlank()) text.add(task.failureLabel().copy().withStyle(net.minecraft.ChatFormatting.RED));
             }
             var rows = new ArrayList<>(access.storage.rows(player.server, center, player.getUUID()));
             for (var laser : cn.minerealms.ImmersiveAstra.belt.vessel.VesselLasers.dashboard(

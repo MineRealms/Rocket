@@ -133,7 +133,7 @@ final class Delegation {
         long due=data.getLong("Due");
         if (clock>=data.getLong("Expires") || phase==VISIT && clock>=due) {
             cancel(owner,ledger.edit(key));
-            say(owner,false,"访问超时，任务已关闭。");
+            say(owner,false,"expired");
             return;
         }
         if (phase==TRANSIT && clock<due || !owner.isAlive() || owner.isSpectator()) return;
@@ -158,7 +158,7 @@ final class Delegation {
             if (phase==TRANSIT) {
                 ledger.edit(key).putInt(PHASE,VISIT);
                 data.putLong("Due",clock+VISIT_TIME);
-                say(owner,true,"使团正在降落，请在两分钟内交付铜锭或接纳领航员。");
+                say(owner,true,"landing");
             }
         }
         if (elapsed<LEG || !present(owner)) trip.move(elapsed);

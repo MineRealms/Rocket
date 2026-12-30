@@ -1,4 +1,9 @@
 sourceSets.main.java.srcDir(rootProject.file('../../common/bandfolk/src/main/java'))
+sourceSets.main.resources.srcDir(rootProject.file('../../common/bandfolk/src/main/resources'))
+// NPC reactions also run when either mod is installed alone.
+tasks.named('processResources') {
+    from(rootProject.file('../../common/src/main/resources')) { include 'assets/ia_crew/lang/*.json' }
+}
 apply from: rootProject.file('../../forge/gradle/npc-food-neoforge.gradle')
 
 neoForge.mods {

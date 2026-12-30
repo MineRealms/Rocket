@@ -14,7 +14,6 @@ final class CrewSpeech {
     private static final Pattern ALLOWED=Pattern.compile("进度|复盘|近况|(?:补货|统筹|联产|协作|月球) (?:[1-9]|[1-5][0-9]|6[0-4])|工厂 物品 [1-9][0-9]{0,3} [1-9][0-9]{0,3} [1-9]|设计 (?:手持|[一-鿿]{2,4}) [1-9][0-9]{0,6} (?:LV|MV|HV)");
     private static final Pattern CHANGE=Pattern.compile("(?:改为|改成|改到|换成|数量改成|数量改为)\\s*([1-9][0-9]?)\\s*(个|根|件|块|份)?");
     private static final Pattern RESERVE=Pattern.compile("(.+?)[，,。 ]*(仓库|原料箱|协作箱)(?:里)?(?:至少)?(?:留下|留|保留)([1-9][0-9]?)(?:个|根|件|块|份)?");
-    private static final String TIP="主手拿样品。例：说 把这种补到16、说 长期低于8补到32、说 设计每分钟120根铜线MV、说 为什么停工";
     private static final Map<ServerPlayer,Proposal> POOL=new WeakHashMap<>();
     private static final Map<ServerPlayer,UUID> WAIT=new WeakHashMap<>();
     private record Proposal(UUID team,String world,long until,String action,ItemStack sample,String site,int minimum) {
@@ -60,7 +59,8 @@ final class CrewSpeech {
                 s.matches(".*(联产|化工|多级).*")?"联产 ":"补货 ")+a;
     }
 
-    private static void say(ServerPlayer p,String s) { p.sendSystemMessage(Component.literal(s)); }
+    private static void say(ServerPlayer p,String s) { p.sendSystemMessage(CrewText.report(s)); }
+    private static void say(ServerPlayer p,Component s) { p.sendSystemMessage(s); }
 
     static void forget(ServerPlayer p) {
         POOL.remove(p);
@@ -78,7 +78,7 @@ final class CrewSpeech {
             LunarPact.forget(p);
             if (command[0].equals("问模型")) {
                 SupplyMission.forget(p);
-                say(p,"多地条件请用「说」生成可核对的草案，未执行");
+                say(p,CrewText.tr("proposal.multi"));
                 return 0;
             }
             say(p,SupplyMission.request(p,band,command[0],s));
@@ -89,7 +89,7 @@ final class CrewSpeech {
             if (command[0].equals("问模型")) {
                 LunarPact.forget(p);
                 var terms=LunarPact.parse(s);
-                if (terms==null) { say(p,"需要明确月球数量、地球保留量和缺电策略");return 0; }
+                if (terms==null) { say(p,CrewText.tr("proposal.moon"));return 0; }
                 UUID token=UUID.randomUUID(),team=band.commander;
                 var held=p.getMainHandItem().copy();
                 var world=p.level().dimension();
@@ -99,7 +99,7 @@ final class CrewSpeech {
                     var current=BandData.get(p.serverLevel()).managed(p.getUUID(),team);
                     if (current==null || !p.isAlive() || p.isSpectator() || !world.equals(p.level().dimension())
                             || !ItemStack.matches(held,p.getMainHandItem()) || !LunarPact.model(terms).equals(result)) {
-                        say(p,"模型未核实全部条件或样品已变，未执行。可改用 说"); return;
+                        say(p,CrewText.tr("proposal.model")); return;
                     }
                     say(p,LunarPact.request(p,current,"说",s));
                 }));
@@ -111,14 +111,14 @@ final class CrewSpeech {
         LunarPact.forget(p);
         if (command[0].equals("确认派工")) {
             if (old==null || !old.valid(p,band)) {
-                say(p,"提案已过期，或队伍、样品、维度已变化。请重说"); return 0;
+                say(p,CrewText.tr("proposal.expired")); return 0;
             }
             var previous=band.workOrder.getCompound("Job");
             if (previous.getBoolean("Active") && !old.action.startsWith("工厂 ")) {
-                say(p,"本队有在途订单，请先核对进度。没有替换或取消旧单"); return 0;
+                say(p,CrewText.tr("proposal.active")); return 0;
             }
             if (old.minimum>0 && !band.workOrder.contains(old.site)) {
-                say(p,"保留仓已解绑，未下单");return 0;
+                say(p,CrewText.tr("proposal.unlinked"));return 0;
             }
             int status=CrewOrders.command(p,old.action,band.commander);
             var issued=band.workOrder.getCompound("Job");
@@ -126,17 +126,17 @@ final class CrewSpeech {
                     && issued.hasUUID("Issuer") && p.getUUID().equals(issued.getUUID("Issuer"))) {
                 issued.putString("ProtectedSource",old.site);
                 issued.putInt("ProtectedQuantity",old.minimum);
-                say(p,"本单保留 "+old.site+" 中同种样品 "+old.minimum+" 件，原有更高保留量继续生效");
+                p.sendSystemMessage(CrewText.tr("proposal.reserve", CrewText.text(old.site), old.minimum));
             }
             return status;
         }
-        if (command[0].equals("放弃提案")) { say(p,"已放弃本次提案，原订单保留"); return 1; }
+        if (command[0].equals("放弃提案")) { say(p,CrewText.tr("proposal.discard")); return 1; }
         var edit=CHANGE.matcher(s);
         if (edit.matches() || s.matches("上次说的是什么|查看提案|刚才的提案")) {
-            if (old==null || !old.valid(p,band)) { say(p,"没有匹配样品的有效提案，请重新说明");return 0; }
+            if (old==null || !old.valid(p,band)) { say(p,CrewText.tr("proposal.missing"));return 0; }
             String act=old.action;
             if (edit.matches()) {
-                if (act.startsWith("工厂 ")) {say(p,"长期单要重新指明下限与目标");return 0;}
+                if (act.startsWith("工厂 ")) {say(p,CrewText.tr("proposal.limit"));return 0;}
                 act=act.split(" ")[0]+" "+edit.group(1);
             }
             return propose(p,band,act,old.site,old.minimum);
@@ -145,13 +145,13 @@ final class CrewSpeech {
         if (keep.matches()) {
             String action=parse(keep.group(1));
             if (!action.matches("(统筹|补货|联产|协作) [0-9]+") || !band.workOrder.contains(keep.group(2))) {
-                say(p,"请先登记要保留的箱子并说明目标。只保留主手这种物品");return 0;
+                say(p,CrewText.tr("proposal.chest"));return 0;
             }
             return propose(p,band,action,keep.group(2),Integer.parseInt(keep.group(3)));
         }
         if (command[0].equals("问模型") && !s.isEmpty()) {
             if (s.matches(".*(留|不要|取消|禁止|别|不许|不准|不准许|拆除|/).*")) {
-                say(p,"这条含额外限制，请拆开说明，未提交");return 0;
+                say(p,CrewText.tr("proposal.complex"));return 0;
             }
             UUID token=UUID.randomUUID(),team=band.commander;
             var item=p.getMainHandItem().copy();
@@ -160,10 +160,10 @@ final class CrewSpeech {
                 if (!WAIT.remove(p,token)) return;
                 var current=BandData.get(p.serverLevel()).managed(p.getUUID(),team);
                 if (current==null || !p.isAlive() || p.isSpectator() || !ItemStack.matches(item,p.getMainHandItem())) {
-                    say(p,"队伍权限或样品已变化，未下单"); return;
+                    say(p,CrewText.tr("proposal.changed")); return;
                 }
                 if (!matchesQuantity(s,result)) {
-                    say(p,"模型回复的数量与原话不符，未提交"); return;
+                    say(p,CrewText.tr("proposal.quantity")); return;
                 }
                 propose(p,current,result,"",0);
             }));
@@ -179,17 +179,16 @@ final class CrewSpeech {
     }
 
     private static int propose(ServerPlayer p,BandData.Band b,String action,String site,int minimum) {
-        if (action==null || !ALLOWED.matcher(action).matches()) { say(p,"未理解全部条件，未派工。"+TIP);return 0; }
+        if (action==null || !ALLOWED.matcher(action).matches()) { p.sendSystemMessage(CrewText.tr("proposal.unclear").append(CrewText.tr("proposal.tip")));return 0; }
         if (action.equals("进度") || action.equals("复盘") || action.equals("近况")) return CrewOrders.command(p,action,b.commander);
         if (action.startsWith("设计 ")) return LineOrders.command(p,b,action.split(" "));
         ItemStack sample=p.getMainHandItem();
-        if (sample.isEmpty()) { say(p,TIP);return 0; }
+        if (sample.isEmpty()) { say(p,CrewText.tr("proposal.tip"));return 0; }
         POOL.put(p,new Proposal(b.commander,p.level().dimension().location().toString(),p.level().getGameTime()+1200,
                 action,sample.copyWithCount(1),site,minimum));
-        say(p,"提案 · "+sample.getHoverName().getString()+" · "+action+
-                (action.startsWith("工厂")?"（长期下限、目标、优先级）":"（按交付总数补足）")
-                +(minimum>0?" 本单 "+site+" 保留同样品 "+minimum+" 件":"")
-                +"。用 说 改成24 调整，尚未执行，60 秒内 /ia crew 确认派工，或 /ia crew 放弃提案");
+        p.sendSystemMessage(CrewText.tr("proposal.preview", sample.getHoverName(), action,
+                CrewText.tr(action.startsWith("工厂") ? "proposal.ongoing" : "proposal.once"),
+                minimum>0 ? CrewText.tr("proposal.keep", CrewText.text(site), minimum) : Component.empty()));
         return 1;
     }
 }

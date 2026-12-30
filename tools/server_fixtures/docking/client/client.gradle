@@ -10,8 +10,8 @@ def fixture = { p, String loader ->
     if (!gradle.startParameter.taskNames.every { it.tokenize(':').last() == 'runClient' }) {
         throw new GradleException('This test init script only supports runClient.')
     }
-    p.tasks.withType(Jar).configureEach { exclude '**/CabinProbe*' }
-    p.tasks.named('compileJava') { source new File(home, 'src/CabinProbe.java') }
+    p.tasks.withType(Jar).configureEach { exclude '**/CabinProbe*', '**/CreativeTabsProbe*', '**/ActionsProbe*' }
+    p.tasks.named('compileJava') { source p.fileTree(new File(home, 'src')) { include 'CabinProbe.java', 'ActionsProbe.java', 'CreativeTabsProbe.java' } }
     game
 }
 

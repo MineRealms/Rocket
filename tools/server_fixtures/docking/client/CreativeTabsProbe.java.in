@@ -1,0 +1,112 @@
+package test;
+
+import cn.minerealms.ImmersiveAstra.catalog.CatalogPage;
+import cn.minerealms.ImmersiveAstra.catalog.ItemCatalog;
+import java.io.File;
+import java.util.Arrays;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.CreativeModeTab;
+
+/** Call tick from a disposable integrated client's post-render callback, including frames with a menu open. */
+public final class CreativeTabsProbe {
+    private static final List<String> EXPECTED = Arrays.stream(CatalogPage.values()).map(p -> p.path).toList();
+    private static CreativeModeInventoryScreen screen;
+    private static List<CreativeModeTab> tabs;
+    private static int frame;
+    private static boolean done;
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new IllegalStateException("IA_CREATIVE FAIL " + message);
+    }
+
+    private static boolean turn(String direction) {
+        var before = screen.getCurrentPage();
+        for (var child : screen.children()) {
+            if (child instanceof Button button && button.getY() == screen.getGuiTop() - 50
+                    && direction.equals(button.getMessage().getString())) {
+                button.onPress();
+                return before != screen.getCurrentPage();
+            }
+        }
+        return false;
+    }
+
+    private static void inspect(Minecraft mc) {
+        var registry = BuiltInRegistries.CREATIVE_MODE_TAB;
+        int pages = 1, found = 0;
+        while (turn("<")) check(++pages <= registry.size(), "previous page loop");
+        pages = 1;
+        do {
+            var page = screen.getCurrentPage();
+            var group = page.getVisibleTabs().stream()
+                    .filter(t -> ItemCatalog.MOD_ID.equals(registry.getKey(t).getNamespace())).toList();
+            if (!group.isEmpty()) {
+                var ids = group.stream().map(t -> registry.getKey(t).getPath()).toList();
+                check(found == 0 && ids.equals(EXPECTED), "page " + pages + " " + ids);
+                found = pages;
+                tabs = group;
+                String prefix = "zh_cn".equals(mc.getLanguageManager().getSelected()) ? "沉浸式航天 | " : "IA | ";
+                for (int i = 0; i < group.size(); i++) {
+                    var tab = group.get(i);
+                    String title = tab.getDisplayName().getString();
+                    check(tab.hasAnyItems() && !tab.getIconItem().isEmpty(), "empty " + ids.get(i));
+                    check(page.getColumn(tab) == i % 5 && page.isTop(tab) == (i < 5), "column " + ids.get(i));
+                    check(title.startsWith(prefix) && title.length() > prefix.length(), "title " + title);
+                    System.out.println("IA_CREATIVE TAB page=" + pages + " slot=" + i + " " + ids.get(i)
+                            + " count=" + tab.getDisplayItems().size() + " title=" + title);
+                }
+            }
+            if (!turn(">")) break;
+            check(++pages <= registry.size(), "next page loop");
+        } while (true);
+        check(found > 0, "no IA tabs");
+        for (int i = pages; i > found; i--) check(turn("<"), "return to page " + found);
+        System.out.println("IA_CREATIVE PAGE " + found + "/" + pages);
+    }
+
+    private static void select(CreativeModeTab tab) {
+        var page = screen.getCurrentPage();
+        int x = screen.getGuiLeft() + 27 * page.getColumn(tab) + 13;
+        int y = screen.getGuiTop() + (page.isTop(tab) ? -16 : screen.getYSize() + 16);
+        check(screen.mouseClicked(x, y, 0) && screen.mouseReleased(x, y, 0), "click " + tab.getDisplayName());
+        check(screen.getMenu().items.equals(List.copyOf(tab.getDisplayItems())), "items " + tab.getDisplayName());
+    }
+
+    private static void shot(Minecraft mc, String file) {
+        Screenshot.grab(mc.gameDirectory, file, mc.getMainRenderTarget(),
+                msg -> System.out.println("IA_CREATIVE SHOT " + msg.getString()));
+    }
+
+    public static boolean tick(Minecraft mc) {
+        if (done) return true;
+        if (mc.getOverlay() != null) return false;
+        if (screen == null) {
+            if (mc.getSingleplayerServer() == null || mc.player == null || mc.level == null
+                    || !mc.player.isCreative() || mc.screen != null) return false;
+            screen = new CreativeModeInventoryScreen(mc.player, mc.level.enabledFeatures(), false);
+            mc.setScreen(screen);
+            return false;
+        }
+        check(mc.screen == screen, "creative screen closed");
+        if (++frame == 3) {
+            inspect(mc);
+            select(tabs.get(0));
+        } else if (frame == 9) {
+            shot(mc, "creative-launch.png");
+            for (int i = 1; i < tabs.size(); i++) select(tabs.get(i));
+        } else if (frame == 15) {
+            shot(mc, "creative-exploration.png");
+        } else if (frame > 15 && new File(mc.gameDirectory, "screenshots/creative-launch.png").length() > 4096
+                && new File(mc.gameDirectory, "screenshots/creative-exploration.png").length() > 4096) {
+            screen.onClose();
+            done = true;
+            System.out.println("IA_CREATIVE PASS " + EXPECTED.size() + " tabs on one page");
+        }
+        return done;
+    }
+}

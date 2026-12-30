@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.belt.vessel;
 
 import cn.minerealms.ImmersiveAstra.belt.salvage.SalvagePlatform;
+import cn.minerealms.ImmersiveAstra.cargo.CargoMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -8,7 +9,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
@@ -131,9 +131,9 @@ final class CabinCargo implements Container {
         }
         for(var half:session.halves)s.view.openCargo.put(half.getBlockPos(),session);
         try {
-            var title=session.halves.length==1?first.getDisplayName():Component.translatable("container.chestDouble");
-            p.openMenu(new SimpleMenuProvider((id,inventory,actor)->session.halves.length==2
-                    ?ChestMenu.sixRows(id,inventory,session):ChestMenu.threeRows(id,inventory,session),title));
+            var title=session.halves.length==1&&first.hasCustomName()?first.getDisplayName()
+                    :Component.translatable(session.halves.length==2?"ia.cargo.cabin_double":"ia.cargo.cabin");
+            p.openMenu(new SimpleMenuProvider((id,inventory,actor)->new CargoMenu(id,inventory,session),title));
             if(!session.current())return false;
             for(var half:session.halves)session.signal(half,true);
             return true;
@@ -151,7 +151,7 @@ final class CabinCargo implements Container {
     }
 
     private boolean current() {
-        return user.containerMenu instanceof ChestMenu menu&&menu.getContainer()==this;
+        return user.containerMenu instanceof CargoMenu menu&&menu.getContainer()==this;
     }
 
     @Override public boolean stillValid(Player player) {
@@ -171,7 +171,7 @@ final class CabinCargo implements Container {
     }
 
     static void disconnect(ServerPlayer player) {
-        if(player.containerMenu instanceof ChestMenu menu&&menu.getContainer() instanceof CabinCargo session)
+        if(player.containerMenu instanceof CargoMenu menu&&menu.getContainer() instanceof CabinCargo session)
             session.stopOpen(player);
     }
 

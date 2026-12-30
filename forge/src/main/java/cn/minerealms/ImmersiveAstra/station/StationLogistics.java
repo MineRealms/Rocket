@@ -172,7 +172,7 @@ public final class StationLogistics extends SavedData {
         if(cargo.purpose==HvMissionPurpose.REPAIR&&!repair(level,station,cargo)){
             cargo.attempts++;station.failure=cargo.failure;setDirty();StationData.get(level.getServer()).setDirty();
             if(cargo.attempts<120)return false;
-            cargo.failure="Repair stopped after 120 seconds; unused cargo returning";
+            cargo.failure="ia.ui.station.timed_out";
         }
         if (cargo.purpose == HvMissionPurpose.TANKER) {
             if (!targetAllowed(station, cargo.purpose, cargo.owner)
@@ -204,33 +204,33 @@ public final class StationLogistics extends SavedData {
         setDirty();StationData.get(level.getServer()).setDirty();return true;
     }
     private static boolean repair(ServerLevel level,StationData.Station station,Shipment cargo){
-        if(!cargo.toolsUsed){if(!take(cargo.cargo,HvContent.SEAL.get(),4)){cargo.failure="Repair seals missing";return false;}cargo.toolsUsed=true;}
+        if(!cargo.toolsUsed){if(!take(cargo.cargo,HvContent.SEAL.get(),4)){cargo.failure="ia.ui.station.seals";return false;}cargo.toolsUsed=true;}
         int work=0;
         for(var cell:StationTemplate.repairCells(station)){
-            var pos=station.anchor().offset(cell.local());if(!level.hasChunkAt(pos)){cargo.failure="Repair area not loaded";return false;}
+            var pos=station.anchor().offset(cell.local());if(!level.hasChunkAt(pos)){cargo.failure="ia.ui.station.unloaded";return false;}
             var actual=level.getBlockState(pos);
             if(StationTemplate.matchesCell(station,cell,actual)){
                 continue;
             }
-            if(!actual.isAir()){cargo.failure="Repair obstructed at "+pos.toShortString();return false;}
-            if(cargo.energy<1000){cargo.failure="Repair work energy exhausted";return false;}
+            if(!actual.isAir()){cargo.failure="ia.ui.station.repair"+"|"+pos.toShortString();return false;}
+            if(cargo.energy<1000){cargo.failure="ia.ui.station.power";return false;}
             if(!take(cargo.cargo,cell.state().getBlock().asItem(),1)){
                 var lower = StationTemplate.hatch(station);
                 if (station.stacked() || !(pos.equals(lower) || pos.equals(lower.above()))
                         || !StationService.takeLegacyDoor(cargo.cargo)) {
-                    cargo.failure="Missing replacement at "+pos.toShortString();return false;
+                    cargo.failure="ia.ui.station.replacement"+"|"+pos.toShortString();return false;
                 }
                 var other = pos.equals(lower) ? lower.above() : lower;
                 if (level.getBlockState(other).isAir()) level.setBlock(other,cell.state(),2);
             }
             level.setBlock(pos,cell.state(),2);var machine=MetaMachine.getMachine(level,pos);if(machine!=null)machine.setFrontFacing(Direction.NORTH);
             cargo.energy-=1000;
-            if(++work>=8){cargo.failure="Repair in progress";return false;}
+            if(++work>=8){cargo.failure="ia.ui.station.repairing";return false;}
         }
-        if(!StationTemplate.matches(level,station)){cargo.failure="Clear the pressure vessel interior and close the hatch";return false;}
+        if(!StationTemplate.matches(level,station)){cargo.failure="ia.ui.station.clear";return false;}
         var machine=MetaMachine.getMachine(level,station.core());
-        if(!(machine instanceof StationMachine core)){cargo.failure="Station controller missing";return false;}
-        core.checkPatternWithLock();if(!core.isFormed()){cargo.failure="Station structure awaiting formation";return false;}
+        if(!(machine instanceof StationMachine core)){cargo.failure="ia.ui.station.controller";return false;}
+        core.checkPatternWithLock();if(!core.isFormed()){cargo.failure="ia.ui.station.forming";return false;}
         station.status=StationData.Status.READY;cargo.failure="";return true;
     }
     private static boolean take(ItemStackHandler cargo,Item item,int count){
@@ -262,7 +262,7 @@ public final class StationLogistics extends SavedData {
     }
     public void lost(HvRocketEntity rocket){
         Shipment s=shipments.get(rocket.getUUID());if(!matches(s,rocket)||s.phase==Phase.RECOVERED||s.phase==Phase.LOST)return;
-        s.phase=Phase.LOST;s.cargo=null;s.energy=0;s.fuel=0;s.oxidizer=0;s.failure="Vehicle lost";incomingByStation.remove(s.station,s);setDirty();
+        s.phase=Phase.LOST;s.cargo=null;s.energy=0;s.fuel=0;s.oxidizer=0;s.failure="ia.ui.station.vehicle";incomingByStation.remove(s.station,s);setDirty();
     }
     public void abort(HvRocketEntity rocket,String reason){
         Shipment s=shipments.get(rocket.getUUID());

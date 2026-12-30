@@ -43,7 +43,7 @@ public final class StationService {
     private static final TicketType<UUID> ACTIVE_TICKET = TicketType.create(
             "astra_station_active", Comparator.<UUID>naturalOrder(), ACTIVE_LEASE_TICKS);
     private static final Map<UUID, Set<ChunkPos>> leases = new HashMap<>();
-    private static final String CLOSE_HATCH_HOLD="Journey held: close the station hatch";
+    private static final String CLOSE_HATCH_HOLD="ia.ui.station.hold_hatch";
     public static int verificationSteps=1;
     private StationService(){}
     public static ResourceKey<Level> host(MinecraftServer server){
@@ -145,7 +145,7 @@ public final class StationService {
             s.status=StationData.Status.BUILDING;s.cursor=0;s.failure="";keep(server,s,true);
         }else{
             s.partialDeliveries.add(ship);
-            s.delivery=null;s.failure="Shipment delivered; send the remaining construction materials";
+            s.delivery=null;s.failure="ia.ui.station.shipment";
         }
         s.revision++;StationData.get(server).setDirty();return complete?DeliveryReceipt.COMPLETE:DeliveryReceipt.PARTIAL;
     }
@@ -170,29 +170,29 @@ public final class StationService {
     public static void constructionLost(HvRocketEntity rocket,MinecraftServer server){
         var data=StationData.get(server);var s=data.station(rocket.stationId());
         if(s==null||s.status!=StationData.Status.RESERVED||!rocket.getUUID().equals(s.delivery))return;
-        clearShipment(s);s.delivery=null;s.failure="Construction delivery lost; load a replacement shipment";
+        clearShipment(s);s.delivery=null;s.failure="ia.ui.station.lost";
         s.revision++;data.setDirty();
     }
     public static boolean depart(StationData.Station s,UUID actor,String target,ServerLevel level){
         if(s==null||s.isElevator()||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||!Set.of("earth","moon").contains(s.body)||s.body.equals(target))return false;
         if(StationBerths.get(level.getServer()).blocksTransfer(s.id)
                 || cn.minerealms.ImmersiveAstra.freight.FreightData.get(level.getServer()).holdsStationOrbit(level.getServer(),s.id)){
-            s.failure="Wait for freight and reserved berths to clear";return false;
+            s.failure="ia.ui.station.busy";return false;
         }
-        if(s.expansionJob != 0){s.failure="Wait for the deck expansion to finish";return false;}
-        if(!StationTemplate.structureIntact(level,s)){s.failure="Pressure vessel damaged";return false;}
-        if(!StationTemplate.hatchClosed(level,s)){s.failure="Close the station hatch before departure";return false;}
-        if(!s.commissioned){s.failure="Install transfer stage and qualify vacuum engine";return false;}
-        if(StationLogistics.get(level.getServer()).incoming(s.id)||hasServiceFlight(level.getServer(),s.id,null)){s.failure="Wait for the uncrewed service flight to return";return false;}
+        if(s.expansionJob != 0){s.failure="ia.ui.station.deck";return false;}
+        if(!StationTemplate.structureIntact(level,s)){s.failure="ia.ui.station.damage";return false;}
+        if(!StationTemplate.hatchClosed(level,s)){s.failure="ia.ui.station.hatch";return false;}
+        if(!s.commissioned){s.failure="ia.ui.station.stage";return false;}
+        if(StationLogistics.get(level.getServer()).incoming(s.id)||hasServiceFlight(level.getServer(),s.id,null)){s.failure="ia.ui.station.service";return false;}
         var lander=LunarCraftEntity.forStation(level,s.id);
         if((s.lander!=null||lander!=null)&&(lander==null||lander.level()!=level||!lander.secureForStationTravel())){
-            s.failure="Wait for the lander to dock";return false;
+            s.failure="ia.ui.station.lander";return false;
         }
         double prop=s.fuel*.8+s.oxidizer*1.14;
         double deltaV=target.equals("moon")?8800:4400;
         double required=(dryMass(s)+prop)*(1-Math.exp(-deltaV/(350*9.80665)));
         double fuelRequired=required/(.8+1.8*1.14),oxidizerRequired=fuelRequired*1.8;
-        if(s.fuel<fuelRequired||s.oxidizer<oxidizerRequired||s.energy<300_000||s.oxygen<400||s.absorber<400){s.failure=target.equals("moon")?"Need outbound and return reserves: fuel, LOX, power, oxygen, scrubber":"Need return reserves: fuel, LOX, power, oxygen, scrubber";return false;}
+        if(s.fuel<fuelRequired||s.oxidizer<oxidizerRequired||s.energy<300_000||s.oxygen<400||s.absorber<400){s.failure=target.equals("moon")?"ia.ui.station.reserves":"ia.ui.station.return";return false;}
         s.driveTier=cn.minerealms.ImmersiveAstra.shipyard.DriveBayMachine.boost(level,s.id,s.body,target);
         s.destination=target;s.travel=StationData.Travel.DEPARTURE_BURN;s.phaseSeconds=0;s.journeySeconds=0;s.mission=UUID.randomUUID();s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();keep(level.getServer(),s,true);return true;
     }
@@ -243,7 +243,7 @@ public final class StationService {
         if(s.commissioned)return;
         var program=HvProgramData.get(level.getServer());
         if(!program.progress(player.getUUID()).orbital||!program.hasVacuum(player.getUUID())||!program.mayCrew(player.getUUID())){
-            s.failure="Need orbital, vacuum and crew qualifications";return;
+            s.failure="ia.ui.station.cert";return;
         }
         var inventory = player.getInventory();
         int stage = inventory.findSlotMatchingItem(new ItemStack(LunarContent.TRANSFER_STAGE.get()));
@@ -253,7 +253,7 @@ public final class StationService {
         } else {
             int packageSlot = LunarContent.findFueledLander(inventory, true);
             if (packageSlot < 0) {
-                s.failure="Need a manufactured lunar transfer stage and 100000 EU";
+                s.failure="ia.ui.station.lunar";
                 return;
             }
             LunarContent.installPrepaidTransferStage(inventory.getItem(packageSlot));
@@ -289,13 +289,13 @@ public final class StationService {
     public static boolean deployLander(StationData.Station s,Player actor,ServerLevel level, boolean shipDock){
         if(s==null||actor.level()!=level||!level.dimension().equals(host(level.getServer()))||!s.owns(actor.getUUID())||s.status!=StationData.Status.READY||!s.orbiting("moon"))return false;
         var program = HvProgramData.get(level.getServer());
-        if(!program.mayCrew(actor.getUUID())){s.failure="Crew safety qualification required";return false;}
+        if(!program.mayCrew(actor.getUUID())){s.failure="ia.ui.station.crew";return false;}
         var previous = LunarCraftEntity.forStation(level,s.id);
         if((s.lander != null || previous != null) && (previous == null || previous.phase() != LunarCraftEntity.Phase.PARKED)){
-            s.failure="Lander already deployed";return false;
+            s.failure="ia.ui.station.deployed";return false;
         }
         var carrier = shipDock ? cn.minerealms.ImmersiveAstra.lunar.LunarCarrierPort.find(level, s, actor.getUUID()) : null;
-        if(shipDock && carrier == null){s.failure="Need a docked C-20 with a free nose port. Use the station lunar port when P1 is occupied.";return false;}
+        if(shipDock && carrier == null){s.failure="ia.ui.station.nose";return false;}
         var inventory=actor.getInventory();
         int slot=LunarContent.findFueledLander(inventory, false);
         boolean packaged = slot >= 0;
@@ -305,11 +305,11 @@ public final class StationService {
         if (!packaged && ((slot<0 && commissioned==null)||s.fuel<PropellantPackaging.LUNAR_FUEL
                 ||s.oxidizer<PropellantPackaging.LUNAR_OXIDIZER||s.energy<PropellantPackaging.LUNAR_CABIN_EU
                 ||s.oxygen<PropellantPackaging.LUNAR_OXYGEN)) {
-            s.failure="Need an available lander, 1600 fuel, 2880 LOX, 200000 EU and 900 oxygen";
+            s.failure="ia.ui.station.needs";
             return false;
         }
         LunarCraftEntity craft=LunarEntities.LANDER.get().create(level);if(craft==null)return false;
-        if (!shipDock && !StationLunarPort.install(level,s)) {s.failure="Clear or repair the station's side docking port";return false;}
+        if (!shipDock && !StationLunarPort.install(level,s)) {s.failure="ia.ui.station.side";return false;}
         craft.initialize(s.id,s.owner,carrier);if(!level.addFreshEntity(craft))return false;
         if (previous != null && !previous.hasCargo()) previous.discard();
         if (commissioned != null) cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.deployLander(level,commissioned.id());
@@ -329,7 +329,7 @@ public final class StationService {
         for(int work=0;work<8&&s.cursor<cells.size();work++){
             var cell=cells.get(s.cursor);BlockPos pos=s.anchor().offset(cell.local());level.getChunk(pos);
             var old=level.getBlockState(pos);
-            if(!old.isAir()&&!StationTemplate.matchesCell(s,cell,old)){s.failure="Construction obstructed at "+pos.toShortString();return;}
+            if(!old.isAir()&&!StationTemplate.matchesCell(s,cell,old)){s.failure="ia.ui.station.obstructed"+"|"+pos.toShortString();return;}
             if(old.isAir()){
                 int slot=-1;
                 for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(cell.state().getBlock().asItem())){slot=i;break;}
@@ -338,19 +338,19 @@ public final class StationService {
                     var other = pos.equals(StationTemplate.hatch(s)) ? pos.above() : pos.below();
                     var otherState = level.getBlockState(other);
                     if ((!otherState.isAir() && !otherState.is(cell.state().getBlock()))
-                            || !takeLegacyDoor(storage)) {s.failure="Construction pressure panels missing";return;}
+                            || !takeLegacyDoor(storage)) {s.failure="ia.ui.station.pressure";return;}
                     if (otherState.isAir()) level.setBlock(other,cell.state(),2);
-                } else {s.failure="Construction material missing";return;}
+                } else {s.failure="ia.ui.station.short";return;}
                 level.setBlock(pos,cell.state(),2);var machine=MetaMachine.getMachine(level,pos);if(machine!=null)machine.setFrontFacing(Direction.NORTH);
             }
             s.cursor++;s.escrow=storage.serializeNBT();StationData.get(level.getServer()).setDirty();
         }
         if(s.cursor==cells.size()){
-            if(!StationTemplate.matches(level,s)){s.failure="Finish the station structure and close its hatch";return;}
+            if(!StationTemplate.matches(level,s)){s.failure="ia.ui.station.finish";return;}
             if(MetaMachine.getMachine(level,s.core()) instanceof StationMachine m){m.checkPatternWithLock();if(!m.isFormed())return;}
-            else {s.failure="Station core absent";return;}
+            else {s.failure="ia.ui.station.core";return;}
             int tool=-1;for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(LunarContent.STATION_KIT.get()))tool=i;
-            if(tool<0){s.failure="Deployment equipment missing";return;}storage.extractItem(tool,1,false);s.escrow=storage.serializeNBT();
+            if(tool<0){s.failure="ia.ui.station.equipment";return;}storage.extractItem(tool,1,false);s.escrow=storage.serializeNBT();
             s.energy=400000;s.oxygen=3600;s.absorber=3600;
             StationTemplate.installLights(level,s);
             s.compositeShell=true;s.status=StationData.Status.READY;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
@@ -401,11 +401,11 @@ public final class StationService {
     }
     private static void travel(ServerLevel level,StationData.Station s,double dt){
         if(s.travel==StationData.Travel.IDLE)return;
-        if(s.status!=StationData.Status.READY||s.energy<dt*400||s.oxygen<dt*.05||s.absorber<dt*.05){s.failure="Journey held: repair or replenish station";return;}
+        if(s.status!=StationData.Status.READY||s.energy<dt*400||s.oxygen<dt*.05||s.absorber<dt*.05){s.failure="ia.ui.station.hold";return;}
         if(!StationTemplate.hatchClosed(level,s)){s.failure=CLOSE_HATCH_HOLD;return;}
         if(s.failure.equals(CLOSE_HATCH_HOLD))s.failure="";
         double dv=s.travel==StationData.Travel.DEPARTURE_BURN?3200/25d:s.travel==StationData.Travel.CAPTURE_BURN?1200/20d:0;
-        if(dv>0&&!consumeBurn(s,dv*dt*(1-.12*s.driveTier))){s.failure="Journey held: propellant depleted";return;}
+        if(dv>0&&!consumeBurn(s,dv*dt*(1-.12*s.driveTier))){s.failure="ia.ui.station.fuel";return;}
         s.energy-=dt*400;s.oxygen-=dt*.05;s.absorber-=dt*.05;s.phaseSeconds+=dt;s.journeySeconds+=dt;
         double duration=s.travel==StationData.Travel.DEPARTURE_BURN?25:s.travel==StationData.Travel.TRANSFER_COAST?55:20;
         if(s.phaseSeconds>=duration){s.phaseSeconds=0;s.travel=switch(s.travel){case DEPARTURE_BURN->StationData.Travel.TRANSFER_COAST;case TRANSFER_COAST->StationData.Travel.APPROACH;case APPROACH->StationData.Travel.CAPTURE_BURN;case CAPTURE_BURN->{s.body=s.destination;yield StationData.Travel.IDLE;}default->StationData.Travel.IDLE;};s.revision++;}

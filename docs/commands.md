@@ -1,6 +1,32 @@
 # IA 指令手册
 
-在聊天栏输入 `/ia`，点指令把它填入输入框，点 **[+]** 展开下一级。按 **Tab** 补全下一项。点击帮助里的指令不会直接执行建站、转让或拆除。
+按左方括号键 **`[`** 打开航务操作台，或输入 `/ia gui` 回到常用页。快捷键可在控制设置里改绑，再次按键打开时会回到上次浏览的分类和页码。右方括号键 **`]`** 仍打开拓殖工程。
+
+输入 `/ia` 或 `/ia help` 可查看聊天帮助。点击「打开航务操作台」进入面板，点指令填入聊天框，点 **[+]** 展开下一级。按 **Tab** 补全下一项。帮助中的操作不会直接执行建站、转让或拆除。
+
+## 航务操作台
+
+右上角可按中文名、英文名（随游戏语言切换）或指令片段搜索。点击左侧分类清除搜索，用滚轮或箭头翻页。悬停查看对应指令。带 **›** 的按钮会打开表单，点「提交操作」发送，也可选「填入聊天框」继续编辑。按 Esc 可取消表单。
+
+| 直达指令 | 操作 |
+| --- | --- |
+| `/ia gui home` | 打开站点目录、拓殖工程、远征航图或工作流，查询气象、厂区负荷、泊位、维修工单和个人罪恶值 |
+| `/ia gui vessel` | 调整无人班次时长、推力和旋转，选择在线船员，标记船体两角并组装 |
+| `/ia gui hull` | 检查船损，按数量存取修补片，选择残骸信标预览转运 |
+| `/ia gui belt` | 邀请乘员、加入主带远征、选择扫描范围、驾驶或请求救援 |
+| `/ia gui salvage` | 瞄准夹具或碎片后切离、牵引、对齐、预览和放置。空手潜行右击可用的夹具或其上方的木桶也能打开此页 |
+| `/ia gui shuttle` | 在加压候舱区选择已授权的接驳站，提交预约或取消行程，也可管理乘员邀请 |
+| `/ia gui flight` | S-50 停靠、C-20 加注、油船和 L-10 中继操作。先瞄准发射场主控再打开面板，即可带入坐标 |
+| `/ia gui supply` | 选择退货运单、绑定月面总线或管理空间站维修机器人 |
+| `/ia gui diplomacy` | 登记使团港口、派发任务、结算订单、交涉停火或签约 |
+
+面板只列出本服已向你开放的普通指令。接驳站、空间站、残骸、停发中继与退货运单使用和 Tab 相同的候选项。执行时服务器仍会重新检查权限、距离、设备与消耗。涉及飞船退役、自动解体、委托回收或现场转运时，面板只发起预览，确认仍须按聊天提示手动输入。
+
+### 在船边取货
+
+从舷窗打开货舱时，左侧按每组九格显示货架，右侧是随身物品。顶部显示已用货位和总货位，物品总数单独统计。按住 Shift 单击可在两边快速转移。打开货舱仍需满足原有的访问条件。
+
+## 常用指令
 
 | 想做什么 | 输入 |
 | --- | --- |
@@ -12,6 +38,7 @@
 | 查选址天气和最低透光率 | `/ia environment forecast` |
 | 查本人的[厂区负荷、磨损和前哨威胁](industrial-environment.md) | `/ia environment` |
 | 向当前威胁本厂的前哨交涉 | 在厂区附近主手持 4 个金锭，执行 `/ia diplomacy truce` |
+| 查个人罪恶值 | `/ia sin` |
 | 查看船体损伤 | `/ia vessel hull` |
 | 查看管理指令 | OP 输入 `/ia op`，再用 `/ia help op celestial` 等逐级查看 |
 
@@ -23,6 +50,8 @@
 
 | 两版通用 | 操作与权限 |
 | --- | --- |
+| `/ia refund`、`/ia refund redirect <运单>` | 查本人待退货物，站在原址 16 格内自己的新普通发货总线上改投。须有足够空间 |
+| `/ia lunar bus`、`/ia lunar bus clear` | 在本人唯一一艘已着陆的登陆舱 16 格内绑定脚下的普通总线或解除全部装卸绑定。收货总线接收耗材，发货总线提供样品 |
 | `/ia yard [status]`、`/ia yard upgrade <舱组> <槽>` | 建造员查看本站工单、按编号升级电池。舱组从 1 开始，槽为 1～4 |
 | `/ia yard gt`、`/ia yard order`、`/ia yard stop` | 当前施工员绑定脚下 GT 总线、启用收货总线缺货订购或解除供料。[施工手册](60-procedural-station-construction.md#补料与换件) |
 | `/ia colony relocate preview`、`/ia colony relocate confirm <UUID>` | 原工程所有者在同天体新站提交有偿迁址。[费用与条件](colony-industry.md) |
@@ -107,7 +136,9 @@
 | `/ia expedition invite <guest>`、`/ia expedition join` | 邀请或加入远征 |
 | `/ia expedition depart\|helm\|rescue\|cancel\|return` | 出发、接管、救援、取消或返航 |
 | `/ia expedition weather` | 查询当前天体的天气 |
-| `/ia vessel`、`/ia vessel status` | 查看实体飞船信息 |
+| `/ia vessel`、`/ia vessel status` | 查看飞船帮助或当前船体信息 |
+| `/ia vessel shift`、`/ia vessel shift stop` | 船主在船内或配对母港附近查看剩余时间、停止班次 |
+| `/ia vessel shift start <分钟>` | 船主在主带制动停稳后于驾驶台设定 1～15 分钟，须有采掘头、足够电力和母港权限。全员离舱后自动作业，到时空船尝试返航 |
 | `/ia vessel first\|second\|assemble\|restore` | 标记两角、实体化或恢复方块。已绑定的船体恢复前先确认回收限制 |
 | `/ia vessel enter\|exit\|bind\|align\|helm` | 进出、绑定、对正或驾驶 |
 | `/ia vessel allow\|revoke <player>` | 管理船员权限 |
@@ -117,14 +148,22 @@
 | `/ia vessel hull rescue` | 船体失能后，乘员从舱内撤离 |
 | `/ia vessel hull salvage` | 失能满 60 秒，船主在配对母港旁预览回收，需建造和货运权限 |
 | `/ia vessel hull salvage confirm` | 预览后 30 秒内确认。成功后永久退役，详见[船损与救援](64-belt-hazards.md) |
-| `/ia vessel hull spares` | 船主在舱内或原母港查询备件仓，使用 `deposit 数量` 存入修补片，`withdraw 数量` 取出 |
+| `/ia vessel hull spares` | 船主在舱内或原母港查询备件仓，追加 `deposit 数量` 存入修补片，`withdraw 数量` 取出，每次 1～64 片 |
+| `/ia vessel hull field`、`/ia vessel hull field <残骸 UUID> [confirm]` | 船主在主带救援船内查看获准信标。距残骸 24 格内停稳后预览，30 秒内追加 `confirm` 才转运，每处仅一次 |
 | `/ia vessel hull breakup` | 船主在舱内预览自动解体，30 秒内用 `breakup confirm` 启用。结构归零前可用 `breakup cancel` 关闭 |
 | `/ia vessel hull commission` | 船主在原母港预览解体残骸回收。备件仓须有 4 片修补片，30 秒内运行 `commission confirm`，回收成功后扣料 |
-| `/ia salvage fracture`、`/ia salvage spin`、`/ia salvage split` | 取下天然碎片、逐次转向或分裂 |
+| `/ia salvage fracture`、`/ia salvage spin`、`/ia salvage split` | 取下天然碎片、切换自转或分裂 |
+| `/ia salvage align`、`/ia salvage frame` | 将天然碎片对齐或加装框架 |
 | `/ia salvage ruin` | 整体搬动支持打捞的完整遗迹托架 |
 | `/ia salvage [status]` | 查看打捞状态 |
 | `/ia salvage cut\|tow\|hold\|turn\|preview\|place` | 切割、牵引、固定、转向、预览或放置 |
 | `/ia salvage cargo\|strip\|unload\|dispatch` | 货物、拆解、卸货或派发 |
+
+### 使团与商约
+
+- `/ia diplomacy [status]` 查使团状态。`/ia diplomacy origin` 和 `/ia diplomacy destination` 分别登记始发港和目的港。站在铜块上，保持 5×5、高 30 格的净空，地面港须有附近的文明代表。
+- `/ia diplomacy dispatch` 派出使团，`/ia diplomacy cancel` 取消任务。使团到访后用 `/ia diplomacy claim` 结算，或在满足条件时用 `/ia diplomacy settle` 邀请定居。
+- `/ia diplomacy ceasefire` 由交战方手持 4 个金锭与附近代表谈判。`/ia diplomacy treaty` 在完成两单贸易后，手持 2 个绿宝石签署商约。与威胁厂区的前哨临时停火另用 `/ia diplomacy truce`。
 
 ### 工作流与可选内容
 

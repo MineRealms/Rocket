@@ -53,26 +53,19 @@ final class LineDesignGT {
         long minimumAmps() { return ceil(load(), voltage); }
 
         void describe(ServerPlayer p) {
-            p.sendSystemMessage(Component.literal("目标 ").append(target.getHoverName())
-                    .append(" " + rate + " 件/分钟，需 " + lanes + " 台 " + route.machine()
-                            + "，连续供料上限 " + route.capacity(lanes) + " 件/分钟"));
-            p.sendSystemMessage(Component.literal("每路每批 ").append(route.input().getHoverName())
-                    .append(" ×" + route.input().getCount() + " → " + route.output() + " 件"
-                            + (route.circuit() >= 0 ? "，电路 " + route.circuit() : "")
-                            + "，基础 " + route.baseTicks() + "t，本档 " + route.ticks() + "t"
-                            + (route.cycle() > route.ticks() ? "，漏斗限速至 " + route.cycle() + "t" : "")));
-            p.sendSystemMessage(Component.literal("目标每分钟至少投料 " + ceil(rate,route.output()) * route.input().getCount()
-                    + " 件，配方 " + route.recipe()));
-            p.sendSystemMessage(Component.literal("满载 " + route.eut() + " × " + lanes + " = " + load()
-                    + " EU/t，" + voltage + "V 理想下限 " + minimumAmps() + "A，不含线损"));
+            p.sendSystemMessage(CrewText.tr("design.target", target.getHoverName(), rate, lanes,
+                    route.machine(), route.capacity(lanes)));
+            p.sendSystemMessage(CrewText.tr("design.batch", route.input().getHoverName(), route.input().getCount(),
+                    route.output(), route.circuit() >= 0 ? CrewText.tr("design.circuit", route.circuit()) : Component.empty(),
+                    route.baseTicks(), route.ticks(), route.cycle() > route.ticks() ? CrewText.tr("design.hopper", route.cycle()) : Component.empty()));
+            p.sendSystemMessage(CrewText.tr("design.recipe", ceil(rate,route.output()) * route.input().getCount(), route.recipe().toString()));
+            p.sendSystemMessage(CrewText.tr("design.power", route.eut(), lanes, load(), voltage, minimumAmps()));
             if (plan == null) return;
             var cells = plan.cells().stream().map(LinePlan.Cell::pos).toList();
             var x = cells.stream().mapToInt(pos -> pos.getX()).summaryStatistics();
             var z = cells.stream().mapToInt(pos -> pos.getZ()).summaryStatistics();
-            p.sendSystemMessage(Component.literal("占地 " + (x.getMax()-x.getMin()+1) + "×" + (z.getMax()-z.getMin()+1)
-                    + "，共 " + cells.size() + " 格。每路从漏斗进料、木桶收货，需及时清空。"));
-            p.sendSystemMessage(Component.literal("电缆额定 " + cableVoltage + "V / " + amps + "A，每格损耗 "
-                    + loss + " EU，建议从中段供电。超过 " + voltage + "V 或 " + amps + "A 有过载风险。"));
+            p.sendSystemMessage(CrewText.tr("design.area", x.getMax()-x.getMin()+1, z.getMax()-z.getMin()+1, cells.size()));
+            p.sendSystemMessage(CrewText.tr("design.cable", cableVoltage, amps, loss, voltage, amps));
         }
     }
 

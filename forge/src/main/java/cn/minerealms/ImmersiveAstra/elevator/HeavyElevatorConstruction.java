@@ -251,17 +251,17 @@ public final class HeavyElevatorConstruction extends SavedData {
         BlockPos anchor = route.anchor();
         if (anchor.getY() + DECK_MIN_Y < level.getMinBuildHeight()
                 || anchor.getY() + KEPLER_MAX_Y >= level.getMaxBuildHeight()) {
-            actor.displayClientMessage(Component.literal("轨道站的建造高度不足。"), false);
+            actor.displayClientMessage(Component.translatable("ia.outreach.lift.low"), false);
             return false;
         }
         Item casing = ForgeRegistries.ITEMS.containsKey(GTCA_CASING)
                 ? ForgeRegistries.ITEMS.getValue(GTCA_CASING) : StationBlocks.CASING_ITEM.get();
         if (!actor.isCreative() && !consumeMaterial(actor.getInventory(), casing,PRICE-delivered(level,route))) {
-            actor.displayClientMessage(Component.literal("需要 " + (PRICE-delivered(level,route)) + " 个 ").append(casing.getDescription()), false);
+            actor.displayClientMessage(Component.translatable("ia.outreach.lift.materials", PRICE-delivered(level,route), casing.getDescription()), false);
             return false;
         }
         data.schedule(route.id);
-        actor.displayClientMessage(Component.literal("轨道站施工已登记，施工会保留现有方块。"), false);
+        actor.displayClientMessage(Component.translatable("ia.outreach.lift.queued"), false);
         return true;
     }
 
@@ -561,11 +561,11 @@ public final class HeavyElevatorConstruction extends SavedData {
         if (!actor.isCreative()) {
             var missing = materials.entrySet().stream().filter(entry -> actor.getInventory().items.stream()
                     .filter(stack -> stack.is(entry.getKey())).mapToInt(net.minecraft.world.item.ItemStack::getCount).sum() < entry.getValue())
-                    .map(entry -> Component.literal(entry.getValue() + " × ").append(entry.getKey().getDescription()).getString())
+                    .map(entry -> Component.literal(entry.getValue() + " × ").append(entry.getKey().getDescription()))
                     .toList();
             if (!missing.isEmpty()) {
                 actor.displayClientMessage(Component.translatable("immersiveastra.elevator.control.missing_materials",
-                        String.join(", ", missing)), false);
+                        net.minecraft.network.chat.ComponentUtils.formatList(missing, Component.literal(", "))), false);
                 return false;
             }
             materials.forEach((item, count) -> consumeMaterial(actor.getInventory(), item, count));

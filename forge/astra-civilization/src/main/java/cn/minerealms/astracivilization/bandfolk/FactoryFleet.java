@@ -129,18 +129,24 @@ final class FactoryFleet {
     }
 
     static String summary(CompoundTag board) {
-        var out=new StringJoiner("\n");
+        return summaryMessage(board).getString();
+    }
+
+    static net.minecraft.network.chat.MutableComponent summaryMessage(CompoundTag board) {
+        var out = net.minecraft.network.chat.Component.empty();
         int i=0;
         for (var job:jobs(board)) {
             boolean fluid=job.contains("Tank");
             var label=fluid?FluidStack.loadFluidStackFromNBT(job.getCompound("Fluid")).getDisplayName()
                     :ItemStack.of(job.getCompound("Product")).getHoverName();
             var a=job.getCompound("A");
-            out.add("工线 "+(++i)+" "+label.getString()+" "+job.getString("Stage")+" "+a.getString("Name")+" 目标 "
-                    +job.getInt("Count")+(fluid?" mB "+job.getString("Tank"):" 件")+" 待交 "+job.getInt("Need")+(fluid?" mB":" 件")
-                    +" 批次 "+job.getInt("Cycles")+"/"+job.getInt("Batches")+" "+job.getString("Mill")+" "+a.getString("Message"));
+            if (i > 0) out.append("\n");
+            out.append(CrewText.tr("progress.fleet", ++i, label, CrewText.text(job.getString("Stage")), a.getString("Name"),
+                    fluid ? job.getInt("Count")+" mB "+job.getString("Tank") : CrewText.tr("progress.items", job.getInt("Count")),
+                    fluid ? job.getInt("Need")+" mB" : CrewText.tr("progress.items", job.getInt("Need")),
+                    job.getInt("Cycles"), job.getInt("Batches"), job.getString("Mill"), CrewText.text(a.getString("Message"))));
         }
-        return out.toString();
+        return out;
     }
 
     // Subtract only pending pickups. Once taken the real stock already reflects that withdrawal.

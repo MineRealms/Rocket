@@ -1,6 +1,8 @@
 package test;
 import cn.minerealms.ImmersiveAstra.belt.vessel.Vessels;
 import cn.minerealms.ImmersiveAstra.belt.vessel.VesselView;
+import cn.minerealms.ImmersiveAstra.cargo.CargoMenu;
+import cn.minerealms.ImmersiveAstra.cargo.client.CargoScreen;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -8,7 +10,6 @@ import net.minecraft.core.*;
 import net.minecraft.server.level.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.*;
@@ -83,6 +84,7 @@ public final class CabinProbe {
             switch(step){
                 case 1->setup(p,level);
                 case 2->{
+                    must(p.getInventory().countItem(Items.EMERALD)==0,"use a test character with no emeralds");
                     must(level.getEntity(ship) instanceof VesselView,"tracked ship after assembly");
                     p.teleportTo(level,origin.getX()+.5,origin.getY()+1.5-p.getEyeHeight(),origin.getZ()+4.5,180f,0f);
                     p.setDeltaMovement(Vec3.ZERO);
@@ -90,12 +92,12 @@ public final class CabinProbe {
                     p.setShiftKeyDown(true);
                     try{((VesselView)level.getEntity(ship)).interact(p,InteractionHand.MAIN_HAND);}
                     finally{p.setShiftKeyDown(false);}
-                    must(p.containerMenu instanceof ChestMenu&&p.containerMenu.stillValid(p)&&
+                    must(p.containerMenu instanceof CargoMenu&&p.containerMenu.stillValid(p)&&
                        p.containerMenu.getSlot(10).getItem().getCount()==7,"live window");
                     System.out.println(MARK+" WINDOW PASS count=7");
                 }
                 case 3->{
-                    must(p.containerMenu instanceof ChestMenu&&p.containerMenu.stillValid(p),"window lost before screenshot");
+                    must(p.containerMenu instanceof CargoMenu&&p.containerMenu.stillValid(p),"window lost before screenshot");
                     p.closeContainer();
                     must(Vessels.enter(p,ship),"board after window");
                     var plot=Vessels.plot(s,ship);
@@ -124,6 +126,66 @@ public final class CabinProbe {
     static boolean shotSaved(Minecraft mc,String name){
         return new java.io.File(mc.gameDirectory,"screenshots/"+name+".png").length()>4096;
     }
+    static boolean cargoReady(Minecraft mc){
+        if(!(mc.screen instanceof CargoScreen screen)||screen.getMenu()!=mc.player.containerMenu)return false;
+        var menu=screen.getMenu();
+        if(menu.slots.size()!=27+36||!menu.getSlot(10).getItem().is(Items.EMERALD)
+                ||menu.getSlot(10).getItem().getCount()!=7)return false;
+        int units=0,occupied=0;
+        for(int i=0;i<menu.slots.size();i++){
+            var slot=menu.getSlot(i);
+            if(slot.index!=i||slot.getContainerSlot()!=(i<27?i:(i-27+9)%36))return false;
+            if(slot.x<1||slot.y<1||slot.x+17>screen.getXSize()||slot.y+17>screen.getYSize())return false;
+            for(int j=0;j<i;j++){
+                var other=menu.getSlot(j);
+                if(Math.abs(slot.x-other.x)<18&&Math.abs(slot.y-other.y)<18)return false;
+            }
+            if(i<27&&slot.hasItem()){units+=slot.getItem().getCount();occupied++;}
+        }
+        return units==50&&occupied==4;
+    }
+    static volatile int transfer;
+    static int receivedSlot;
+    // Wait for the integrated server to confirm each transfer before reversing it.
+    static boolean transferCargo(Minecraft mc, MinecraftServer server) {
+        var menu = mc.player.containerMenu;
+        if (!(menu instanceof CargoMenu) || mc.gameMode == null) return false;
+        if (transfer == 0) {
+            mc.gameMode.handleInventoryMouseClick(menu.containerId, 10, 0,
+                    net.minecraft.world.inventory.ClickType.QUICK_MOVE, mc.player);
+            transfer = 1;
+            return false;
+        }
+        if (transfer == 1 || transfer == 4) {
+            boolean restore = transfer == 4;
+            transfer++;
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayers().get(0);
+                if (!(player.containerMenu instanceof CargoMenu cargo)) return;
+                var stack = cargo.getSlot(10).getItem();
+                int slot = -1;
+                for (int i=27; i<cargo.slots.size(); i++) {
+                    if (cargo.getSlot(i).getItem().is(Items.EMERALD)) slot = i;
+                }
+                if (restore) {
+                    transfer = slot < 0 && stack.is(Items.EMERALD) && stack.getCount() == 7
+                            && cargo.getCarried().isEmpty() ? 6 : 4;
+                } else if (stack.isEmpty() && slot >= 0 && cargo.getSlot(slot).getItem().getCount() == 7) {
+                    receivedSlot = slot;
+                    transfer = 3;
+                } else transfer = 1;
+            });
+            return false;
+        }
+        if (transfer == 3 && menu.getSlot(receivedSlot).getItem().is(Items.EMERALD)) {
+            for (int slot : new int[]{receivedSlot, 10}) {
+                mc.gameMode.handleInventoryMouseClick(menu.containerId, slot, 0,
+                        net.minecraft.world.inventory.ClickType.PICKUP, mc.player);
+            }
+            transfer = 4;
+        }
+        return transfer == 6 && cargoReady(mc);
+    }
     static boolean exterior(Minecraft mc){
         if(!mc.level.dimension().equals(Expeditions.BELT))return false;
         for(var e:mc.level.entitiesForRendering())if(e instanceof VesselView v&&v.getUUID().equals(ship)&&v.isPickable())return true;
@@ -144,21 +206,38 @@ public final class CabinProbe {
         if(s==null||mc.player==null||mc.level==null||mc.getOverlay()!=null||now<after||stage!=ack)return;
         if(!s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize()
                 .equals(dir.resolve("saves/IA-Cabin")))return;
+        if(stage==4 && exterior(mc) && Files.isRegularFile(dir.resolve("ia-ui-qa.flag"))){
+            try {
+                if(!CreativeTabsProbe.tick(mc) || !ActionsProbe.tick(mc))return;
+            } catch (RuntimeException | AssertionError error){
+                System.err.println(MARK+" UI FAILED");
+                error.printStackTrace();
+                mc.stop();
+                return;
+            }
+        }
+        if(stage==2 && transfer>0) {
+            if(!transferCargo(mc,s))return;
+            System.out.println(MARK+" TRANSFER PASS quick_move and return count=7");
+        }
         if(stage!=2&&mc.screen!=null)return;
         boolean ready=switch(stage){
             case 0->true;
             case 1->exterior(mc);
-            case 2->mc.screen instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen
-                 &&mc.player.containerMenu instanceof ChestMenu&&mc.player.containerMenu.getSlot(10).getItem().getCount()==7;
+            case 2->cargoReady(mc);
             case 3->mc.level.dimension().equals(Vessels.WORLD)&&mc.level.hasChunkAt(mc.player.blockPosition());
             case 4->exterior(mc)&&shotSaved(mc,"outside")&&shotSaved(mc,"window")&&shotSaved(mc,"inside");
             default->false;
         };
         if(!ready){consecutive=0;return;}
-        if(++consecutive<20)return;
+        if(!(stage==2 && transfer==6) && ++consecutive<20)return;
         consecutive=0;
         if(stage==1)shot(mc,"outside");
-        if(stage==2)shot(mc,"window");
+        if(stage==2 && transfer==0){
+            shot(mc,"window");
+            transferCargo(mc,s);
+            return;
+        }
         if(stage==3)shot(mc,"inside");
         if(stage==4){System.out.println(MARK+" COMPLETE");stage=5;mc.stop();return;}
         int next=++stage;
