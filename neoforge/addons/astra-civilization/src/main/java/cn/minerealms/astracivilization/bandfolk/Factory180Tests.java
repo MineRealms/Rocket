@@ -85,10 +85,98 @@ public final class Factory180Tests {
         Machines.grid(t);
     }
 
+    @GameTest(template="job_yard",batch="neo_factory212_supply",timeoutTicks=1800)
+    public static void compareStockWithLocalCompression(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.copper(t);
+    }
+
     private static final class Machines {
+        static void copper(GameTestHelper t) {
+            var s=new Factory160Tests.Site(t,284);
+            var level=s.l;
+            var team=s.team;
+            var box=s.box;
+            var bronze=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:bronze_ingot")));
+            var tin=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:tin_ingot"));
+            var bits=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:copper_nugget"));
+            var power=new SimpleTieredMachine[2];
+            for (int i=0;i<2;i++) {
+                var at=s.pad.east(2).south(i);
+                level.setBlockAndUpdate(at,(i==0?GTMachines.COMPRESSOR[1]:GTMachines.ALLOY_SMELTER[1]).defaultBlockState());
+                var m=(SimpleTieredMachine)MetaMachine.getMachine(level,at);
+                power[i]=m;
+                m.energyContainer.setEnergyStored(m.energyContainer.getEnergyCapacity());
+                String key=i==0?"机器":"机器2";
+                CrewOrders.bind(team.workOrder,key,level,at,Direction.UP);
+                team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
+            }
+            box.setItem(0,new ItemStack(bits,27));
+            box.setItem(1,new ItemStack(tin,8));
+            s.second.setItem(0,new ItemStack(Items.COPPER_INGOT,3));
+            CrewOrders.submit(level,team,team.commander,bronze,4,0,4);
+            long[] remaining={6400};
+            t.onEachTick(()->{
+                for (var m:power) if (remaining[0]>0)
+                    remaining[0]-=m.energyContainer.changeEnergy(Math.min(32,remaining[0]));
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                var bids=j.getString("Alternatives");
+                t.assertTrue(!j.getBoolean("Active") && j.getInt("Cycles")==1 && s.sink.countItem(bronze.getItem())==4
+                        && box.countItem(bits)==27 && box.countItem(tin)==7 && s.second.isEmpty()
+                        && bids.contains("备选") && bids.contains("仓库2") && bids.contains("机器 ") && bids.contains("×27"),
+                        "Copper "+j.getString("Stage")+" cycles="+j.getInt("Cycles")+" "+bids.substring(0,Math.min(480,bids.length())));
+                inbound(t,s);
+                com.mojang.logging.LogUtils.getLogger().info("BAND212_COPPER_OK bronze=4 intactNuggets=27 plans={}",bids);
+                s.done();
+            });
+        }
+
+        // Restore a hauler's ordinary entity-owned cargo, including its
+        // destination. Changing the manifest alone must never add stock.
+        static void inbound(GameTestHelper t,Factory160Tests.Site s) {
+            var worker=s.next;
+            var depot=CrewOrders.site(s.l,s.team,"仓库");
+            var point=new CompoundTag();
+            point.putString("Dimension",s.l.dimension().location().toString());
+            point.putLong("Pos",depot.asLong());
+            var delivery=new CompoundTag();
+            delivery.put("HaulDestination",point);
+            var kind=new ItemStack(Items.COPPER_INGOT,3);
+            delivery.put("HeldStack",kind.save(s.l.registryAccess()));
+            var original=new CompoundTag();
+            worker.jobs.save(original,s.l.registryAccess());
+            var member=s.team.hands.get(worker.getUUID());
+            var before=member.profession;
+            var old=s.team.strongbox;
+            try {
+                member.profession=BandData.Profession.HAULER;
+                worker.jobs.load(delivery,s.l.registryAccess());
+                var work=new FactoryLine(s.l,s.lead,s.team,s.job().copy());
+                work.job.putBoolean("Active",true);
+                var quote=new CompoundTag();
+                quote.putString("Recipe","press");
+                quote.put("Output",kind.copyWithCount(1).save(s.l.registryAccess()));
+                quote.putInt("Required",3);
+                quote.putLong("ExpectedEU",600);
+                quote.putInt("BaseTime",300);
+                t.assertTrue(!FactoryPlan.awaitMaterial(work,quote),"Unassigned hauler depot");
+                s.team.strongbox=net.minecraft.core.GlobalPos.of(s.l.dimension(),depot);
+                t.assertTrue(FactoryPlan.awaitMaterial(work,quote) && worker.jobs.incoming(worker,s.team,depot,kind)==3
+                        && s.box.countItem(Items.COPPER_INGOT)==0,"Inbound cargo lost or miscounted");
+                com.mojang.logging.LogUtils.getLogger().info("BAND212_INBOUND_OK neo carrier=3 unauthorised=false depot=0");
+            } finally {
+                s.team.strongbox=old;
+                member.profession=before;
+                worker.jobs.load(original,s.l.registryAccess());
+            }
+        }
+
         static void grid(GameTestHelper t) {
             Factory210Checks.run(t,GTMachines.WIREMILL[1].defaultBlockState(),GTMachines.TRANSFORMER[1].defaultBlockState(),
-                    GTMachines.COMBUSTION[2].defaultBlockState());
+                    GTMachines.COMBUSTION[2].defaultBlockState(),GTMachines.COMPRESSOR[1].defaultBlockState(),
+                    GTMachines.ALLOY_SMELTER[1].defaultBlockState());
         }
 
         static void checkSupply(GameTestHelper t,BlockPos at,UUID owner) {

@@ -33,7 +33,11 @@ final class NpcKitchenPlatform {
         var manager = level.getRecipeManager();
         var cache = CACHE.get(manager);
         if (cache != null && level.getGameTime() < cache.until()) return cache.recipes();
-        var source = manager.getRecipes();
+        // Do not enumerate the entire GT registry on the first breakfast.
+        var source = new ArrayList<net.minecraft.world.item.crafting.Recipe<?>>();
+        source.addAll(manager.getAllRecipesFor(RecipeType.CRAFTING));
+        source.addAll(manager.getAllRecipesFor(RecipeType.SMELTING));
+        source.addAll(manager.getAllRecipesFor(RecipeType.SMOKING));
         var list = new ArrayList<NpcKitchen.Recipe>();
         for (var recipe : source) {
             if (recipe.isSpecial() || recipe.getIngredients().isEmpty() || recipe.getIngredients().size() > 9
@@ -45,7 +49,7 @@ final class NpcKitchenPlatform {
         }
         list.sort(Comparator.comparing(recipe -> recipe.id().toString()));
         var result = List.copyOf(list.subList(0, Math.min(2048, list.size())));
-        CACHE.put(manager, new Cache(level.getGameTime() + 100, result));
+        CACHE.put(manager, new Cache(level.getGameTime() + 1200, result));
         return result;
     }
 

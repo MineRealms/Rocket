@@ -117,7 +117,10 @@ public final class NpcSupplyLesson {
                 var note=memory(m,at);
                 if (note!=null) for (var item:moved.keySet())
                     if (BuiltInRegistries.ITEM.getKey(item).toString().equals(note.getString("What"))
-                            && after.getOrDefault(item,0)==0) NpcRehearsal.trial(note,"Supply",now,false);
+                            && after.getOrDefault(item,0)==0) {
+                        NpcRehearsal.trial(note,"Supply",now,false);
+                        note.putBoolean("Drained",true);
+                    }
                 continue;
             }
             NpcErrand.revise(m,at,false,NpcErrand.FETCH);
@@ -241,6 +244,15 @@ public final class NpcSupplyLesson {
                     || seen.getInt("Qty")!=r.getInt("Qty") || r.getLong("To")!=seen.getLong("From")) continue;
             long origin=r.contains("Origin")?r.getLong("Origin"):r.getLong("From");
             if (origin==at.asLong()) return; // restoration, not a new shelf
+            // Keep the actual intermediate shelves, not just the last one.
+            // A loop, a partial withdrawal or an already stocked relay is
+            // not a lesson about final storage. Never carry a stock count.
+            long[] prev=r.getLongArray("Via");
+            if (prev.length>=10) return;
+            for (long v:prev) if (v==at.asLong()) return;
+            long[] via=Arrays.copyOf(prev,prev.length+1);
+            via[prev.length]=r.getLong("To");
+            record.putLongArray("Via",via);
             record.putLong("Origin",origin);
         }
         record.putLong("To",at.asLong());
@@ -249,6 +261,11 @@ public final class NpcSupplyLesson {
         while (list.size()>=8) list.remove(0);
         list.add(record);
         data.put(DEST,list);
+    }
+
+    private static boolean passed(CompoundTag r,long at) {
+        for (long p:r.getLongArray("Via")) if (p==at) return true;
+        return false;
     }
 
     public static double destination(Mob m,BlockPos at,ItemStack item,UUID owner) {
@@ -274,7 +291,7 @@ public final class NpcSupplyLesson {
             if (key.equals(r.getString("Item"))) {
                 if (exact!=null && exact.getLong("To")!=r.getLong("To")) return 0;
                 exact=r;
-                origin|=source(r,at.asLong()) || r.contains("Origin") && at.asLong()==r.getLong("Origin");
+                origin|=source(r,at.asLong()) || passed(r,at.asLong()) || r.contains("Origin") && at.asLong()==r.getLong("Origin");
             } else if (!kind.isEmpty() && kind.equals(r.getString("Family"))) {
                 if (terminal==null) terminal=r.getLong("To");
                 else if (terminal!=r.getLong("To")) conflict=true;
@@ -284,7 +301,8 @@ public final class NpcSupplyLesson {
                 pattern=true;
                 if (other.contains("Origin") && r.contains("Origin") && r.getLong("From")==other.getLong("From")
                         && r.getLong("Origin")==other.getLong("Origin")
-                        && (at.asLong()==r.getLong("From") || at.asLong()==r.getLong("Origin"))) relay=true;
+                        && (at.asLong()==r.getLong("From") || at.asLong()==r.getLong("Origin")
+                        || passed(r,at.asLong()) && passed(other,at.asLong()))) relay=true;
             }
         }
         if (exact!=null) return exact.getLong("To")==at.asLong()?-5:origin?3:0;
@@ -319,11 +337,28 @@ public final class NpcSupplyLesson {
     public static double rank(Mob m,BlockPos at,boolean urgent) {
         var note=memory(m,at);
         if (note==null || urgent && !note.getBoolean("Care")) return 0;
+        // A completed onward delivery corrects the earlier deposit. A
+        // witnessed full withdrawal cancels the hint even if the actor did
+        // not see the destination. A fresh deposit replaces the old note.
+        if (note.getBoolean("Drained")) return 0;
         long now=m.level().getGameTime();
         if (note.getLong("RouteRetry")>now) return 3;
         double certainty=NpcRehearsal.confidence(note,"Supply",now);
         if (certainty==0) return 3;
-        return -certainty*(urgent?3:1.9)*(1-(now-note.getLong("When"))/16000d)*(1-.18*NpcLifeMap.cost(m,"HAUL"));
+        // A delivery observed in a different context is only a weak hint
+        // for a supply run. Positive evidence must concern this exact item.
+        double regular=0;
+        var receipts=m.getPersistentData().getList(DEST,10);
+        for (int i=receipts.size()-1;i>=0;i--) {
+            var r=receipts.getCompound(i);
+            if (!r.hasUUID("Who") || !note.hasUUID("Who") || !r.getUUID("Who").equals(note.getUUID("Who"))
+                    || !r.getString("World").equals(note.getString("World"))
+                    || !r.getString("Item").equals(note.getString("What"))) continue;
+            if (r.getLong("To")==at.asLong() && r.getLong("At")==note.getLong("When") && r.contains("Origin"))
+                regular=.5;
+            break;
+        }
+        return -certainty*(regular+(urgent?3:1.9))*(1-(now-note.getLong("When"))/16000d)*(1-.18*NpcLifeMap.cost(m,"HAUL"));
     }
 
     public static void sort(Mob mob,List<BlockPos> stores,boolean care,java.util.function.ToDoubleFunction<BlockPos> cost) {

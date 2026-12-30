@@ -361,7 +361,7 @@ public final class ResidentBehavior {
             NpcLifeMap.tick(mob);
         if (mind != null) {
             if (mind.active() && !mind.trading() && mob.getTarget()==null && !mob.isSleeping()
-                    && (mob.tickCount - (mob.getId() & 15)) % 120 == 0) {
+                    && NpcLifeMap.leisure(mob,6)) {
                 for (var peer:level.getEntitiesOfClass(PathfinderMob.class,mob.getBoundingBox().inflate(3),
                         p->p!=mob && p instanceof Resident)) {
                     var tutor=of(peer);
@@ -374,7 +374,7 @@ public final class ResidentBehavior {
             ColonyLeadership.tick(level, mob, mind);
             mind.tickSupplies(level);
         }
-        if (mob.tickCount >= 80 && mob.tickCount % 80 == (mob.getId() & 15)) {
+        if (mob.tickCount >= 80 && NpcLifeMap.leisure(mob,4)) {
             var memory = social(mob);
             if (memory != null) memory.idle(level);
         }
@@ -523,6 +523,10 @@ public final class ResidentBehavior {
 
         @Override public boolean canUse() {
             if (!calm() || mob.tickCount < nextSearch || !(mob.level() instanceof ServerLevel level)) return false;
+            // Minor injuries after a bulk reload used to bypass the entire
+            // allocation. Only life-threatening care can bypass a cold start.
+            if (mob.getHealth()>mob.getMaxHealth()*.4f && !mob.isOnFire()
+                    && !aid.assigned() && !NpcLifeMap.survey(mob)) return false;
             nextSearch = mob.tickCount + 40 + (mob.getId() & 15);
             boolean allowed = EventHooks.canEntityGrief(level, mob);
             List<BlockPos> stores = null;

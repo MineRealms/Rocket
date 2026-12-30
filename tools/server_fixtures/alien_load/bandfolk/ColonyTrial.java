@@ -24,7 +24,7 @@ final class ColonyTrial {
     private final BlockPos b,at=new BlockPos(712,224,712);
     private final Container local;
     private final boolean growth=Boolean.getBoolean("astra.growthTrial");
-    private boolean produced,repaired,replaced;
+    private boolean produced,repaired,replaced,resupplied;
     private long before;
     private Container reserve;
 
@@ -127,7 +127,12 @@ final class ColonyTrial {
                     !state.getBoolean("Breathable") || ColonyCycle.local(band.workOrder,moon).getInt("Recovered")<1)
                 throw new IllegalStateException("unconfirmed recovery "+stats);
             repaired=true;
-            if (growth) reserve.setItem(0,ResponseChecks.cell());
+            if (growth) {
+                reserve.setItem(0,ResponseChecks.cell());
+                // The long construction drill can outlast one bucket of electrolysis.
+                // Issue the spare only after proving the first recovery and debit.
+                reserve.setItem(1,new ItemStack(Items.WATER_BUCKET));
+            }
             LogUtils.getLogger().info("COLONY16_AIR_OK power={} pressure={} water=1000",state.getInt("Power"),state.getInt("Pressure"));
         }
         if (!produced && local.countItem(Items.COAL_BLOCK)==1) {
@@ -147,6 +152,18 @@ final class ColonyTrial {
                     && !ColonyCare.hold(moon,band)) {
                 replaced=true;
                 LogUtils.getLogger().info("GROWTH17_CELL_OK first=8000 restored=true refillCount={} totalEU={}",stats.getInt("Refills"),power);
+            }
+        }
+        if (growth && repaired) {
+            int water=band.workOrder.getCompound("ResponseLog").getInt("Fluid");
+            if (water!=1000 && water!=2000) throw new IllegalStateException("unexpected water debit "+water);
+            if (ColonyCare.hold(moon,band)) return false;
+            if (water==2000 && !resupplied) {
+                if (reserve.countItem(Items.WATER_BUCKET)!=0) throw new IllegalStateException("free second refill");
+                var state=CrewSpace.call("read",moon,b.east(5),null,band.commander);
+                if (!state.getBoolean("Active") || !state.getBoolean("Breathable")) return false;
+                resupplied=true;
+                LogUtils.getLogger().info("GROWTH17_AIR_RESUPPLY water={} pressure={}",water,state.getInt("Pressure"));
             }
         }
         return repaired && produced && (!growth || replaced);

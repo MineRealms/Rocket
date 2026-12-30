@@ -21,9 +21,20 @@ public final class WorldCheckpoint {
     private static final ThreadLocal<Window> WINDOW=ThreadLocal.withInitial(Window::new);
     private static final class Window {
         long cycle=Long.MIN_VALUE;
-        int next, count=Integer.MAX_VALUE;
+        int next, count=Integer.MAX_VALUE, cooldown;
+        // One busy dimension must not turn into several consecutive long
+        // ticks. Only skip preparation opportunities. The actual save always
+        // rechecks all dirty data, including worlds added after this pass.
+        boolean pause(long id) {
+            if (cycle!=id || next>=count || cooldown<=0) return false;
+            --cooldown;
+            return true;
+        }
+        void spent(long nanos) {
+            cooldown=(int)Math.min(6,nanos/2_000_000L);
+        }
         int take(long id) {
-            if (cycle!=id) {cycle=id;next=0;count=Integer.MAX_VALUE;}
+            if (cycle!=id) {cycle=id;next=0;count=Integer.MAX_VALUE;cooldown=0;}
             return next++;
         }
     }
@@ -35,11 +46,17 @@ public final class WorldCheckpoint {
         if (remaining<10 || remaining>189 || Boolean.getBoolean("bandfolk.syncLevelSave")
                 || server.overworld().noSave || !spare.getAsBoolean()) return;
         var window=WINDOW.get();
-        int index=window.take(server.getTickCount()+(long)remaining);
+        long cycle=server.getTickCount()+(long)remaining;
+        if (window.pause(cycle)) return;
+        int index=window.take(cycle);
         if (index>=window.count) return;
         int seen=0;
         for (var level:server.getAllLevels()) if (seen++==index) {
-            if (!level.noSave) level.getDataStorage().save();
+            if (!level.noSave) {
+                long start=System.nanoTime();
+                level.getDataStorage().save();
+                window.spent(System.nanoTime()-start);
+            }
             break;
         }
         if (seen<=index) window.count=seen;

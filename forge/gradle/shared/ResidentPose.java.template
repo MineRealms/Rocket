@@ -24,7 +24,12 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public record ResidentPose(String mood, float intensity, int age, int style,
                            String gesture, int gestureAge, boolean speaking,
                            int cues, int prior, int transitionAge, int priorAge, NpcGaze previousGaze,
-                           Sightline sightline) {
+                           Sightline sightline, Impression impression) {
+    public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
+                        int cues,int prior,int transitionAge,int priorAge,NpcGaze previousGaze,Sightline sightline) {
+        this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,priorAge,previousGaze,
+                sightline,Impression.NONE);
+    }
     public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
                         int cues,int prior,int transitionAge,int priorAge,NpcGaze previousGaze) {
         this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,priorAge,previousGaze,null);
@@ -112,6 +117,43 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
     public float partnerYaw(float time,boolean pupil) {
         return sightline==null || !hasBearing()?partnerYaw():sightline.aim(partnerYaw(),time,pupil);
+    }
+    /** The listener's first impression on their own turn. Derived solely from
+     * the other actor's public signals, never from a reflected expression.
+     * The two components can coexist. No peer reference survives the glance. */
+    public record Impression(float concern,float joy,int noticed) {
+        public static final Impression NONE=new Impression(0,0,0);
+    }
+
+    public boolean facesSpeaker(ResidentPose other,float yaw) {
+        if (!listening() || scanning() || !hasBearing() || !other.hasBearing() || !other.speaking()
+                || other.scanning() || other.respondent()==respondent()
+                || Math.abs(conversationAge()-other.conversationAge())>5) return false;
+        // Orientations are quantised in 11.25 degree sectors. Allow the one
+        // sector of hysteresis used for a partner who is moving past us.
+        return Math.abs(net.minecraft.util.Mth.wrapDegrees(partnerYaw()-yaw))<=17
+                && Math.abs(net.minecraft.util.Mth.wrapDegrees(other.partnerYaw()-yaw-180))<=17;
+    }
+
+    public ResidentPose observing(ResidentPose other,float yaw) {
+        if (!facesSpeaker(other,yaw)) return this;
+        float concern=other.grieving() ? 1 : switch (other.mood) {
+            case "LOSS","DELAY","EMBARRASSED" -> .85f;
+            case "DOUBT","HELP" -> .68f;
+            default -> other.tense()?.62f:0;
+        };
+        float joy=switch (other.mood) {
+            case "JOY","FRIEND","DELIVERY","PRIDE" -> 1;
+            case "COMFORT","RESCUE","RELIEVED","AMENDS","KEPT" -> .76f;
+            default -> other.grateful() || other.reassuring()?.56f:0;
+        };
+        if (concern==0 && joy==0) return this;
+        return withImpression(new Impression(concern,joy,conversationAge()));
+    }
+
+    private ResidentPose withImpression(Impression value) {
+        return new ResidentPose(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,
+                transitionAge,priorAge,previousGaze,sightline,value);
     }
     /** A yawn is a local performance, never a repeating gesture packet. */
     public int yawnAge(int seed) {
@@ -295,6 +337,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         final NpcGaze previousGaze;
         final Sightline sightline;
         int sampled=-1, lastNear=-1;
+        int nextLook;
+        Impression impression=Impression.NONE;
         ResidentPose pose;
 
         Arrival(Snapshot value,LivingEntity actor,Arrival old) {
@@ -302,6 +346,12 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             owner=old==null?new WeakReference<>(actor):old.owner;
             tick=actor.tickCount;
             if (old!=null) lastNear=old.lastNear;
+            if (old!=null && (old.value.bits&value.bits&(TALK<<15))!=0
+                    && ((old.value.bits^value.bits)&(ANSWER<<15))==0
+                    && Math.abs(old.value.motion+tick-old.tick-value.motion)<=5) {
+                impression=old.impression;
+                nextLook=old.nextLook;
+            }
             if (old!=null && lastNear>=0 && lastNear>=tick-4 && (old.value.bits&value.bits&(TALK<<15))!=0
                     && (old.value.bits>>>25)!=0 && (value.bits>>>25)!=0 && value.motion>=old.value.motion) {
                 if ((old.value.bits>>>25)==(value.bits>>>25)) sightline=old.sightline;
@@ -340,7 +390,38 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 int transition=Math.max(0,now-changed);
                 pose=unpack(value.bits,value.elapsed+dt,value.motion+dt,prior,transition,priorAge,
                         transition<36?previousGaze:null,sightline!=null && now-sightline.tick<6?sightline:null);
+                if (impression!=Impression.NONE && pose.inConversation()) pose=pose.withImpression(impression);
             }
+            return pose;
+        }
+
+        ResidentPose near(LivingEntity actor) {
+            lastNear=actor.tickCount;
+            var listening=sample(lastNear);
+            if (!listening.listening() || !listening.hasBearing() || listening.scanning()
+                    || impression!=Impression.NONE || lastNear<nextLook || listening.gestureAge>15) return listening;
+            // At most three local checks per exchange. Do not query the world
+            // in idle crowds, distant passes, or for an already recognised cue.
+            nextLook=lastNear+6;
+            ResidentPose speaker=null;
+            float yaw=0;
+            for (var entity:actor.level().getEntities(actor,actor.getBoundingBox().inflate(4))) {
+                if (!(entity instanceof LivingEntity peer) || actor.distanceToSqr(peer)>16
+                        || !peer.isAlive() || peer.isSleeping() || peer.isInvisible()) continue;
+                var entry=Client.states.get(peer);
+                if (entry==null || entry.owner.get()!=peer || (entry.value.bits&(TALK<<15))==0) continue;
+                double x=peer.getX()-actor.getX(), z=peer.getZ()-actor.getZ();
+                if (x*x+z*z<.0625) continue;
+                float angle=(float)Math.toDegrees(Math.atan2(-x,z));
+                var other=entry.sample(peer.tickCount);
+                if (!listening.facesSpeaker(other,angle) || !actor.hasLineOfSight(peer)) continue;
+                if (speaker!=null) return listening; // Ambiguous crossing conversations.
+                speaker=other;
+                yaw=angle;
+            }
+            if (speaker==null) return listening;
+            pose=listening.observing(speaker,yaw);
+            impression=pose.impression;
             return pose;
         }
     }
@@ -370,7 +451,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         var entry=Client.states.get(who);
         if (entry==null || entry.owner.get()!=who) return CALM;
         if (detail==1) return entry.sample(coarseTick(who.tickCount,who.getId(),entry.tick));
-        if (detail==2) entry.lastNear=who.tickCount;
+        if (detail==2) return entry.near(who);
         return entry.sample(who.tickCount);
     }
 

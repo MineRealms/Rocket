@@ -82,7 +82,7 @@ public final class NpcErrand {
         var c=ahead(m,at);
         double score=c==null || c.actor.get()==m ? 0 : CARE.equals(need) ? (c.priority==2?3:0) : 8;
         var row=active(m,need);
-        if (row==null) return score;
+        if (row==null) return score+experience(m,at,need);
         long now=m.level().getGameTime();
         if (row.getLong("At")==at.asLong()) score-=now-row.getLong("When")<1200 ? 2.25 : .75;
         var misses=row.getList("Failed",10);
@@ -102,7 +102,155 @@ public final class NpcErrand {
             if (tip.getLong("Use")==at.asLong() && tip.getLong("Until")>now && matching(row,tip,now))
                 score-=tip.getDouble("Weight");
         }
-        return score;
+        var pair=assignment(m,row,now);
+        if (pair!=null && pair.getLong("Use")==at.asLong() && score<=0) score-=4;
+        return score+experience(m,at,need);
+    }
+
+    // A sample is a completed attempt, not a visit to the menu or another
+    // tick of the same failure. One accident never prejudices the next order.
+    private static final String PATTERNS="AstraStopHistory";
+    private static void outcome(Mob m,BlockPos pos,String need,boolean path,boolean ok) {
+        var data=m.getPersistentData();
+        if (ok && !data.contains(PATTERNS)) return;
+        var list=data.getList(PATTERNS,10);
+        String world=m.level().dimension().location().toString();
+        long now=m.level().getGameTime();
+        CompoundTag row=null;
+        for (int i=list.size()-1;i>=0;i--) {
+            var r=list.getCompound(i);
+            if (r.getLong("At")!=pos.asLong() || !world.equals(r.getString("World"))
+                    || !need.equals(r.getString("Need")) || r.getBoolean("Path")!=path) continue;
+            long age=now-r.getLong("When");
+            if (age<0 || age>=MEMORY || ok) {list.remove(i); continue;}
+            if (age<40) return;
+            row=r;
+            list.remove(i);
+            break;
+        }
+        if (ok) {
+            if (list.isEmpty()) data.remove(PATTERNS);
+            return;
+        }
+        if (row==null) {
+            row=new CompoundTag();
+            row.putString("World",world);
+            row.putLong("At",pos.asLong());
+            row.putString("Need",need);
+            row.putBoolean("Path",path);
+        }
+        row.putInt("Count",Math.min(5,1+row.getInt("Count")));
+        row.putLong("When",now);
+        while (list.size()>=12) list.remove(0);
+        list.add(row);
+        data.put(PATTERNS,list);
+    }
+
+    public static double experience(Mob actor,BlockPos at,String need) {
+        var data=actor.getPersistentData();
+        if (!data.contains(PATTERNS)) return 0;
+        long now=actor.level().getGameTime();
+        double worst=0;
+        int adjacent=0;
+        String world=actor.level().dimension().location().toString();
+        for (var raw:data.getList(PATTERNS,10)) {
+            var r=(CompoundTag)raw;
+            long age=now-r.getLong("When");
+            if (age<0 || age>=MEMORY || r.getInt("Count")<2 || !world.equals(r.getString("World"))
+                    || !r.getString("Need").equals(need)) continue;
+            if (at.asLong()==r.getLong("At")) {
+                double decay=1-age/(double)MEMORY;
+                worst=Math.max(worst,(r.getInt("Count")-1)*.85*decay);
+            } else if (r.getBoolean("Path") && age<24000) {
+                var old=BlockPos.of(r.getLong("At"));
+                if (old.getY()==at.getY() && old.distSqr(at)<=9) adjacent++;
+            }
+        }
+        // Nearby blocked approaches may share a choke point, never stock.
+        return worst>0?worst:adjacent>=2?.45:0;
+    }
+
+    private static CompoundTag assignment(Mob actor,CompoundTag row,long now) {
+        if (!row.contains("Pair")) return null;
+        var pair=row.getCompound("Pair");
+        if (!pair.hasUUID("With") || pair.getLong("Until")<=now || pair.getLong("When")>now
+                || !matching(row,pair,now) || !(actor.level() instanceof ServerLevel level)
+                || !(level.getEntity(pair.getUUID("With")) instanceof Mob peer)
+                || !peer.isAlive() || peer.isSleeping() || peer.isOnFire() || peer.getTarget()!=null) return null;
+        return pair;
+    }
+
+    private static boolean possible(CompoundTag r,long at,long now) {
+        for (var raw:r.getList("Failed",10)) {
+            var f=(CompoundTag)raw;
+            if (f.getLong("At")==at && f.getLong("Retry")>now) return false;
+        }
+        return true;
+    }
+
+    // Both volunteers already have their own errand, have successfully used
+    // these stops and have witnessed the same problem. Assignments are weak
+    // preferences. They convey neither a position unknown to the other worker
+    // nor a command, reservation, transfer of cargo or right of access.
+    static boolean divide(Mob a,Mob b,long now) {
+        if (!a.getPersistentData().contains(KEY) || !b.getPersistentData().contains(KEY)
+                || a.isOnFire() || b.isOnFire() || a.isInvisible() || b.isInvisible()
+                || a.isSilent() || b.isSilent() || NpcLifeMap.trust(b,a.getUUID())<0) return false;
+        for (var need:List.of(CARE,FETCH,STORE)) {
+            var ra=active(a,need);
+            var rb=active(b,need);
+            if (ra==null || rb==null || !ra.contains("Failed") || !rb.contains("Failed")
+                    || assignment(a,ra,now)!=null || assignment(b,rb,now)!=null) continue;
+            CompoundTag reason=null;
+            for (var raw:ra.getList("Failed",10)) {
+                var f=(CompoundTag)raw;
+                if (f.getLong("Retry")<=now) continue;
+                var tip=new CompoundTag();
+                tip.putLong("Blocked",f.getLong("At"));
+                tip.putBoolean("Path",f.getBoolean("Path"));
+                if (matching(rb,tip,now)) {reason=tip;break;}
+            }
+            if (reason==null || !a.hasLineOfSight(b) || !b.hasLineOfSight(a)) continue;
+            record Option(BlockPos at,double first,double second) {}
+            var options=new ArrayList<Option>(6);
+            for (var raw:a.getPersistentData().getList(FAMILIAR,10)) {
+                var stop=(CompoundTag)raw;
+                long key=stop.getLong("At");
+                var at=BlockPos.of(key);
+                if (!need.equals(stop.getString("Need")) || !ra.getString("World").equals(stop.getString("World"))
+                        || !a.level().hasChunkAt(at) || !familiar(a,need,key,now) || !familiar(b,need,key,now)
+                        || !possible(ra,key,now) || !possible(rb,key,now) || ahead(a,at)!=null) continue;
+                options.add(new Option(at,effort(a,at,need),effort(b,at,need)));
+                if (options.size()==6) break;
+            }
+            double best=Double.POSITIVE_INFINITY;
+            BlockPos x=null,y=null;
+            for (var first:options) for (var second:options) {
+                if (first.at.equals(second.at)) continue;
+                double price=first.first+second.second+.35*Math.max(first.first,second.second);
+                if (price<best) {x=first.at;y=second.at;best=price;}
+            }
+            if (x==null) continue;
+            offer(ra,reason,b,x,now);
+            offer(rb,reason,a,y,now);
+            return true;
+        }
+        return false;
+    }
+
+    private static double effort(Mob actor,BlockPos p,String need) {
+        double travel=Math.sqrt(p.distToCenterSqr(actor.position()))+Math.abs(actor.getBlockY()-p.getY())*2;
+        return travel*(1+NpcLifeMap.cost(actor,CARE.equals(need)?"AID":"HAUL")*.12)
+                +experience(actor,p,need)+NpcPassage.estimate(actor,p);
+    }
+
+    private static void offer(CompoundTag job,CompoundTag cause,Mob peer,BlockPos use,long now) {
+        var pair=cause.copy();
+        pair.putLong("When",now);
+        pair.putLong("Until",now+100);
+        pair.putUUID("With",peer.getUUID());
+        pair.putLong("Use",use.asLong());
+        job.put("Pair",pair);
     }
 
     private static double recall(Mob m,String need,BlockPos at,net.minecraft.nbt.ListTag misses,long now) {
@@ -205,7 +353,7 @@ public final class NpcErrand {
         for (var raw:job.getList("Failed",10)) {
             var f=(CompoundTag)raw;
             if (f.getLong("Retry")<=now) continue;
-            if (f.getLong("At")==rule.getLong("Use")) return false;
+            if (rule.contains("Use") && f.getLong("At")==rule.getLong("Use")) return false;
             if (f.getLong("At")==rule.getLong("Blocked") && rule.getBoolean("Path")==f.getBoolean("Path")) match=true;
         }
         return match;
@@ -337,6 +485,9 @@ public final class NpcErrand {
             if (now-f.getLong("Retry")<1200) misses=f.getInt("Misses");
             failed.remove(i);
         }
+        if (!path) outcome(m,pos,need,true,true);
+        outcome(m,pos,need,path,false);
+        r.remove("Pair");
         var note=new CompoundTag();
         note.putLong("At",pos.asLong());
         note.putBoolean("Path",path);
@@ -349,11 +500,12 @@ public final class NpcErrand {
 
     /** A new delivery corrects stock evidence only. Reaching the box corrects path evidence only. */
     public static void revise(Mob m,BlockPos at,boolean path) {
-        if (!m.getPersistentData().contains(KEY)) return;
+        if (!m.getPersistentData().contains(KEY) && !m.getPersistentData().contains(PATTERNS)) return;
         for (String key:List.of(CARE,STORE,FETCH)) revise(m,at,path,key);
     }
 
     static void revise(Mob m,BlockPos at,boolean path,String key) {
+        outcome(m,at,key,path,true);
         var row=active(m,key);
         if (row!=null) row.getList("Failed",10).removeIf(raw->{
             var r=(CompoundTag)raw;
@@ -368,6 +520,8 @@ public final class NpcErrand {
         if (r==null) return;
         if (r.getLong("At")==at.asLong() && m.level().hasChunkAt(at)
                 && m.distanceToSqr(at.getCenter())<=16) {
+            outcome(m,at,need,true,true);
+            outcome(m,at,need,false,true);
             served(m,need,at);
             review(m,r,at,need,true);
             consolidate(m,need,at,r);
@@ -402,6 +556,8 @@ public final class NpcErrand {
                     }
                 }
             }
+            var pair=assignment(actor,r,actor.level().getGameTime());
+            if (pair!=null) why+="，和同伴分头复查，我去 "+BlockPos.of(pair.getLong("Use")).toShortString();
             if (r.contains("Advice")) {
                 var tip=r.getCompound("Advice");
                 long time=actor.level().getGameTime();

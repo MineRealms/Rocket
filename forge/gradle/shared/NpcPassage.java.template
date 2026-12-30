@@ -183,6 +183,7 @@ public final class NpcPassage {
         if (p.distSqr(from)>4096) { map.remove("Trip"); return; }
         if (trip.contains("Via") && trip.getLong("Via")==p.asLong() && !trip.contains("Followed"))
             trip.putBoolean("Followed",true);
+        noteFloor(trip,p,doorway);
         if (!doorway && Math.abs(p.getY()-from.getY())<1) return;
         var points=trip.getLongArray("Steps");
         if (points.length>0 && points[points.length-1]==p.asLong()) return;
@@ -243,6 +244,12 @@ public final class NpcPassage {
             row.remove("Tried");
             row.remove("Tip");
             row.putLongArray("Steps",trip.getLongArray("Steps"));
+            // An interrupted sample can still teach an endpoint, never a shortcut.
+            var track=trip.getLongArray("Walk");
+            if (!trip.getBoolean("Disjoint") && track.length>=2 && track.length<=24
+                    && neighbour(BlockPos.of(track[track.length-1]),m.blockPosition()))
+                row.putLongArray("Walk",track);
+            else row.remove("Walk");
             row.putLong("Landing",m.blockPosition().asLong());
             row.putInt("Good",Math.min(20,row.getInt("Good")+1));
             double effort=Math.min(8,Math.max(0,elapsed/6d-Math.sqrt(from.distSqr(dest))));
@@ -261,6 +268,89 @@ public final class NpcPassage {
         while (rows.size()>=CAP) rows.remove(0);
         rows.add(row);
         map.put("Trips",rows);
+    }
+
+    // A short, directed sketch of a real walk. A sample is not a traversable
+    // edge. The pathfinder still tests every block, both swept boxes and the
+    // caller's access predicate. An abrupt displacement cannot teach a route.
+    public static Set<Long> approaches(Mob actor,java.util.List<BlockPos> goals) {
+        if (!(actor.level() instanceof ServerLevel level)) return Set.of();
+        return Set.copyOf(floorPlan(actor,actor.blockPosition(),goals,p->level.hasChunkAt(p)
+                && level.getBlockState(p).getCollisionShape(level,p).isEmpty()).keySet());
+    }
+
+    private static boolean neighbour(BlockPos a,BlockPos b) {
+        int dy=Math.abs(a.getY()-b.getY());
+        return a.distSqr(b)<=64 && dy<=4 && a.distManhattan(b)>=2*dy;
+    }
+
+    private static void noteFloor(CompoundTag trip,BlockPos p,boolean threshold) {
+        if (trip.getBoolean("Disjoint")) return;
+        var points=trip.getLongArray("Walk");
+        var prev=BlockPos.of(points.length==0?trip.getLong("From"):points[points.length-1]);
+        if (prev.equals(p) || !threshold && prev.getY()==p.getY() && prev.distSqr(p)<4) return;
+        if (points.length>=24 || !neighbour(prev,p)) {
+            trip.putBoolean("Disjoint",true);
+            trip.remove("Walk");
+            return;
+        }
+        // Erase loops including backing out of a room with a blocked exit.
+        for (int i=0;i<points.length;i++) if (points[i]==p.asLong()) {
+            trip.putLongArray("Walk",java.util.Arrays.copyOf(points,i+1));
+            return;
+        }
+        var next=java.util.Arrays.copyOf(points,points.length+1);
+        next[points.length]=p.asLong();
+        trip.putLongArray("Walk",next);
+    }
+
+    // Build a local gradient from the destination back through observed
+    // rooms. Never join a different floor at the same X/Z, infer the reverse
+    // of a one-way passage, or continue through an invalidated landing.
+    static java.util.Map<Long,Double> floorPlan(Mob actor,BlockPos start,java.util.List<BlockPos> goals,
+            java.util.function.Predicate<BlockPos> usable) {
+        var data=map(actor,false);
+        if (data==null) return java.util.Map.of();
+        long now=actor.level().getGameTime();
+        var rows=data.getList("Trips",10);
+        var distances=new java.util.HashMap<Long,Double>();
+        var known=new java.util.HashMap<Long,Boolean>();
+        int inspected=0;
+        for (int pass=0;pass<3;pass++) {
+            boolean change=false;
+            for (int i=rows.size()-1;i>=Math.max(0,rows.size()-CAP);i--) {
+                var r=rows.getCompound(i);
+                if (!r.contains("Walk") || !r.contains("Landing") || !fresh(now,r,"At",DAY)
+                        || r.contains("Failure") || r.getInt("Good")<=0) continue;
+                var path=r.getLongArray("Walk");
+                if (path.length<2 || path.length>24) continue;
+                var last=BlockPos.of(r.getLong("Landing"));
+                var stop=BlockPos.of(r.getLong("To"));
+                if (last.distSqr(stop)>16 || last.distSqr(start)>1089) continue;
+                double d=distances.getOrDefault(last.asLong(),Double.POSITIVE_INFINITY);
+                for (var g:goals) if (g.getY()==last.getY() && g.distSqr(last)<=9)
+                    d=Math.min(d,g.distManhattan(last));
+                if (!Double.isFinite(d)) continue;
+                // A junction can only be reused at a personally visited cell.
+                for (int j=path.length;j>=-1;j--) {
+                    long key=j==path.length?r.getLong("Landing"):j<0?r.getLong("From"):path[j];
+                    var at=BlockPos.of(key);
+                    if (!neighbour(at,last) || at.distSqr(start)>1089) break;
+                    if (!known.containsKey(key)) {
+                        if (++inspected>36) return distances;
+                        known.put(key,usable.test(at));
+                    }
+                    if (!known.get(key)) break;
+                    d+=Math.max(Math.abs(last.getY()-at.getY()),Math.abs(last.getX()-at.getX())+Math.abs(last.getZ()-at.getZ()));
+                    double old=distances.getOrDefault(key,Double.POSITIVE_INFINITY);
+                    if (d<old) {distances.put(key,d);change=true;}
+                    else d=old;
+                    last=at;
+                }
+            }
+            if (!change) break;
+        }
+        return distances;
     }
 
     // Share a route suggestion only after both parties have independently attempted

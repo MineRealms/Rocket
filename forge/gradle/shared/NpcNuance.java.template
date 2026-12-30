@@ -135,7 +135,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
 
     static Motion motion(ResidentPose p, int seed, float partial, float clock,
                          NpcGaze.Voice voice, NpcGaze.Response response, NpcGaze.Regulation regulation,
-                         Attempt attempt,NpcGaze.Reaction reaction) {
+                         Attempt attempt,NpcGaze.Reaction reaction,NpcGaze.Feeling feeling) {
         float dt = p.transitionAge()+partial;
         var last = p.previousGaze();
         if (last!=null && dt==0) return last.motion();
@@ -463,6 +463,18 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 fold=Math.max(fold,.61f*back+.34f*meet);
             }
         }
+        if (feeling!=NpcGaze.Feeling.STILL && !p.scanning()) {
+            // A momentary catch in the throat comes after the mouth closes.
+            // The arms stay available for the active task and speaking turn.
+            float catchBreath=feeling.swallow(), concern=feeling.concern(), smile=feeling.smile();
+            pitch+=.083f*catchBreath-.047f*smile;
+            roll+=side*(.049f*concern-.033f*smile);
+            lift+=.19f*catchBreath-.12f*smile;
+            if (paired) {
+                lean+=.068f*concern-.038f*smile;
+                open+=.091f*smile-.085f*feeling.press();
+            }
+        }
         if (last!=null && !p.scanning() && !paired && (p.prior()&(ResidentPose.SCAN<<15))!=0) {
             // Only someone who saw the alarm sees the breath held and released.
             exhale = pulse(dt,5,13,19,34);
@@ -496,9 +508,11 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         var next = at(pose.mood(),pose.age()+partial,pose.strength(),pose.style(),pose.cues(),seed);
         if (blend >= 1) return next;
         int old = pose.prior();
-        // Freeze a superseded event at its last witnessed phase. In particular a
-        // cancelled reaction cannot start a second shiver while fading out.
-        var last = at(pose.priorMood(),pose.priorAge(),pose.priorIntensity(),(old>>>9)&3,ResidentPose.decodedCues(old),seed);
+        // A second interruption can arrive before a wince has faded. Carry
+        // what was actually visible, without retaining a chain of old poses.
+        var last = pose.previousGaze()!=null ? pose.previousGaze().nuance()
+                : at(pose.priorMood(),pose.priorAge(),pose.priorIntensity(),(old>>>9)&3,ResidentPose.decodedCues(old),seed);
+        if (blend==0) return last;
         if (next == STILL && last == STILL) return STILL;
         return new NpcNuance(Mth.lerp(blend,last.study,next.study), Mth.lerp(blend,last.wince,next.wince),
                 Mth.lerp(blend,last.resolve,next.resolve), Mth.lerp(blend,last.fear,next.fear),

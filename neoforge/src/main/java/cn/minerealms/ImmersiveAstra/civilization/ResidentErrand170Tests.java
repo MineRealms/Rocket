@@ -190,6 +190,8 @@ public final class ResidentErrand170Tests {
                     transferLeg(p,other,true,6,n);
                     transferLeg(p,other,false,6,n);
                     transferLeg(p,secondSource,true,6,n);
+                    t.assertTrue(NpcSupplyLesson.rank(m,dest,false)==0 && NpcSupplyLesson.rank(m,extra,false)<0,
+                            "Supply run kept an emptied relay "+id);
                     t.assertTrue(NpcSupplyLesson.destination(m,at,new ItemStack(dye),actor)>0
                             && secondSource.countItem(dye)==n && other.isEmpty(),"Relay lost origin "+id);
                     secondSource.clearContent();
@@ -205,6 +207,7 @@ public final class ResidentErrand170Tests {
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT214_SUPPLY onward=true withdrew=true total="+total);
         System.out.println("RESIDENT204_RELAY origins=2+4 inferred=7 ownerGuard=true count="+total);
         System.out.println("RESIDENT200_MERGE twoSources=true partial=false delivered=5 count="+total);
         System.out.println("RESIDENT190_MIXED balanced=true conflict=true count="+total);

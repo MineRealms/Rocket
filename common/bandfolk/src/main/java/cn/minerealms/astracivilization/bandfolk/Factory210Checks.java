@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.state.BlockState;
 /** Real GT fixtures shared between loaders. The test rig alone operates the
  * valve, switch and supply. No callback in FactoryPower has write access. */
 final class Factory210Checks {
-    static void run(GameTestHelper t,BlockState mill,BlockState transformer,BlockState source) {
+    static void run(GameTestHelper t,BlockState mill,BlockState transformer,BlockState source,BlockState press,BlockState alloy) {
         var level=t.getLevel();
         var at=t.absolutePos(new BlockPos(5,1,3)).atY(290);
         var cable=at.west();
@@ -72,12 +72,102 @@ final class Factory210Checks {
             String fresh=new FactoryPower(level,machine,owner,p->true).apply(16);
             t.assertTrue(fresh.contains("有储能") && !fresh.contains("燃料仓空") && machine.energyContainer.getEnergyStored()==0
                     && generator.energyContainer.getEnergyStored()==256 && reading.apply(16).equals(text),fresh);
+            level.setBlockAndUpdate(at,alloy);
+            var side=cable.south();
+            level.setBlockAndUpdate(side,press);
+            wire.setConnection(Direction.SOUTH,true,false);
+            wire.setConnection(Direction.EAST,true,false);
+            generator.energyContainer.setEnergyStored(0);
+            end.setBlocked(Direction.DOWN,true);
+            shared(t,owner,at,side,gen,end);
             evidence(t,at);
+            arrivals(t,at);
             com.mojang.logging.LogUtils.getLogger().info("BAND210_POWER_OK before={} after={}",text,fresh);
         } finally {
-            for (var p:List.of(valve,gen.above(),gen,step,cable,at)) level.removeBlock(p,false);
+            for (var p:List.of(valve,gen.above(),gen,step,cable.south(),cable,at)) level.removeBlock(p,false);
         }
         t.succeed();
+    }
+
+    private static void shared(GameTestHelper t,UUID owner,BlockPos alloy,BlockPos press,BlockPos gen,FluidPipeBlockEntity valve) {
+        var level=t.getLevel();
+        var a=(SimpleTieredMachine)MetaMachine.getMachine(level,alloy);
+        var b=(SimpleTieredMachine)MetaMachine.getMachine(level,press);
+        a.setFrontFacing(Direction.NORTH);
+        b.setFrontFacing(Direction.EAST);
+        a.getRecipeLogic().setWorkingEnabled(false);
+        var fuel=new ItemStack(BuiltInRegistries.FLUID.get(ResourceLocation.parse("gtceu:diesel")).getBucket());
+        var copper=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:copper_nugget")),27);
+        var tin=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:tin_ingot")));
+        var bronze=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:bronze_ingot")));
+        var job=new CompoundTag();
+        job.putUUID("Id",UUID.randomUUID());
+        job.putBoolean("Active",true);
+        for (int i=0;i<4;i++) {
+            boolean visible=i!=2;
+            var stations=List.of(a,b).stream().map(m->new FactoryGuide.Station<>(m.getRecipeType(),
+                    "机器 "+m.getPos().toShortString(),32L,0L,0L,ItemStack.EMPTY,
+                    m.getRecipeLogic().isWorkingEnabled()?Map.<String,String>of():Map.of("Switch","工作开关已关闭"),
+                    new FactoryPower(level,m,owner,p->visible || !p.equals(gen)),s->true)).toList();
+            var stock=new ArrayList<>(List.of(new FactoryTrace.Stock(copper,27,"仓库"),new FactoryTrace.Stock(tin,1,"仓库")));
+            if (i>0) stock.add(new FactoryTrace.Stock(fuel,1,"仓库2"));
+            new FactoryTrace(stock,FactoryAdvice.guide(level,stations)).diagnose(job,bronze,4,4,i==3?1400:20*i,"");
+            var trace=job.getCompound("FactoryTrace");
+            var msg=trace.getString("Findings");
+            t.assertTrue(!trace.contains("Verified") && trace.getCompound("Causes").getBoolean("Power"),trace.toString());
+            if (i==0) {
+                t.assertTrue(msg.contains("同一发电机 "+gen.toShortString()) && msg.contains("供液管封闭")
+                        && msg.contains("未见满足") && msg.contains("工作开关已关闭"),trace.toString());
+                valve.setBlocked(Direction.DOWN,false);
+                a.getRecipeLogic().setWorkingEnabled(true);
+                job=job.copy();
+            } else if (i==1) {
+                t.assertTrue(msg.contains("逐项复测已排除") && msg.contains("供液管封闭") && msg.contains("工作开关已关闭")
+                        && msg.contains("有匹配燃料 仓库2") && msg.contains("燃料仓空") && !msg.contains("未见满足"),msg);
+            } else if (i==2) {
+                t.assertTrue(!msg.contains(gen.toShortString()) && !msg.contains("逐项复测已排除") && !msg.contains("燃料仓空"),msg);
+            } else t.assertTrue(!msg.contains("逐项复测已排除") && msg.contains("有匹配燃料"),msg);
+        }
+        t.assertTrue(fuel.getCount()==1 && copper.getCount()==27 && a.energyContainer.getEnergyStored()==0
+                && b.energyContainer.getEnergyStored()==0 && !valve.isBlocked(Direction.DOWN),"Survey changed conditions");
+        com.mojang.logging.LogUtils.getLogger().info("BAND211_SHARED_OK consumers=2 source={} valve=clear tank=empty diesel=1",gen);
+    }
+
+    private static void arrivals(GameTestHelper t,BlockPos at) {
+        var job=new CompoundTag();
+        job.putUUID("Id",UUID.randomUUID());
+        var run=new CompoundTag();
+        run.putString("Recipe","press");
+        run.putInt("Required",3);
+        run.putInt("BaseTime",80);
+        run.putLong("ExpectedEU",320);
+        var carrier=UUID.randomUUID();
+        var copper=new ItemStack(Items.COPPER_INGOT,3);
+        t.assertTrue(!FactoryTransit.compare(job,run,carrier,at,copper,2,30,10)
+                && !FactoryTransit.compare(job,run,carrier,at,copper,3,100,10)
+                && FactoryTransit.compare(job,run,carrier,at,copper,3,30,10),"Did not compare amount or ETA");
+        t.assertTrue(!FactoryTransit.compare(job.copy(),run,UUID.randomUUID(),at,copper,3,30,130)
+                && copper.getCount()==3 && !job.contains("Lot"),"Transit deadline renewed or goods taken");
+        run.putUUID("Ticket",UUID.randomUUID());
+        t.assertTrue(!FactoryTransit.compare(job,run,carrier,at,copper,3,30,30),"Tried to replace a paid batch");
+        var trace=new CompoundTag();
+        trace.putUUID("Order",job.getUUID("Id"));
+        job.put("FactoryTrace",trace);
+        FactoryRecovery.low(trace,"机器 "+at.toShortString(),"press",20);
+        FactoryRecovery.low(trace,"机器2 "+at.above().toShortString(),"alloy",20);
+        run.putString("Key","机器");
+        run.putLong("At",at.asLong());
+        var ticket=run.getUUID("Ticket");
+        FactoryTrace.resumed(job,run,22);
+        FactoryTrace.armed(job,run,ticket);
+        FactoryTrace.received(job,run,ticket,0,30);
+        t.assertTrue(!trace.contains("Verified") && FactoryRecovery.recent(trace,"机器 "+at.toShortString(),"press",30),
+                "No-yield receipt cleared an outage");
+        FactoryTrace.received(job,run,ticket,1,32);
+        t.assertTrue(FactoryTrace.outageRisk(job,"机器",at,"press",40,16,0,16,50)==0
+                && FactoryTrace.outageRisk(job,"机器2",at.above(),"alloy",40,16,0,16,50)>0
+                && FactoryTrace.report(job).contains("尚无匹配实收"),"An intermediate receipt cleared the entire line");
+        com.mojang.logging.LogUtils.getLogger().info("BAND212_TRANSIT_OK shortWait=true lateWait=false confirmed=1 unresolved=1");
     }
 
     private static void evidence(GameTestHelper t,BlockPos at) {

@@ -19,24 +19,32 @@ final class FactoryPlan {
     private record Source(String key,ItemStack kind,int free) {}
     private record Plan(CompoundTag lot,double cost,String steps,FactoryScenario scenario) {}
     private final int[] available;
+    private final FactorySourcing supplies;
+    private final LessonPlan.Advice lesson;
     private int left() {return w.job.getInt("Limit")-w.job.getInt("Cycles");}
     private String describe(Plan plan) {
         if (plan==null) return "";
         return plan.steps.substring(0,Math.min(120,plan.steps.length()))+"，成本 "+Math.round(plan.cost)
-                +"，"+plan.scenario.describe(available,left());
+                +"，"+plan.scenario.describe(available,left())+plan.scenario.materials(supplies);
     }
     private final List<Source> stock=new ArrayList<>();
     private final Set<String> faults=new LinkedHashSet<>();
     private final FactoryLine w;
     private static final Map<net.minecraft.server.MinecraftServer,FactoryOutlook.Window> WINDOWS=new WeakHashMap<>();
     private int probes=192;
+    private String retryRecipe="";
     private FactoryPlan(FactoryLine w,ListTag seen) {
         this.w=w;
         for (var raw:seen) {
             var row=(CompoundTag)raw;
             if (row.getInt("Free")>0) stock.add(new Source(row.getString("From"),stack(w.l,row,"Item"),row.getInt("Free")));
         }
+        supplies=new FactorySourcing(w.actor,key->site(w.l,w.team,key));
+        stock.sort(Comparator.comparingDouble(s->supplies.cost(s.key,s.kind,s.free)));
+        for (var row:stock) supplies.record(row.key,row.kind,row.free);
         available=stock.stream().mapToInt(Source::free).toArray();
+        lesson=w.job.hasUUID("BaseRule")?LessonPlan.Advice.NONE:LessonPlan.advise(w.l,w.team,w.actor,w.goal,w.job.getInt("Target")-w.job.getInt("Count"),left(),
+                stock.stream().map(s->new FactoryTrace.Stock(s.kind,s.free)).toList());
     }
 
     static void choose(FactoryLine w,ListTag seen) {
@@ -52,17 +60,45 @@ final class FactoryPlan {
         w.job.remove("Seen");
         if (choice==null) {
             w.stage("清点");
-            FactoryAdvice.diagnose(w,planner.stock.stream().map(s->new FactoryTrace.Stock(s.kind,s.free)).toList(),planner.left());
+            FactoryAdvice.diagnose(w,planner.stock.stream().map(s->new FactoryTrace.Stock(s.kind,s.free,s.key)).toList(),planner.left());
             String reasons=String.join("；",planner.faults);
             w.why((reasons.isEmpty()?"缺少可核实配方、上游原料或已授权机器":reasons)
                     +(planner.probes<=0?"，已达本轮搜索上限":""));
             w.job.putLong("Retry",w.l.getGameTime()+60);
             return;
         }
+        if (awaitMaterial(w,choice.lot)) {
+            w.stage("清点");
+            w.why("同队搬运工有中间件在途，暂缓新批，等主仓实收后重算");
+            w.job.putLong("Retry",w.l.getGameTime()+20);
+            return;
+        }
         w.job.put("Lot",choice.lot);
         FactoryTrace.resumed(w.job,choice.lot,w.l.getGameTime());
         w.job.putString("Plan",choice.steps+" "+choice.lot.getString("Forecast"));
         w.stage("备料");
+    }
+
+    static boolean awaitMaterial(FactoryLine w,CompoundTag quote) {
+        var kind=stack(w.l,quote,"Output");
+        if (kind.isEmpty() || same(kind,w.goal)) return false;
+        var at=site(w.l,w.team,"仓库");
+        if (at==null) return false;
+        int checked=0;
+        for (var id:w.team.hands.keySet()) {
+            if (++checked>32) break;
+            if (w.team.hands.get(id).profession!=BandData.Profession.HAULER
+                    || w.team.effectiveOrder(id)!=BandData.Order.WORK || !(w.l.getEntity(id) instanceof HandEntity hand)
+                    || hand==w.actor || !w.team.commander.equals(hand.commander())) continue;
+            int held=hand.jobs.incoming(hand,w.team,at,kind);
+            if (held<=0) continue;
+            var box=store(w.l,w.team,at);
+            if (box==null || !HandStorage.unlocks(w.l,at,w.actor) || !HandStorage.unlocks(w.l,at,hand)
+                    || HandJobs.capacity(box,kind)<held) continue;
+            int floor=Math.max(0,keep(w.l,w.team,"仓库",kind)-count(box,kind));
+            if (FactoryTransit.consider(w.job,quote,hand,at,kind,held-floor,w.l.getGameTime())) return true;
+        }
+        return false;
     }
 
     private void fault(String text) { if (faults.size()<5) faults.add(text); }
@@ -74,6 +110,7 @@ final class FactoryPlan {
         Plan best=null,second=null;
         int feasible=0;
         for (String key:MACHINES) {
+            if (!w.team.workOrder.contains(key)) continue;
             if (probes--<=0) break;
             var pos=w.at(key);
             if (pos==null || !pos.closerToCenterThan(w.actor.position(),48)) continue;
@@ -93,6 +130,7 @@ final class FactoryPlan {
                 fault(key+" "+pos.toShortString()+" "+String.join("、",reasons));
             }
             for (var recipe:options) {
+                if (path.size()==1 && !retryRecipe.isEmpty() && !retryRecipe.equals(recipe.id())) continue;
                 if (--probes<0) break;
                 FactoryScenario.inspect(w.job,pos.asLong(),"启动 "+recipe.voltage()+" EU",m.energyContainer.getEnergyStored()<recipe.voltage()?
                         "储能不足 "+m.energyContainer.getEnergyStored()+" EU":"",w.l.getGameTime());
@@ -193,6 +231,7 @@ final class FactoryPlan {
                         recipe.ticks(),m.energyContainer.getEnergyStored());
                 double learned=w.job.hasUUID("BaseRule")?0:FieldTeaching.score(w.actor,w.team,key,recipe);
                 if (!w.job.hasUUID("BaseRule")) learned=Math.min(learned,SignedProcess.cost(w,key,m,recipe,rows,liquid));
+                learned+=lesson.bonus(key,recipe.id());
                 double cost=extra+estimate.effort()+Math.max(1,recipe.ticks()*estimate.runs()+Math.min(60,Math.max(-60,learned)))
                         +Math.sqrt(pos.distToCenterSqr(w.actor.position()))+NpcLifeMap.cost(w.actor,"格雷/"+key);
                 var scenario=new FactoryScenario(estimate,pos.asLong(),m.energyContainer.getEnergyStored(),recipe.ticks(),pool,free);
@@ -204,11 +243,11 @@ final class FactoryPlan {
                 // Price the whole repeated run. The real GT cycle may overclock.
                 cost+=logistics*estimate.runs()+estimate.eu()/64.0+extra*(estimate.runs()-1);
                 children.forEach(scenario::include);
-                if (path.size()==1) cost+=scenario.penalty(available,left());
+                if (path.size()==1) cost+=scenario.penalty(available,left())+scenario.exposure(supplies);
                 int outage=FactoryTrace.outageRisk(w.job,key,pos,recipe.id(),w.l.getGameTime(),
                         m.energyContainer.getEnergyStored(),m.energyContainer.getInputPerSec(),recipe.voltage(),recipe.ticks());
                 cost+=outage;
-                String name=key+" "+recipe.id();
+                String name=key+" "+recipe.id()+lesson.reason(key,recipe.id());
                 if (outage>0) name+="（近期缺电，未见入电，估计多等 "+outage+" 刻）";
                 Plan candidate;
                 if (upstream!=null) candidate=new Plan(upstream.lot,cost,upstream.steps+" → "+name,scenario);
@@ -218,6 +257,8 @@ final class FactoryPlan {
                     lot.putLong("At",pos.asLong());
                     lot.putString("Recipe",recipe.id());
                     lot.putLong("EU",recipe.voltage());
+                    lot.putInt("BaseTime",recipe.ticks());
+                    lot.putInt("Required",amount);
                     lot.put("Output",recipe.product().save(w.l.registryAccess()));
                     lot.put("Rows",rows);
                     FactoryOutlook.plan(lot,estimate);
@@ -230,11 +271,28 @@ final class FactoryPlan {
                     candidate=new Plan(lot,cost,name,scenario);
                 } else continue;
                 feasible++;
-                if (best==null || cost<best.cost) {second=best;best=candidate;}
+                if (best==null || FactoryScenario.prefer(scenario,cost,best.scenario,best.cost,pool,left()-path.size()+1)) {
+                    second=best;best=candidate;
+                }
                 else if (second==null || cost<second.cost) second=candidate;
             }
         }
-        if (path.size()==1 && best!=null)
+        if (path.size()==1 && best!=null && pool==available && probes>24) {
+            var alternate=best.scenario.alternative(supplies,available);
+            if (alternate!=null) {
+                if (same(stack(w.l,best.lot,"Output"),target)) retryRecipe=best.lot.getString("Recipe");
+                var other=find(target,amount,new HashSet<>(),alternate);
+                retryRecipe="";
+                if (other!=null) {
+                    feasible++;
+                    if (FactoryScenario.prefer(other.scenario,other.cost,best.scenario,best.cost,available,left())) {
+                        second=best;
+                        best=other;
+                    } else second=other;
+                }
+            }
+        }
+        if (path.size()==1 && best!=null && pool==available)
             w.job.putString("Alternatives",FactoryScenario.compare(feasible,describe(best),describe(second))
                     +FactoryScenario.difference(best.scenario,second==null?null:second.scenario,available));
         path.remove(target.getItem());

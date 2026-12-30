@@ -358,4 +358,100 @@ public final class Insight180Tests {
         System.out.println("ADVICE206 private=true verified=true reload=true specialist=true restock=true");
         t.succeed();
     }
+
+    @GameTest(template="hand_meadow",batch="map215")
+    public static void onlyActualLandingsLeadToTheUpperFloor(GameTestHelper t) {
+        var level=t.getLevel();
+        var start=t.absolutePos(new BlockPos(1,1,1)).atY(226);
+        var top=start.south(4).above(3);
+        var goal=top.east();
+        var m=at(t,start);
+        NpcErrand.depart(m,goal,NpcErrand.STORE);
+        var bend=start.east(3);
+        var stair=bend.south(2).above(2);
+        for(var p:java.util.List.of(bend,stair,top)) {
+            m.setPos(Vec3.atBottomCenterOf(p));
+            m.setDeltaMovement(.16,0,0);
+            m.setOnGround(true);
+            NpcLifeMap.tick(m);
+        }
+        NpcErrand.finish(m,goal,NpcErrand.STORE);
+        var next=at(t,start);
+        next.load(m.saveWithoutId(new CompoundTag()));
+        next.setPos(Vec3.atBottomCenterOf(start));
+        var nearby=java.util.List.of(top.south());
+        t.assertTrue(NpcPassage.approaches(next,nearby).contains(bend.asLong())
+                && NpcPassage.approaches(next,java.util.List.of(top.below(3))).isEmpty(),"Mixed up two floors");
+        var old=level.getBlockState(stair);
+        try {
+            level.setBlockAndUpdate(stair,net.minecraft.world.level.block.Blocks.OBSIDIAN.defaultBlockState());
+            t.assertTrue(!NpcPassage.approaches(next,nearby).contains(bend.asLong()),"Used a sealed stair");
+        } finally {level.setBlockAndUpdate(stair,old);}
+        t.assertTrue(NpcPassage.approaches(next,nearby).contains(bend.asLong()),"Failed to reconsider opened door");
+        System.out.println("LEVEL215 learned=true changedGoal=true sealed=true reopened=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="divide216")
+    public static void volunteersSplitFamiliarAlternatives(GameTestHelper t) {
+        var level=t.getLevel();
+        var start=t.absolutePos(new BlockPos(3,1,3)).atY(226);
+        var a=at(t,start);
+        var b=at(t,start.east(2));
+        var near=start.west();
+        var far=start.east(3);
+        var need=NpcErrand.FETCH;
+        try {
+            t.assertTrue(level.addFreshEntity(a) && level.addFreshEntity(b),"no actors");
+            for(var actor:java.util.List.of(a,b)) {
+                for(var target:java.util.List.of(near,far)) {
+                    NpcErrand.depart(actor,target,need);
+                    NpcErrand.finish(actor,target,need);
+                }
+                NpcErrand.depart(actor,start.south(3),need);
+                NpcErrand.fail(actor,start.south(3),need,false);
+            }
+            t.assertTrue(NpcLifeMap.consult(a,b),"Partners could not compare two familiar alternatives");
+            t.assertTrue(NpcErrand.cost(a,near,need)<NpcErrand.cost(a,far,need)
+                    && NpcErrand.cost(b,far,need)<NpcErrand.cost(b,near,need)
+                    && NpcErrand.cost(b,far,NpcErrand.CARE)==0 && !NpcErrand.defer(b,near,need)
+                    && NpcErrand.explain(a).contains("分头"),"Assignment created a lease or lost an alternative");
+            b.discard();
+            t.assertTrue(NpcErrand.cost(a,near,need)==0,"Lost teammate still holds the assignment");
+        } finally {a.discard();b.discard();}
+        System.out.println("PAIR216 positions=2 lease=false released=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="experience217",timeoutTicks=640)
+    public static void habitsRequireEvidenceAndChangeWithExperience(GameTestHelper t) {
+        var start=t.absolutePos(new BlockPos(1,1,1)).atY(225);
+        var m=at(t,start);
+        var goal=start.east(3);
+        var need=NpcErrand.FETCH;
+        NpcErrand.depart(m,goal,need);
+        NpcErrand.fail(m,goal,need,true);
+        NpcErrand.fail(m,goal,need,true);
+        t.assertTrue(NpcErrand.experience(m,goal,need)==0,"A single delay changed the next job");
+        NpcLifeMap.learn(m,"HAUL",true,30);
+        t.runAfterDelay(55,()->{
+            NpcErrand.fail(m,goal,need,true);
+            t.assertTrue(NpcErrand.experience(m,goal,need)>0 && NpcErrand.experience(m,goal,NpcErrand.STORE)==0,
+                    "Repeated failure forgotten or applied to unrelated task");
+            NpcErrand.revise(m,goal,false);
+            t.assertTrue(NpcErrand.experience(m,goal,need)>0,"New supplies opened a blocked route");
+            NpcErrand.revise(m,goal,true);
+            t.assertTrue(NpcErrand.experience(m,goal,need)==0,"Updated route still penalized");
+        });
+        t.runAfterDelay(208,()->NpcLifeMap.learn(m,"DELIVER",true,34));
+        t.runAfterDelay(420,()->{
+            NpcLifeMap.learn(m,"SUPPLY",true,32);
+            var copy=at(t,start);
+            copy.load(m.saveWithoutId(new CompoundTag()));
+            t.assertTrue(NpcLifeMap.inclination(copy,"HAUL")>=.29 && NpcLifeMap.inclination(copy,"AID")==0
+                    && NpcLifeMap.describe(copy).contains("钻研搬运"),"Practical interests lost");
+            System.out.println("HABIT218 verified=true routeReset=true delivery=true persistence=true");
+            t.succeed();
+        });
+    }
 }

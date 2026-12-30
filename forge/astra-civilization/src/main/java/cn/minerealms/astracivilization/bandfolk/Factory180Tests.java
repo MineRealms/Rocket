@@ -85,10 +85,103 @@ public final class Factory180Tests {
         Machines.grid(t);
     }
 
+    @GameTest(template="hand_meadow",batch="forge_factory212_supply",timeoutTicks=1800)
+    public static void compareStockWithLocalCompression(GameTestHelper t) {
+        if (!Response.gt()) {t.succeed();return;}
+        Machines.copper(t);
+    }
+
     private static final class Machines {
+        static void copper(GameTestHelper t) {
+            var s=new WorkshopTests.Site(t,284);
+            var level=s.level;
+            var team=s.band;
+            var box=s.store;
+            var bronze=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:bronze_ingot")));
+            var tin=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:tin_ingot"));
+            var bits=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:copper_nugget"));
+            var power=new SimpleTieredMachine[2];
+            for (int i=0;i<2;i++) {
+                var at=s.pad.east(2).south(i);
+                level.setBlockAndUpdate(at,(i==0?GTMachines.COMPRESSOR[1]:GTMachines.ALLOY_SMELTER[1]).defaultBlockState());
+                var m=(SimpleTieredMachine)MetaMachine.getMachine(level,at);
+                power[i]=m;
+                m.energyContainer.setEnergyStored(m.energyContainer.getEnergyCapacity());
+                String key=i==0?"机器":"机器2";
+                CrewOrders.bind(team.workOrder,key,level,at,Direction.UP);
+                team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
+            }
+            box.setItem(0,new ItemStack(bits,27));
+            box.setItem(1,new ItemStack(tin,8));
+            s.second.setItem(0,new ItemStack(Items.COPPER_INGOT,3));
+            CrewOrders.start(team,team.commander,s.lead,null,bronze,4);
+            s.job().putBoolean("Process",true);
+            s.job().putInt("Batches",4);
+            long[] remaining={6400};
+            t.onEachTick(()->{
+                for (var m:power) if (remaining[0]>0)
+                    remaining[0]-=m.energyContainer.changeEnergy(Math.min(32,remaining[0]));
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                var bids=j.getString("Alternatives");
+                t.assertTrue(!j.getBoolean("Active") && j.getInt("Cycles")==1 && s.sink.countItem(bronze.getItem())==4
+                        && box.countItem(bits)==27 && box.countItem(tin)==7 && s.second.isEmpty()
+                        && bids.contains("备选") && bids.contains("仓库2") && bids.contains("机器 ") && bids.contains("×27"),
+                        "Copper "+j.getString("Stage")+" cycles="+j.getInt("Cycles")+" "+bids.substring(0,Math.min(480,bids.length())));
+                inbound(t,s);
+                com.mojang.logging.LogUtils.getLogger().info("BAND212_COPPER_OK bronze=4 intactNuggets=27 plans={}",bids);
+                s.done();
+            });
+        }
+
+        // Two authorised test lanes. A signed return record by itself is
+        // insufficient. The carrier must still hold surplus for this depot.
+        static void inbound(GameTestHelper t,WorkshopTests.Site s) {
+            var old=s.job();
+            var team=s.band;
+            var buyer=CrewOrders.build(team,team.commander,s.lead,null,new ItemStack(Items.BUCKET),1);
+            var supplier=CrewOrders.build(team,team.commander,s.one,null,new ItemStack(Items.IRON_INGOT),1);
+            var kind=new ItemStack(Items.COPPER_INGOT);
+            var quote=new CompoundTag();
+            quote.putString("Recipe","press");
+            quote.put("Goal",kind.save(new CompoundTag()));
+            quote.putInt("Required",3);
+            quote.putLong("ExpectedEU",600);
+            quote.putInt("BaseTime",300);
+            var lot=new CompoundTag();
+            lot.putUUID("Ticket",UUID.randomUUID());
+            lot.putBoolean("Checked",true);
+            lot.putInt("Actual",4);
+            lot.putInt("Required",1);
+            lot.put("Goal",kind.save(new CompoundTag()));
+            var state=new CompoundTag();
+            state.put("Lot",lot);
+            supplier.put("Industrial",state);
+            supplier.putString("Stage","联产归库");
+            try {
+                team.workOrder.put("Job",buyer);
+                FactoryFleet.append(team.workOrder,supplier);
+                var work=new CrewOrder(s.level,s.lead,team);
+                var delivery=new CrewOrder(s.level,s.one,team);
+                t.assertTrue(!FactoryFleet.awaitMaterial(work,quote),"Manifest without physical surplus");
+                delivery.bag.setItem(0,kind.copyWithCount(4));
+                t.assertTrue(FactoryFleet.awaitMaterial(work,quote) && lot.getInt("Requested")==3
+                        && delivery.bag.getItem(0).getCount()==4 && s.store.countItem(Items.COPPER_INGOT)==0,
+                        "Surplus reservation or ownership mismatch");
+                FactoryFleet.deposited(delivery,lot,delivery.put(s.store,0,4));
+                t.assertTrue(s.store.countItem(Items.COPPER_INGOT)==4 && buyer.getString("SupplyChain").contains("已存入 4"),
+                        "No physical return confirmation");
+                com.mojang.logging.LogUtils.getLogger().info("BAND212_INBOUND_OK forge requested=3 protected=1 deposited=4");
+            } finally {
+                team.workOrder.put("Job",old);
+            }
+        }
+
         static void grid(GameTestHelper t) {
             Factory210Checks.run(t,GTMachines.WIREMILL[1].defaultBlockState(),GTMachines.TRANSFORMER[1].defaultBlockState(),
-                    GTMachines.COMBUSTION[2].defaultBlockState());
+                    GTMachines.COMBUSTION[2].defaultBlockState(),GTMachines.COMPRESSOR[1].defaultBlockState(),
+                    GTMachines.ALLOY_SMELTER[1].defaultBlockState());
         }
 
         static void checkSupply(GameTestHelper t,BlockPos at,UUID owner) {

@@ -176,6 +176,78 @@ final class FactoryFleet {
         return n;
     }
 
+    // Ordinary haulers cannot deposit into a dedicated Forge order depot.
+    // Wait only for a second authorised lane already returning a *real*
+    // intermediate to this very depot. Its original job retains custody.
+    static boolean awaitMaterial(CrewOrder w,CompoundTag quote) {
+        if (!w.book.getCompound("Job").contains("Lanes") || quote.contains("Reagent")
+                || !ProductionChain.permitted(w,"仓库")) return false;
+        var kind=ItemStack.of(quote.getCompound("Goal"));
+        var at=w.site("仓库");
+        if (kind.isEmpty() || CrewOrder.same(kind,w.product) || at==null || !w.level.hasChunkAt(at)
+                || !CrewSpace.mayUse(w.level,at,w.band.commander)) return false;
+        var box=HandStorage.forOrder(w.level,w.band,at);
+        if (box==null || !HandStorage.unlocks(w.level,at,w.hand)) return false;
+        for (var job:jobs(w.book.getCompound("Job"))) {
+            if (job==w.job || !job.getBoolean("Active") || !job.hasUUID("Issuer") || !w.band.canManage(job.getUUID("Issuer"))
+                    || !job.hasUUID("Team") || !w.band.commander.equals(job.getUUID("Team"))
+                    || !"联产归库".equals(job.getString("Stage")) || !job.getCompound("A").hasUUID("Worker")
+                    || CrewOrder.same(kind,ItemStack.of(job.getCompound("Product")))) continue;
+            var lot=job.getCompound("Industrial").getCompound("Lot");
+            if (!lot.getBoolean("Checked") || !lot.hasUUID("Ticket") || lot.getInt("Actual")<=0
+                    || !CrewOrder.same(kind,ItemStack.of(lot.getCompound("Goal")))) continue;
+            var id=job.getCompound("A").getUUID("Worker");
+            if (!(w.level.getEntity(id) instanceof HandEntity hand) || !w.band.hands.containsKey(id)
+                    || !w.band.commander.equals(hand.commander()) || w.band.effectiveOrder(id)!=BandData.Order.WORK) continue;
+            var other=new CrewOrder(w.level,hand,w.band);
+            var held=other.bag.getItem(0);
+            if (other.job!=job || !ProductionChain.permitted(other,"仓库") || !at.equals(other.site("仓库"))
+                    || !CrewOrder.same(held,kind) || held.getCount()>lot.getInt("Actual")
+                    || !HandStorage.unlocks(w.level,at,hand)) continue;
+            if (HandJobs.capacity(box,kind)<held.getCount()) continue;
+            int floor=Math.max(0,w.reserve("仓库",kind)+reserved(w,"仓库",kind)-CrewOrder.count(box,kind));
+            // The other line still needs its own quoted input, even before
+            // its next pickup claim exists. Only count a demonstrated surplus.
+            int need=lot.getInt("Required");
+            if (need<=0 || held.getCount()<=need) continue;
+            int spare=held.getCount()-need-floor;
+            if (lot.hasUUID("SurplusFor") && !lot.getUUID("SurplusFor").equals(w.job.getUUID("Id"))) continue;
+            if (FactoryTransit.consider(w.job,quote,hand,at,kind,spare,w.now)) {
+                lot.putUUID("SurplusFor",w.job.getUUID("Id"));
+                lot.putInt("Requested",quote.getInt("Required"));
+                lot.putLong("SurplusAt",at.asLong());
+                lot.putLong("AskedAt",w.now);
+                w.job.putString("SupplyChain","已向同仓工线申请余料 "+kind.getHoverName().getString()+" ×"+quote.getInt("Required")
+                        +"，保留对方所需 "+need+"，等实际回仓再复核");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A surplus request never redirects the parcel. Notify the requester
+    // only when the exact warehouse actually accepted enough of this stack.
+    static void deposited(CrewOrder w,CompoundTag lot,int moved) {
+        if (!lot.hasUUID("SurplusFor") || moved<=0 || !lot.getBoolean("Checked")
+                || w.now<lot.getLong("AskedAt") || w.now-lot.getLong("AskedAt")>120) return;
+        var at=w.site("仓库");
+        if (at==null || at.asLong()!=lot.getLong("SurplusAt")) return;
+        int accepted=lot.getInt("ReturnedUnits")+moved;
+        lot.putInt("ReturnedUnits",accepted);
+        if (accepted<lot.getInt("Required")+lot.getInt("Requested")) return;
+        for (var job:jobs(w.book.getCompound("Job"))) {
+            if (!job.getBoolean("Active") || !job.hasUUID("Id") || !job.getUUID("Id").equals(lot.getUUID("SurplusFor"))
+                    || !job.hasUUID("Issuer") || !w.band.canManage(job.getUUID("Issuer"))) continue;
+            var waiting=job.getCompound("InboundWait");
+            if (!waiting.hasUUID("Worker") || !w.hand.getUUID().equals(waiting.getUUID("Worker"))
+                    || !CrewOrder.sameSite(w.book.getCompound("仓库"),PlanetSupply.view(w.band.workOrder,job).getCompound("仓库"))) return;
+            job.putString("SupplyChain","同仓工线已存入 "+accepted+" 件，扣除该线本批所需 "
+                    +lot.getInt("Required")+"，按现有库存与保留量重新清点");
+            break;
+        }
+        lot.remove("SurplusFor");
+    }
+
     static boolean claimed(CrewOrder w,IndustryPort port) {
         if (!w.book.getCompound("Job").contains("Lanes")) return false;
         for (var job:jobs(w.book.getCompound("Job"))) {

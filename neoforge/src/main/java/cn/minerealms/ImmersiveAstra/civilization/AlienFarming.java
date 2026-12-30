@@ -40,6 +40,7 @@ final class AlienFarming extends Goal {
 
     @Override public boolean canUse() {
         if (!(mob.level() instanceof ServerLevel level) || !available() || level.getGameTime() < nextSearch) return false;
+        if (!farm.isWorking() && !cn.minerealms.ImmersiveAstra.storage.NpcLifeMap.survey(mob)) return false;
         nextSearch = level.getGameTime() + 16 + (mob.getId() & 7);
         var claim = resident.claim(level);
         if (claim == null) return false;

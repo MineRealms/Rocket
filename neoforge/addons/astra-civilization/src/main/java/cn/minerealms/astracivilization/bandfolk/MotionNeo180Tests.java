@@ -13,6 +13,16 @@ public final class MotionNeo180Tests {
         Motion180Checks.persist(t);
     }
 
+    @GameTest(template="hand_meadow",batch="motion219_empathy")
+    public static void listenerRespondsToVisiblePartner(GameTestHelper t) {
+        Motion180Checks.empathy(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion219_interruption")
+    public static void mixedFeelingsSurviveTwoInterruptions(GameTestHelper t) {
+        Motion180Checks.interruption(t);
+    }
+
     @GameTest(template="hand_meadow",batch="motion180_help")
     public static void helpReleasesTensionWithoutClaimingSuccess(GameTestHelper t) {
         Motion180Checks.support(t);

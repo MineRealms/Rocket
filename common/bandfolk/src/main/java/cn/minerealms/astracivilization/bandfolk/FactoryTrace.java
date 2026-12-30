@@ -12,7 +12,9 @@ import net.minecraft.world.item.ItemStack;
  * lot is returned. Siblings debit one private copy of the authorised survey.
  * Incompatible recipes compete as separate explanations. */
 final class FactoryTrace {
-    record Stock(ItemStack sample,int free) {}
+    record Stock(ItemStack sample,int free,String source) {
+        Stock(ItemStack sample,int free) {this(sample,free,"");}
+    }
     record Input(int count,ItemStack[] variants,Predicate<ItemStack> accepts) {
         String label() {
             return variants.length==0?"配方标签原料":variants[0].getHoverName().getString()
@@ -249,7 +251,7 @@ final class FactoryTrace {
                 }
                 if (next!=null) route.absorb(next);
                 else {
-                    route.faults.put("Need/"+site.name+"/"+r.id+"/"+route.faults.size(),
+                    route.faults.put("Need/"+site.name+"/"+r.id+"/"+role,
                             site.name+" 补 "+input.label()+" ×"+need);
                     route.score+=100.0*need/(input.count*runs)+Math.min(40,need);
                 }
@@ -275,7 +277,8 @@ final class FactoryTrace {
     // a real, stocked specimen through an otherwise free registered face.
     // The handlers receive copies with simulate=true. A rejection applies
     // to this variant and face, never to every member of an ingredient tag.
-    private static String check(Route route,CompoundTag trace) {
+    private String check(Route route,CompoundTag trace,long now,boolean surveyed) {
+        var evidence=new FactoryEvidence();
         var excluded=new StringJoiner("、");
         var root=route.stages.get(0);
         if (root.inlet!=null) {
@@ -284,9 +287,9 @@ final class FactoryTrace {
             if (!root.faults.containsKey("Output")) excluded.add("物品输出占用");
             if (!root.rule.fixed.isEmpty() && !root.faults.containsKey("Fixed")) excluded.add("固定输入错误");
         }
-        if (route.grounded()) excluded.add("本路线账面缺料");
+        if (surveyed && route.grounded()) excluded.add("本路线账面缺料");
         int tests=0,accepted=0;
-        for (var sample:route.samples) {
+        if (surveyed) for (var sample:route.samples) {
             var site=sample.site;
             if (site.faults.containsKey("Input") || site.faults.containsKey("Busy") || site.faults.containsKey("Feed")) continue;
             if (++tests>6) break;
@@ -298,13 +301,26 @@ final class FactoryTrace {
         var low=new CompoundTag();
         int walks=0;
         for (var site:route.stages) {
+            if (site.inlet!=null && !site.faults.containsKey("Build")) {
+                for (String kind:List.of("Power","Switch","Busy","Input","Feed","Output","Fixed","Voltage")) {
+                    String id=kind+"/"+site.name;
+                    evidence.condition(id+"/"+site.rule.id,route.faults.getOrDefault(id,""),site.faults.containsKey(kind));
+                }
+            }
+            if (surveyed) for (int i=0;i<site.rule.inputs.size();i++) {
+                String id="Need/"+site.name+"/"+site.rule.id+"/"+i;
+                evidence.condition(id,route.faults.getOrDefault(id,""),route.faults.containsKey(id));
+            }
             if (!site.faults.containsKey("Power")) continue;
             if (!low.contains(site.name) && site.supply!=null && walks++<2) {
                 String detail=site.supply.apply(site.rule.voltage);
+                if (site.supply instanceof FactoryEvidence.Grid grid) evidence.read(grid,surveyed?stock:null);
                 route.faults.computeIfPresent("Power/"+site.name,(key,text)->text+"，"+detail);
             }
+            FactoryRecovery.low(trace,site.name,site.rule.id,now);
             low.putString(site.name,site.rule.id);
         }
+        evidence.save(trace,now);
         trace.put("Low",low);
         return (excluded.length()>0?root.name+" 可排除"+excluded+"。":"")
                 +(accepted>0?"只读试放通过 "+accepted+" 项，合并入槽仍须复核。":"");
@@ -349,20 +365,28 @@ final class FactoryTrace {
         trace.remove("Compared");
         trace.remove("Investigation");
         trace.remove("Checks");
-        if (route!=null && unknown.isEmpty()) {
-            String checks=check(route,trace);
+        trace.remove("Findings");
+        if (route!=null) {
+            // An unread warehouse cannot disprove a measured machine fault
+            // or support a negative inventory conclusion.
+            if (!unknown.isEmpty()) route.faults.keySet().removeIf(k->k.startsWith("Need/"));
+            String checks=check(route,trace,now,unknown.isEmpty());
             if (!trace.getCompound("Low").isEmpty()) {
                 trace.put("Outage",trace.getCompound("Low").copy());
                 trace.putLong("OutageAt",now);
             }
             if (!checks.isBlank()) trace.putString("Checks",shorten(checks,200));
-            contrast(trace,route,left);
-            trace.putInt("Compared",proposals.size());
+            if (unknown.isEmpty()) {
+                contrast(trace,route,left);
+                trace.putInt("Compared",proposals.size());
+            }
             investigate(trace,route,now);
         } else {
             trace.remove("Low");
             trace.remove("Outage");
+            trace.remove("Affected");
             trace.remove("Evidence");
+            trace.remove("ObservedFaults");
             trace.remove("LastOption");
             trace.remove("Measured");
         }
@@ -419,25 +443,14 @@ final class FactoryTrace {
             if (facts.size()<16) facts.putString(shorten(key,192),shorten(fault.getValue(),140));
             if (type.equals("Power")) stages.add(key.substring(split+1));
         }
-        var previous=trace.getCompound("Evidence");
         String reason=route.verifiedMix?"已试算各输入的独立份额。":"";
         if (!first.isEmpty()) reason+="先查 "+first+"。";
-        if (stages.size()>1) reason+=stages.size()+" 处储能不足，先核对共用供电，再逐台复测，未证实为同一故障。";
+        if (stages.size()>1) reason+=stages.size()+" 处储能不足，逐台复测入电和实际推进。";
         else if (stages.size()==1) reason+="按输入面、供电线路、电源和燃料顺序检查。";
-        if (route.origin!=null && route.origin.equals(trace.getString("LastOption"))
-                && trace.contains("Measured") && now>=trace.getLong("Measured") && now-trace.getLong("Measured")<1200) {
-            var gone=previous.getAllKeys().stream().filter(k->!facts.contains(k)).toList();
-            if (!gone.isEmpty() && !facts.isEmpty() && !limitedFacts(previous,facts))
-                reason+="上次的“"+previous.getString(gone.get(0))+"”本次未出现，仍须核对其他条件和成品。";
-        }
         if (route.origin!=null) trace.putString("LastOption",route.origin);
         trace.put("Evidence",facts);
         trace.putLong("Measured",now);
         if (!reason.isEmpty()) trace.putString("Investigation",shorten(reason,360));
-    }
-
-    private static boolean limitedFacts(CompoundTag a,CompoundTag b) {
-        return a.size()>=16 || b.size()>=16;
     }
 
     private static String shorten(String s,int limit) {
@@ -457,13 +470,16 @@ final class FactoryTrace {
                           long stored,long recent,long rate,int ticks) {
         if (recent>0 || rate<=0 || ticks<=0 || stored<0 || stored/rate>=ticks || !job.contains("FactoryTrace")) return 0;
         var trace=existing(job);
-        if (trace.contains("PowerReceived") || now<trace.getLong("OutageAt")
+        if (trace.contains("Affected")) {
+            if (!FactoryRecovery.recent(trace,key+" "+at.toShortString(),recipe,now)) return 0;
+        } else if (trace.contains("PowerReceived") || now<trace.getLong("OutageAt")
                 || now-trace.getLong("OutageAt")>600 || !recipe.equals(trace.getCompound("Outage")
                 .getString(key+" "+at.toShortString()))) return 0;
         return (int)Math.min(240,20L+ticks-stored/rate);
     }
 
     static void resumed(CompoundTag job,CompoundTag lot,long now) {
+        job.remove("InboundWait");
         var trace=existing(job);
         if (trace.isEmpty() || !lot.contains("Recipe")) return;
         // An intermediate receipt only verifies its own step. Keep waiting
@@ -488,6 +504,7 @@ final class FactoryTrace {
 
     static void armed(CompoundTag job,CompoundTag lot,UUID ticket) {
         var trace=existing(job);
+        FactoryRecovery.armed(trace,lot,ticket);
         if (trace.contains("PowerStep") && !trace.hasUUID("PowerTicket") && lot.getLong("At")==trace.getLong("PowerAt")
                 && lot.getString("Recipe").equals(trace.getString("PowerStep"))) trace.putUUID("PowerTicket",ticket);
         if (trace.contains("Resume") && !trace.hasUUID("Ticket")
@@ -528,7 +545,10 @@ final class FactoryTrace {
         } else if (same && !rec.contains("Moved") && enabled && working && progress>rec.getInt("Last")) {
             rec.putLong("Moved",now);
             rec.putInt("Reached",progress);
-        } else if (same && !rec.contains("Moved")) rec.putInt("Last",progress);
+        } else if (same && !rec.contains("Moved")) {
+            rec.putInt("Last",progress);
+            rec.putString("Issue",enabled && energy>=0 && !low?"开关已启、启动储能达标，尚未看到进度增加":"尚未看到进度增加");
+        }
     }
 
     static void recheckPower(CompoundTag job,CompoundTag lot,UUID ticket,long now,long stored,
@@ -556,8 +576,12 @@ final class FactoryTrace {
             rec.putLong("Finished",now);
             rec.putInt("Actual",actual);
         }
+        // A completed chance roll can have no product. Close the stall
+        // without crediting a successful receipt or clearing other risks.
+        if (actual<=0) return;
         var trace=existing(job);
-        if (actual>0 && trace.hasUUID("PowerTicket") && ticket.equals(trace.getUUID("PowerTicket"))
+        FactoryRecovery.received(trace,lot,ticket,actual);
+        if (trace.hasUUID("PowerTicket") && ticket.equals(trace.getUUID("PowerTicket"))
                 && lot.getLong("At")==trace.getLong("PowerAt") && lot.getString("Recipe").equals(trace.getString("PowerStep"))
                 && !trace.contains("PowerReceived")) {
             trace.putInt("PowerReceived",actual);
@@ -579,9 +603,12 @@ final class FactoryTrace {
                 text.add("现场核验 "+trace.getString("Checks"));
             if (!trace.contains("Resume") && job.getBoolean("Active") && trace.contains("Investigation"))
                 text.add("逐项复查 "+trace.getString("Investigation"));
+            if (!trace.contains("Resume") && job.getBoolean("Active") && !trace.getString("Findings").isBlank())
+                text.add("因果核验 "+trace.getString("Findings"));
             if (!trace.contains("Resume") && job.getBoolean("Active") && trace.contains("Fallback"))
                 text.add("备选（未领料） "+trace.getString("Fallback"));
-            if (trace.contains("PowerPlan")) text.add("缺电工序 "+trace.getString("PowerPlan")
+            if (trace.getList("Affected",10).size()>1) text.add("分工序签收 "+FactoryRecovery.describe(trace));
+            else if (trace.contains("PowerPlan")) text.add("缺电工序 "+trace.getString("PowerPlan")
                     +(trace.contains("PowerReceived")?"，同票实收 "+trace.getInt("PowerReceived"):"，待核验实收"));
             if (trace.contains("Resume")) {
                 text.add("此前 "+trace.getString("Advice")+"。原单重新选定 "+trace.getString("Resume")
@@ -592,7 +619,7 @@ final class FactoryTrace {
         }
         var rec=job.getCompound("StalledLot");
         if (rec.hasUUID("Order") && job.hasUUID("Id") && job.getUUID("Id").equals(rec.getUUID("Order"))) {
-            String result=rec.contains("Finished")?"同批完工，实收 "+rec.getInt("Actual"):
+            String result=rec.contains("Finished")?(rec.getInt("Actual")>0?"同批完工，实收 "+rec.getInt("Actual"):"同批已结束，未见目标物品"):
                     rec.contains("Moved")?"原批恢复推进至 "+rec.getInt("Reached")+" 刻":
                     rec.getString("Issue")+(rec.contains("PowerCheck")?"，"+rec.getString("PowerCheck"):"")
                             +"，保留原批复查，勿重复投料";

@@ -172,6 +172,45 @@ public final class NpcLifeMap {
             row.putInt("Resilience",row.getInt("Resilience")-1);
         }
         row.putString("World",world(actor));
+        reflect(actor,d,k,success,missed,now);
+    }
+
+    // Aspirations come from real work, not a career gate. Deduplicate rapid
+    // routine repetitions, learn preferences slowly, let a new interest win
+    // after repeated experience. Threats and orders never go through this vote.
+    private static void reflect(Mob actor,CompoundTag d,String subject,boolean ok,int missed,long now) {
+        var tastes=entry(d,"Interests",subject,8,now);
+        if (tastes.contains("Review") && now-tastes.getLong("Review")>=0 && now-tastes.getLong("Review")<200) return;
+        int value=interest(tastes,now);
+        boolean service=subject.equals("AID") || subject.equals("HAUL");
+        int temperament=Math.floorMod(actor.getUUID().hashCode()^subject.hashCode(),4);
+        int effort=ok?1+(missed>0?1:0)+(temperament==0 || service && supported(actor)?1:0):missed==0?0:-1;
+        int next=Mth.clamp(value+effort,-4,10);
+        tastes.putInt("Appeal",next);
+        tastes.putLong("Review",now);
+        var earlier=d.getString("Aim");
+        int previous=interest(d.getCompound("Interests").getCompound(earlier),now);
+        if (next>=3 && !earlier.equals(subject) && (earlier.isEmpty() || previous<=0 || next>=previous+2)) {
+            d.putString("Aim",subject);
+            d.putLong("AimAt",now);
+        }
+    }
+
+    private static int interest(CompoundTag r,long now) {
+        if (!r.contains("Review")) return 0;
+        long age=now-r.getLong("Review");
+        if (age<0 || age>=30*DAY) return 0;
+        int v=r.getInt("Appeal");
+        return Integer.signum(v)*Math.max(0,Math.abs(v)-(int)(age/(3*DAY)));
+    }
+
+    public static double inclination(Mob actor,String task) {
+        var d=book(actor,false);
+        if (d==null || !d.contains("Interests")) return 0;
+        String key=kind(task);
+        long now=actor.level().getGameTime();
+        int v=interest(d.getCompound("Interests").getCompound(key),now);
+        return v*.05+(v>0 && key.equals(d.getString("Aim"))?.15:0);
     }
 
     private static int resilience(CompoundTag row,long now) {
@@ -196,7 +235,7 @@ public final class NpcLifeMap {
             ? Mth.clamp(trust(actor,tip.getUUID("Who"))*.05+.08,-.25,.32) : 0;
         // Weight proved recovery on another planet less than first-hand local practice.
         double transfer=resilience(row,now)*(nearby?.06:.035);
-        return Mth.clamp(setback - (skill + familiarity) * (nearby ? 1 : .35) - suggestion-transfer,-1.5,2);
+        return Mth.clamp(setback - (skill + familiarity) * (nearby ? 1 : .35) - suggestion-transfer-inclination(actor,k),-1.75,2);
     }
 
     private static void judge(Mob actor,CompoundTag d,UUID other,String task,boolean helped,boolean advice) {
@@ -366,7 +405,7 @@ public final class NpcLifeMap {
         long now=level.getGameTime();
         int relation=trust(pupil,mentor.getUUID());
         if (relation<0) return false;
-        if (NpcErrand.discuss(pupil,mentor,now) || NpcPassage.consult(pupil,mentor,now)) return true;
+        if (NpcErrand.divide(pupil,mentor,now) || NpcErrand.discuss(pupil,mentor,now) || NpcPassage.consult(pupil,mentor,now)) return true;
         if (source==null || !source.contains("Latest")) return false;
         var d=book(pupil,true);
         var practiced=source.getCompound("Practice");
@@ -443,7 +482,7 @@ public final class NpcLifeMap {
     private static final class Clock {
         int tick, checkpoint=Integer.MIN_VALUE;
         long started;
-        int searches;
+        int searches, surveys;
     }
     private static final ThreadLocal<Clock> CLOCK=ThreadLocal.withInitial(Clock::new);
 
@@ -452,6 +491,7 @@ public final class NpcLifeMap {
         clock.tick=tick;
         clock.started=System.nanoTime();
         clock.searches=0;
+        clock.surveys=0;
         if (tick%6000==0) clock.checkpoint=tick;
     }
 
@@ -467,6 +507,29 @@ public final class NpcLifeMap {
         var clock=CLOCK.get();
         if (level.getServer().getTickCount()!=clock.tick) return true;
         return clock.searches++<(busy(level)?1:5);
+    }
+
+    // Hundreds of actors can acquire the same entity age on world/chunk
+    // load. Meter only NEW, nonessential searches, never the continuation
+    // of an order, urgent treatment, player interaction or rescue.
+    public static boolean survey(Mob m) {
+        if (!(m.level() instanceof ServerLevel level)) return false;
+        int phase=Math.floorMod(m.getId(),31);
+        if (m.tickCount<=phase) return false;
+        var clock=CLOCK.get();
+        int tick=level.getServer().getTickCount();
+        if (tick!=clock.tick) return true;
+        if (tick==clock.checkpoint) return false;
+        if (busy(level)) return m.tickCount>80 && Math.floorMod(tick+phase,17)==0 && clock.surveys++<1;
+        int limit=tick<80?4:clock.checkpoint==tick+1?4:18;
+        return clock.surveys++<limit;
+    }
+
+    // Called from the platform's 20-tick sensor. Actors that share that
+    // sensor offset must not all inspect their homes on the same server tick.
+    public static boolean leisure(Mob m,int cycles) {
+        if (!(m.level() instanceof ServerLevel level) || m.tickCount<40 || busy(level)) return false;
+        return Math.floorMod(m.tickCount/20+(m.getId()>>>4),cycles)==0;
     }
 
     public static boolean visitDue(Mob m,int interval) {
@@ -526,6 +589,8 @@ public final class NpcLifeMap {
             default -> "偏向听取搭档建议";
         });
         if (d.contains("Calling")) s.append("　擅长").append(title(d.getString("Calling")));
+        if (d.contains("Aim") && inclination(actor,d.getString("Aim"))>0)
+            s.append("　现在想钻研").append(title(d.getString("Aim")));
         var last=d.getString("Latest");
         int recovered=resilience(d.getCompound("Practice").getCompound(last),actor.level().getGameTime());
         if (recovered>0) s.append("　").append(title(last)).append("遇阻后重新做成的经验 ").append(recovered);

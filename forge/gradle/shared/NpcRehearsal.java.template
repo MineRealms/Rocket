@@ -56,6 +56,10 @@ public final class NpcRehearsal {
     public int size() { return operations.size(); }
     public boolean taken() { return trips>0; }
     public int trips() { return trips; }
+    public boolean workedAt(String station) {
+        for (var raw:operations) if (station.equals(((CompoundTag)raw).getString("Key"))) return true;
+        return false;
+    }
     public boolean tracks(String key) { return stock.containsKey(key) || products.contains(key); }
     public Map<String,Integer> left() {
         var visible=new LinkedHashMap<>(stock);

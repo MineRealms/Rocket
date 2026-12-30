@@ -28,6 +28,12 @@ public final class Imitation180Tests {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         IndustrialChecks180.start(t);
     }
+
+    @GameTest(template="hand_meadow",batch="teaching214_wire",timeoutTicks=5200)
+    public static void learnConditionalWireLine(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        IndustrialChecks180.start(t,true);
+    }
 }
 
 // Loaded only by the optional GT scenario.
@@ -38,6 +44,26 @@ final class TeachingPlatform180 {
 
     static BlockState press(int tier) { return GTMachines.COMPRESSOR[tier].defaultBlockState(); }
     static BlockState alloy() { return GTMachines.ALLOY_SMELTER[1].defaultBlockState(); }
+    static BlockState wiremill(int tier) { return GTMachines.WIREMILL[tier].defaultBlockState(); }
+    static String quote(ServerLevel l,BandData.Band b,HandEntity h,net.minecraft.world.item.ItemStack goal,
+                        net.minecraft.world.item.ItemStack input) {
+        var seen=new net.minecraft.nbt.ListTag();
+        var job=CrewOrders.build(b,b.commander,h,null,goal,4);
+        job.putInt("Need",4);
+        job.putInt("Batches",2);
+        var row=input.copyWithCount(1).save(new net.minecraft.nbt.CompoundTag());
+        row.putString("From","仓库");
+        row.putInt("Qty",input.getCount());
+        seen.add(row);
+        b.workOrder.put("Job",job);
+        try {
+            var choice=new ProcessPlanner(new CrewOrder(l,h,b),seen).choose();
+            return choice==null?job.toString():choice.steps();
+        } finally {b.workOrder.remove("Job");}
+    }
+    static void circuit(com.gregtechceu.gtceu.api.machine.SimpleTieredMachine mill,int n) {
+        mill.getCircuitInventory().setStackInSlot(0,com.gregtechceu.gtceu.api.recipe.ingredient.IntCircuitIngredient.of(n).getItems()[0].copy());
+    }
 
     static void open(ServerPlayer p,AbstractContainerMenu menu) {
         p.containerMenu=menu;

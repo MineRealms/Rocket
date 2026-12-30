@@ -8,7 +8,6 @@ import com.gregtechceu.gtceu.common.blockentity.CableBlockEntity;
 import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
 import com.gregtechceu.gtceu.common.machine.electric.TransformerMachine;
 import java.util.*;
-import java.util.function.LongFunction;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -17,11 +16,15 @@ import net.minecraft.server.level.ServerLevel;
 /** A one-survey, read-only snapshot. Never a permit to energise a line or
  * deliver fuel. Follow real faces, not the global pipe net (which can cross
  * unloaded chunks). Limit both expanded nodes and calls into land protection. */
-final class FactoryPower implements LongFunction<String> {
+final class FactoryPower implements FactoryEvidence.Grid {
     private final ServerLevel level;
     private final SimpleTieredMachine machine;
     private final UUID owner;
     private final Predicate<BlockPos> allowed;
+    private final Map<BlockPos,FactoryEvidence.Generator> generators=new LinkedHashMap<>();
+    @Override public BlockPos consumer() {return machine.getPos();}
+    @Override public Map<BlockPos,FactoryEvidence.Generator> generators() {return Collections.unmodifiableMap(generators);}
+
     private final List<Feed> feeds=new ArrayList<>();
     private final Set<BlockPos> visited=new HashSet<>();
     private boolean checked,partial;
@@ -125,12 +128,20 @@ final class FactoryPower implements LongFunction<String> {
                 }
                 boolean charged=out.getEnergyStored()>0;
                 String detail=name+(charged?" 有储能，复查输出与负载":" 储能为零");
-                if (source instanceof SimpleGeneratorMachine generator && !charged) {
+                if (source instanceof SimpleGeneratorMachine generator) {
                     var logic=generator.getRecipeLogic();
-                    if (logic.isWorking()) {detail+="，正在发电，复查负载";charged=true;}
-                    else if (!logic.isWorkingEnabled()) detail+="，发电开关关闭";
-                    else if (logic.getProgress()>0) detail+="，已有燃料批次，复查停等原因";
-                    else detail+="，"+fuel(generator);
+                    var valves=new LinkedHashMap<String,Boolean>();
+                    boolean busy=logic.isWorking() || logic.getProgress()>0;
+                    if (!logic.isWorkingEnabled()) detail+="，发电开关关闭";
+                    if (!charged) {
+                        if (logic.isWorking()) detail+="，正在发电，复查负载";
+                        else if (busy) detail+="，已有燃料批次，复查停等原因";
+                        else detail+="，"+fuel(generator,valves);
+                    }
+                    if (generator.importFluids.getTanks()>0)
+                        generators.putIfAbsent(at,new FactoryEvidence.Generator(generator.importFluids.isEmpty(),
+                                logic.isWorkingEnabled(),busy,charged,valves,stock->FactoryAdvice.fuelStock(level,generator,stock)));
+                    charged|=logic.isWorking();
                 }
                 feeds.add(new Feed(end,charged,detail));
             }
@@ -142,7 +153,7 @@ final class FactoryPower implements LongFunction<String> {
 
     // Only an idle, empty fuel tank warrants a second walk. A sealed valve
     // proves a local obstruction, never the absence of fuel beyond it.
-    private String fuel(SimpleGeneratorMachine generator) {
+    private String fuel(SimpleGeneratorMachine generator,Map<String,Boolean> valves) {
         if (generator.importFluids.getTanks()==0) return "未核实燃料仓";
         if (!generator.importFluids.isEmpty()) return "燃料仓有液体，核对燃料配方和用量";
         var queue=new ArrayDeque<Pipe>();
@@ -159,18 +170,20 @@ final class FactoryPower implements LongFunction<String> {
                 if (seen.contains(at)) continue;
                 if (tile instanceof FluidPipeBlockEntity pipe) {
                     if (!pipe.isConnected(side)) continue;
-                    if (pipe.isBlocked(side)) {finding="流体管封闭 "+node.at.toShortString();continue;}
                     if (pipe.getCoverContainer().hasCover(side)) {partial=true;continue;}
+                    valves.put(node.at.toShortString()+" "+side.getName(),pipe.isBlocked(side));
+                    if (pipe.isBlocked(side)) {finding="流体管封闭 "+node.at.toShortString();continue;}
                 }
                 if (!visible(at) || !(level.getBlockEntity(at) instanceof FluidPipeBlockEntity next)) continue;
                 var back=side.getOpposite();
                 if (!next.isConnected(back)) continue;
-                if (next.isBlocked(back)) {finding="流体管封闭 "+at.toShortString();continue;}
                 if (next.getCoverContainer().hasCover(back)) {partial=true;continue;}
                 var inlet=node.inlet==null?side:node.inlet;
                 if (node.inlet==null && generator.getCoverContainer().hasCover(inlet)) {partial=true;continue;}
                 var port=GTCapabilityHelper.getFluidHandler(level,start,inlet);
                 if (port==null || port.getTanks()==0) {finding="发电机该面无进液口";continue;}
+                valves.put(at.toShortString()+" "+back.getName(),next.isBlocked(back));
+                if (next.isBlocked(back)) {finding="流体管封闭 "+at.toShortString();continue;}
                 for (var fluid:next.getContainedFluids()) {
                     if (fluid==null || fluid.isEmpty()) continue;
                     return "燃料仓空，上游管 "+at.toShortString()+" 有液体，"+FactoryAdvice.probeFuel(port,fluid);

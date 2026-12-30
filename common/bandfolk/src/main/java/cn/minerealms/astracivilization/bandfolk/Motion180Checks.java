@@ -216,6 +216,87 @@ final class Motion180Checks {
         return NpcGaze.sample(p,1,90+elapsed,partial);
     }
 
+    private static NpcGaze reply(ResidentPose p,int elapsed,float partial) {
+        var turn=new ResidentPose(p.mood(),p.intensity(),p.age()+elapsed,p.style(),"NOD",elapsed%31,
+                elapsed>=31,p.cues(),0,36,0,null,null,p.impression());
+        return NpcGaze.sample(turn,1,100+elapsed,partial);
+    }
+
+    static void empathy(GameTestHelper t) {
+        // Same listener, same clock. Change only the public state of the
+        // person facing them. Neither a bystander nor a mirror can contribute.
+        int listen=256 | 512 | (1<<10), speak=256 | (17<<10);
+        var listener=new ResidentPose("CALM",0,180,1,"NOD",0,false,listen|2,0,36);
+        var stranger=new ResidentPose("CALM",0,180,1,"NOD",0,false,listen,0,36);
+        var guarded=new ResidentPose("CALM",0,180,0,"NOD",0,false,listen|2,0,36);
+        var loss=new ResidentPose("LOSS",1,21,1,"NOD",0,true,speak|1,0,36);
+        var good=new ResidentPose("PRIDE",1,19,1,"NOD",0,true,speak,0,36);
+        var comfort=new ResidentPose("COMFORT",1,12,1,"NOD",0,true,speak|1|2,0,36);
+        var late=new ResidentPose("LOSS",1,21,1,"NOD",12,true,speak|1,0,36);
+        var alert=new ResidentPose("FEAR",1,3,1,"NOD",0,true,speak|4|8,0,36);
+        t.assertTrue(listener.observing(loss,90)==listener && listener.observing(late,0)==listener
+                        && listener.observing(listener,0)==listener && listener.observing(alert,0)==listener
+                        && listener.observing(loss,359).impression().concern()==1,
+                "Borrowed an unrelated expression or failed across the bearing seam");
+        var concerned=listener.observing(loss,0);
+        var pleased=listener.observing(good,0);
+        var mixed=listener.observing(comfort,0);
+        var early=reply(concerned,4,0);
+        var crease=reply(concerned,9,0);
+        var echo=reply(mixed,15,0);
+        var grin=reply(pleased,15,0);
+        t.assertTrue(early.feeling().glance()>.8f && early.feeling().press()==0
+                        && early.x()>reply(listener,4,0).x() && crease.feeling().press()>.8f
+                        && crease.motion().lean()>reply(listener,9,0).motion().lean()
+                        && crease.feeling().concern()>reply(stranger.observing(loss,0),9,0).feeling().concern()
+                        && early.feeling().glance()>reply(guarded.observing(loss,0),4,0).feeling().glance(),
+                "No delay between eyes, concern and the sympathetic lean, or familiarity was ignored");
+        t.assertTrue(grin.feeling().concern()==0 && grin.feeling().smile()>.95f
+                        && grin.corner(1)>grin.corner(-1) && echo.feeling().concern()>.9f
+                        && echo.feeling().smile()>.7f && echo.feeling().swallow()>.9f
+                        && echo.voice()==NpcGaze.Voice.SILENT && !mixed.grieving() && mixed.mood().equals("CALM")
+                        && reply(mixed,30,1).equals(reply(mixed,31,0)) && reply(mixed,50,0).feeling()==NpcGaze.Feeling.STILL,
+                "An answer copied the speaker's mood or voice, or reset at the turn boundary");
+        t.succeed();
+    }
+
+    private static NpcGaze change(String mood,int ticks,int cues,NpcGaze last) {
+        var p=new ResidentPose(mood,1,ticks,1,"NONE",255,false,cues,0,ticks,12,last);
+        return NpcGaze.sample(p,1,112+ticks,0);
+    }
+
+    static void interruption(GameTestHelper t) {
+        var doubt=change("DOUBT",10,16,null);
+        var mixed=change("RELIEVED",18,0,doubt);
+        var stranger=change("RELIEVED",18,0,null);
+        t.assertTrue(doubt.feeling().press()>.9f && doubt.feeling().glance()>.9f
+                        && doubt.lid(1)>doubt.lid(-1) && mixed.feeling().concern()>stranger.feeling().concern()
+                        && mixed.feeling().smile()>.5f && mixed.feeling().press()==0,
+                "A lip press turned into a fixed blink or was cleared together with the brow");
+        var stop=change("CALM",5,0,mixed);
+        var first=change("FEAR",0,4|8,stop);
+        t.assertTrue(stop.feeling().smile()>0 && first.feeling().equals(stop.feeling())
+                        && first.motion().equals(stop.motion()) && first.lid(1)==stop.lid(1)
+                        && change("FEAR",3,4|8,stop).feeling().smile()==0
+                        && change("CALM",33,0,mixed).feeling()==NpcGaze.Feeling.STILL,
+                "A second interruption restarted a destination or a smile survived the alarm");
+        var unhurt=change("ANGER",13,4|8,null);
+        var wounded=change("ANGER",13,4|8|32,null);
+        t.assertTrue(wounded.feeling().concern()>unhurt.feeling().concern() && wounded.feeling().press()>.9f
+                        && wounded.feeling().glance()==0 && change("THINKING",10,16,null).feeling().concern()<doubt.feeling().concern()
+                        && change("EMBARRASSED",17,64,null).feeling().swallow()>.9f
+                        && change("CALM",37,4,null).feeling().press()>.9f,
+                "Concern, hesitation, embarrassment and nervousness shared one display");
+        var wince=change("HURT",6,4|8,null);
+        var fading=change("CALM",4,0,wince);
+        var startled=change("FEAR",0,4|8,fading);
+        t.assertTrue(wince.nuance().wince()>.9f && fading.nuance().wince()>.4f
+                        && fading.nuance().wince()<.6f && startled.nuance().equals(fading.nuance())
+                        && change("FEAR",4,4|8,fading).nuance().wince()==0,
+                "A second interruption reconstructed the unsampled destination of a wince");
+        t.succeed();
+    }
+
     static void lesson(GameTestHelper t) {
         var pupil=worker(t,3);
         var mentor=worker(t,5);

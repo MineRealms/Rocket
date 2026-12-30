@@ -28,16 +28,20 @@ final class ResidentMotionChecks {
             NpcLifeMap.learn(mob,"HAUL",false,24);
             var setback=ResidentPose.read(mob);
             test.assertTrue(setback.workingThrough() && setback.doubtful()
-                    && sample(setback,13).reaction().retreat()>0,"No setback for "+id+" "+setback);
+                    && sample(setback,13).reaction().retreat()>0 && sample(setback,13).feeling().press()>0
+                    && sample(setback,13).feeling().smile()==0,"No setback for "+id+" "+setback);
             NpcLifeMap.learn(mob,"DELIVER",true,26);
             var retry=ResidentPose.read(mob);
             int courage=NpcLifeMap.courage(mob);
             test.assertTrue(retry.workingThrough() && !retry.doubtful() && retry.cautious()==(courage<45)
                     && retry.decisive()==(courage>=60) && sample(retry,6).reaction().inspect()>0
                     && sample(retry,6).reaction().soften()==0 && sample(retry,21).motion().exhale()>.6f
-                    && sample(retry,35).reaction().soften()>.75f,"Incorrect recovery for "+id+" "+retry);
+                    && sample(retry,35).reaction().soften()>.75f && sample(retry,6).feeling().smile()==0
+                    && sample(retry,35).feeling().smile()>.5f,"Incorrect recovery for "+id+" "+retry);
             mob.setHealth(mob.getMaxHealth()*.1f);
-            test.assertTrue(ResidentPose.read(mob).scanning(),"Recovery overrode alarm for "+id);
+            var alarm=ResidentPose.read(mob);
+            test.assertTrue(alarm.scanning() && sample(alarm,11).feeling().concern()>.9f
+                    && sample(alarm,11).feeling().smile()==0,"Recovery overrode alarm for "+id);
             seen.add(id.getPath());
             count++;
         }

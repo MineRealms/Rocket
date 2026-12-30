@@ -421,6 +421,7 @@ final class FactoryProcess {
             var box=w.box(store);
             if (box==null) return;
             var moved=w.put(box,i,64);
+            if (!rollback && i==0 && moved>0 && lot.hasUUID("SurplusFor")) FactoryFleet.deposited(w,lot,moved);
             if (moved>0 && lot.contains("Manifest")) OfficeRelief.recordOutput(w,lot);
             if (!rollback && moved>0 && w.job.contains("Trial")) CommissionGT.buffered(w,lot,i,moved);
             if (!w.bag.getItem(i).isEmpty()) w.pause(store+" 已满，请腾出空间");

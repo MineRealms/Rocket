@@ -200,8 +200,8 @@ public final class NpcActing {
         var nuance = NpcNuance.STILL;
         var attention = NpcGaze.STILL;
         if (detail == 2) {
-            nuance = NpcNuance.sample(pose,seed,partial);
             attention = NpcGaze.sample(pose,seed,actor.tickCount,partial);
+            nuance = attention.nuance();
             tension = attention.tension();
             boolean handsFree = !actor.isUsingItem() && !actor.swinging;
             if (!actor.isSilent()) speech = attention.voice().open();
@@ -625,6 +625,7 @@ public final class NpcActing {
             var response = gaze.response();
             var composure = gaze.regulation();
             var reaction = gaze.reaction();
+            var feeling = gaze.feeling();
             if (near && f.pose.regrouping()) {
                 // A level, intent brow over fixed eyes. The inward corners
                 // soften instead when a companion's help is acknowledged.
@@ -638,6 +639,14 @@ public final class NpcActing {
             float press = Math.max(response.press(),.74f*composure.slip()+.43f*composure.brace());
             cheek=Math.max(cheek,.84f*reaction.soften());
             press=Math.max(press,.79f*reaction.retreat());
+            // One cheek rises first. The opposite brow can stay drawn up
+            // with concern throughout a sympathetic smile.
+            float leading=side*Mth.clamp(gaze.arch()*2,-1,1);
+            cheek=Math.max(cheek,feeling.smile()*(.84f+.16f*leading));
+            press=Math.max(press,feeling.press()*(.76f-.14f*leading));
+            inner-=(.75f-.11f*leading)*feeling.concern();
+            outer+=.46f*feeling.concern();
+            height-=.19f*feeling.swallow();
             // The lower lid rises independently of the upper lid, so a
             // restrained smile need not flatten the raised inner brow.
             float lower = .39f*cheek + .2f*press;
@@ -738,18 +747,6 @@ public final class NpcActing {
                 rect(LIP, 10, 13.7f-(n.side()>0?lift:0)-.19f*gaze.corner(1), 1, .8f);
                 return;
             }
-            if (!f.pose.speaking() && (n.wince() > .2f || n.resolve() > .06f || n.fear() > .2f)) {
-                // Compression after the intake of breath. Keep a sliver of
-                // teeth visible when bracing, even with a trembling lower lip.
-                float press = Math.max(n.wince(),n.resolve());
-                float h = 1.12f + 1.1f*n.fear() - .32f*press + .54f*gaze.jaw();
-                float w = 3 + 2.4f*press;
-                float y = 13.6f - .5f*h + .28f*n.tremor();
-                rect(OPEN,8-w/2+.32f*gaze.curl(),y,w,h);
-                if (press > .22f) rect(SPARK,8-w/2+.44f,y+.16f,w-.88f,.58f*press+.17f);
-                if (h>1.55f) rect(TONGUE,7,y+h-.53f,2,.53f);
-                return;
-            }
             if (f.detail==2) {
                 // Three connected spans keep both corners attached as the jaw
                 // opens. Blend the underlying smile and frown before adding the
@@ -763,34 +760,45 @@ public final class NpcActing {
                 // Keep corners and cheek effort visible through speech, including
                 // the closure between vowels. A listener never mouths a reply.
                 var composure = gaze.regulation();
+                var feeling = gaze.feeling();
                 float press = Math.max(gaze.response().press(),.71f*composure.slip()+.56f*composure.brace());
                 press=Math.max(press,.8f*gaze.reaction().retreat());
+                press=Math.max(press,feeling.press());
+                float brace=Math.max(n.wince(),n.resolve());
                 float voiced = ease(f.speech,0,.42f);
                 float round = gaze.voice().round()*voiced;
                 if (f.pose.inConversation() || f.pose.speaking()) jaw *= .22f;
-                else jaw=Math.max(jaw,.68f*f.sigh);
+                else jaw=Math.max(jaw,Math.max(.68f*f.sigh,.76f*n.fear()));
                 jaw = Math.max(jaw*(1-.87f*press),f.speech);
                 float width = 3.47f + .93f*smile + .47f*gaze.warmth() - .58f*jaw - .55f*f.shy;
                 width-=.63f*gaze.reaction().surprise()+.41f*f.sigh;
+                width+=1.46f*brace+.43f*feeling.smile()-.62f*feeling.swallow();
                 width = Mth.lerp(voiced,width+.42f*press,2.51f+1.76f*jaw-.99f*round);
                 float mid = 8 + .25f*gaze.curl();
                 float y = 13.65f + .14f*f.shy - .21f*smile + .24f*n.tremor() + .21f*n.wince();
+                y+=.22f*feeling.swallow()-.13f*feeling.press();
                 float h = .78f + (1.46f+.37f*voiced)*jaw + .25f*round - .27f*press*(1-voiced);
+                h=Mth.lerp(brace*(1-voiced),h,.96f+.74f*n.fear());
                 float bend = .6f*smile + .49f*relief + .45f*gaze.warmth() - .78f*hurt - .23f*gaze.tension()
                         + .18f*f.amount("PRIDE") + .31f*f.amount("HELP");
                 float mixed = f.grief()*f.warmth();
                 bend = Mth.lerp(mixed,bend,-.16f+.31f*gaze.response().cheek());
                 bend = Mth.lerp(composure.mask(),bend,.34f) - .28f*composure.slip();
+                bend+=.39f*feeling.smile()-.29f*feeling.concern();
+                bend*=1-.75f*brace;
                 float twist = .27f*n.study() + .39f*f.amount("EMBARRASSED") + n.side()*.54f*n.gratitude();
-                rect(jaw>.14f ? OPEN : LIP,mid-width/2,y-h/2,width,h);
+                rect(jaw>.14f || brace>.2f ? OPEN : LIP,mid-width/2,y-h/2,width,h);
                 for (int s=-1;s<=1;s+=2) {
                     float corner = Mth.clamp(bend+.74f*gaze.corner(s)+twist*s,-.88f,.88f)*(1-.58f*voiced);
                     float span = .93f-.46f*voiced;
                     float thickness = .79f+.36f*Math.abs(corner);
+                    float limit=(h+thickness)*.5f-.07f;
+                    corner=Mth.clamp(corner,-limit,limit);
                     rect(LIP,mid+s*width/2-(s<0?span:0),y-corner-thickness/2,span,thickness);
                 }
-                if (h>1.1f && (smile>.46f || f.amount("ANGER")>.34f || voiced>.5f && round<-.35f))
-                    rect(SPARK,mid-width*.41f,y-h/2+.12f,width*.82f,.56f);
+                float teeth=Math.max(brace,Math.max(smile,f.amount("ANGER"))*ease(h,.8f,1.22f));
+                if (round<-.35f) teeth=Math.max(teeth,voiced);
+                if (teeth>.04f) rect(SPARK,mid-width*.41f,y-h/2+.12f,width*.82f,.56f*teeth);
                 if (jaw>.69f) rect(TONGUE,mid-.9f,y+h/2-.6f,1.8f,.6f);
                 return;
             }

@@ -28,6 +28,12 @@ public final class Imitation180Tests {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         IndustrialChecks180.start(t);
     }
+
+    @GameTest(template="crew_yard",batch="teaching214_wire",timeoutTicks=5200)
+    public static void learnConditionalWireLine(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        IndustrialChecks180.start(t,true);
+    }
 }
 
 // Loaded only by the optional GT scenario.
@@ -38,6 +44,23 @@ final class TeachingPlatform180 {
 
     static BlockState press(int tier) { return GTMachines.COMPRESSOR[tier].defaultBlockState(); }
     static BlockState alloy() { return GTMachines.ALLOY_SMELTER[1].defaultBlockState(); }
+    static BlockState wiremill(int tier) { return GTMachines.WIREMILL[tier].defaultBlockState(); }
+    static String quote(ServerLevel l,BandData.Band b,HandEntity h,net.minecraft.world.item.ItemStack goal,
+                        net.minecraft.world.item.ItemStack input) {
+        var seen=new net.minecraft.nbt.ListTag();
+        var job=new net.minecraft.nbt.CompoundTag();
+        job.put("Product",goal.save(l.registryAccess()));
+        job.putInt("Target",4);
+        job.putInt("Limit",2);
+        var row=FactoryLine.row(l,"仓库",input.copyWithCount(1));
+        row.putInt("Free",input.getCount());
+        seen.add(row);
+        FactoryPlan.choose(new FactoryLine(l,h,b,job),seen);
+        return job.contains("Plan")?job.getString("Plan"):job.toString();
+    }
+    static void circuit(com.gregtechceu.gtceu.api.machine.SimpleTieredMachine mill,int n) {
+        mill.getCircuitInventory().setStackInSlot(0,com.gregtechceu.gtceu.common.item.behavior.IntCircuitBehaviour.stack(n));
+    }
 
     static void open(ServerPlayer p,AbstractContainerMenu menu) {
         p.containerMenu=menu;

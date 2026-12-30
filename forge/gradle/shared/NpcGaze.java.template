@@ -13,7 +13,13 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                       float rightLid, float leftLid, float brow, float arch,
                       float lift, float curl, float jaw, float tension, float warmth,
                       NpcNuance.Motion motion, Voice voice, Response response, Regulation regulation,
-                      Reaction reaction) {
+                      Reaction reaction, Feeling feeling, NpcNuance nuance) {
+    public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
+                   float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
+                   NpcNuance.Motion motion,Voice voice,Response response,Regulation regulation,Reaction reaction) {
+        this(x,y,follow,convergence,rightLid,leftLid,brow,arch,lift,curl,jaw,tension,warmth,
+                motion,voice,response,regulation,reaction,Feeling.STILL,NpcNuance.STILL);
+    }
     public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
                    float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
                    NpcNuance.Motion motion,Voice voice,Response response,Regulation regulation) {
@@ -61,6 +67,129 @@ public record NpcGaze(float x, float y, float follow, float convergence,
     private static float hesitation(ResidentPose p,int seed) {
         return (p.style()==0 ? 3.5f : p.style()==1 ? 1.5f : .25f)
                 + ((seed>>>17)&3)*.23f + (p.grieving()?1.38f:p.tense()?.86f:0);
+    }
+
+    /** Concern draws the inner brows together, even under a smile. A lip
+     * press can outlast a glance or deep swallow. Only the small, visible
+     * offsets are retained when the expression is interrupted. */
+    public record Feeling(float concern,float smile,float press,float swallow,float glance) {
+        public static final Feeling STILL=new Feeling(0,0,0,0,0);
+
+        private static Feeling at(ResidentPose p,int seed,float partial,float phase,float clock,
+                                  NpcNuance.Attempt attempt) {
+            float worry=0, smile=0, press=0, swallow=0, glance=0;
+            boolean quiet=p.style()==0, bold=p.style()==2;
+            float delay=(quiet?2.5f:bold?0:1)+((seed>>>13)&7)*.21f;
+            float t=phase-delay;
+            if (p.scanning()) {
+                // The jaw sets without moving the gaze off the threat. On a
+                // wounded defender the raised inner corners still show fear.
+                switch (p.mood()) {
+                    case "ANGER" -> {
+                        press=pulse(t,3,9,16,26)+.7f*pulse(t,27,32,36,49);
+                        worry=(p.fatigued()?.84f:.19f)*pulse(t,5,10,23,39);
+                    }
+                    case "FEAR","WITNESS","WATCHFUL" -> {
+                        worry=pulse(t,0,4,16,35);
+                        press=(bold?.65f:.34f)*pulse(t,10,16,22,30);
+                        swallow=pulse(t,15,19,20,27);
+                    }
+                }
+            } else if (p.inConversation()) {
+                var seen=p.impression();
+                if (seen==ResidentPose.Impression.NONE) return STILL;
+                // The listener attends to a change in the eyes before the jaw
+                // or cheeks respond. Don't restart at the change of speaker.
+                float elapsed=p.conversationAge()+partial;
+                boolean close=p.grateful() || p.reassuring();
+                t=elapsed-seen.noticed()-delay-(close?1:3);
+                float gain=(close?1:.56f)*(quiet?.79f:1)*(1-ease(elapsed,55,62));
+                float alarm=seen.concern()*gain;
+                float ease=seen.joy()*gain*(p.grieving()?.43f:p.tense()?.68f:1);
+                glance=(.86f*alarm+.54f*ease)*pulse(t,0,1.7f,3,6);
+                worry=alarm*pulse(t,1,5,13,30);
+                press=alarm*pulse(t,4,8,11,20);
+                swallow=alarm*pulse(t,10,13,14,19);
+                // A concerned friend can answer with a faint smile without
+                // acquiring the speaker's sadness as their own public mood.
+                smile=Math.max(ease*pulse(t,4,11,18,34),close?.38f*alarm*pulse(t,14,20,23,32):0);
+            } else if (p.workingThrough()) {
+                press=(p.cautious()?.94f:p.decisive()?.42f:.7f)*attempt.hold();
+                worry=press*(p.doubtful()?.81f:.49f);
+                if (p.acceptingSupport() || !p.doubtful()) {
+                    // The little catch precedes the exhale. Raising the
+                    // shoulders during release would cancel the visible drop.
+                    swallow=.76f*pulse(t,5,9,10,16);
+                    smile=(p.acceptingSupport()?.51f:.73f)*attempt.check()*(1-attempt.release());
+                }
+            } else if (p.proposing() || p.doubtful() || p.mood().equals("THINKING")) {
+                if (p.proposing()) t=p.gestureAge()+partial-delay;
+                boolean weigh=p.proposing() || p.doubtful();
+                // A brief false start. The lip is caught before the second
+                // fixation, then released as the choice becomes clear.
+                press=pulse(t,3,7,10,15);
+                if (weigh) press+=.64f*pulse(t,16,19,21,28);
+                worry=(weigh?.65f:.26f)*pulse(t,0,6,13,22);
+                glance=pulse(t,7,9,10,13)-(weigh?.69f*pulse(t,19,21,22,25):0);
+                swallow=.68f*pulse(t,10,13,14,20);
+            } else switch (p.mood()) {
+                case "EMBARRASSED" -> {
+                    press=pulse(t,0,5,14,25)+.63f*pulse(t,34,38,42,53);
+                    worry=.64f*pulse(t,1,6,18,35);
+                    swallow=pulse(t,12,16,17,24);
+                    glance=-.76f*pulse(t,22,24,25,29);
+                    smile=(quiet?.27f:.54f)*pulse(t,23,31,36,47);
+                }
+                case "PRIDE","FRIEND","JOY","DELIVERY" -> {
+                    if (p.grieving()) break;
+                    boolean modest=p.mood().equals("PRIDE") && (quiet || p.shy());
+                    press=(modest?.84f:.26f)*pulse(t,4,8,13,20);
+                    smile=(modest?.44f:.83f)*pulse(t,8,15,23,42);
+                    glance=(modest?-.88f:.62f)*pulse(t,13,15,17,21);
+                }
+                case "LOSS","DELAY","HELP" -> {
+                    worry=pulse(t,0,5,22,46);
+                    boolean helping=p.mood().equals("HELP");
+                    // A helper looks back up at the patient. A mourner first
+                    // draws breath, then closes the lips and swallows.
+                    press=helping?.48f*pulse(t,7,13,18,32):pulse(t,14,18,22,32);
+                    if (!helping) swallow=pulse(t,17,20,21,28);
+                    glance=.67f*pulse(t,4,6,8,11);
+                    if (p.grateful() || helping) smile=.49f*pulse(t,17,25,30,46);
+                }
+                case "RELIEVED","RESCUE","AMENDS","COMFORT","KEPT" -> {
+                    worry=(p.grieving()?.93f:.56f)*pulse(t,0,3,9,p.grieving()?46:23);
+                    press=.72f*pulse(t,0,3,6,14);
+                    swallow=pulse(t,5,9,10,16);
+                    smile=(p.grieving()?.54f:.87f)*pulse(t,11,21,29,46);
+                    glance=-.61f*pulse(t,22,24,26,30);
+                }
+                case "CALM" -> {
+                    if (!p.tense() || p.fatigued() || p.thinking()) break;
+                    t=NpcNuance.uneasyBeat(seed,clock)-delay;
+                    float guarded=p.grateful()?.55f:1;
+                    glance=guarded*(pulse(t,21,23,24,27)-.64f*pulse(t,28,30,31,35));
+                    worry=guarded*.63f*pulse(t,19,23,32,43);
+                    press=guarded*pulse(t,23,27,30,40);
+                    swallow=guarded*pulse(t,30,33,34,39);
+                }
+            }
+            if (worry==0 && smile==0 && press==0 && swallow==0 && glance==0) return STILL;
+            return new Feeling(worry,smile,press,swallow,glance);
+        }
+
+        private Feeling blend(Feeling old,float dt,boolean alarm) {
+            if (old==this || dt>=(alarm?3:32)) return this;
+            if (dt==0) return old;
+            // Keep the crease after the smile starts. Do not delay a fresh
+            // reaction by the length of the outgoing feeling's release.
+            float brow=ease(dt,0,alarm?2:concern<old.concern?32:4);
+            float lip=ease(dt,0,alarm?3:smile<old.smile?19:6);
+            float jaw=ease(dt,0,alarm?3:press<old.press?14:4);
+            return new Feeling(Mth.lerp(brow,old.concern,concern),Mth.lerp(lip,old.smile,smile),
+                    Mth.lerp(jaw,old.press,press),Mth.lerp(ease(dt,0,alarm?2:7),old.swallow,swallow),
+                    Mth.lerp(ease(dt,0,alarm?1:3),old.glance,glance));
+        }
     }
 
     /** Short-lived involuntary changes around a result or a conversation.
@@ -337,6 +466,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         float warmth = alarm ? 0 : p.grateful() ? 1 : p.reassuring() ? .83f : 0;
         var voice = Voice.at(p,seed,beat);
         var attempt = NpcNuance.Attempt.at(p,phase);
+        var feeling = Feeling.at(p,seed,partial,phase,clock,attempt);
         var reaction = Reaction.at(p,seed,partial,phase,attempt);
         var response = Response.at(p,seed,partial,clock,attempt);
         var regulation = Regulation.at(p,seed,partial,clock);
@@ -710,7 +840,20 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             jaw += .41f*settle-.22f*brace;
             tension *= 1-.48f*settle;
         }
-        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt,reaction);
+        if (feeling!=Feeling.STILL) {
+            // A tiny fixation stays inside the current gaze. Under strain
+            // lower the trailing lid less and catch only one corner first.
+            x+=side*.36f*feeling.glance*(1-Math.min(1,Math.abs(x)));
+            y+=.16f*feeling.swallow;
+            arch+=side*(.22f*feeling.concern+.14f*feeling.glance);
+            float close=.32f*feeling.press+.24f*feeling.swallow;
+            first=Math.max(first,close);
+            second=Math.max(second,.52f*close);
+            lift+=.23f*feeling.smile-.18f*feeling.concern;
+            curl+=side*(.32f*feeling.smile-.24f*feeling.press);
+            jaw*=1-.53f*feeling.press;
+        }
+        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt,reaction,feeling);
         if (motion.exhale()>0 && !alarm && !talking) {
             first = Math.max(first,.86f*motion.exhale());
             second = Math.max(second,.73f*motion.exhale());
@@ -751,6 +894,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             curl = Mth.lerp(lips,last.curl,curl);
         }
         if (last!=null && dt<36) {
+            feeling = feeling.blend(last.feeling,dt,alarm);
             response = response.blend(last.response,dt,alarm);
             regulation = regulation.blend(last.regulation,dt,alarm);
             reaction = reaction.blend(last.reaction,dt,alarm);
@@ -759,6 +903,6 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
         }
         return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,
-                motion,voice,response,regulation,reaction);
+                motion,voice,response,regulation,reaction,feeling,NpcNuance.sample(p,seed,partial));
     }
 }

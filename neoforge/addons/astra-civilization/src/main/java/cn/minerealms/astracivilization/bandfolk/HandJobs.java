@@ -381,6 +381,15 @@ public final class HandJobs {
         interruptWork();
     }
 
+    // A live observation, not a transfer. No manifest, reconstructed copy
+    // of the cargo or request may count as a shipment in this check.
+    int incoming(HandEntity hand,Band team,BlockPos depot,ItemStack item) {
+        if ((step!=Step.GOTO_DEST && step!=Step.INSERT) || cargo.isEmpty()
+                || !FactoryLine.same(cargo,item) || !accessible(hand,destination)
+                || !destination.pos().equals(depot) || !allowedDestination(team)) return 0;
+        return cargo.getCount();
+    }
+
     boolean isCarrying() { return !cargo.isEmpty(); }
 
     void interruptWork() {

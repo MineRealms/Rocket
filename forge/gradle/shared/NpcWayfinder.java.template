@@ -205,6 +205,16 @@ public final class NpcWayfinder {
         var queue=new PriorityQueue<Step>(Comparator.comparingDouble(Step::score).thenComparingInt(Step::depth));
         var best=new HashMap<BlockPos,Double>();
         var tested=new HashMap<BlockPos,Site>();
+        // Give the search a direction before a long detour away from the
+        // target. Recheck closed exits now and share the collision cache.
+        java.util.Map<Long,Double> plan=NpcLifeMap.busy(level)?java.util.Map.of()
+                :NpcPassage.floorPlan(mob,start,options,q->{
+                    if (!tested.containsKey(q)) tested.put(q,check(mob,level,q,allowed));
+                    return tested.get(q)!=null;
+                });
+        record Mark(BlockPos at,double distance) {}
+        var marks=new ArrayList<Mark>(plan.size());
+        plan.forEach((point,weight)->marks.add(new Mark(BlockPos.of(point),weight)));
         best.put(start,0.0);
         queue.add(new Step(origin,null,0,0,0));
         double caution=NpcLifeMap.caution(mob);
@@ -245,6 +255,17 @@ public final class NpcWayfinder {
                 // Prefer a witnessed stair over a blind same-X/Z approach.
                 // The credit only affects search order, not the actual cost.
                 if (joined) guidance=Math.max(0,guidance-2.5);
+                if (!plan.isEmpty()) {
+                    // Influence nearby cells of the same floor only. A sample
+                    // behind a wall cannot by itself create a path through it.
+                    double bestTrail=0;
+                    for (var mark:marks) {
+                        var spot=mark.at();
+                        if (q.getY()!=spot.getY() || q.distSqr(spot)>9) continue;
+                        bestTrail=Math.max(bestTrail,7.5-spot.distManhattan(q)*1.5-mark.distance()*.075);
+                    }
+                    guidance=Math.max(0,guidance-bestTrail);
+                }
                 best.put(q,cost);
                 queue.add(new Step(next,step,step.depth+1,cost,cost+guidance));
                 break;

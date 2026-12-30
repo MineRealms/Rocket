@@ -17,9 +17,20 @@ public final class WorldCheckpoint {
     private static final ThreadLocal<Window> WINDOW=ThreadLocal.withInitial(Window::new);
     private static final class Window {
         long cycle=Long.MIN_VALUE;
-        int next, count=Integer.MAX_VALUE;
+        int next, count=Integer.MAX_VALUE, cooldown;
+        // One busy dimension must not turn into several consecutive long
+        // ticks. Only skip preparation opportunities. The actual save always
+        // rechecks all dirty data, including worlds added after this pass.
+        boolean pause(long id) {
+            if (cycle!=id || next>=count || cooldown<=0) return false;
+            --cooldown;
+            return true;
+        }
+        void spent(long nanos) {
+            cooldown=(int)Math.min(6,nanos/2_000_000L);
+        }
         int take(long id) {
-            if (cycle!=id) {cycle=id;next=0;count=Integer.MAX_VALUE;}
+            if (cycle!=id) {cycle=id;next=0;count=Integer.MAX_VALUE;cooldown=0;}
             return next++;
         }
     }
@@ -60,6 +71,7 @@ public final class WorldCheckpoint {
         // Never touch chunks, entities, disabled worlds or save-off servers here.
         if (tick%6000>=5812 && tick%6000<5992 && !server.overworld().noSave && event.haveTime()) {
             var window=WINDOW.get();
+            if (window.pause(tick/6000)) return;
             int index=window.take(tick/6000);
             if (index>=window.count) return;
             int seen=0;
@@ -69,7 +81,9 @@ public final class WorldCheckpoint {
                     CheckpointFiles.begin();
                     try { level.getDataStorage().save(); }
                     finally { CheckpointFiles.end(); }
-                    long us=(System.nanoTime()-start)/1000;
+                    long elapsed=System.nanoTime()-start;
+                    window.spent(elapsed);
+                    long us=elapsed/1000;
                     if (us>1000) LOG.debug("Bandfolk dimension={} dirtyUs={}",level.dimension().location(),us);
                 }
                 break;

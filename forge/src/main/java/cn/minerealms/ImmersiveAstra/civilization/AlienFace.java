@@ -178,6 +178,11 @@ public final class AlienFace {
         var response = gaze.response();
         var composure = gaze.regulation();
         var reaction = gaze.reaction();
+        var feeling = gaze.feeling();
+        // The same pause narrows a visor, stills paired feelers, or
+        // raises the inner half of an organic eye underneath a smile.
+        worry=Math.max(worry,.79f*feeling.concern());
+        pinch=Mth.clamp(pinch+.22f*feeling.press()-.13f*feeling.smile(),0,1);
         wide = Mth.clamp(wide+.56f*reaction.surprise()-.31f*reaction.inspect(),0,1);
         pinch = Mth.clamp(pinch+.24f*reaction.inspect()+.22f*reaction.retreat(),0,1);
         if (!machine) {
@@ -193,6 +198,9 @@ public final class AlienFace {
             worry = Math.max(worry,.49f*reaction.retreat());
             worry = Math.max(worry,.47f*response.press());
             pinch = Mth.clamp(pinch+.22f*response.press()-.13f*response.inhale(),0,1);
+            soft=Math.max(soft,.69f*feeling.smile());
+            joy=Math.max(joy,.59f*feeling.smile())*(1-.44f*feeling.press());
+            droop=Math.max(droop,.32f*feeling.swallow());
         }
         if (machine && near()) {
             // A focus motor sweeps to the next notch and settles there.
@@ -206,6 +214,7 @@ public final class AlienFace {
             alert = Math.max(alert,Math.max(load*read,.86f*response.nod()));
             alert = Math.max(alert,.79f*composure.slip());
             alert = Math.max(alert,reaction.inspect());
+            alert = Math.max(alert,.81f*feeling.concern());
             pinch = Mth.lerp(composure.mask(),pinch,.19f) + .32f*composure.brace() - .25f*composure.settle();
             // The focus motor briefly narrows, then opens when the alarm clears.
             pinch = Mth.clamp(pinch - .61f*motion.open() - .15f*motion.exhale()
@@ -258,7 +267,7 @@ public final class AlienFace {
     public float speech() { return speaking; }
     public float intake() {
         var gaze=frame.attention();
-        return Math.max(gaze.response().inhale(),gaze.regulation().brace());
+        return Math.max(gaze.feeling().swallow(),Math.max(gaze.response().inhale(),gaze.regulation().brace()));
     }
     public float acknowledge() { return frame.attention().response().nod(); }
     public float gaze() { return dx; }
@@ -497,11 +506,12 @@ public final class AlienFace {
 
     private void mouth(float y, float z, float width, float stroke, boolean dark) {
         var n = frame.nuance();
-        float press=Math.max(frame.attention().response().press(),.77f*frame.attention().reaction().retreat());
+        var feeling=frame.attention().feeling();
+        float press=Math.max(feeling.press(),Math.max(frame.attention().response().press(),.77f*frame.attention().reaction().retreat()));
         float open = frame.pose().inConversation() || frame.pose().speaking() ? speaking
-                : Math.max(.78f * wide * (1-.64f*n.resolve()), speaking);
+                : Math.max(.78f * wide * (1-.64f*n.resolve()), speaking)*(1-.67f*press);
         stroke *= 1-.3f*press*(1-open);
-        y += .12f*n.tremor();
+        y += .12f*n.tremor()+.1f*feeling.swallow();
         float bend = joy * -.5f + (droop + pinch + wrath * .7f) * .46f - bashful * .25f;
         float crooked = skew * .22f + bashful * .18f;
         float gratitude = frame.grief()*frame.warmth()*n.side()*(.76f+1.25f*n.gratitude());
@@ -513,8 +523,9 @@ public final class AlienFace {
         quad(0, y, z + .04f, w * .62f, stroke + open * .8f + frame.yawn() * .23f, u, v, ink);
         for (int s = -1; s <= 1; s += 2) {
             float offset = bend*.75f - s*(gratitude*.19f + crooked) - .34f*frame.attention().corner(s);
-            quad(s*w*.405f,y+Mth.clamp(offset,-.65f,.65f),z+.04f,w*.19f,
-                    stroke + Math.abs(offset)*.77f, u, v, ink);
+            float corner=stroke+Math.min(.65f,Math.abs(offset))*.77f;
+            float limit=Math.min(.65f,(stroke+corner)*.5f-.025f);
+            quad(s*w*.405f,y+Mth.clamp(offset,-limit,limit),z+.04f,w*.19f,corner,u,v,ink);
         }
     }
 

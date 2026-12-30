@@ -737,7 +737,7 @@ public final class ResidentBehavior {
         boolean defending = target != null && target.isAlive() && !mob.isSleeping();
         if (mob.isAggressive() != defending) mob.setAggressive(defending);
         if (mob.tickCount % 20 != (mob.getId() & 15)) return;
-        if (mob.tickCount%80==(mob.getId()&15)) mind.learning.social.life.surroundings(level);
+        if (NpcLifeMap.leisure(mob,4)) mind.learning.social.life.surroundings(level);
         if (mind.lastInjury != mob.getLastHurtByMobTimestamp()) {
             mind.learning.injury();
             mind.recoveredAfter = 0;
@@ -902,6 +902,10 @@ public final class ResidentBehavior {
 
         @Override public boolean canUse() {
             if (!calm() || mob.tickCount < nextSearch || !(mob.level() instanceof ServerLevel level)) return false;
+            // Minor injuries after a bulk reload used to bypass the entire
+            // allocation. Only life-threatening care can bypass a cold start.
+            if (mob.getHealth()>mob.getMaxHealth()*.4f && !mob.isOnFire()
+                    && !aid.assigned() && !NpcLifeMap.survey(mob)) return false;
             nextSearch = mob.tickCount + 24 + (mob.getId() & 15);
             boolean allowed = ForgeEventFactory.getMobGriefingEvent(level, mob);
             List<BlockPos> stores = null;

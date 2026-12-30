@@ -60,13 +60,32 @@ final class WitnessGT {
     }
 
     static String setup(ServerLevel l,Band b,String key) {
-        var m=machine(l,b,key);
-        int face=b.workOrder.getCompound(key).getInt("Face");
+        return layout(l,machine(l,b,key),b.workOrder.getCompound(key).getInt("Face"));
+    }
+
+    private static String layout(ServerLevel l,SimpleTieredMachine m,int face) {
         if (m==null || face<0 || face>5 || m.isAutoOutputItems() || m.isAutoOutputFluids()) return "";
         var side=Direction.from3DDataValue(face);
         if (side==m.getOutputFacingItems() && !m.isAllowInputFromOutputSideItems()
-                || FactoryGT.port(l,pos(b,key),side)==null || FactoryGT.port(l,pos(b,key),m.getOutputFacingItems())==null) return "";
+                || FactoryGT.port(l,m.getPos(),side)==null || FactoryGT.port(l,m.getPos(),m.getOutputFacingItems())==null) return "";
         return MethodTrial.setup(m,face);
+    }
+
+    static boolean origin(ServerLevel l,Band b,String key,net.minecraft.nbt.CompoundTag mark,String setup) {
+        var at=BlockPos.of(mark.getLong("At"));
+        if (!mark.contains("At") || !mark.hasUUID("Issuer") || !b.canManage(mark.getUUID("Issuer"))
+                || !l.hasChunkAt(at) || !l.dimension().location().toString().equals(mark.getString("World"))
+                || !CrewSpace.mayUse(l,at,b.commander)) return false;
+        if (key.equals("仓库") || key.equals("交付箱"))
+            return !HandStorage.locked(l,at) && !HandStorage.streetBin(l,at) && HandStorage.forOrder(l,b,at)!=null;
+        if (setup.isEmpty() || !mark.contains("Face")) return false;
+        return FactoryGT.allowed(l,at,b.commander)
+                && com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(l,at) instanceof SimpleTieredMachine m
+                && setup.equals(layout(l,m,mark.getInt("Face")));
+    }
+
+    static boolean habitable(ServerLevel l,Band b,BlockPos at) {
+        return l.hasChunkAt(at) && Response.safe(l,at,null);
     }
 
     static boolean sameCircuit(ItemStack from,ItemStack to) {
@@ -85,13 +104,31 @@ final class WitnessGT {
     }
 
     static boolean idle(ServerLevel l,Band b,String key,SimpleTieredMachine mill) {
+        return empty(mill) && ready(l,b,key,mill);
+    }
+
+    // Only a separate, witnessed extraction of old output can begin here.
+    // Teaching, quoting and issuing a batch all require idle(), including an empty output.
+    static boolean ready(ServerLevel l,Band b,String key,SimpleTieredMachine mill) {
+        for (int i=0;i<mill.importItems.getSlots();i++) if (!mill.importItems.getStackInSlot(i).isEmpty()) return false;
         var logic=mill.getRecipeLogic();
-        return unclaimed(l,pos(b,key)) && !setup(l,b,key).isEmpty() && empty(mill)
+        return unclaimed(l,pos(b,key)) && !setup(l,b,key).isEmpty()
                 && logic.isWorkingEnabled() && !logic.isWorking() && !logic.isWaiting() && logic.getProgress()==0
                 && mill.energyContainer.getEnergyStored()>0;
     }
 
     private record Part(Ingredient ingredient,int count) {}
+
+    static boolean accepts(ServerLevel l,Band b,String key,Map<String,Integer> debit) {
+        var face=Direction.from3DDataValue(b.workOrder.getCompound(key).getInt("Face"));
+        var input=FactoryGT.port(l,pos(b,key),face);
+        if (input==null) return false;
+        for (var part:debit.entrySet()) {
+            var item=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(part.getKey())),part.getValue());
+            if (!net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(input,item,true).isEmpty()) return false;
+        }
+        return true;
+    }
 
     static ObservedLine.Form form(ItemStack stack,int count) {
         if (count<1 || count>64 || !plain(stack)) return null;

@@ -25,6 +25,10 @@ final class ProcessPlanner {
     private final List<IndustryPort> surveyed=new ArrayList<>();
     private String unavailable="";
     private final List<Stock> stock=new ArrayList<>();
+    private final FactorySourcing supplies;
+    private LessonPlan.Advice lesson=LessonPlan.Advice.NONE;
+    private boolean comparing;
+    private String retryRecipe="";
     // Only immutable recipe indexes are shared. No position, container or available amount is cached.
     private static final Map<net.minecraft.world.item.crafting.RecipeManager,Map<Object,Map<Object,List<GTRecipe>>>>
             INDEX=new WeakHashMap<>();
@@ -70,7 +74,7 @@ final class ProcessPlanner {
     private String describe(Option o) {
         if (o==null) return "";
         String label=o.steps().substring(0,Math.min(116,o.steps().length()));
-        return label+"，单位成本 "+Math.round(o.cost())+(o.scenario()==null?"":"，"+o.scenario().describe(available,left()));
+        return label+"，单位成本 "+Math.round(o.cost())+(o.scenario()==null?"":"，"+o.scenario().describe(available,left())+o.scenario().materials(supplies));
     }
 
     ProcessPlanner(CrewOrder w,ListTag observed) {
@@ -100,7 +104,9 @@ final class ProcessPlanner {
             int n=offer.stock().getCount()-FactoryFleet.reserved(w,key,offer.stock());
             if (n>0) stock.add(new Stock(key,offer.stock().copyWithCount(1),n));
         }
-        stock.sort(Comparator.comparingDouble(s->bids.getOrDefault(s.key(),0.0)));
+        supplies=new FactorySourcing(w.hand,key->key.startsWith("@")?locations.get(key):w.site(key));
+        stock.sort(Comparator.comparingDouble(s->bids.getOrDefault(s.key(),0.0)+supplies.cost(s.key(),s.kind(),s.amount())));
+        for (var row:stock) supplies.record(row.key(),row.kind(),row.amount());
         available=stock.stream().mapToInt(Stock::amount).toArray();
         workshop=w.job.getBoolean("Adaptive") && w.book.contains(Workshop.BOX)
                 && !w.job.getCompound("Industrial").getBoolean("BenchUnavailable") ? new AdaptiveMethods(w,stock):null;
@@ -167,7 +173,14 @@ final class ProcessPlanner {
             }
         }
         w.job.remove("Alternatives");
+        if (liquid.isEmpty()) lesson=LessonPlan.advise(w.level,w.band,w.hand,w.product,w.job.getInt("Need"),left(),
+                stock.stream().map(s->new FactoryTrace.Stock(s.kind(),s.amount())).toList());
         var result=find(w.product,liquid,new ArrayList<>(),w.job.getInt("Need"),available);
+        if (result!=null && liquid.isEmpty() && unknown.isEmpty() && result.lot().getInt("Depth")>1
+                && FactoryFleet.awaitMaterial(w,result.lot())) {
+            w.pause("同队有已签收的中间件在途，暂缓新批，等主仓实收后重算");
+            return null;
+        }
         inquiry.conclude(w,result);
         if (result==null) {
             if (liquid.isEmpty()) FactoryAdvice.diagnose(w,stock,surveyed,left(),unknown.isEmpty()?unavailable:unknown);
@@ -208,17 +221,19 @@ final class ProcessPlanner {
             var type=p.machine.getRecipeType();
             var index=recipes.computeIfAbsent(type,k->catalog(w.level.getRecipeManager().getAllRecipesFor(type)));
             for (var recipe:index.getOrDefault(key,List.of())) {
+                if (path.size()==1 && !retryRecipe.isEmpty() && !retryRecipe.equals(recipe.id.toString())) continue;
                 double yield=fluid?fluidYield(recipe,wanted):yieldOf(recipe,target);
                 if (yield<=0) continue;
                 var option=quote(p,recipe,target,yield,path,wanted,quantity,pool);
                 if (option!=null) {
                     count++;
-                    if (best==null || option.cost()<best.cost()) { second=best; best=option; }
+                    if (best==null || FactoryScenario.prefer(option.scenario(),option.cost(),best.scenario(),best.cost(),
+                            pool,left()-path.size()+1)) { second=best; best=option; }
                     else if (second==null || option.cost()<second.cost()) second=option;
                 }
             }
         }
-        if (path.size()==1 && !fluid && workshop!=null) {
+        if (path.size()==1 && !fluid && workshop!=null && !comparing) {
             var alternative=workshop.bid(target,w.job.getInt("Need"),true,List.of());
             if (alternative!=null) {
                 count++;
@@ -226,7 +241,24 @@ final class ProcessPlanner {
                 else if (second==null || alternative.cost()<second.cost()) second=alternative;
             }
         }
-        if (path.size()==1 && best!=null) FactoryReview.compare(w,count,best.steps(),
+        if (path.size()==1 && !comparing && !fluid && best!=null && best.scenario()!=null && budget>24) {
+            var alternate=best.scenario().alternative(supplies,available);
+            if (alternate!=null) {
+                comparing=true;
+                if (best.lot().getInt("Depth")==1) retryRecipe=best.lot().getString("Recipe");
+                var other=find(target,wanted,new ArrayList<>(),quantity,alternate);
+                retryRecipe="";
+                comparing=false;
+                if (other!=null && other.scenario()!=null) {
+                    count++;
+                    if (FactoryScenario.prefer(other.scenario(),other.cost(),best.scenario(),best.cost(),available,left())) {
+                        second=best;
+                        best=other;
+                    } else second=other;
+                }
+            }
+        }
+        if (path.size()==1 && !comparing && best!=null) FactoryReview.compare(w,count,best.steps(),
                 FactoryScenario.compare(count,describe(best),describe(second))
                         +FactoryScenario.difference(best.scenario(),second==null?null:second.scenario(),available));
         path.remove(path.size()-1);
@@ -289,7 +321,7 @@ final class ProcessPlanner {
             if (!(entry.content instanceof Ingredient ingredient)) return null;
             if (entry.chance==0) {
                 if (p.circuit.isEmpty() || !ingredient.test(p.circuit)) {
-                    inquiry.fixed(p,r,ingredient,FactoryOffice.minimum(w,p,eu),stock);
+                    if (!comparing) inquiry.fixed(p,r,ingredient,FactoryOffice.minimum(w,p,eu),stock);
                     if (faults.size()<16) faults.add(p.key+" "+r.id+" 的电路或固定催化剂不匹配");
                     return null;
                 }
@@ -298,7 +330,7 @@ final class ProcessPlanner {
         }
         long threshold=FactoryOffice.minimum(w,p,eu);
         if (p.energy<threshold) {
-            inquiry.low(p,r,threshold,stock);
+            if (!comparing) inquiry.low(p,r,threshold,stock);
             starved=p;
             supplyThreshold=threshold;
             faults.add(p.key+" 缺电 "+p.energy+"/"+threshold+" EU");
@@ -342,7 +374,7 @@ final class ProcessPlanner {
             }
             if (remaining>0) {
                 missing.add(new Shortfall(ingredient,remaining));
-                inquiry.shortage(p,r,ingredient,remaining);
+                if (!comparing) inquiry.shortage(p,r,ingredient,remaining);
             }
         }
         double base=eu*(double)r.duration;
@@ -351,6 +383,7 @@ final class ProcessPlanner {
         if (learned==0) learned=ShopWitness.preference(w,p,r.id.toString());
         if (learned<0 && missing.isEmpty() && reagents.isEmpty() && w.job.contains("LastLesson"))
             learned+=MethodTrial.sequence(w,p,r.id.toString(),rows);
+        learned+=lesson.bonus(p.key,r.id.toString());
         learned+=SignedProcess.continuation(w,p,r.id.toString(),rows);
         String layout=p.machine.getRecipeType()+"/"+p.voltage+"/"+eu+"/"+p.inputs.size()+"/"+p.outputs.size()+"/"+p.sources.size()+"/"+p.drains.size()
                 +"/"+r.getInputContents(ITEM).size()+"/"+r.getInputContents(FLUID).size()+"/"+fluid+"/"+p.circuit.getDamageValue()
@@ -400,6 +433,7 @@ final class ProcessPlanner {
             if (names.containsKey(from)) partners.add(names.get(from)+"供"+row.getInt("Qty")+"×"+ItemStack.of(row).getHoverName().getString());
         }
         var name=(partners.length()==0?"":partners+" → ")+p.key+" "+r.id;
+        name+=lesson.reason(p.key,r.id.toString());
         if (outage>0) name+="（近期缺电，未见入电，估计多等 "+outage+" 刻）";
         if (!missing.isEmpty() || !reagents.isEmpty()) {
             Option next=null;
@@ -410,12 +444,12 @@ final class ProcessPlanner {
                 if (path.size()==1) faults.add("缺 "+variants[0].getHoverName().getString()+" 或输入面拒收");
                 Option leaf=null;
                 for (int i=0;i<Math.min(8,variants.length) && budget>0;i++) {
-                    var alternative=workshop==null?null:workshop.bid(variants[i],part.amount(),false,path);
+                    var alternative=workshop==null || comparing?null:workshop.bid(variants[i],part.amount(),false,path);
                     var plan=find(variants[i],FluidStack.EMPTY,path,part.amount(),free);
                     if (alternative!=null && (plan==null || alternative.cost()<plan.cost())) plan=alternative;
-                    var buy=unknown.isEmpty()?FactoryOffice.purchase(w,variants[i],part.amount()):null;
+                    var buy=!comparing && unknown.isEmpty()?FactoryOffice.purchase(w,variants[i],part.amount()):null;
                     if (buy!=null && (plan==null || buy.cost()<plan.cost())) plan=buy;
-                    if (unknown.isEmpty() && w.job.contains("Depot") && w.job.hasUUID("Rule")) {
+                    if (!comparing && unknown.isEmpty() && w.job.contains("Depot") && w.job.hasUUID("Rule")) {
                         if (supply==null) supply=new SupplyAlternatives(w);
                         plan=supply.quote(variants[i],part.amount(),plan);
                     }
@@ -440,7 +474,7 @@ final class ProcessPlanner {
                 cost+=(upstream.cost()*reagent.amount()+100)/useful;
             }
             next.lot().putInt("Depth",Math.max(path.size()+1,next.lot().getInt("Depth")));
-            if (path.size()==1) cost+=scenario.penalty(available,left())/useful;
+            if (path.size()==1) cost+=(scenario.penalty(available,left())+scenario.exposure(supplies))/useful;
             return new Option(next.lot(),cost,next.steps()+" → "+name,scenario);
         }
         if (rows.isEmpty() || rows.size()>7) return null;
@@ -478,6 +512,7 @@ final class ProcessPlanner {
         lot.putString("Recipe",r.id.toString());
         lot.putString("Layout",layout);
         lot.putInt("BaseTime",r.duration);
+        lot.putInt("Required",quantity);
         if (overhead>0) name+="（同线类似工序预计多等 "+overhead+" 刻）";
         lot.putLong("EU",eu);
         if (p.machine instanceof SimpleTieredMachine mill) {
@@ -490,7 +525,7 @@ final class ProcessPlanner {
         }
         lot.put("Goal",target.copyWithCount(1).save(new CompoundTag()));
         lot.put("Rows",rows);
-        if (path.size()==1) cost+=scenario.penalty(available,left())/useful;
+        if (path.size()==1) cost+=(scenario.penalty(available,left())+scenario.exposure(supplies))/useful;
         return new Option(lot,cost,name+" 预计每批 "+String.format(Locale.ROOT,"%.2f",expected)
                 +(fluid?" mB，基础 ":" 件，基础 ")+eu+" EU/t，储能 "+p.energy+" EU",scenario);
     }

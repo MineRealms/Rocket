@@ -1,6 +1,10 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
+import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
+import com.gregtechceu.gtceu.api.machine.SimpleGeneratorMachine;
+import net.minecraftforge.fluids.FluidUtil;
+import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
@@ -22,6 +26,36 @@ final class FactoryAdvice {
     static String probeFuel(IFluidHandler port,FluidStack fluid) {
         return port.fill(fluid.copy(),IFluidHandler.FluidAction.SIMULATE)>0
                 ?"试验进液口可收，复查泵送与燃料配方":"试验进液口拒收，核对燃料和过滤";
+    }
+
+    // Only already surveyed, spendable specimens. Never ask a container to
+    // drain the original stack or imply a right to deliver to this generator.
+    static String fuelStock(ServerLevel level,SimpleGeneratorMachine generator,List<Stock> stock) {
+        var liquids=new ArrayList<FluidStack>();
+        var names=new ArrayList<String>();
+        int checked=0;
+        for (var row:stock) {
+            if (++checked>64) return "，燃料库存仅查部分，待核实";
+            if (row.free()<=0 || row.sample().isEmpty()) continue;
+            var fluid=FluidUtil.getFluidContained(row.sample().copyWithCount(1)).orElse(FluidStack.EMPTY);
+            if (fluid.isEmpty()) continue;
+            liquids.add(fluid);
+            names.add(row.source()+" "+row.sample().getHoverName().getString());
+        }
+        checked=0;
+        for (var holder:level.getRecipeManager().getAllRecipesFor(generator.getRecipeType())) {
+            if (++checked>96) return "，发电配方仅查部分，待核实";
+            var recipe=holder;
+            var inputs=recipe.getInputContents(FluidRecipeCapability.CAP);
+            if (inputs.size()!=1 || !recipe.getInputContents(ItemRecipeCapability.CAP).isEmpty()
+                    || !(inputs.get(0).content instanceof FluidIngredient need)) continue;
+            for (int i=0;i<liquids.size();i++) {
+                var fluid=liquids.get(i);
+                if (fluid.getAmount()>=need.getAmount() && need.test(fluid))
+                    return "，已查可用库存有匹配燃料 "+names.get(i)+"，复核配送、进液面与授权";
+            }
+        }
+        return "，已查可用库存未见满足单次用量的匹配燃料容器，散装和在途待核实";
     }
 
     static FactoryGuide<GTRecipeType> guide(ServerLevel l,List<FactoryGuide.Station<GTRecipeType>> stations) {
@@ -90,7 +124,7 @@ final class FactoryAdvice {
             stations.add(new FactoryGuide.Station<>(p.machine.getRecipeType(),p.key+" "+p.at.toShortString(),p.voltage,
                     p.energy,FactoryOffice.minimum(w,p,0),p.circuit,issues,supply,item->p.itemDock(item)!=null));
         }
-        var raw=stock.stream().map(s->new Stock(s.kind(),s.amount())).toList();
+        var raw=stock.stream().map(s->new Stock(s.kind(),s.amount(),s.key().startsWith("@")?"协作者":s.key())).toList();
         new FactoryTrace(raw,guide(w.level,stations)).diagnose(w.job,w.product,w.job.getInt("Need"),left,w.now,unknown);
     }
 }

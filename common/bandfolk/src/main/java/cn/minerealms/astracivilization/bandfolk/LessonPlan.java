@@ -30,8 +30,7 @@ final class LessonPlan {
         return WitnessGT.material(l,new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id))));
     }
 
-    private static Step step(ServerLevel l,Band b,HandEntity h,String key,String recipe,String output,boolean planning) {
-        var match=ObservedLine.find(l,h,b,key,recipe,planning);
+    private static Step step(ServerLevel l,Band b,ObservedLine.Match match,String key,String recipe,String output) {
         if (match==null || NpcRehearsal.confidence(match.course(),key+"/"+recipe,l.getGameTime())<=0) return null;
         var example=match.example();
         Map<String,Integer> inputs=new TreeMap<>();
@@ -57,7 +56,8 @@ final class LessonPlan {
     static double continuation(ServerLevel l,Band b,HandEntity h,String key,String recipe,ListTag history,
                                CompoundTag planned,boolean includeBase) {
         if (history.isEmpty() || history.size()>SignedHistory.CAP || !h.getPersistentData().contains(ObservedLine.KEY)) return 0;
-        var next=step(l,b,h,key,recipe,null,true);
+        var courses=ObservedLine.verified(l,h,b);
+        var next=step(l,b,ObservedLine.find(l,b,courses,key,recipe,true,null),key,recipe,null);
         if (next==null || !planned.getCompound("Debit").equals(next.debit(l))) return 0;
         var left=new HashMap<String,Long>();
         var need=planned.getCompound("Debit");
@@ -78,8 +78,10 @@ final class LessonPlan {
             }
             var made=prior.getString("Made");
             if (!need.contains(made)) continue;
-            var previous=step(l,b,h,prior.getString("Key"),prior.getString("Recipe"),null,false);
-            if (previous==null || !previous.match.teacher().equals(next.match.teacher())
+            String source=prior.getString("Key"),method=prior.getString("Recipe");
+            var match=ObservedLine.find(l,b,courses,source,method,false,next.match.teacher());
+            var previous=step(l,b,match,source,method,null);
+            if (previous==null
                     || previous.units!=prior.getInt("Actual") || !made.equals(material(l,previous.product))
                     || !previous.debit(l).equals(debit)) continue;
             left.merge(made,(long)previous.units,Long::sum);
@@ -93,75 +95,233 @@ final class LessonPlan {
 
     private final ServerLevel level;
     private final Band band;
-    private final HandEntity hand;
-    private final List<String> sites;
-    private final Map<String,Integer> stock=new HashMap<>(),missing=new TreeMap<>(),used=new TreeMap<>();
-    private final List<String> actions=new ArrayList<>();
-    private final Map<String,Step> methods=new HashMap<>();
-    private final Set<CompoundTag> courses=Collections.newSetFromMap(new IdentityHashMap<>());
-    private UUID teacher;
-    private int budget=128,total;
+    private final List<String> sites=new ArrayList<>();
+    private final List<CompoundTag> courses;
+    private final Map<String,List<Step>> methods=new HashMap<>();
+    private final Set<UUID> teachers=new LinkedHashSet<>();
+    private final Map<String,Integer> stock=new HashMap<>();
+    private final Map<ObservedLine.Form,List<String>> stockedForms=new HashMap<>();
+    private final Set<String> blocked=new LinkedHashSet<>();
+    private int lookups=128,branches=384,compared;
+    private boolean limited;
 
     private LessonPlan(ServerLevel level,Band band,HandEntity hand) {
         this.level=level;
         this.band=band;
-        this.hand=hand;
-        sites=WitnessGT.machines(band);
+        courses=ObservedLine.verified(level,hand,band);
+        for (var course:courses) teachers.add(course.getUUID("Teacher"));
+        if (courses.isEmpty()) return;
+        for (var key:WitnessGT.machines(band)) {
+            var mill=WitnessGT.machine(level,band,key);
+            if (mill==null) continue;
+            if (WitnessGT.idle(level,band,key,mill)) sites.add(key);
+            else if (WitnessGT.ready(level,band,key,mill) && blocked.size()<4)
+                blocked.add(key+" 输出占用，请核对归属后取净");
+        }
     }
 
-    private Step choose(String output) {
+    // One set of verified examples per survey. Compare all teachers
+    // separately, so a stronger unrelated lesson cannot hide a usable parent.
+    private List<Step> choices(String output) {
         if (methods.containsKey(output)) return methods.get(output);
-        Step best=null;
-        for (var key:sites) {
-            var machine=WitnessGT.machine(level,band,key);
-            if (machine==null || !WitnessGT.idle(level,band,key,machine)) continue;
-            for (var recipe:WitnessGT.producing(level,band,key,output)) {
-                if (--budget<0) return null;
-                var option=step(level,band,hand,key,recipe,output,true);
-                if (option==null || teacher!=null && !teacher.equals(option.match.teacher())) continue;
-                if (best==null || option.match.score()<best.match.score()) best=option;
+        var options=new ArrayList<Step>();
+        methods.put(output,options);
+        for (var key:sites) for (var recipe:WitnessGT.producing(level,band,key,output)) {
+            for (var teacher:teachers) {
+                if (--lookups<0) {limited=true;return options;}
+                var match=ObservedLine.find(level,band,courses,key,recipe,true,teacher);
+                var option=step(level,band,match,key,recipe,output);
+                if (option!=null) alternatives(option,options);
+                if (limited) return options;
             }
         }
-        methods.put(output,best);
-        return best;
+        options.sort(Comparator.comparingDouble(this::score));
+        // Equivalent conversions consume exactly the same stock. Keep the
+        // strongest available machine for each, before multiplying siblings.
+        record Conversion(UUID teacher,Map<String,Integer> inputs,int units) {}
+        var seen=new HashSet<Conversion>();
+        options.removeIf(option->!seen.add(new Conversion(option.match.teacher(),option.inputs,option.units)));
+        return options;
     }
 
-    // Reserve actual intermediates before expanding a shortfall, round each
-    // conversion up independently and reuse its surplus across sibling branches.
-    private boolean expand(String item,int amount,Set<String> path) {
-        if (path.contains(item) || path.size()>=12) return false;
-        if (!path.isEmpty()) {
-            int take=Math.min(stock.getOrDefault(item,0),amount);
-            if (take>0) {
-                stock.merge(item,-take,Integer::sum);
-                used.merge(item,take,Integer::sum);
-                amount-=take;
+    private static ObservedLine.Form form(String item) {
+        return WitnessGT.form(new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(item))),1);
+    }
+
+    // GT may list another mod's nugget first. A shared material and form
+    // only nominate a substitute. The installed recipe must accept that
+    // exact allocation (including all other inputs) and the inlet must fit.
+    private void alternatives(Step original,List<Step> options) {
+        var substitutions=new ArrayList<Map<String,Integer>>();
+        substitutions.add(original.inputs);
+        for (var part:original.inputs.entrySet()) {
+            var type=form(part.getKey());
+            if (type==null) continue;
+            int size=substitutions.size();
+            for (var id:stockedForms.getOrDefault(type,List.of())) {
+                if (original.inputs.containsKey(id)) continue;
+                for (int i=0;i<size;i++) {
+                    if (--lookups<0) {limited=true;return;}
+                    var inputs=new TreeMap<>(substitutions.get(i));
+                    if (inputs.containsKey(id)) continue;
+                    inputs.put(id,inputs.remove(part.getKey()));
+                    if (WitnessGT.matches(level,band,original.key,original.recipe,inputs,original.product,original.units))
+                        substitutions.add(inputs);
+                }
             }
-            if (amount==0) return true;
         }
-        var option=choose(item);
-        if (budget<0) return false;
-        if (option==null) {
-            if (path.isEmpty()) return false;
-            missing.merge(item,amount,Integer::sum);
-            return true;
+        for (var inputs:substitutions) {
+            if (!WitnessGT.accepts(level,band,original.key,inputs)) continue;
+            options.add(new Step(original.match,original.key,original.recipe,inputs,original.product,original.units));
         }
-        teacher=option.match.teacher();
-        courses.add(option.match.course());
-        int runs=(amount-1)/option.units+1;
-        if (runs>4096-total) return false;
-        total+=runs;
-        path.add(item);
-        for (var ingredient:option.inputs.entrySet()) {
-            long count=(long)ingredient.getValue()*runs;
-            if (count>1_000_000 || !expand(ingredient.getKey(),(int)count,path)) return false;
+    }
+
+    private double score(Step step) {
+        return step.match.score()*NpcRehearsal.confidence(step.match.course(),step.key+"/"+step.recipe,level.getGameTime());
+    }
+
+    private interface Task {}
+    private record Need(String id,int amount,List<String> path) implements Task {}
+    private record Batch(Step step,int runs,int extra) implements Task {
+        String describe() {
+            var actions=step.match.course().getCompound("Preparation").getCompound(step.match.source());
+            return (step.analogy()?"类推 ":"")+(step.match.source().equals(step.key)?"":"换机 ")
+                    +step.key+" "+runs+" 批 "+step.product+" ×"+(runs*step.units)+(extra>0?"，余 "+extra:"")
+                    +(actions.getBoolean("Cleared")?"，输出已空，跳过清理":"")
+                    +(actions.getBoolean("Circuit")?"，电路已符，跳过调机":"");
         }
-        path.remove(item);
-        int extra=runs*option.units-amount;
-        if (extra>0) stock.merge(item,extra,Integer::sum);
-        actions.add((option.analogy()?"类推 ":"")+(option.match.source().equals(option.key)?"":"换机 ")
-                +option.key+" "+runs+" 批 "+item+" ×"+(runs*option.units)+(extra>0?"，余 "+extra:""));
-        return true;
+    }
+
+    private static final class Route {
+        final Deque<Task> pending=new ArrayDeque<>();
+        final List<Batch> batches=new ArrayList<>();
+        final Map<String,Integer> used=new TreeMap<>(),surplus=new HashMap<>(),missing=new TreeMap<>();
+        UUID teacher;
+        int total,unfilled;
+        double score;
+
+        Route(String item,int n) {pending.push(new Need(item,n,List.of()));}
+        Route(Route from) {
+            pending.addAll(from.pending);
+            batches.addAll(from.batches);
+            used.putAll(from.used);
+            surplus.putAll(from.surplus);
+            missing.putAll(from.missing);
+            teacher=from.teacher;
+            total=from.total;
+            score=from.score;
+            unfilled=from.unfilled;
+        }
+
+        int reserve(String item,int quantity,int inventory) {
+            int extra=Math.min(quantity,surplus.getOrDefault(item,0));
+            if (extra>0) surplus.merge(item,-extra,Integer::sum);
+            int take=Math.min(quantity-extra,inventory-used.getOrDefault(item,0));
+            if (take>0) used.merge(item,take,Integer::sum);
+            return quantity-extra-take;
+        }
+
+        boolean betterThan(Route prior) {
+            if (prior==null || unfilled!=prior.unfilled) return prior==null || unfilled<prior.unfilled;
+            return total!=prior.total?total<prior.total:score<prior.score;
+        }
+
+        String explain() {
+            var sources=Collections.newSetFromMap(new IdentityHashMap<CompoundTag,Boolean>());
+            var saved=new TreeMap<String,Integer>();
+            var steps=new StringJoiner(" → ");
+            for (var batch:batches) {
+                var course=batch.step.match.course();
+                steps.add(batch.describe());
+                if (sources.add(course)) for (var raw:course.getList("Operations",10)) {
+                    String made=((CompoundTag)raw).getString("Made");
+                    if (used.containsKey(made)) saved.put(made,used.get(made));
+                }
+            }
+            return "依据 "+sources.size()+" 次示范，合计 "+total+" 批。"
+                    +(used.isEmpty()?"":"可用 "+used+"。")
+                    +(saved.isEmpty()?"":"已有中间件，跳过对应加工 "+saved+"。")
+                    +(missing.isEmpty()?"":"待补或另行加工 "+missing+"。")+steps;
+        }
+    }
+
+    // Branch on each conversion, including the siblings still waiting after it.
+    // A completed batch credits only its surplus. A route that spends a scarce
+    // ingredient a second time loses to one that can finish the whole order.
+    private Route search(String item,int quantity,int limit) {
+        for (String id:new TreeSet<>(stock.keySet())) if (stock.get(id)>0) {
+            var type=form(id);
+            if (type!=null) stockedForms.computeIfAbsent(type,ignored->new ArrayList<>()).add(id);
+        }
+        Route best=null;
+        var stack=new ArrayDeque<Route>();
+        stack.push(new Route(item,quantity));
+        while (!stack.isEmpty() && !limited) {
+            var route=stack.pop();
+            while (!route.pending.isEmpty()) {
+                var task=route.pending.pop();
+                if (task instanceof Batch done) {
+                    if (done.extra>0) route.surplus.merge(done.step.product,done.extra,Integer::sum);
+                    route.batches.add(done);
+                    continue;
+                }
+                var need=(Need)task;
+                boolean root=need.path.isEmpty();
+                if (need.path.contains(need.id)) {route=null;break;}
+                int amount=root?need.amount:route.reserve(need.id,need.amount,stock.getOrDefault(need.id,0));
+                if (amount==0) continue;
+                if (need.path.size()>=12) {route=null;break;}
+                var options=choices(need.id);
+                var path=new ArrayList<>(need.path);
+                path.add(need.id);
+                boolean hasMethod=false;
+                for (int i=options.size()-1;i>=0;i--) {
+                    var step=options.get(i);
+                    if (route.teacher!=null && !route.teacher.equals(step.match.teacher())) continue;
+                    hasMethod=true;
+                    int runs=(amount-1)/step.units+1;
+                    if (runs>limit-route.total || step.inputs.values().stream().anyMatch(n->(long)n*runs>1_000_000)) continue;
+                    if (--branches<0) {limited=true;break;}
+                    var next=new Route(route);
+                    next.teacher=step.match.teacher();
+                    next.total+=runs;
+                    next.score+=score(step)*runs;
+                    next.pending.push(new Batch(step,runs,runs*step.units-amount));
+                    for (var input:step.inputs.entrySet()) next.pending.push(new Need(input.getKey(),input.getValue()*runs,path));
+                    stack.push(next);
+                }
+                if (hasMethod || root) {route=null;break;}
+                route.unfilled+=amount;
+                route.missing.merge(need.id,amount,Integer::sum);
+            }
+            if (route!=null) {
+                compared++;
+                if (route.betterThan(best)) best=route;
+            }
+        }
+        return limited?null:best;
+    }
+
+    // Advice never contains physical stacks or a ticket. The two executors
+    // still check actual ports, reservations, capacity and costs on each cycle.
+    record Advice(Set<String> methods,int runs) {
+        static final Advice NONE=new Advice(Set.of(),0);
+        double bonus(String key,String recipe) {return runs>0 && methods.contains(key+"/"+recipe)?-6:0;}
+        String reason(String key,String recipe) {return bonus(key,recipe)<0?"（示范可接续，共 "+runs+" 批）":"";}
+    }
+
+    static Advice advise(ServerLevel l,Band b,HandEntity h,ItemStack goal,int need,int remaining,List<FactoryTrace.Stock> survey) {
+        if (!h.getPersistentData().contains(ObservedLine.KEY) || need<1 || need>4096 || remaining<1
+                || !WitnessGT.plain(goal) || !h.isAlive() || h.level()!=l || survey.size()>128) return Advice.NONE;
+        var plan=new LessonPlan(l,b,h);
+        if (plan.sites.isEmpty()) return Advice.NONE;
+        for (var entry:survey) if (entry.free()>0 && WitnessGT.plain(entry.sample()))
+            plan.stock.merge(BuiltInRegistries.ITEM.getKey(entry.sample().getItem()).toString(),Math.min(1_000_000,entry.free()),Integer::sum);
+        var result=plan.search(BuiltInRegistries.ITEM.getKey(goal.getItem()).toString(),need,Math.min(4096,remaining));
+        if (result==null || result.unfilled>0) return Advice.NONE;
+        var methods=new HashSet<String>();
+        for (var batch:result.batches) methods.add(batch.step.key+"/"+batch.step.recipe);
+        return new Advice(Set.copyOf(methods),result.total);
     }
 
     static String preview(ServerPlayer p,Band b,HandEntity h,String[] args) {
@@ -184,10 +344,11 @@ final class LessonPlan {
         }
         plan.stock.replaceAll((id,n)->Math.max(0,n-WitnessGT.reserve(l,b,new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id))))));
         var goal=BuiltInRegistries.ITEM.getKey(p.getMainHandItem().getItem()).toString();
-        if (!plan.expand(goal,quantity,new HashSet<>())) return "无法推演，请核对实操记录、配方、机器授权、电路、空闲状态和电量，或减少数量";
-        return "推演 "+goal+" ×"+quantity+"，依据 "+plan.courses.size()+" 次示范，合计 "+plan.total+" 批。"
-                +(plan.used.isEmpty()?"":"可用 "+plan.used+"。")
-                +(plan.missing.isEmpty()?"":"待补或另行加工 "+plan.missing+"。")
-                +String.join(" → ",plan.actions)+"。每批等实际出料再接下一步，本次不派工";
+        var route=plan.search(goal,quantity,4096);
+        if (plan.limited) return "本轮推演已达搜索上限，请减少备选机台或提供中间件";
+        if (route==null) return "无法推演，请核对实操记录、配方、机器授权、电路、空闲状态和电量，或减少数量。"+String.join("，",plan.blocked);
+        return "推演 "+goal+" ×"+quantity+"，"+route.explain()
+                +(plan.compared>1?"。比较 "+plan.compared+" 条路线，先补足缺口，再减少批次":"")
+                +"。每批等实际出料再接下一步，本次不派工";
     }
 }

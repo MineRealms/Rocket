@@ -21,6 +21,7 @@ final class FactoryScenario {
     private boolean outside;
     private final Map<String,Long> operations=new LinkedHashMap<>();
     private long travel,delay,detours;
+    private double exposure;
     private boolean unknownLeg;
 
     FactoryScenario(FactoryOutlook.Quote quote,long at,long stored,int duration,int[] stock,int[] free) {
@@ -135,6 +136,32 @@ final class FactoryScenario {
         return n;
     }
 
+    double exposure(FactorySourcing supplies) {
+        exposure=supplies.risk(use);
+        return exposure;
+    }
+
+    String materials(FactorySourcing supplies) {
+        String parts=supplies.materials(use);
+        return (parts.isEmpty()?"":"，取料 "+parts)+(exposure>0?"，危险物品及受阻风险成本 "+Math.round(exposure):"");
+    }
+
+    int[] alternative(FactorySourcing supplies,int[] available) {
+        return outside?null:supplies.alternative(use,available);
+    }
+
+    // Both proposals already passed the live recipe, machine, port and
+    // power gates. Prefer a complete projected bill within the remaining
+    // cycle allowance. An unmodelled external offer keeps its usual price.
+    static boolean prefer(FactoryScenario a,double cost,FactoryScenario b,double previous,int[] available,int left) {
+        if (a!=null && b!=null && !a.outside && !b.outside) {
+            boolean complete=a.runs<=left && a.missing(available)==0;
+            boolean prior=b.runs<=left && b.missing(available)==0;
+            if (complete!=prior) return complete;
+        }
+        return cost<previous;
+    }
+
     // Only a preference: future supply, actual GT yields and overclocking
     // can change the outcome. Replan after the first real cycle.
     double penalty(int[] stock,int left) {
@@ -162,6 +189,7 @@ final class FactoryScenario {
     static String difference(FactoryScenario selected,FactoryScenario other,int[] stock) {
         if (selected==null || other==null) return "";
         var changes=new StringJoiner("，");
+        detail(changes,"风险成本",Math.round(selected.exposure),Math.round(other.exposure),"");
         detail(changes,"加工",selected.ticks,other.ticks,"刻");
         detail(changes,"耗电",selected.energy,other.energy," EU");
         detail(changes,"搬运",selected.travel,other.travel," 格");

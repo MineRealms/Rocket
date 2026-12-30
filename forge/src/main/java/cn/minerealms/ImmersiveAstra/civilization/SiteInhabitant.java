@@ -82,8 +82,10 @@ public final class SiteInhabitant extends PathfinderMob implements ResidentBehav
 
     @Override protected void customServerAiStep() {
         super.customServerAiStep();
-        if (isResident() && (tickCount == 1 || (tickCount + getId()) % 40 == 0)) resolveWorkstation();
-        if (tickCount % 100 != 0 || getType() != Civilization.MENDER.get() || getTarget() != null || resident.busy()) return;
+        if (isResident() && (tickCount + getId()) % 40 == 0
+                && (workstation!=null || level().getGameTime()>=nextStationSearch
+                && cn.minerealms.ImmersiveAstra.storage.NpcLifeMap.survey(this))) resolveWorkstation();
+        if ((tickCount+getId()) % 100 != 0 || getType() != Civilization.MENDER.get() || getTarget() != null || resident.busy()) return;
         if (!hasRestriction()) restrictTo(blockPosition(), 10);
         BlockPos origin = blockPosition();
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-5,-1,-5), origin.offset(5,1,5))) {
