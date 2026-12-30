@@ -97,6 +97,11 @@ public final class NpcErrand {
         // site, with no current evidence against the alternate.
         if (!misses.isEmpty() && score<=0 && m.getPersistentData().contains(RECOVERIES))
             score-=recall(m,need,at,misses,now);
+        if (score<=0 && row.contains("Advice")) {
+            var tip=row.getCompound("Advice");
+            if (tip.getLong("Use")==at.asLong() && tip.getLong("Until")>now && matching(row,tip,now))
+                score-=tip.getDouble("Weight");
+        }
         return score;
     }
 
@@ -159,6 +164,112 @@ public final class NpcErrand {
         data.put(RECOVERIES,list);
     }
 
+    // A colleague can propose a workaround only between stops the listener
+    // already used. Neither inventories nor leases travel with the suggestion.
+    private static final String FAMILIAR="AstraServedStops";
+
+    private static boolean familiar(Mob m,String need,long pos,long now) {
+        for (var raw:m.getPersistentData().getList(FAMILIAR,10)) {
+            var r=(CompoundTag)raw;
+            long age=now-r.getLong("When");
+            if (age>=0 && age<MEMORY && r.getLong("At")==pos && need.equals(r.getString("Need"))
+                    && m.level().dimension().location().toString().equals(r.getString("World"))) return true;
+        }
+        return false;
+    }
+
+    private static void served(Mob m,String need,BlockPos pos) {
+        var data=m.getPersistentData();
+        long now=m.level().getGameTime();
+        var stops=data.getList(FAMILIAR,10);
+        String world=m.level().dimension().location().toString();
+        for (int i=stops.size()-1;i>=0;i--) {
+            var old=stops.getCompound(i);
+            if (old.getLong("At")!=pos.asLong() || !world.equals(old.getString("World"))
+                    || !need.equals(old.getString("Need"))) continue;
+            if (now>=old.getLong("When") && now-old.getLong("When")<1200) return;
+            stops.remove(i);
+        }
+        while (stops.size()>=10) stops.remove(0);
+        var r=new CompoundTag();
+        r.putString("World",world);
+        r.putString("Need",need);
+        r.putLong("When",now);
+        r.putLong("At",pos.asLong());
+        stops.add(r);
+        data.put(FAMILIAR,stops);
+    }
+
+    private static boolean matching(CompoundTag job,CompoundTag rule,long now) {
+        boolean match=false;
+        for (var raw:job.getList("Failed",10)) {
+            var f=(CompoundTag)raw;
+            if (f.getLong("Retry")<=now) continue;
+            if (f.getLong("At")==rule.getLong("Use")) return false;
+            if (f.getLong("At")==rule.getLong("Blocked") && rule.getBoolean("Path")==f.getBoolean("Path")) match=true;
+        }
+        return match;
+    }
+
+    static String question(Mob actor) {
+        long now=actor.level().getGameTime();
+        for (String need:List.of(CARE,FETCH,STORE)) {
+            var row=active(actor,need);
+            if (row!=null) for (var raw:row.getList("Failed",10))
+                if (((CompoundTag)raw).getLong("Retry")>now) return need;
+        }
+        return null;
+    }
+
+    static boolean discuss(Mob pupil,Mob mentor,long now) {
+        if (!pupil.getPersistentData().contains(FAMILIAR) || !mentor.getPersistentData().contains(RECOVERIES)
+                || !pupil.getPersistentData().contains(KEY)) return false;
+        for (String need:List.of(CARE,FETCH,STORE)) {
+            var job=active(pupil,need);
+            if (job==null || !job.contains("Failed")) continue;
+            var current=job.getCompound("Advice");
+            if (current.getLong("Until")>now && matching(job,current,now)) continue;
+            var lessons=mentor.getPersistentData().getList(RECOVERIES,10);
+            for (int i=lessons.size()-1;i>=0;i--) {
+                var rule=lessons.getCompound(i);
+                long age=now-rule.getLong("At");
+                if (age<0 || age>2400 || !need.equals(rule.getString("Need"))
+                        || !job.getString("World").equals(rule.getString("World")) || !matching(job,rule,now)) continue;
+                if (job.hasUUID("TriedGuide") && mentor.getUUID().equals(job.getUUID("TriedGuide"))
+                        && job.getLong("Checked")>=rule.getLong("At")) continue;
+                if (!familiar(pupil,need,rule.getLong("Use"),now)
+                        || !familiar(mentor,need,rule.getLong("Use"),now)) continue;
+                int quality=NpcLifeMap.advisor(pupil,mentor.getUUID(),need);
+                if (quality<0 && rule.getInt("Trials")<2) continue;
+                if (!pupil.hasLineOfSight(mentor) || !mentor.hasLineOfSight(pupil)) return false;
+                var tip=new CompoundTag();
+                tip.putLong("Blocked",rule.getLong("Blocked"));
+                tip.putLong("Use",rule.getLong("Use"));
+                tip.putBoolean("Path",rule.getBoolean("Path"));
+                tip.putUUID("Who",mentor.getUUID());
+                tip.putLong("Until",now+200);
+                tip.putDouble("Weight",NpcLifeMap.weight(pupil,quality)*(1.15+.18*quality+.12*Math.min(3,rule.getInt("Trials"))));
+                job.put("Advice",tip);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void review(Mob actor,CompoundTag r,BlockPos at,String need,boolean ok) {
+        if (!r.contains("Advice")) return;
+        var tip=r.getCompound("Advice");
+        long now=actor.level().getGameTime();
+        if (tip.getLong("Use")!=at.asLong() || !tip.contains("Tried") || !tip.hasUUID("Who")) return;
+        r.remove("Advice");
+        if (tip.getLong("Until")<=now || tip.getLong("Tried")>now
+                || !matching(r,tip,tip.getLong("Tried"))) return;
+        var id=tip.getUUID("Who");
+        r.putUUID("TriedGuide",id);
+        r.putLong("Checked",now);
+        NpcLifeMap.report(actor,id,need,ok,now);
+    }
+
     public static void depart(Mob actor,BlockPos pos,String need) {
         record(actor,pos,need,true);
         NpcPassage.begin(actor,pos);
@@ -196,6 +307,11 @@ public final class NpcErrand {
             }
             if (lanes.size()>=MAX_LEASES) return;
         }
+        if (r.contains("Advice")) {
+            var tip=r.getCompound("Advice");
+            if (tip.getLong("Use")==pos.asLong() && tip.getLong("Until")>now && matching(r,tip,now))
+                tip.putLong("Tried",now);
+        }
         lanes.remove(pos.asLong());
         lanes.put(pos.asLong(),new Claim(new WeakReference<>(actor),priority,now+150));
     }
@@ -211,6 +327,7 @@ public final class NpcErrand {
         }
         if (r==null) return;
         long now=m.level().getGameTime();
+        review(m,r,pos,need,false);
         var failed=r.getList("Failed",10);
         int misses=0;
         for (int i=failed.size()-1;i>=0;i--) {
@@ -249,7 +366,12 @@ public final class NpcErrand {
         release(m,at);
         var r=active(m,need);
         if (r==null) return;
-        consolidate(m,need,at,r);
+        if (r.getLong("At")==at.asLong() && m.level().hasChunkAt(at)
+                && m.distanceToSqr(at.getCenter())<=16) {
+            served(m,need,at);
+            review(m,r,at,need,true);
+            consolidate(m,need,at,r);
+        }
         release(m,BlockPos.of(r.getLong("At")));
         var book=m.getPersistentData().getCompound(KEY);
         book.remove(need);
@@ -279,6 +401,12 @@ public final class NpcErrand {
                         break;
                     }
                 }
+            }
+            if (r.contains("Advice")) {
+                var tip=r.getCompound("Advice");
+                long time=actor.level().getGameTime();
+                if (tip.getLong("Until")>time && matching(r,tip,time))
+                    why+="，同伴建议复查 "+BlockPos.of(tip.getLong("Use")).toShortString();
             }
             return "\n上次未完成的打算　"+intent+"　"+dest.toShortString()+why;
         }

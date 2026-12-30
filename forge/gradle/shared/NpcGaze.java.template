@@ -94,12 +94,36 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                     inspect=.83f*pulse(t,0,4,8+lag,15+lag);
                     soften=.33f*pulse(t,11+lag,17+lag,20,27);
                 }
-            } else if (p.workingThrough() && !p.doubtful()) {
+            } else if (p.workingThrough() && p.doubtful()) {
+                // A tight corner and uneven lower lids betray frustration
+                // before the arm recoils. Help softens it without certifying
+                // a success. The last fixation is a check, never a smile.
+                float guard=p.cautious()?1:p.decisive()?.35f:.68f;
+                if (p.acceptingSupport()) {
+                    retreat=.52f*guard*attempt.hold();
+                    soften=.72f*attempt.check();
+                } else {
+                    inspect=.47f*attempt.look()+.73f*attempt.check();
+                    retreat=guard*attempt.hold()*(p.regrouping()?1:.64f);
+                }
+            } else if (p.workingThrough()) {
                 // Inspect the same result that stopped the hand. The exhale
                 // releases the fixation before the first hint of a smile.
                 surprise=(p.practiced()?.53f:1)*pulse(phase,0,3,5,10);
-                inspect=pulse(phase,4,8,12,19)*(1-attempt.release());
+                inspect=Math.max(attempt.verify(),pulse(phase,4,8,12,19)*(1-attempt.release()));
                 soften=attempt.check()*(1-.61f*attempt.release());
+            } else if (p.grieving() && p.grateful()) {
+                // Gratitude reaches one cheek while the opposite corner
+                // still trembles. Neither contribution replaces the loss.
+                float lag=p.style()==0?4:p.style()==2?-2:0;
+                retreat=.77f*pulse(phase,1,6,12,26);
+                soften=.72f*pulse(phase-lag,13,23,31,49);
+            } else if (p.mood().equals("HELP")) {
+                inspect=.85f*pulse(phase,0,4,9,16);
+                soften=.57f*pulse(phase,13,19,27,39);
+            } else if (p.mood().equals("AMENDS")) {
+                retreat=.83f*pulse(phase,0,5,12,21);
+                soften=.63f*pulse(phase,20,28,31,44);
             } else if (p.mood().equals("LEARNED")) {
                 surprise=pulse(phase,9,12,16,22);
                 inspect=pulse(phase,17,22,26,33);
@@ -433,11 +457,15 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 // newly tracking viewer sees a check, never a borrowed target.
                 var fixed=p.previousGaze();
                 boolean witnessed=fixed!=null && p.priorMood().equals("DOUBT")
-                        && (p.prior()&(ResidentPose.SCAN<<15))==0;
-                x=(witnessed?fixed.x:side*.43f)*look;
-                y=(witnessed?fixed.y:.77f)*look-.44f*check;
-                follow=(witnessed?fixed.follow:side*.23f)*look;
+                        && (p.prior()&((ResidentPose.SCAN|ResidentPose.TALK)<<15 | 15<<11))==0;
+                float initial=witnessed?fixed.x:side*.43f;
+                float other=Math.abs(initial)>.12f?-Math.signum(initial):-side;
+                x=Mth.lerp(attempt.verify(),initial*look,.54f*other);
+                y=Mth.lerp(attempt.verify(),(witnessed?fixed.y:.77f)*look,.56f)-.44f*check;
+                follow=Mth.lerp(attempt.follow(),(witnessed?fixed.follow:side*.23f)*look,.38f*other);
                 if (witnessed) depth=Math.max(depth,fixed.convergence*look);
+                depth=Math.max(depth,.65f*attempt.verify());
+                arch+=.32f*other*attempt.verify();
                 brow+=.52f*check;
                 lift=.45f*check-.16f*hold;
                 curl=side*(.33f*check-.17f*hold);
@@ -627,6 +655,14 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 x=Mth.lerp(.76f*soften,x,0)+side*(.41f*check+.49f*back);
                 y=Mth.lerp(.61f*soften,y,-.18f)+.37f*back;
                 follow+=side*(.24f*back+.13f*check);
+            } else if (p.grieving() && p.grateful() || p.mood().equals("AMENDS")) {
+                x=Mth.lerp(soften,x,0)+side*.49f*back;
+                y+=.41f*back-.63f*soften;
+                follow+=side*.33f*back*ease(phase,4,11);
+                arch+=side*(.37f*back-.19f*soften);
+                curl+=side*.38f*soften;
+                first=Math.max(first,.68f*back);
+                second=Math.max(second,.43f*back);
             }
             depth=Math.max(depth,.57f*check);
             brow+=.64f*surprise-.41f*check-.35f*back;

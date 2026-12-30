@@ -23,7 +23,12 @@ import net.minecraftforge.network.simple.SimpleChannel;
  */
 public record ResidentPose(String mood, float intensity, int age, int style,
                            String gesture, int gestureAge, boolean speaking,
-                           int cues, int prior, int transitionAge, int priorAge, NpcGaze previousGaze) {
+                           int cues, int prior, int transitionAge, int priorAge, NpcGaze previousGaze,
+                           Sightline sightline) {
+    public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
+                        int cues,int prior,int transitionAge,int priorAge,NpcGaze previousGaze) {
+        this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,priorAge,previousGaze,null);
+    }
     public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
                         int cues,int prior,int transitionAge,int priorAge) {
         this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,priorAge,null);
@@ -43,6 +48,9 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     // The upper bits hold a bearing during conversation or a gesture epoch
     // during a solo gesture. Only a silent, empty slot may carry work effort.
     static final int WORK=1<<10, STEADY=1<<11, PERSIST=1<<12, ACKNOWLEDGE=1<<13;
+    // The last two work-only bits describe a visible double take or a
+    // decisive follow-through. Never expose an aptitude, task or score.
+    private static final int CAUTIOUS=1<<14, DECISIVE=1<<15;
     static final int TURN_TICKS=31;
     public boolean grieving() { return (cues & GRIEF)!=0; }
     public boolean grateful() { return (cues & WARMTH)!=0; }
@@ -64,6 +72,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 && gesture.equals("NONE") && (doubtful() || mood.equals("PRIDE"));
     }
     public boolean practiced() { return workingThrough() && (cues & STEADY)!=0; }
+    public boolean cautious() { return (cues&CAUTIOUS)!=0 && workingThrough(); }
+    public boolean decisive() { return (cues&DECISIVE)!=0 && workingThrough(); }
     public boolean regrouping() { return doubtful() && (cues & PERSIST)!=0 && workingThrough(); }
     public boolean acceptingSupport() { return (cues & ACKNOWLEDGE)!=0 && regrouping(); }
     boolean wasRegrouping() { return (effort(prior)&PERSIST)!=0; }
@@ -88,6 +98,20 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         if (!hasBearing()) return 0;
         int sector=(cues>>>10)-1;
         return (sector<16?sector:sector-32)*11.25f;
+    }
+    // A walking speaker crosses 11.25 degree sectors. Preserve where the
+    // observer actually saw the eyes and head, including a second reversal
+    // mid-turn. Only the local client has this transient sample.
+    public record Sightline(int tick,float eyes,float head) {
+        public float aim(float target,float time,boolean pupil) {
+            float start=pupil?eyes:head;
+            float progress=NpcNuance.ease(time-tick,0,pupil?2:6);
+            return net.minecraft.util.Mth.wrapDegrees(start+
+                    net.minecraft.util.Mth.wrapDegrees(target-start)*progress);
+        }
+    }
+    public float partnerYaw(float time,boolean pupil) {
+        return sightline==null || !hasBearing()?partnerYaw():sightline.aim(partnerYaw(),time,pupil);
     }
     /** A yawn is a local performance, never a repeating gesture packet. */
     public int yawnAge(int seed) {
@@ -116,7 +140,11 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     // Look up just the current event and its own practice row. Neither the
     // task, the number of attempts nor the site goes to observers.
     record Work(String mood,long at,int effort) {
-        int social() { return mood.equals("DOUBT") ? TENSE | (effort&WARMTH) : WARMTH; }
+        int social() {
+            // An unrelated visitor does not inherit the advisor's reception.
+            if ((effort&WORK)==0) return 0;
+            return mood.equals("DOUBT") ? TENSE | (effort&WARMTH) : WARMTH;
+        }
     }
 
     // Only the server samples these clocks. A blocked job can report the
@@ -133,7 +161,22 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         if (!data.contains("ImportantAt") || at<0 || at>now) return null;
         String event=data.getString("Important");
         boolean success=event.equals("克服困难");
-        if (!success && !event.equals("受阻")) return null;
+        if (!success && !event.equals("受阻")) {
+            // React only to an outcome already verified by the errand. A
+            // conversation, a reminder or a freshly loaded save is not proof.
+            if (at<=interrupted || now-at>=60) return null;
+            String response=switch(event) {
+                case "消息过时" -> "DELAY";
+                case "重新信任" -> "AMENDS";
+                case "默契搭档" -> "FRIEND";
+                default -> null;
+            };
+            if (response==null) return null;
+            var entry=data.getCompound("Chapters").getCompound(event);
+            if (!entry.hasUUID("Who") || !entry.contains("At") || entry.getLong("At")!=at
+                    || !entry.getString("Level").equals(mob.level().dimension().location().toString())) return null;
+            return new Work(response,at,response.equals("DELAY")?TENSE:WARMTH);
+        }
         var chapters=data.getCompound("Chapters");
         // A recovery remains the biography headline for a while. The next
         // obstruction is less important, but still visible as it happens.
@@ -157,7 +200,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         String level=row.getString("Level");
         if (!level.equals(practice.getString("World")) || !level.equals(mob.level().dimension().location().toString())) return null;
         boolean steady=practice.getInt("Turns")>(success?1:0) || practice.getInt("Proved")>=(success?3:2);
-        int cues=WORK | (steady ? STEADY : 0);
+        int courage=NpcLifeMap.courage(mob);
+        int cues=WORK | (steady ? STEADY : 0) | (courage<45 ? CAUTIOUS : courage>=60 ? DECISIVE : 0);
         if (success) return new Work("PRIDE",at,cues);
         if (!practice.contains("StuckAt") || practice.getLong("StuckAt")!=at || practice.getInt("Missed")<=0) return null;
         if (practice.getInt("Missed")>=2 && result>at) {
@@ -193,7 +237,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
 
     private static int effort(int bits) {
-        return (bits & ((TALK|ANSWER)<<15 | 15<<11))==0 ? (bits>>>15)&(WORK|STEADY|PERSIST|ACKNOWLEDGE) : 0;
+        return (bits & ((TALK|ANSWER|WORK)<<15 | 15<<11))==(WORK<<15)
+                ? (bits>>>15)&(WORK|STEADY|PERSIST|ACKNOWLEDGE|CAUTIOUS|DECISIVE) : 0;
     }
     static int decodedCues(int bits) { return (bits>>>15)&1023 | effort(bits); }
     private static SimpleChannel channel;
@@ -248,6 +293,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         final WeakReference<LivingEntity> owner;
         final int tick,prior,changed,priorAge;
         final NpcGaze previousGaze;
+        final Sightline sightline;
         int sampled=-1, lastNear=-1;
         ResidentPose pose;
 
@@ -256,6 +302,15 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             owner=old==null?new WeakReference<>(actor):old.owner;
             tick=actor.tickCount;
             if (old!=null) lastNear=old.lastNear;
+            if (old!=null && lastNear>=0 && lastNear>=tick-4 && (old.value.bits&value.bits&(TALK<<15))!=0
+                    && (old.value.bits>>>25)!=0 && (value.bits>>>25)!=0 && value.motion>=old.value.motion) {
+                if ((old.value.bits>>>25)==(value.bits>>>25)) sightline=old.sightline;
+                else {
+                    var before=old.sample(tick);
+                    sightline=before.hasBearing()?new Sightline(tick,before.partnerYaw(tick,true),
+                            before.partnerYaw(tick,false)):null;
+                }
+            } else sightline=null;
             // The existing wire flags also tell us when a line was interrupted.
             // Ignore the facing sector and gesture epoch when blending.
             boolean changed=old!=null && (effort(old.value.bits)!=effort(value.bits)
@@ -284,7 +339,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 sampled=now;
                 int transition=Math.max(0,now-changed);
                 pose=unpack(value.bits,value.elapsed+dt,value.motion+dt,prior,transition,priorAge,
-                        transition<36?previousGaze:null);
+                        transition<36?previousGaze:null,sightline!=null && now-sightline.tick<6?sightline:null);
             }
             return pose;
         }
@@ -325,10 +380,11 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
 
     static ResidentPose unpack(int bits,int age,int motion) {
-        return unpack(bits,age,motion,bits,32,age,null);
+        return unpack(bits,age,motion,bits,32,age,null,null);
     }
 
-    private static ResidentPose unpack(int bits,int age,int motion,int prior,int transition,int priorAge,NpcGaze previousGaze) {
+    private static ResidentPose unpack(int bits,int age,int motion,int prior,int transition,int priorAge,NpcGaze previousGaze,
+                                       Sightline sightline) {
         int cues=decodedCues(bits);
         String gesture=GESTURES[(bits>>>11)&7];
         boolean spoken=(bits&(1<<14))!=0;
@@ -354,7 +410,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         }
         if (!paired) cues&=~ANSWER;
         return new ResidentPose(key(bits),((bits>>>5)&15)/15f,Math.max(age,0),Math.min(2,(bits>>>9)&3),
-                gesture,Math.min(motion,255),spoken,cues,prior,transition,priorAge,previousGaze);
+                gesture,Math.min(motion,255),spoken,cues,prior,transition,priorAge,previousGaze,sightline);
     }
 
     static NpcSocial resident(PathfinderMob actor) {

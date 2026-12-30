@@ -181,10 +181,31 @@ public final class ResidentErrand170Tests {
                         && other.countItem(Items.BREAD)==5 && secondSource.isEmpty() && barrel.isEmpty(),
                         "Could not reconstruct two sources "+id);
                 other.clearContent();
+                // Two complete deliveries use the same temporary shelf but
+                // different quantities. A third colour should skip that shelf.
+                for (var dye:java.util.List.of(Items.BLUE_WOOL,Items.RED_WOOL)) {
+                    int n=dye==Items.BLUE_WOOL?2:4;
+                    barrel.setItem(6,new ItemStack(dye,n));
+                    transferLeg(p,barrel,false,6,n);
+                    transferLeg(p,other,true,6,n);
+                    transferLeg(p,other,false,6,n);
+                    transferLeg(p,secondSource,true,6,n);
+                    t.assertTrue(NpcSupplyLesson.destination(m,at,new ItemStack(dye),actor)>0
+                            && secondSource.countItem(dye)==n && other.isEmpty(),"Relay lost origin "+id);
+                    secondSource.clearContent();
+                }
+                var green=new ItemStack(Items.GREEN_WOOL,7);
+                t.assertTrue(NpcSupplyLesson.destination(m,at,green,null)>0
+                        && NpcSupplyLesson.destination(m,dest,green,null)>0
+                        && NpcSupplyLesson.destination(m,extra,green,null)<0
+                        && NpcSupplyLesson.destination(m,extra,green,UUID.randomUUID())==0
+                        && NpcSupplyLesson.storageOrder(m,java.util.List.of(at,dest,extra),green,actor).get(0).equals(extra),
+                        "Failed to distinguish temporary shelf and destination "+id);
                 total++;
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT204_RELAY origins=2+4 inferred=7 ownerGuard=true count="+total);
         System.out.println("RESIDENT200_MERGE twoSources=true partial=false delivered=5 count="+total);
         System.out.println("RESIDENT190_MIXED balanced=true conflict=true count="+total);
         System.out.println("RESIDENT180_INTERLEAVED split=true count="+total+" witnessed=2 gapRejected=true related=true");

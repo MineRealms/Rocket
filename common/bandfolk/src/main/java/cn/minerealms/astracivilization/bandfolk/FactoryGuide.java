@@ -3,6 +3,7 @@ package cn.minerealms.astracivilization.bandfolk;
 import java.util.*;
 import java.util.function.BiFunction;
 import java.util.function.LongFunction;
+import java.util.function.Predicate;
 import net.minecraft.world.item.ItemStack;
 import static cn.minerealms.astracivilization.bandfolk.FactoryTrace.*;
 
@@ -10,9 +11,10 @@ import static cn.minerealms.astracivilization.bandfolk.FactoryTrace.*;
  * explain a missing step but never bid for work, reserve or operate a port. */
 final class FactoryGuide<K> implements Lookup {
     record Station<K>(K type,String name,long voltage,long stored,long floor,
-                      ItemStack circuit,Map<String,String> faults,LongFunction<String> supply) {
+                      ItemStack circuit,Map<String,String> faults,LongFunction<String> supply,
+                      Predicate<ItemStack> inlet) {
         Station(K type,String name,long voltage,long stored,long floor,ItemStack circuit,Map<String,String> faults) {
-            this(type,name,voltage,stored,floor,circuit,faults,null);
+            this(type,name,voltage,stored,floor,circuit,faults,null,null);
         }
     }
     private final Map<K,String> examples;
@@ -34,12 +36,11 @@ final class FactoryGuide<K> implements Lookup {
                 long floor=Math.max(rule.rate(),s.floor);
                 if (s.stored<floor) {
                     String advice="恢复供电，启动储能 "+s.stored+"/"+floor+" EU";
-                    if (s.supply!=null) advice+="，"+s.supply.apply(rule.voltage());
                     issues.put("Power",advice);
                 }
                 for (var fixed:rule.fixed()) if (s.circuit.isEmpty() || !fixed.accepts().test(s.circuit))
                     issues.put("Fixed","核对电路或固定输入 "+fixed.label());
-                found.add(new Site(s.name,rule,issues));
+                found.add(new Site(s.name,rule,issues,s.supply,s.inlet));
                 if (found.size()>=16) return found;
             }
         }

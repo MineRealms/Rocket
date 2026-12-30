@@ -125,7 +125,7 @@ public final class NpcWayfinder {
     private record Step(Site site, @Nullable Step parent, int depth, double cost, double score) {}
 
     @Nullable private static Site check(Mob mob, ServerLevel level, BlockPos p, Predicate<BlockPos> allowed) {
-        if (!level.hasChunkAt(p) || level.isOutsideBuildHeight(p) || !level.getWorldBorder().isWithinBounds(p)
+        if (level.isOutsideBuildHeight(p) || !level.hasChunkAt(p) || !level.getWorldBorder().isWithinBounds(p)
                 || !mob.isWithinRestriction(p)) return null;
         var below=p.below();
         var floor=level.getBlockState(below);
@@ -192,7 +192,7 @@ public final class NpcWayfinder {
                 .sorted(Comparator.comparingLong(p->p.asLong())).toList();
         if (options.isEmpty() || options.stream().anyMatch(g->g.distManhattan(start)<=tolerance)) return null;
         var crossings=LIMITS.computeIfAbsent(level,l->new Limit());
-        if (!crossings.take(mob,level.getGameTime())) return null;
+        if (!crossings.take(mob,level.getGameTime()) || !NpcLifeMap.searchSlot(level)) return null;
         var origin=check(mob,level,start,allowed);
         if (origin==null) return null;
         var map=mob.getPersistentData().getCompound(KEY);
@@ -201,13 +201,14 @@ public final class NpcWayfinder {
             for (long v:map.getLongArray("Visited")) if (known.size()<MAX_POINTS) known.add(v);
 
         var proven=NpcPassage.guidance(mob,options);
+        Set<Long> linked=NpcLifeMap.busy(level)?Set.of():NpcPassage.links(mob,options);
         var queue=new PriorityQueue<Step>(Comparator.comparingDouble(Step::score).thenComparingInt(Step::depth));
         var best=new HashMap<BlockPos,Double>();
         var tested=new HashMap<BlockPos,Site>();
         best.put(start,0.0);
         queue.add(new Step(origin,null,0,0,0));
         double caution=NpcLifeMap.caution(mob);
-        int budget=MAX_EXPANDED;
+        int budget=NpcLifeMap.busy(level)?MAX_EXPANDED/2:MAX_EXPANDED;
         while (!queue.isEmpty() && budget-->0) {
             var step=queue.remove();
             var p=step.site.p;
@@ -230,7 +231,8 @@ public final class NpcWayfinder {
                 if (!tested.containsKey(q)) tested.put(q,check(mob,level,q,allowed));
                 var next=tested.get(q);
                 if (next==null || !edge.test(p,q) || !crossing(level,mob,step.site,next)) continue;
-                boolean marked=proven.contains(q.asLong());
+                boolean joined=linked.contains(q.asLong());
+                boolean marked=joined || proven.contains(q.asLong());
                 boolean familiar=known.contains(q.asLong());
                 double exposure=Math.abs(next.height-step.site.height);
                 // A nervous resident prefers a familiar route; crowd delay can
@@ -240,6 +242,9 @@ public final class NpcWayfinder {
                         +exposure*(.35+(marked?0:caution*.18))+traffic;
                 if (cost>=best.getOrDefault(q,Double.POSITIVE_INFINITY)) break;
                 double guidance=estimate(q,options,tolerance);
+                // Prefer a witnessed stair over a blind same-X/Z approach.
+                // The credit only affects search order, not the actual cost.
+                if (joined) guidance=Math.max(0,guidance-2.5);
                 best.put(q,cost);
                 queue.add(new Step(next,step,step.depth+1,cost,cost+guidance));
                 break;

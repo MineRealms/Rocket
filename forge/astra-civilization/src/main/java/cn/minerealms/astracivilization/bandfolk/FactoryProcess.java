@@ -76,6 +76,10 @@ final class FactoryProcess {
                 FactoryOutlook.observe(lot,p.energy,logic.getProgress(),logic.isWorkingEnabled(),logic.isWorking(),w.now);
                 FactoryTrace.running(job,lot,lot.getUUID("Ticket"),w.now,p.energy,logic.isWorkingEnabled(),logic.isWorking(),
                         logic.getProgress(),logic.isWaiting() && logic.getWaitingReason()!=null?logic.getWaitingReason().getString():"");
+                if (job.contains("StalledLot") && p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine mill)
+                    FactoryTrace.recheckPower(job,lot,lot.getUUID("Ticket"),w.now,p.energy,
+                            ()->new FactoryPower(w.level,mill,w.band.commander,at->at.closerToCenterThan(w.hand.position(),48)
+                                    && CrewSpace.mayUse(w.level,at,w.band.commander)).apply(0));
                 var message=FactoryGT.report(w.level,p.at);
                 if (!message.isEmpty() && w.now-lot.getLong("Started")>40) w.pause(message+" "+p.at.toShortString());
                 else w.actor.putString("Message",p.key+" 已投料，等待实际完工");

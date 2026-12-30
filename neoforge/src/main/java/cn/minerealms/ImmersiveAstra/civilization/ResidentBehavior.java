@@ -309,7 +309,7 @@ public final class ResidentBehavior {
 
     // Exchange staff keep their own posts and inventory rules. They can
     // witness a transfer without acquiring a resident job or access to stock.
-    static boolean canObserve(PathfinderMob mob) {
+    public static boolean canObserve(PathfinderMob mob) {
         return of(mob) != null || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant;
     }
 
@@ -353,8 +353,9 @@ public final class ResidentBehavior {
         if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob.level() instanceof ServerLevel level)
                 || mob.isNoAi() || !mob.isAlive() || mob.tickCount % 20 != (mob.getId() & 15)) return;
         var mind = of(mob);
-        if (mind != null) {
+        if (mind!=null || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)
             NpcLifeMap.tick(mob);
+        if (mind != null) {
             if (mind.active() && !mind.trading() && mob.getTarget()==null && !mob.isSleeping()
                     && (mob.tickCount - (mob.getId() & 15)) % 120 == 0) {
                 for (var peer:level.getEntitiesOfClass(PathfinderMob.class,mob.getBoundingBox().inflate(3),

@@ -213,11 +213,13 @@ public final class NpcActing {
                     // Eyes find the partner before the head turns. Return to their face
                     // at the end of a sentence, just before ceding the floor.
                     float elapsed = pose.conversationAge() + partial;
-                    float yaw = Mth.wrapDegrees(pose.partnerYaw() - (actor.yHeadRotO + partial * turn));
+                    float heading=actor.yHeadRotO + partial * turn;
+                    float yaw = Mth.wrapDegrees(pose.partnerYaw(time,false) - heading);
+                    float eyeYaw = Mth.wrapDegrees(pose.partnerYaw(time,true) - heading);
                     float engage = (1 - ease(Math.abs(yaw), 132, 176)) * (1 - watch);
                     bearing = Mth.clamp(yaw, -34, 34) * engage * pulse(elapsed, 2, 9, 53, 62);
                     float contact = engage * pulse(elapsed, 0, 2, 57, 62);
-                    float glance = -Mth.clamp((yaw - bearing)/16, -1, 1);
+                    float glance = -Mth.clamp((eyeYaw - bearing)/16, -1, 1);
                     gazeX = Mth.lerp(contact, gazeX, glance);
                     gazeY *= 1 - contact;
                     bearing *= Mth.DEG_TO_RAD;

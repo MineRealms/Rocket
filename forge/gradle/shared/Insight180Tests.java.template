@@ -291,4 +291,71 @@ public final class Insight180Tests {
         System.out.println("HABIT200 reloaded=true floor=true obstacle=true relief=true");
         t.succeed();
     }
+
+    @GameTest(template="hand_meadow",batch="linked205")
+    public static void composeTwoWalksThroughOneLanding(GameTestHelper t) {
+        var start=t.absolutePos(new BlockPos(2,1,2)).atY(206);
+        var landing=start.east(4).above(2);
+        var end=landing.south(5).above(2);
+        var mob=at(t,start);
+        NpcErrand.depart(mob,landing.east(),NpcErrand.STORE);
+        mob.setPos(Vec3.atBottomCenterOf(landing));
+        NpcErrand.finish(mob,landing.east(),NpcErrand.STORE);
+        NpcErrand.depart(mob,end,NpcErrand.FETCH);
+        mob.setPos(Vec3.atBottomCenterOf(end.north()));
+        NpcErrand.finish(mob,end,NpcErrand.FETCH);
+        var copy=at(t,start);
+        copy.load(mob.saveWithoutId(new CompoundTag()));
+        copy.setPos(Vec3.atBottomCenterOf(start));
+        var goals=java.util.List.of(end);
+        t.assertTrue(NpcPassage.links(copy,goals).contains(landing.asLong()),"Missing shared landing after reload");
+        t.assertTrue(NpcPassage.links(copy,java.util.List.of(end.above(3))).isEmpty(),"Same XZ on wrong floor");
+        NpcErrand.depart(copy,end,NpcErrand.FETCH);
+        NpcErrand.fail(copy,end,NpcErrand.FETCH,true);
+        t.assertTrue(NpcPassage.links(copy,goals).isEmpty(),"Obstruction ignored");
+        System.out.println("LINKS205 connected=true floor=true blocked=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="guides206")
+    public static void teachOnlyFamiliarAlternativesAndGradeTheResult(GameTestHelper t) {
+        var start=t.absolutePos(new BlockPos(2,1,2)).atY(208);
+        var a=at(t,start);
+        var b=at(t,start.east());
+        var first=start.east(2);
+        var spare=start.south(2);
+        String need=NpcErrand.FETCH;
+        NpcErrand.depart(a,first,need);
+        NpcErrand.fail(a,first,need,false);
+        NpcErrand.depart(a,spare,need);
+        NpcErrand.finish(a,spare,need);
+        NpcErrand.depart(b,first,need);
+        NpcErrand.fail(b,first,need,false);
+        t.assertTrue(!NpcLifeMap.consult(b,a),"Revealed a new stop");
+        NpcErrand.revise(b,first,false);
+        NpcErrand.depart(b,spare,need);
+        NpcErrand.finish(b,spare,need);
+        NpcErrand.depart(b,first,need);
+        NpcErrand.fail(b,first,need,true);
+        t.assertTrue(!NpcLifeMap.consult(b,a),"No stock is not a wall");
+        NpcErrand.fail(b,first,need,false);
+        t.assertTrue(NpcLifeMap.consult(b,a) && NpcErrand.cost(b,spare,need)<0
+                && NpcErrand.cost(b,spare,NpcErrand.CARE)==0 && NpcErrand.explain(b).contains("同伴建议"),
+                "No cause-specific recovery");
+        t.assertTrue(NpcLifeMap.advisor(b,a.getUUID(),need)==0,"Credited before use");
+        NpcErrand.depart(b,spare,need);
+        NpcErrand.finish(b,spare,need);
+        var reloaded=at(t,start);
+        reloaded.load(b.saveWithoutId(new CompoundTag()));
+        t.assertTrue(NpcLifeMap.advisor(reloaded,a.getUUID(),need)==1
+                && NpcLifeMap.advisor(reloaded,a.getUUID(),NpcErrand.CARE)==0,"Experience leaked across roles");
+        NpcErrand.depart(reloaded,first,need);
+        NpcErrand.fail(reloaded,first,need,false);
+        t.assertTrue(NpcLifeMap.partner(reloaded,a.getUUID())>0,"Did not seek a proven specialist");
+        NpcErrand.revise(reloaded,first,false);
+        t.assertTrue(NpcLifeMap.partner(reloaded,a.getUUID())==0,"Kept asking after a restock");
+        t.assertTrue(NpcLifeMap.describe(reloaded).contains("求助习惯"),"No visible learning");
+        System.out.println("ADVICE206 private=true verified=true reload=true specialist=true restock=true");
+        t.succeed();
+    }
 }

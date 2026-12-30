@@ -156,10 +156,14 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     @Override protected void customServerAiStep() {
         if ((tickCount + getId()) % 20 == 0) NpcLifeMap.tick(this);
-        if (NpcLifeMap.visitDue(this,120) && commander != null && !isTrading() && !isSleeping() && getTarget()==null) {
-            for (var peer:level().getEntitiesOfClass(HandEntity.class,getBoundingBox().inflate(3),
-                    p->p!=this && commander.equals(p.commander()) && !p.isTrading()))
-                if (NpcLifeMap.consult(this,peer)) break;
+        if (NpcLifeMap.visitDue(this,120) && (commander!=null || homeVillage!=null)
+                && !isTrading() && !isSleeping() && getTarget()==null) {
+            var peers=level().getEntitiesOfClass(HandEntity.class,getBoundingBox().inflate(3),
+                    p->p!=this && !p.isTrading() && !p.isNoAi() && (commander!=null
+                            ? commander.equals(p.commander()) : p.commander()==null && homeVillage.equals(p.homeVillage())));
+            if (peers.size()>1 && getPersistentData().contains("AstraErrands"))
+                peers.sort(java.util.Comparator.comparingDouble(p->-NpcLifeMap.partner(this,p.getUUID())));
+            for (var peer:peers) if (NpcLifeMap.consult(this,peer)) break;
         }
         var level = (ServerLevel)level();
         if (restoreMembership) {

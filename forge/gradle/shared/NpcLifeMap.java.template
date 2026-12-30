@@ -238,6 +238,84 @@ public final class NpcLifeMap {
         else if (n>=0) react(d,now,1,0);
     }
 
+    // A role-independent preference, not a new career. Repeated recoveries
+    // with different verified partners can change how the actor asks for help.
+    private static int approach(Mob mob) {
+        var d=book(mob,false);
+        if (d!=null && d.contains("ApproachAt")) {
+            long age=mob.level().getGameTime()-d.getLong("ApproachAt");
+            if (age>=0 && age<DAY*14) return d.getBoolean("Rely")?2:0;
+        }
+        return Math.floorMod(mob.getUUID().hashCode()>>>5,3);
+    }
+
+    static double weight(Mob mob,int proven) {
+        return switch (approach(mob)) {
+            case 0 -> proven>0?1:.55; // wants a track record
+            case 1 -> proven==0?1.2:.85; // curious about unfamiliar suggestions
+            default -> proven<0?.65:1.15;
+        };
+    }
+
+    public static double partner(Mob actor,UUID id) {
+        if (!actor.getPersistentData().contains("AstraErrands")) return 0;
+        String topic=NpcErrand.question(actor);
+        if (topic==null) return 0;
+        int score=advisor(actor,id,topic);
+        return score==0?0:score*(score<0?.7:.55*weight(actor,score));
+    }
+
+    // Reliability is learnt independently for care, collection and stocking.
+    // A stale tip affects this subject, not friendship or an unrelated skill.
+    public static int advisor(Mob actor,UUID guide,String subject) {
+        var d=book(actor,false);
+        if (d==null || !d.contains("Advisors")) return 0;
+        var page=d.getCompound("Advisors").getCompound(guide.toString());
+        var r=page.getCompound(subject);
+        long age=actor.level().getGameTime()-r.getLong("At");
+        if (age<0 || age>=DAY*21) return 0;
+        int n=r.getInt("Score");
+        return Integer.signum(n)*Math.max(0,Math.abs(n)-(int)(age/(7*DAY)));
+    }
+
+    static void report(Mob actor,UUID id,String need,boolean ok,long now) {
+        var d=book(actor,true);
+        var page=entry(d,"Advisors",id.toString(),8,now);
+        var r=page.getCompound(need);
+        if (r.contains("At") && now-r.getLong("At")<200) return;
+        int before=advisor(actor,id,need);
+        int after=Mth.clamp(before+(ok?1:-1),-3,4);
+        r.putLong("At",now);
+        r.putInt("Score",after);
+        page.put(need,r);
+        // Count independent people, not repeated conversations with one friend.
+        var advisors=d.getCompound("Advisors");
+        int help=0,stale=0;
+        for (String name:advisors.getAllKeys()) {
+            var record=advisors.getCompound(name).getCompound(need);
+            long age=now-record.getLong("At");
+            if (age<0 || age>=7*DAY) continue;
+            if (record.getInt("Score")>=2) help++;
+            else if (record.getInt("Score")<=-2) stale++;
+        }
+        if (Math.abs(help-stale)>=2) {
+            d.putBoolean("Rely",help>stale);
+            d.putLong("ApproachAt",now);
+        }
+        String skill=NpcErrand.CARE.equals(need)?"AID":"HAUL";
+        if (ok) {
+            if (before<0 && after==0) mark(actor,d,"重新信任",skill,id,5);
+            if (after==2 || after==4 && before<4) {
+                judge(actor,d,id,skill,true,true);
+                mark(actor,d,"默契搭档",skill,id,6);
+            }
+            react(d,now,-3,after==2?1:0);
+        } else if (before>=0 && after<0) {
+            mark(actor,d,"消息过时",skill,id,3);
+            react(d,now,2,0);
+        }
+    }
+
     static int guidance(Mob actor,UUID guide) {
         var d=book(actor,false);
         if (d==null || !d.contains("Directions")) return 0;
@@ -288,7 +366,7 @@ public final class NpcLifeMap {
         long now=level.getGameTime();
         int relation=trust(pupil,mentor.getUUID());
         if (relation<0) return false;
-        if (NpcPassage.consult(pupil,mentor,now)) return true;
+        if (NpcErrand.discuss(pupil,mentor,now) || NpcPassage.consult(pupil,mentor,now)) return true;
         if (source==null || !source.contains("Latest")) return false;
         var d=book(pupil,true);
         var practiced=source.getCompound("Practice");
@@ -359,15 +437,47 @@ public final class NpcLifeMap {
         learn(helper,"AID",true,ticks);
     }
 
-    /** Keep optional visits off the default checkpoint tick. Offset only the
-     * actors due then, distributing them over the next eight ticks. Never delay
-     * work, injury, rescue, security or a transaction in progress. */
+    // Run one clock per server thread, shared by all dimensions in this mod.
+    // Store only numbers. Optional work is shed first under load. Urgent care,
+    // active jobs, permission checks and inventory transactions are unaffected.
+    private static final class Clock {
+        int tick, checkpoint=Integer.MIN_VALUE;
+        long started;
+        int searches;
+    }
+    private static final ThreadLocal<Clock> CLOCK=ThreadLocal.withInitial(Clock::new);
+
+    static void startFrame(int tick) {
+        var clock=CLOCK.get();
+        clock.tick=tick;
+        clock.started=System.nanoTime();
+        clock.searches=0;
+        if (tick%6000==0) clock.checkpoint=tick;
+    }
+
+    public static void reserveSave(int tick) { CLOCK.get().checkpoint=tick; }
+
+    static boolean busy(ServerLevel level) {
+        var clock=CLOCK.get();
+        int now=level.getServer().getTickCount();
+        return now==clock.checkpoint || now==clock.tick && System.nanoTime()-clock.started>36_000_000L;
+    }
+
+    static boolean searchSlot(ServerLevel level) {
+        var clock=CLOCK.get();
+        if (level.getServer().getTickCount()!=clock.tick) return true;
+        return clock.searches++<(busy(level)?1:5);
+    }
+
     public static boolean visitDue(Mob m,int interval) {
         int phase=Math.floorMod(m.tickCount+m.getId(),interval);
         if (phase>8 || !(m.level() instanceof ServerLevel server)) return false;
-        int now=Math.floorMod(server.getServer().getTickCount(),6000);
-        if (phase==0) return now!=0;
-        return phase==now && phase==1+Math.floorMod(m.getUUID().hashCode(),8);
+        int tick=server.getServer().getTickCount();
+        var clock=CLOCK.get();
+        if (phase==0) return tick!=clock.checkpoint && !busy(server);
+        // Spread postponed visits over 8 frames. Never replay a transaction.
+        return tick-phase==clock.checkpoint && phase==1+Math.floorMod(m.getUUID().hashCode(),8)
+                && !busy(server);
     }
 
     public static void tick(Mob mob) {
@@ -410,6 +520,11 @@ public final class NpcLifeMap {
             var name=d.getCompound("FirstAid").getString("Name");
             s.append("　首次获救").append(name.isEmpty()?"":"（"+name+"）");
         }
+        if (d.contains("Advisors")) s.append("　求助习惯 ").append(switch (approach(actor)) {
+            case 0 -> "先核实再行动";
+            case 1 -> "愿意试新办法";
+            default -> "偏向听取搭档建议";
+        });
         if (d.contains("Calling")) s.append("　擅长").append(title(d.getString("Calling")));
         var last=d.getString("Latest");
         int recovered=resilience(d.getCompound("Practice").getCompound(last),actor.level().getGameTime());

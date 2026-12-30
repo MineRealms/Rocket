@@ -7,6 +7,11 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 public final class NpcFoodEvents {
     private NpcFoodEvents() {}
 
+    @SubscribeEvent public static void budget(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
+        if (event.phase!=net.minecraftforge.event.TickEvent.Phase.START) return;
+        NpcLifeMap.startFrame(event.getServer().getTickCount());
+    }
+
     @SubscribeEvent public static void recipesReloaded(OnDatapackSyncEvent event) {
         if (event.getPlayer() != null) return;
         for (var level : event.getPlayerList().getServer().getAllLevels()) NpcKitchen.recipesChanged(level);

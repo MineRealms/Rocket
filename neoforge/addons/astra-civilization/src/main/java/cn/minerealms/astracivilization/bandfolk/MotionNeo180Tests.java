@@ -27,4 +27,19 @@ public final class MotionNeo180Tests {
     public static void dangerCancelsTheAcknowledgement(GameTestHelper t) {
         Motion180Checks.interrupt(t);
     }
+
+    @GameTest(template="hand_meadow",batch="motion210_personality")
+    public static void confidenceChangesVerificationAndPresentation(GameTestHelper t) {
+        Motion180Checks.personality(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion210_sightline")
+    public static void eyesLeadAcrossTurnsAndMixedFeelings(GameTestHelper t) {
+        Motion180Checks.sightline(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion210_advice")
+    public static void verifiedAdviceChangesExpression(GameTestHelper t) {
+        Motion180Checks.advisor(t,true);
+    }
 }

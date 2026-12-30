@@ -5,6 +5,8 @@ import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import net.neoforged.neoforge.common.crafting.SizedIngredient;
 import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
 import java.util.*;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import static cn.minerealms.astracivilization.bandfolk.FactoryTrace.*;
@@ -13,6 +15,13 @@ import static cn.minerealms.astracivilization.bandfolk.FactoryTrace.*;
  * channels can be explained as complete bills of solid materials. */
 final class FactoryAdvice {
     private FactoryAdvice() {}
+
+    // Test a copy from the observed pipe on the generator's actual inlet.
+    // Acceptance alone does not prove a valid recipe or a running pump.
+    static String probeFuel(IFluidHandler port,FluidStack fluid) {
+        return port.fill(fluid.copy(),IFluidHandler.FluidAction.SIMULATE)>0
+                ?"试验进液口可收，复查泵送与燃料配方":"试验进液口拒收，核对燃料和过滤";
+    }
 
     static FactoryGuide<GTRecipeType> guide(ServerLevel l,List<FactoryGuide.Station<GTRecipeType>> stations) {
         var types=new LinkedHashMap<GTRecipeType,String>();
@@ -76,14 +85,16 @@ final class FactoryAdvice {
             var side=CrewOrders.face(w.team,key);
             if (!m.getRecipeLogic().isWorkingEnabled()) issues.put("Switch","工作开关已关闭");
             if (!FactoryGT.idle(m) || !FactoryGT.receipt(w.l,pos).isEmpty()) issues.put("Busy","等待原批结清");
-            if (FactoryGT.input(w.l,m,side)==null) issues.put("Input","重新登记可用输入面");
+            var inlet=FactoryGT.input(w.l,m,side);
+            if (inlet==null) issues.put("Input","重新登记可用输入面");
             if (!m.importItems.isEmpty()) issues.put("Feed","核查输入余料");
             if (!m.exportItems.isEmpty() || m.isAutoOutputItems()) issues.put("Output","清空产物并关闭自动输出");
             var circuit=m.getCircuitInventory();
             var setting=circuit==null || circuit.getSlots()==0?ItemStack.EMPTY:circuit.getStackInSlot(0);
             var supply=new FactoryPower(w.l,m,w.team.commander,at->at.closerToCenterThan(w.actor.position(),48));
             stations.add(new FactoryGuide.Station<>(m.getRecipeType(),key+" "+pos.toShortString(),m.getOverclockVoltage(),
-                    m.energyContainer.getEnergyStored(),0,setting,issues,supply));
+                    m.energyContainer.getEnergyStored(),0,setting,issues,supply,item->inlet!=null
+                            && net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(inlet,item,true).isEmpty()));
         }
         new FactoryTrace(stock,guide(w.l,stations)).diagnose(w.job,w.goal,w.job.getInt("Target")-w.job.getInt("Count"),
                 left,w.l.getGameTime(),missing);

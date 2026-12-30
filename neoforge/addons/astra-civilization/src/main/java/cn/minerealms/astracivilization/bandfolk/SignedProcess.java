@@ -267,7 +267,17 @@ final class SignedProcess {
 
     static double cost(FactoryLine w,String key,SimpleTieredMachine m,FactoryGT.Formula recipe,ListTag rows,FluidStack liquid) {
         var saved=skills(w);
-        if (saved.isEmpty() || !assigned(w) || !w.job.getBoolean("Active") || machine(w,key)!=m) return 0;
+        boolean observed=w.actor.getPersistentData().contains(ObservedLine.KEY) && w.job.contains(SignedHistory.JOURNAL);
+        if (saved.isEmpty() && !observed || !assigned(w) || !w.job.getBoolean("Active") || machine(w,key)!=m) return 0;
+        double linked=0;
+        if (observed && liquid.isEmpty()) {
+            var history=w.job.getList(SignedHistory.JOURNAL,10);
+            var planned=new CompoundTag();
+            if (manifest(w,planned,rows,liquid,recipe.product())
+                    && history.stream().allMatch(raw->valid(w,(CompoundTag)raw)
+                    && ((CompoundTag)raw).getUUID("Order").equals(w.job.getUUID("Id"))))
+                linked=LessonPlan.continuation(w.l,w.team,w.actor,key,recipe.id(),history,planned,true);
+        }
         var note=saved.getCompound(key+"/"+recipe.id());
         long now=w.l.getGameTime();
         if (!note.isEmpty()) {
@@ -282,7 +292,7 @@ final class SignedProcess {
                 }
                 score+=SignedHistory.continuation(history,note,planned,now);
             }
-            return score;
+            return Math.min(score,linked);
         }
         for (var index:saved.getAllKeys()) {
             var other=saved.getCompound(index);
@@ -292,8 +302,8 @@ final class SignedProcess {
             var source=machine(w,other.getString("Key"));
             if (source==null || source.getPos().equals(m.getPos())
                     || !FactoryGT.check(w.l,m,CrewOrders.face(w.team,key),recipe).isEmpty()) continue;
-            return -.4*NpcRehearsal.confidence(other,"Repeat",now);
+            return Math.min(linked,-.4*NpcRehearsal.confidence(other,"Repeat",now));
         }
-        return 0;
+        return linked;
     }
 }

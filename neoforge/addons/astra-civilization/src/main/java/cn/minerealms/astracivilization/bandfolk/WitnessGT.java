@@ -20,6 +20,18 @@ final class WitnessGT {
         return CrewOrders.keep(l,b,"仓库",stack);
     }
 
+    static List<String> machines(Band b) {
+        return CrewOrders.MACHINES.stream().filter(b.workOrder::contains).toList();
+    }
+
+    static net.minecraft.world.Container warehouse(ServerLevel l,Band b) {
+        return authorized(l,b,"仓库")?CrewOrders.store(l,b,pos(b,"仓库")):null;
+    }
+
+    static String material(ServerLevel l,ItemStack sample) {
+        return sample.copyWithCount(1).save(l.registryAccess()).toString();
+    }
+
     private static BlockPos pos(Band b,String key) { return BlockPos.of(b.workOrder.getCompound(key).getLong("At")); }
 
     static boolean authorized(ServerLevel l,Band b,String key) {
@@ -111,6 +123,15 @@ final class WitnessGT {
         var target=new ItemStack(BuiltInRegistries.ITEM.get(id));
         if (!plain(target)) return List.of();
         return FactoryGT.formulas(l,m,target,null).stream().limit(8).map(FactoryGT.Formula::id).toList();
+    }
+
+    static String product(ServerLevel l,Band b,String key,String id) {
+        var r=recipe(l,machine(l,b,key),id);
+        if (r==null) return "";
+        var out=r.getOutputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP);
+        if (out.size()!=1 || !(out.get(0).content instanceof net.neoforged.neoforge.common.crafting.SizedIngredient result)
+                || result.getItems().length!=1) return "";
+        return BuiltInRegistries.ITEM.getKey(result.getItems()[0].getItem()).toString();
     }
 
     // Recheck the live candidate independently. Never equate recipes by name.

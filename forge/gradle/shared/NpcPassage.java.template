@@ -97,6 +97,7 @@ public final class NpcPassage {
             e.putLong("From",from.asLong());
             e.putLong("To",to.asLong());
             e.putDouble("Cost",row.getDouble("Cost"));
+            if (row.contains("Landing")) e.putLong("Landing",row.getLong("Landing"));
             var steps=row.getLongArray("Steps");
             e.putLongArray("Steps",java.util.Arrays.copyOf(steps,Math.min(6,steps.length)));
             while (entries.size()>=12) entries.remove(0);
@@ -184,7 +185,16 @@ public final class NpcPassage {
             trip.putBoolean("Followed",true);
         if (!doorway && Math.abs(p.getY()-from.getY())<1) return;
         var points=trip.getLongArray("Steps");
-        if (points.length>=6 || points.length>0 && points[points.length-1]==p.asLong()) return;
+        if (points.length>0 && points[points.length-1]==p.asLong()) return;
+        // Preserve the far landing even on a flight longer than six steps.
+        if (points.length>=6) {
+            if (points.length==6 && (doorway || BlockPos.of(points[5]).getY()!=p.getY())) {
+                long[] next=points.clone();
+                next[5]=p.asLong();
+                trip.putLongArray("Steps",next);
+            }
+            return;
+        }
         var copy=java.util.Arrays.copyOf(points,points.length+1);
         copy[points.length]=p.asLong();
         trip.putLongArray("Steps",copy);
@@ -233,6 +243,7 @@ public final class NpcPassage {
             row.remove("Tried");
             row.remove("Tip");
             row.putLongArray("Steps",trip.getLongArray("Steps"));
+            row.putLong("Landing",m.blockPosition().asLong());
             row.putInt("Good",Math.min(20,row.getInt("Good")+1));
             double effort=Math.min(8,Math.max(0,elapsed/6d-Math.sqrt(from.distSqr(dest))));
             row.putDouble("Cost",row.getInt("Good")==1?effort:(row.getDouble("Cost")+effort)*.5);
@@ -318,6 +329,80 @@ public final class NpcPassage {
         }
         if (result.isEmpty()) infer(m,goals,result);
         return result;
+    }
+
+    // Compose successful walks through identical XYZ landings. Endpoints are
+    // the feet of the traveller, never the chest behind a wall. Only used
+    // by the bounded fallback pathfinder, and never a licence to skip an edge.
+    private record Leg(long[] points, BlockPos stop) {}
+
+    public static Set<Long> links(Mob m,java.util.List<BlockPos> goals) {
+        var book=map(m,false);
+        var data=m.getPersistentData();
+        if (book==null && !data.contains(HABITS)) return Set.of();
+        long now=m.level().getGameTime();
+        var start=m.blockPosition();
+        var legs=new java.util.ArrayList<Leg>(18);
+        String world=m.level().dimension().location().toString();
+        for (int phase=0;phase<2;phase++) {
+            if (phase==0 && book==null) continue;
+            var rows=phase==0?book.getList("Trips",10):data.getList(HABITS,10);
+            for (int i=rows.size()-1;i>=Math.max(0,rows.size()-(phase==0?CAP:12));i--) {
+                var r=rows.getCompound(i);
+                if (!fresh(now,r,"At",phase==0?DAY:RETENTION)
+                        || phase==1 && !world.equals(r.getString("World"))) continue;
+                var from=BlockPos.of(r.getLong("From"));
+                var dest=BlockPos.of(r.getLong("To"));
+                if (r.contains("Failure")) {
+                    if (fresh(now,r,"Failure",240) && room(start,from))
+                        for (var g:goals) if (g.distManhattan(dest)<=1) return Set.of();
+                    continue;
+                }
+                if (!r.contains("Landing") || phase==0 && r.getInt("Good")<=0) continue;
+                var end=BlockPos.of(r.getLong("Landing"));
+                if (!from.closerThan(start,40) || !end.closerThan(start,40) || end.distSqr(dest)>16) continue;
+                var steps=r.getLongArray("Steps");
+                if (steps.length>6) continue;
+                var path=new long[steps.length+2];
+                System.arraycopy(steps,0,path,1,steps.length);
+                path[0]=from.asLong();
+                path[path.length-1]=end.asLong();
+                legs.add(new Leg(path,dest));
+            }
+        }
+        if (legs.size()<2) return Set.of();
+        // Search backwards from the target to retain only the parts before
+        // an actual junction. No transitive ownership or rumoured exits.
+        var tails=new java.util.HashMap<Long,Long>();
+        for (var leg:legs) {
+            boolean goal=false;
+            for (var g:goals) if (leg.stop.distManhattan(g)<=1) {goal=true;break;}
+            if (goal) {
+                var p=leg.points;
+                tails.putIfAbsent(p[p.length-1],p[p.length-1]);
+            }
+        }
+        if (tails.isEmpty()) return Set.of();
+        for (int hop=0;hop<4;hop++) {
+            int size=tails.size();
+            var prior=new HashSet<>(tails.keySet());
+            for (var leg:legs) {
+                var path=leg.points;
+                int k=path.length-1;
+                while(k>=0 && !prior.contains(path[k])) k--;
+                for (int j=k-1;j>=0;j--) tails.putIfAbsent(path[j],path[j+1]);
+            }
+            if (tails.size()==size) break;
+        }
+        Long cursor=tails.containsKey(start.asLong())?start.asLong():null;
+        if (cursor==null) return Set.of();
+        var marks=new HashSet<Long>();
+        for (int i=0;i<32;i++) {
+            Long next=tails.get(cursor);
+            if (next==null || next.equals(cursor) || !marks.add(next)) break;
+            cursor=next;
+        }
+        return marks;
     }
 
     // Project only routes that this resident could have learned. A floor is

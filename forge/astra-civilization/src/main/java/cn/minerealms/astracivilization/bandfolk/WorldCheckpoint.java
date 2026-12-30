@@ -17,9 +17,9 @@ public final class WorldCheckpoint {
     private static final ThreadLocal<Window> WINDOW=ThreadLocal.withInitial(Window::new);
     private static final class Window {
         long cycle=Long.MIN_VALUE;
-        int next;
+        int next, count=Integer.MAX_VALUE;
         int take(long id) {
-            if (cycle!=id) {cycle=id;next=0;}
+            if (cycle!=id) {cycle=id;next=0;count=Integer.MAX_VALUE;}
             return next++;
         }
     }
@@ -58,11 +58,12 @@ public final class WorldCheckpoint {
         // Drain dirty dimension data one loaded dimension at a time in the last
         // few seconds. Vanilla still checks every dirty flag at the real save.
         // Never touch chunks, entities, disabled worlds or save-off servers here.
-        if (tick%6000>=5872 && tick%6000<5992 && !server.overworld().noSave && event.haveTime()) {
+        if (tick%6000>=5812 && tick%6000<5992 && !server.overworld().noSave && event.haveTime()) {
             var window=WINDOW.get();
             int index=window.take(tick/6000);
-            if (index>=96) return;
-            for (var level:server.getAllLevels()) if (index--==0) {
+            if (index>=window.count) return;
+            int seen=0;
+            for (var level:server.getAllLevels()) if (seen++==index) {
                 if (!level.noSave) {
                     long start=System.nanoTime();
                     CheckpointFiles.begin();
@@ -73,6 +74,8 @@ public final class WorldCheckpoint {
                 }
                 break;
             }
+            // Stop rescanning the whole level list when there is no work.
+            if (seen<=index) window.count=seen;
         }
         if (tick%6000==5997 && !current(FRAME.get(),server)) prepare(server);
     }

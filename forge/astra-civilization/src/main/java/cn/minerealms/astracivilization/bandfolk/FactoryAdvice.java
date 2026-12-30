@@ -5,6 +5,8 @@ import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import java.util.*;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -14,6 +16,13 @@ import static cn.minerealms.astracivilization.bandfolk.FactoryTrace.*;
  * channels can be explained as complete bills of solid materials. */
 final class FactoryAdvice {
     private FactoryAdvice() {}
+
+    // Test a copy from the observed pipe on the generator's actual inlet.
+    // Acceptance alone does not prove a valid recipe or a running pump.
+    static String probeFuel(IFluidHandler port,FluidStack fluid) {
+        return port.fill(fluid.copy(),IFluidHandler.FluidAction.SIMULATE)>0
+                ?"试验进液口可收，复查泵送与燃料配方":"试验进液口拒收，核对燃料和过滤";
+    }
 
     static FactoryGuide<GTRecipeType> guide(ServerLevel l,List<FactoryGuide.Station<GTRecipeType>> stations) {
         var types=new LinkedHashMap<GTRecipeType,String>();
@@ -79,7 +88,7 @@ final class FactoryAdvice {
                     ?new FactoryPower(w.level,m,w.band.commander,at->at.closerToCenterThan(w.hand.position(),48)
                         && CrewSpace.mayUse(w.level,at,w.band.commander)):null;
             stations.add(new FactoryGuide.Station<>(p.machine.getRecipeType(),p.key+" "+p.at.toShortString(),p.voltage,
-                    p.energy,FactoryOffice.minimum(w,p,0),p.circuit,issues,supply));
+                    p.energy,FactoryOffice.minimum(w,p,0),p.circuit,issues,supply,item->p.itemDock(item)!=null));
         }
         var raw=stock.stream().map(s->new Stock(s.kind(),s.amount())).toList();
         new FactoryTrace(raw,guide(w.level,stations)).diagnose(w.job,w.product,w.job.getInt("Need"),left,w.now,unknown);

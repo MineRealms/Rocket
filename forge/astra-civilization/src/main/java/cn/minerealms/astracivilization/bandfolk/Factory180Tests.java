@@ -79,7 +79,18 @@ public final class Factory180Tests {
         Machines.run(t);
     }
 
+    @GameTest(template="hand_meadow",batch="forge_factory210_grid")
+    public static void traceTransformerFuelAndRecovery(GameTestHelper t) {
+        if (!Response.gt()) {t.succeed();return;}
+        Machines.grid(t);
+    }
+
     private static final class Machines {
+        static void grid(GameTestHelper t) {
+            Factory210Checks.run(t,GTMachines.WIREMILL[1].defaultBlockState(),GTMachines.TRANSFORMER[1].defaultBlockState(),
+                    GTMachines.COMBUSTION[2].defaultBlockState());
+        }
+
         static void checkSupply(GameTestHelper t,BlockPos at,UUID owner) {
             var level=t.getLevel();
             var source=at.west();
@@ -213,7 +224,8 @@ public final class Factory180Tests {
                 var rec=j.getCompound("StalledLot");
                 t.assertTrue(phase[0]==6 && !j.getBoolean("Active") && id.equals(j.getUUID("Id")) && j.getInt("Cycles")==2
                         && rec.hasUUID("Ticket") && rec.getUUID("Ticket").equals(paid[0]) && rec.getInt("Actual")==4
-                        && j.getCompound("FactoryTrace").contains("Verified") && sample.getCount()==1
+                        && j.getCompound("FactoryTrace").contains("Verified")
+                        && j.getCompound("FactoryTrace").getInt("PowerReceived")==4 && sample.getCount()==1
                         && box.isEmpty() && s.sink.countItem(sample.getItem())==4,"Bronze phase="+phase[0]+" "+j);
                 com.mojang.logging.LogUtils.getLogger().info("BAND180_BRONZE_OK version=forge faults=3 orders=1 cycles=2 bronze=4");
                 s.done();

@@ -240,9 +240,88 @@ final class IndustrialChecks180 {
                             && p.getMainHandItem().getCount()==1 && WitnessGT.empty(press) && WitnessGT.empty(mill),"Stock mismatch");
                     for (int i=1;i<=5;i++) t.assertTrue(bag.getItem(i).isEmpty(),"Surplus "+i);
                     transfer(t,at,h,b);
+                    p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,item("gtceu:tin_ingot",1));
+                    stock.setItem(0,item("gtceu:tin_nugget",9));
+                    String second=tell(p,b,"观察");
+                    t.assertTrue(second.startsWith("从登记"),second);
+                    open(p,ChestMenu.threeRows(30,bag,stock));
+                    bag.setItem(2,stock.removeItem(0,9));
+                    close(p);
+                    machine(p,press,31);
+                    t.assertTrue(press.importItems.insertItem(0,bag.removeItem(2,9),false).isEmpty(),"Second tin rejected");
+                }).thenWaitUntil(()->t.assertTrue(press.exportItems.getStackInSlot(0).getCount()==1,"Second lesson pending"))
+                .thenExecute(()->{
+                    bag.setItem(2,press.exportItems.extractItem(0,64,false));
+                    close(p);
+                    open(p,ChestMenu.threeRows(32,bag,sink));
+                    sink.setItem(2,bag.removeItem(2,1));
+                    close(p);
+                    var answer=tell(p,b,"确认");
+                    t.assertTrue(answer.startsWith("已学会") && h.getPersistentData().getList(ObservedLine.KEY,10).size()==2,answer);
+                }).thenWaitUntil(()->t.assertTrue(WitnessGT.idle(l,b,"机器",press) && WitnessGT.idle(l,b,"机器2",mill),"Waiting for idle machines"))
+                .thenExecute(()->{
+                    press.energyContainer.setEnergyStored(press.energyContainer.getEnergyCapacity());
+                    mill.energyContainer.setEnergyStored(mill.energyContainer.getEnergyCapacity());
+                    p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,sample.copy());
+                    stock.setItem(0,item("gtceu:copper_nugget",36));
+                    stock.setItem(1,item("gtceu:tin_nugget",9));
+                    stock.setItem(2,item("minecraft:copper_ingot",2));
+                    stock.setItem(3,sink.removeItem(2,1));
+                    var report=FieldTeaching.command(p,b,new String[]{"教学","推演","7"});
+                    t.assertTrue(report.contains("依据 2 次示范") && report.contains("合计 7 批") && report.contains("余 1")
+                            && !report.contains("待补") && stock.getItem(0).getCount()==36 && stock.getItem(3).getCount()==1,report);
+                    verifyReceipts(t,h,b);
+                    p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,item("gtceu:lead_ingot",1));
+                    var variant=FieldTeaching.command(p,b,new String[]{"教学","推演","3"});
+                    t.assertTrue(variant.contains("类推 换机 机器3 3 批") && variant.contains("lead_nugget=27"),variant);
+                    var spare=b.workOrder.getCompound("机器3");
+                    spare.putUUID("Issuer",UUID.randomUUID());
+                    t.assertTrue(!tell(p,b,"推演").startsWith("推演 "),"Revoked alternative suggested");
+                    spare.putUUID("Issuer",b.commander);
+                    t.assertTrue(!FieldTeaching.command(p,b,new String[]{"教学","推演","0"}).startsWith("推演 "),"Zero demand accepted");
+                    System.out.println("TEACH203_COMPOSE "+report);
+                    System.out.println("TEACH204_TRANSFER "+variant);
                     h.discard();
                     release.run();
                 }).thenSucceed();
+    }
+
+    // Verify the continuation score separately from the physical collection
+    // hooks. Convert actual second-lesson input and yield to the loader's keys.
+    private static void verifyReceipts(GameTestHelper t,HandEntity h,BandData.Band b) {
+        var l=t.getLevel();
+        var courses=h.getPersistentData().getList(ObservedLine.KEY,10);
+        var join=courses.getCompound(0).getList("Operations",10).getCompound(4);
+        var tin=courses.getCompound(1).getList("Operations",10).getCompound(0);
+        var planned=new net.minecraft.nbt.CompoundTag();
+        var debit=new net.minecraft.nbt.CompoundTag();
+        var key=WitnessGT.material(l,item("gtceu:tin_ingot",1));
+        debit.putInt(key,1);
+        debit.putInt(WitnessGT.material(l,item("minecraft:copper_ingot",1)),3);
+        planned.put("Debit",debit);
+        var job=new net.minecraft.nbt.CompoundTag();
+        var receipt=tin.copy();
+        var input=new net.minecraft.nbt.CompoundTag();
+        input.putInt(WitnessGT.material(l,item("gtceu:tin_nugget",1)),9);
+        receipt.put("Debit",input);
+        receipt.putString("Made",key);
+        receipt.putUUID("Ticket",UUID.randomUUID());
+        receipt.putInt("Actual",1);
+        receipt.putLong("Start",l.getGameTime()-1);
+        t.assertTrue(SignedHistory.record(job,receipt,l.getGameTime()),"Missing test receipt");
+        var history=job.getList(SignedHistory.JOURNAL,10);
+        String recipe=join.getString("Recipe");
+        t.assertTrue(LessonPlan.continuation(l,b,h,"机器2",recipe,history,planned,false)<0,"Independent steps not connected");
+        debit.putInt(key,2);
+        t.assertTrue(LessonPlan.continuation(l,b,h,"机器2",recipe,history,planned,false)==0,"Changed ratio accepted");
+        debit.putInt(key,1);
+        var spent=planned.copy();
+        spent.putLong("Start",l.getGameTime());
+        spent.putUUID("Ticket",UUID.randomUUID());
+        spent.putInt("Actual",4);
+        spent.putString("Made",WitnessGT.material(l,item("gtceu:bronze_ingot",1)));
+        t.assertTrue(SignedHistory.record(job,spent,l.getGameTime())
+                && LessonPlan.continuation(l,b,h,"机器2",recipe,history,planned,false)==0,"Spent stock credited twice");
     }
 
     private static void transfer(GameTestHelper t,BlockPos at,HandEntity h,BandData.Band b) {

@@ -1,0 +1,15 @@
+package cn.minerealms.ImmersiveAstra.civilization;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("immersiveastra")
+@PrefixGameTestTemplate(false)
+public final class ResidentMotion210Tests {
+    @GameTest(template="drift_empty",batch="resident210_motion")
+    public static void residentsVerifyResultsBeforeRelaxing(GameTestHelper t) {
+        ResidentMotionChecks.retry(t);
+    }
+}

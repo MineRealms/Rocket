@@ -518,12 +518,33 @@ final class ObservedLine {
         proof.putString("Path",describe(proof));
         if (!valid(p.serverLevel(),b,h,proof)) return "配方、工位或授权已变，未写入";
         var book=h.getPersistentData().getList(KEY,10);
-        book.removeIf(raw->((CompoundTag)raw).getString("Target").equals(target)
-                && ((CompoundTag)raw).hasUUID("Teacher") && p.getUUID().equals(((CompoundTag)raw).getUUID("Teacher")));
+        // Keep alternative routes. Repeating the same lesson cannot reset a failed transfer.
+        for (int i=book.size()-1;i>=0;i--) {
+            var old=book.getCompound(i);
+            if (!old.hasUUID("Teacher") || !p.getUUID().equals(old.getUUID("Teacher"))
+                    || !old.hasUUID("Team") || !team.equals(old.getUUID("Team"))
+                    || !target.equals(old.getString("Target")) || !sameRoute(old,proof)) continue;
+            if (old.contains("Rehearsals")) proof.put("Rehearsals",old.getCompound("Rehearsals").copy());
+            if (old.getBoolean("Credited")) proof.putBoolean("Credited",true);
+            book.remove(i);
+        }
         if (book.size()>=4) book.remove(0);
         book.add(proof.copy());
         h.getPersistentData().put(KEY,book);
         return "已学会 "+goal(proof)+"。"+proof.getString("Path")+"。仅在实际订单允许时采用";
+    }
+
+    private static boolean sameRoute(CompoundTag a,CompoundTag b) {
+        var first=a.getList("Operations",10);
+        var second=b.getList("Operations",10);
+        int i=0,j=0;
+        while (i<first.size() && j<second.size()) {
+            var step=first.getCompound(i);
+            if (!NpcRehearsal.sameBatch(step,second.getCompound(j))) return false;
+            while (i<first.size() && NpcRehearsal.sameBatch(step,first.getCompound(i))) i++;
+            while (j<second.size() && NpcRehearsal.sameBatch(step,second.getCompound(j))) j++;
+        }
+        return i==first.size() && j==second.size();
     }
 
     private static String describe(CompoundTag course) {
@@ -556,7 +577,7 @@ final class ObservedLine {
         return out.toString();
     }
 
-    private static boolean valid(ServerLevel l,Band b,HandEntity h,CompoundTag proof) {
+    static boolean valid(ServerLevel l,Band b,HandEntity h,CompoundTag proof) {
         if (!proof.hasUUID("Teacher") || !proof.hasUUID("Team") || !proof.hasUUID("Worker")
                 || !h.getUUID().equals(proof.getUUID("Worker")) || !b.commander.equals(h.commander())
                 || !b.commander.equals(proof.getUUID("Team")) || !b.canManage(proof.getUUID("Teacher"))) return false;
@@ -581,7 +602,7 @@ final class ObservedLine {
         return true;
     }
 
-    private static Map<String,Integer> debit(CompoundTag step) {
+    static Map<String,Integer> debit(CompoundTag step) {
         var inputs=new HashMap<String,Integer>();
         var tag=step.getCompound("Debit");
         for (var name:tag.getAllKeys()) inputs.put(name,tag.getInt(name));
@@ -724,8 +745,10 @@ final class ObservedLine {
                 && relative(a,from.getOutputFacingItems())==relative(z,dest.getOutputFacingItems());
     }
 
-    private record Match(CompoundTag course,double score,String source) {}
-    private static Match find(ServerLevel l,HandEntity actor,Band b,String key,String recipe,boolean planning) {
+    record Match(CompoundTag course,double score,String source,CompoundTag example) {
+        UUID teacher() {return course.getUUID("Teacher");}
+    }
+    static Match find(ServerLevel l,HandEntity actor,Band b,String key,String recipe,boolean planning) {
         var courses=actor.getPersistentData().getList(KEY,10);
         if (courses.isEmpty() || courses.size()>4 || !b.hands.containsKey(actor.getUUID())) return null;
         var dest=WitnessGT.machine(l,b,key);
@@ -737,7 +760,7 @@ final class ObservedLine {
         int branchChecks=2;
         // Corroborate independent demonstrations across the four retained
         // courses. Repeating a batch or copying a recipe ID adds no evidence.
-        var examples=new HashSet<Object>();
+        var examples=new HashMap<UUID,Set<Object>>();
         Match best=null;
         var transferable=new HashMap<String,Boolean>();
         for (int i=courses.size()-1;i>=0;i--) {
@@ -764,17 +787,18 @@ final class ObservedLine {
                     if (!live.fits(step)) {
                         if (!step.getBoolean("Joined") || branchChecks--<=0 || !live.fromBranches(l,b,course,step)) continue;
                         score=moved?-.75:-1.5;
-                        if (best==null || score<best.score) best=new Match(course,score,source);
+                        if (best==null || score<best.score) best=new Match(course,score,source,step);
                         continue;
                     }
                     // Seeing copper three times teaches one example. Seeing tin as
                     // well gives stronger evidence for an unseen metal.
                     var prior=Pattern.form(step.getString("Made"),step.getInt("Amount"));
                     if (prior==null) continue;
-                    examples.add(prior.material);
-                    score=(examples.size()>1?-4:-2)*(moved?.60:1);
+                    var related=examples.computeIfAbsent(course.getUUID("Teacher"),teacher->new HashSet<>());
+                    related.add(prior.material);
+                    score=(related.size()>1?-4:-2)*(moved?.60:1);
                 }
-                if (best==null || score<best.score) best=new Match(course,score,source);
+                if (best==null || score<best.score) best=new Match(course,score,source,step);
             }
         }
         return best;

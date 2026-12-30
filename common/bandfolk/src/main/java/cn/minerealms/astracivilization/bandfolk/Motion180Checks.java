@@ -6,6 +6,7 @@ import cn.minerealms.astracivilization.storage.NpcNuance;
 import cn.minerealms.astracivilization.storage.ResidentPose;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EntityType;
 
 /** Both clients use these public clocks. No renderer is loaded on a dedicated server. */
@@ -25,6 +26,113 @@ final class Motion180Checks {
 
     private static NpcGaze frame(ResidentPose pose,int age) {
         return frame(pose,age,1,1,0);
+    }
+
+    static void personality(GameTestHelper t) {
+        t.getLevel().setDayTime(3000);
+        var actor=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+        actor.setNoAi(true);
+        // The unregistered test resident has baseline courage 50, so both
+        // histories fit inside the normal learned range [-18,18].
+        actor.setUUID(new java.util.UUID(0,20));
+        NpcLifeMap.learn(actor,"HAUL",false,24);
+        var book=actor.getPersistentData().getCompound("AstraLifeMap");
+        // Isolate learned confidence from sociability, handedness and skill.
+        book.putInt("Growth",-10);
+        var wary=ResidentPose.read(actor);
+        book.putInt("Growth",15);
+        var bold=ResidentPose.read(actor);
+        t.assertTrue(wary.cautious() && !wary.decisive() && bold.decisive() && !bold.cautious()
+                && frame(wary,14).reaction().retreat()>frame(bold,14).reaction().retreat()
+                && frame(wary,14).lift()<frame(bold,14).lift(),"Confidence never reached the failed attempt");
+        NpcLifeMap.learn(actor,"DELIVER",true,26);
+        var offered=ResidentPose.read(actor);
+        book.putInt("Growth",-10);
+        var checked=ResidentPose.read(actor);
+        var before=book.copy();
+        var eyes=frame(checked,6);
+        var head=frame(checked,9);
+        var release=frame(checked,18);
+        var show=frame(offered,31);
+        t.assertTrue(checked.cautious() && offered.decisive() && eyes.x()<-.5f && eyes.follow()>0
+                && head.follow()<-.3f && eyes.convergence()>.6f && frame(offered,6).x()>.2f
+                && eyes.reaction().soften()==0 && release.motion().exhale()>.88f
+                && show.motion().right()>.85f && frame(checked,31).motion().right()==0
+                && show.motion().turn()<0 && frame(checked,31).motion().turn()>0,
+                "The check, follow, release or confident offer lost its place");
+        for (var pose:new ResidentPose[]{checked,offered}) {
+            for (int tick=0;tick<58;tick++) {
+                var g=frame(pose,tick,1,1,1);
+                var mirrored=frame(pose,tick,1,0,1);
+                t.assertTrue(g.equals(frame(pose,tick+1)) && g.x()==-mirrored.x()
+                        && g.motion().left()==mirrored.motion().right(),"Unstable retry at "+tick);
+            }
+        }
+        t.assertTrue(book.equals(before),"Sampling the animation changed the practice record");
+        t.succeed();
+    }
+
+    static void sightline(GameTestHelper t) {
+        var line=new ResidentPose.Sightline(100,168.75f,168.75f);
+        var speaker=new ResidentPose("DOUBT",1,8,1,"NOD",8,false,256|(17<<10),0,36,0,null,line);
+        t.assertTrue(speaker.hasBearing() && !speaker.workingThrough() && !speaker.cautious()
+                && speaker.partnerYaw(100,true)==168.75f && speaker.partnerYaw(102,true)==-180
+                && speaker.partnerYaw(102,false)>170 && speaker.partnerYaw(106,false)==-180,
+                "A conversation bearing became a gesture or took the long arc");
+        var reverse=new ResidentPose.Sightline(102,speaker.partnerYaw(102,true),speaker.partnerYaw(102,false));
+        t.assertTrue(reverse.aim(157.5f,102,false)==speaker.partnerYaw(102,false)
+                && reverse.aim(157.5f,103,true)==168.75f && reverse.aim(157.5f,108,false)==157.5f,
+                "A quick reversal jumped to the last destination");
+        var mixed=new ResidentPose("COMFORT",1,1,1,"NONE",255,false,1|2,0,36);
+        var early=frame(mixed,8);
+        var late=frame(mixed,25);
+        t.assertTrue(early.reaction().retreat()>.7f && early.motion().fold()>.4f && early.y()>0
+                && late.reaction().soften()>.65f && late.y()<0 && late.corner(1)>late.corner(-1)
+                && late.response().press()>0 && frame(mixed,52).reaction()==NpcGaze.Reaction.STILL,
+                "Gratitude erased the grief or never returned eye contact");
+        t.succeed();
+    }
+
+    static void advisor(GameTestHelper t,boolean checkChapterLoss) {
+        var actor=worker(t,3);
+        var peer=worker(t,5);
+        var data=new CompoundTag();
+        var chapters=new CompoundTag();
+        var row=new CompoundTag();
+        long now=t.getLevel().getGameTime();
+        actor.getPersistentData().put("AstraLifeMap",data);
+        data.put("Chapters",chapters);
+        data.putLong("ImportantAt",now);
+        row.putString("Level",t.getLevel().dimension().location().toString());
+        row.putUUID("Who",peer.getUUID());
+        row.putLong("At",now);
+        for (String event:new String[]{"消息过时","重新信任","默契搭档"}) {
+            data.putString("Important",event);
+            chapters.put(event,row);
+            var pose=ResidentPose.read(actor);
+            boolean agrees=switch(event) {
+                case "消息过时" -> pose.mood().equals("DELAY") && pose.tense();
+                case "重新信任" -> pose.mood().equals("AMENDS") && pose.grateful()
+                        && frame(pose,8).reaction().retreat()>.7f && frame(pose,30).reaction().soften()>.6f;
+                default -> pose.mood().equals("FRIEND") && pose.grateful();
+            };
+            t.assertTrue(agrees && !pose.workingThrough() && !pose.speaking(),"Incorrect advice outcome "+pose);
+            row.putLong("At",now+1);
+            t.assertTrue(!ResidentPose.read(actor).mood().equals(pose.mood()),"Another chapter replayed "+event);
+            row.putLong("At",now);
+            chapters.remove(event);
+        }
+        if (checkChapterLoss) {
+            // NeoForge gets mourning from the life chapter. Forge also has
+            // its own social mourning record, exercised by Motion150Tests.
+            data.putString("Important","亲人离世");
+            chapters.put("亲人离世",row);
+            NpcLifeMap.bond(actor,peer,"COMFORT",true);
+            var p=ResidentPose.read(actor);
+            t.assertTrue(p.mood().equals("COMFORT") && p.grieving() && p.grateful(),
+                    "Support displaced the recent loss "+p);
+        }
+        t.succeed();
     }
 
     static void persist(GameTestHelper t) {

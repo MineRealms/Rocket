@@ -5,27 +5,38 @@ import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.SimpleGeneratorMachine;
 import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
 import com.gregtechceu.gtceu.common.blockentity.CableBlockEntity;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
+import com.gregtechceu.gtceu.common.machine.electric.TransformerMachine;
+import java.util.*;
 import java.util.function.LongFunction;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 
-/** One read-only snapshot per station and survey, shared by all candidate recipes. */
+/** A one-survey, read-only snapshot. Never a permit to energise a line or
+ * deliver fuel. Follow real faces, not the global pipe net (which can cross
+ * unloaded chunks). Limit both expanded nodes and calls into land protection. */
 final class FactoryPower implements LongFunction<String> {
     private final ServerLevel level;
     private final SimpleTieredMachine machine;
     private final UUID owner;
     private final Predicate<BlockPos> allowed;
     private final List<Feed> feeds=new ArrayList<>();
+    private final Set<BlockPos> visited=new HashSet<>();
     private boolean checked,partial;
-    private long recent,inputLimit;
+    private int probes=96,segments=28,pipes=12;
+    private long recent;
     private String blocked="";
 
-    private record Feed(BlockPos at,long voltage,long stored,boolean cable) {}
+    private record Feed(long voltage,boolean live,String detail) {}
+    // Voltage/current limits apply only to the contiguous cable span. Keep
+    // the final consumer's voltage distinct from the transformer's input.
+    private record Span(BlockPos at,long limit,long amps,long loss,long output,int wires,int stages,String path) {
+        String label() {
+            return path+(wires==0?"":wires+" 段电缆"+(loss>0?"（额定线损 "+loss+" V）":"")+" → ");
+        }
+    }
 
     FactoryPower(ServerLevel level,SimpleTieredMachine machine,UUID owner,Predicate<BlockPos> allowed) {
         this.level=level;
@@ -35,83 +46,159 @@ final class FactoryPower implements LongFunction<String> {
     }
 
     private boolean visible(BlockPos at) {
-        if (!level.hasChunkAt(at) || !allowed.test(at)) return false;
-        var neighbor=MetaMachine.getMachine(level,at);
-        return neighbor==null || neighbor.getOwnerUUID()==null || owner.equals(neighbor.getOwnerUUID());
+        if (--probes>=0 && level.hasChunkAt(at) && allowed.test(at)) {
+            var neighbor=MetaMachine.getMachine(level,at);
+            if (neighbor==null || neighbor.getOwnerUUID()==null || neighbor.getOwnerUUID().equals(owner)) return true;
+        }
+        partial=true;
+        return false;
     }
 
     private void read() {
         checked=true;
         var start=machine.getPos();
-        if (!visible(start) || MetaMachine.getMachine(level,start)!=machine) {
-            partial=true;
-            return;
-        }
+        if (!visible(start) || MetaMachine.getMachine(level,start)!=machine) {partial=true;return;}
         recent=machine.energyContainer.getInputPerSec();
-        if (recent>0) return;
-        inputLimit=machine.energyContainer.getInputVoltage();
-        for (var side:Direction.values()) {
-            var at=start.relative(side);
-            if (!visible(at)) {partial=true;continue;}
-            var back=side.getOpposite();
-            var tile=level.getBlockEntity(at);
-            if (tile instanceof CableBlockEntity wire) {
-                if (!wire.isConnected(back) || wire.isBlocked(back) || !machine.energyContainer.inputsEnergy(side)) {
-                    blocked="邻线 "+at.toShortString()+" 接口未通，复查接线与输入面";
-                } else if (wire.getCoverContainer().hasCover(back) || machine.getCoverContainer().hasCover(side)) {
-                    partial=true;
+        var queue=new ArrayDeque<Span>();
+        queue.add(new Span(start,machine.energyContainer.getInputVoltage(),Long.MAX_VALUE,0,0,0,0,""));
+        visited.add(start);
+        while (!queue.isEmpty() && segments-->0 && probes>0) {
+            var span=queue.removeFirst();
+            var current=level.getBlockEntity(span.at);
+            var consumer=current instanceof CableBlockEntity?null:MetaMachine.getMachine(level,span.at);
+            for (var side:Direction.values()) {
+                if (current instanceof CableBlockEntity wire) {
+                    if (!wire.isConnected(side)) continue;
+                    if (wire.isBlocked(side)) {blocked=span.label()+"电缆封闭 "+span.at.toShortString();continue;}
+                    if (wire.getCoverContainer().hasCover(side)) {partial=true;continue;}
                 } else {
-                    feeds.add(new Feed(at,wire.getMaxVoltage(),0,true));
+                    if (consumer==null || consumer.getCoverContainer().hasCover(side)) {partial=true;continue;}
+                    var input=GTCapabilityHelper.getEnergyContainer(level,span.at,side);
+                    if (input==null || !input.inputsEnergy(side)) continue;
                 }
-                continue;
-            }
-            var source=MetaMachine.getMachine(level,at);
-            if (source==null) continue;
-            var out=GTCapabilityHelper.getEnergyContainer(level,at,back);
-            if (out==null && source instanceof SimpleGeneratorMachine) {
-                blocked="邻机 "+at.toShortString()+" 未开放该输出面，核对朝向与覆盖板";
-                continue;
-            }
-            if (out==null || out.getOutputVoltage()<=0 || out.getOutputAmperage()<=0) continue;
-            if (!out.outputsEnergy(back) || !machine.energyContainer.inputsEnergy(side)) {
-                blocked="邻机 "+at.toShortString()+" 供电面未对接，核对朝向";
-            } else if (source.getCoverContainer().hasCover(back) || machine.getCoverContainer().hasCover(side)) {
-                partial=true;
-            } else {
-                feeds.add(new Feed(at,out.getOutputVoltage(),out.getEnergyStored(),false));
+                var at=span.at.relative(side);
+                if (visited.contains(at) || !visible(at)) continue;
+                var back=side.getOpposite();
+                if (level.getBlockEntity(at) instanceof CableBlockEntity wire) {
+                    if (!wire.isConnected(back) || wire.isBlocked(back)) {
+                        blocked=span.label()+"电缆接口未通 "+at.toShortString()+"，复查接线与输入面";
+                        continue;
+                    }
+                    if (wire.getCoverContainer().hasCover(back)) {partial=true;continue;}
+                    visited.add(at);
+                    queue.add(new Span(at,Math.min(span.limit,wire.getMaxVoltage()),
+                            Math.min(span.amps,wire.getMaxAmperage()),span.loss+Math.max(0,wire.getNodeData().getLossPerBlock()),
+                            span.output,span.wires+1,span.stages,span.path));
+                    continue;
+                }
+                var source=MetaMachine.getMachine(level,at);
+                if (source==null) continue;
+                if (source.getCoverContainer().hasCover(back)) {partial=true;continue;}
+                String name=span.label()+(source instanceof TransformerMachine?"变压器 ":
+                        source instanceof SimpleGeneratorMachine?"发电机 ":"供电端 ")+at.toShortString();
+                if (source instanceof TransformerMachine transformer && !transformer.isWorkingEnabled()) {
+                    blocked=name+" 已停用";
+                    continue;
+                }
+                var out=GTCapabilityHelper.getEnergyContainer(level,at,back);
+                if (out==null || !out.outputsEnergy(back) || out.getOutputVoltage()<=0 || out.getOutputAmperage()<=0) {
+                    if (source instanceof SimpleGeneratorMachine || source instanceof TransformerMachine)
+                        blocked=name+" 输出面未对接，核对朝向与档位";
+                    continue;
+                }
+                long volts=out.getOutputVoltage();
+                if (volts>span.limit || out.getOutputAmperage()>span.amps) {
+                    blocked=name+" 输出 "+volts+" V / "+out.getOutputAmperage()+" A 超过输入或线路额定值，勿强送电";
+                    continue;
+                }
+                if (volts<=span.loss) {blocked=name+" 额定线损已达输出电压";continue;}
+                long end=span.output==0?volts:span.output;
+                if (source instanceof TransformerMachine transformer) {
+                    String path=name+"（"+transformer.energyContainer.getInputVoltage()+" → "+volts+" V）";
+                    if (out.getEnergyStored()>0) feeds.add(new Feed(end,true,path+" 有储能，复查出线负载"));
+                    if (span.stages>=3) {partial=true;continue;}
+                    visited.add(at);
+                    queue.add(new Span(at,transformer.energyContainer.getInputVoltage(),Long.MAX_VALUE,
+                            0,end,0,span.stages+1,path+" → "));
+                    if (blocked.isEmpty()) blocked=path+"，未核实进线电源";
+                    continue;
+                }
+                boolean charged=out.getEnergyStored()>0;
+                String detail=name+(charged?" 有储能，复查输出与负载":" 储能为零");
+                if (source instanceof SimpleGeneratorMachine generator && !charged) {
+                    var logic=generator.getRecipeLogic();
+                    if (logic.isWorking()) {detail+="，正在发电，复查负载";charged=true;}
+                    else if (!logic.isWorkingEnabled()) detail+="，发电开关关闭";
+                    else if (logic.getProgress()>0) detail+="，已有燃料批次，复查停等原因";
+                    else detail+="，"+fuel(generator);
+                }
+                feeds.add(new Feed(end,charged,detail));
             }
         }
+        if (!queue.isEmpty()) partial=true;
+    }
+
+    private record Pipe(BlockPos at,Direction inlet) {}
+
+    // Only an idle, empty fuel tank warrants a second walk. A sealed valve
+    // proves a local obstruction, never the absence of fuel beyond it.
+    private String fuel(SimpleGeneratorMachine generator) {
+        if (generator.importFluids.getTanks()==0) return "未核实燃料仓";
+        if (!generator.importFluids.isEmpty()) return "燃料仓有液体，核对燃料配方和用量";
+        var queue=new ArrayDeque<Pipe>();
+        var seen=new HashSet<BlockPos>();
+        var start=generator.getPos();
+        queue.add(new Pipe(start,null));
+        seen.add(start);
+        String finding="";
+        while (!queue.isEmpty() && pipes-->0 && probes>0) {
+            var node=queue.removeFirst();
+            var tile=level.getBlockEntity(node.at);
+            for (var side:Direction.values()) {
+                var at=node.at.relative(side);
+                if (seen.contains(at)) continue;
+                if (tile instanceof FluidPipeBlockEntity pipe) {
+                    if (!pipe.isConnected(side)) continue;
+                    if (pipe.isBlocked(side)) {finding="流体管封闭 "+node.at.toShortString();continue;}
+                    if (pipe.getCoverContainer().hasCover(side)) {partial=true;continue;}
+                }
+                if (!visible(at) || !(level.getBlockEntity(at) instanceof FluidPipeBlockEntity next)) continue;
+                var back=side.getOpposite();
+                if (!next.isConnected(back)) continue;
+                if (next.isBlocked(back)) {finding="流体管封闭 "+at.toShortString();continue;}
+                if (next.getCoverContainer().hasCover(back)) {partial=true;continue;}
+                var inlet=node.inlet==null?side:node.inlet;
+                if (node.inlet==null && generator.getCoverContainer().hasCover(inlet)) {partial=true;continue;}
+                var port=GTCapabilityHelper.getFluidHandler(level,start,inlet);
+                if (port==null || port.getTanks()==0) {finding="发电机该面无进液口";continue;}
+                for (var fluid:next.getContainedFluids()) {
+                    if (fluid==null || fluid.isEmpty()) continue;
+                    return "燃料仓空，上游管 "+at.toShortString()+" 有液体，"+FactoryAdvice.probeFuel(port,fluid);
+                }
+                seen.add(at);
+                queue.add(new Pipe(at,inlet));
+            }
+        }
+        if (!queue.isEmpty()) partial=true;
+        return "燃料仓空，"+(!finding.isEmpty()?finding:seen.size()>1?"已查管段无流体，核对供液与泵":"未见接通的供液管，核对燃料配送");
     }
 
     @Override public String apply(long required) {
         if (!checked) read();
-        if (recent>0) return "上秒入电 "+recent+" EU，复查储能是否回升";
-        String result=blocked;
-        int best=0;
+        if (partial && visited.isEmpty()) return "用电端未核实，复查授权、区块和设备";
+        String prefix=(partial?"部分线路未核实（区块、授权、覆盖板或巡查上限），":"")
+                +(recent>0?"上秒入电 "+recent+" EU，":"");
+        Feed best=null,other=null;
+        int rank=0;
         for (var feed:feeds) {
-            String at=feed.at.toShortString();
-            long voltage=feed.voltage;
-            String detail;
-            int rank;
-            if (voltage<required) {
-                detail=(feed.cable?"邻线额定 ":"邻机输出 ")+voltage+" V，低于配方 "+required+" V，核对档位 "+at;
-                rank=1;
-            } else if (feed.cable) {
-                detail="邻线 "+at+" 已接，复查上游电源、线损和负载";
-                rank=3;
-            } else if (voltage>inputLimit) {
-                detail="邻机 "+at+" 输出 "+voltage+" V 超过输入上限，先核对档位";
-                rank=5;
-            } else if (feed.stored>0) {
-                detail="邻机 "+at+" 有储能，复查输出与负载";
-                rank=4;
-            } else {
-                detail="邻机 "+at+" 当前储能为零，复查发电与燃料";
-                rank=2;
-            }
-            if (rank>best) {best=rank;result=detail;}
+            int score=(feed.voltage>=required?2:0)+(feed.live?2:1);
+            if (score>rank) {other=best;best=feed;rank=score;}
+            else if (other==null) other=feed;
         }
-        if (partial) return "部分邻面未核实，复查区块、授权或覆盖板"+(result.isEmpty()?"":"，"+result);
-        return result.isEmpty()?"邻面未见格雷供电端，复查接线与输入面":result;
+        if (best==null && partial && blocked.isEmpty()) return prefix+"可查邻面未确认电源";
+        if (best==null) return prefix+(!blocked.isEmpty()?blocked:visited.size()>1?
+                "已查电缆未见接通的供电端，复查上游":"邻面未见格雷供电端，复查接线与输入面");
+        return prefix+best.detail+(best.voltage<required?"，输出 "+best.voltage+" V 低于配方 "+required+" V":"")
+                +(other!=null?"。另一路 "+other.detail:blocked.contains("超过")?"。另一路 "+blocked:"");
     }
 }

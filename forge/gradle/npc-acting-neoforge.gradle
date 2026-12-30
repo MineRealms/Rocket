@@ -6,7 +6,7 @@ def shared = new File(forge, 'gradle/shared')
 def poseFile = new File(shared, 'ResidentPose.java.template')
 def pkg = addon ? 'cn.minerealms.astracivilization.storage' : 'cn.minerealms.ImmersiveAstra.storage'
 def resident = addon ? 'mob instanceof cn.minerealms.astracivilization.bandfolk.HandEntity' :
-        'mob instanceof cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.Resident r && r.residentBehavior() != null'
+        'cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.canObserve(mob)'
 def renderLine = { String line ->
     line.replace('ImmersiveAstra.IA;', 'ImmersiveAstra.Astra;').replace('IA.MODID', 'Astra.MOD_ID')
             .replace('ResidentWeaponLayer.weaponsDrawn(mob)', '(mob.isAggressive() || mob.isUsingItem() || mob.swinging)')
@@ -19,6 +19,7 @@ def renderLine = { String line ->
 }
 def actingSources = tasks.register('generateNpcActing', Sync) {
     inputs.file(poseFile)
+    inputs.property('residentPredicate', resident)
     def pose = poseFile.getText('UTF-8')
     def section = { String first, String after ->
         int start = pose.indexOf(first)

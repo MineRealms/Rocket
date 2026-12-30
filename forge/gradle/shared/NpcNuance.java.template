@@ -71,7 +71,11 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
     /** A failed reach and the check after a successful retry have different
      * endings. Their common clock also drives the lids and the lip corners.
      * Experienced residents check sooner. Reserved ones wait before committing. */
-    record Attempt(float look,float reach,float hold,float check,float release,float nod) {
+    record Attempt(float look,float reach,float hold,float check,float release,float nod,
+                   float verify,float follow,float present) {
+        Attempt(float look,float reach,float hold,float check,float release,float nod) {
+            this(look,reach,hold,check,release,nod,0,0,0);
+        }
         static final Attempt STILL = new Attempt(0,0,0,0,0,0);
 
         static Attempt at(ResidentPose p,float t) {
@@ -118,7 +122,14 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             float release = pulse(u,7,14,18,30);
             float check = pulse(u,18,25,31,46);
             float nod = pulse(u,23,27,28,34);
-            return new Attempt(look,0,hold,check,release,nod);
+            // Check the other edge of the result before letting go. Caution
+            // governs the second fixation, sociability the size of the smile.
+            // A confident worker offers the finished piece for inspection.
+            float scrutiny=(p.cautious()?1:p.decisive()?.19f:.57f)*(p.practiced()?.72f:1);
+            float verify=scrutiny*pulse(t,4,6,8,11);
+            float follow=scrutiny*pulse(t,6,9,11,16);
+            float present=(p.cautious()?0:p.decisive()?1:.34f)*pulse(u,21,28,34,45);
+            return new Attempt(look,0,hold,check,release,nod,verify,follow,present);
         }
     }
 
@@ -226,6 +237,16 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 pitch=.24f*hold-.09f*reach+.09f*commit+.14f*nod;
                 lean=-.091f*hold+.059f*reach+.146f*commit;
                 open=-.19f*hold+.12f*commit;
+                if (p.cautious()) {
+                    // The wrist falters twice before the other hand takes over.
+                    float drawBack=pulse(t,14,17,18,23);
+                    near-=.27f*drawBack*hold;
+                    fold+=.21f*drawBack;
+                    roll+=side*.09f*drawBack;
+                } else if (p.decisive()) {
+                    lean+=.063f*commit;
+                    open+=.14f*commit;
+                }
             } else if (p.doubtful()) {
                 float offer=check*ease(check,.08f,.96f)*(1-.76f*hold);
                 near=1.12f*reach + .75f*hold*(1-reach);
@@ -247,6 +268,14 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 fold=.47f*hold+.29f*check;
                 turn=side*(.102f*check-.06f*hold);
                 open=.23f*check-.09f*hold;
+                float follow=attempt.follow, present=attempt.present;
+                pitch+=.11f*follow;
+                roll-=side*.09f*follow;
+                turn-=side*(.098f*follow+.15f*present);
+                lean+=.086f*follow+.12f*present;
+                far=.96f*present;
+                fold*=1-.73f*present;
+                open+=.15f*present;
             }
         } else switch (p.mood()) {
             case "CALM" -> {
@@ -424,6 +453,15 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             roll+=side*(.046f*hold-.052f*back);
             lift+=.14f*back-.11f*reaction.soften();
             open+=.09f*reaction.soften()-.08f*back;
+            if (!paired && !p.speaking() && (p.grieving() && p.grateful() || p.mood().equals("AMENDS"))) {
+                // A hand to the chest lingers after the face looks up.
+                float meet=reaction.soften();
+                pitch+=.14f*back-.18f*meet;
+                turn+=side*(.09f*back-.14f*meet);
+                lean+=.085f*meet;
+                near=Math.max(near,.96f*back+.53f*meet);
+                fold=Math.max(fold,.61f*back+.34f*meet);
+            }
         }
         if (last!=null && !p.scanning() && !paired && (p.prior()&(ResidentPose.SCAN<<15))!=0) {
             // Only someone who saw the alarm sees the breath held and released.

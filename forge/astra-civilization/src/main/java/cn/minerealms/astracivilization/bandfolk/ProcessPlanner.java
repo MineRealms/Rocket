@@ -364,6 +364,10 @@ final class ProcessPlanner {
                 +CrewBrain.route(w.hand,p.at))/useful;
         var estimate=FactoryOutlook.estimate(rows,quantity,expected,eu,r.duration,p.energy);
         cost+=estimate.effort();
+        int outage=p.machine instanceof SimpleTieredMachine mill
+                ?FactoryTrace.outageRisk(w.job,p.key,p.at,r.id.toString(),w.now,p.energy,
+                        mill.energyContainer.getInputPerSec(),eu,r.duration):0;
+        cost+=outage/useful;
         var scenario=new FactoryScenario(estimate,p.at.asLong(),p.energy,r.duration,pool,free);
         if (r.getInputContents(FLUID).size()==1 && reagents.isEmpty() && !rows.isEmpty()
                 && rows.getCompound(0).contains("mB") && (rows.size()==1 || !rows.getCompound(1).contains("mB"))
@@ -396,6 +400,7 @@ final class ProcessPlanner {
             if (names.containsKey(from)) partners.add(names.get(from)+"供"+row.getInt("Qty")+"×"+ItemStack.of(row).getHoverName().getString());
         }
         var name=(partners.length()==0?"":partners+" → ")+p.key+" "+r.id;
+        if (outage>0) name+="（近期缺电，未见入电，估计多等 "+outage+" 刻）";
         if (!missing.isEmpty() || !reagents.isEmpty()) {
             Option next=null;
             for (var part:missing) {

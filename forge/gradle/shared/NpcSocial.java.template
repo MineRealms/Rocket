@@ -821,7 +821,7 @@ public final class NpcSocial {
             // After setbacks prefer familiar partners. Good experiences make a newcomer easier to approach.
             double score = -self.distanceTo(peer) + trust * .5 + life.priority(other.life)
                     + (trust == 0 ? d.getInt("Openness") * .15 : 0);
-            score += .35 * NpcLifeMap.trust(self,peer.getUUID());
+            score += .35 * NpcLifeMap.trust(self,peer.getUUID()) + NpcLifeMap.partner(self,peer.getUUID());
             if (kin(peer.getUUID())) score+=1.5;
             if (visits.due(other)) score+=12;
             score+=character.consult(other);

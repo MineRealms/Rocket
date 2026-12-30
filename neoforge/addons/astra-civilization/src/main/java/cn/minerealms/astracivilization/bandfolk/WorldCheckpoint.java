@@ -21,9 +21,9 @@ public final class WorldCheckpoint {
     private static final ThreadLocal<Window> WINDOW=ThreadLocal.withInitial(Window::new);
     private static final class Window {
         long cycle=Long.MIN_VALUE;
-        int next;
+        int next, count=Integer.MAX_VALUE;
         int take(long id) {
-            if (cycle!=id) {cycle=id;next=0;}
+            if (cycle!=id) {cycle=id;next=0;count=Integer.MAX_VALUE;}
             return next++;
         }
     }
@@ -31,14 +31,18 @@ public final class WorldCheckpoint {
     private CompletableFuture<Void> writing;
 
     public static void prepare(MinecraftServer server,int remaining,BooleanSupplier spare) {
-        if (remaining<10 || remaining>129 || Boolean.getBoolean("bandfolk.syncLevelSave")
+        if (remaining==1) cn.minerealms.astracivilization.storage.NpcLifeMap.reserveSave(server.getTickCount()+1);
+        if (remaining<10 || remaining>189 || Boolean.getBoolean("bandfolk.syncLevelSave")
                 || server.overworld().noSave || !spare.getAsBoolean()) return;
-        int index=WINDOW.get().take(server.getTickCount()+(long)remaining);
-        if (index>=96) return;
-        for (var level:server.getAllLevels()) if (index--==0) {
+        var window=WINDOW.get();
+        int index=window.take(server.getTickCount()+(long)remaining);
+        if (index>=window.count) return;
+        int seen=0;
+        for (var level:server.getAllLevels()) if (seen++==index) {
             if (!level.noSave) level.getDataStorage().save();
             break;
         }
+        if (seen<=index) window.count=seen;
     }
 
     public static void begin(MinecraftServer server) {

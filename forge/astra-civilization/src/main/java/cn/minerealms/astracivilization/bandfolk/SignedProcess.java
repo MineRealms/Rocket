@@ -95,7 +95,8 @@ final class SignedProcess {
         for (var raw:rows) if (((CompoundTag)raw).contains("mB")) fluid=true;
         fluid|=lot.contains("TankRead");
         if (!fluid && !(port.machine instanceof WorkableElectricMultiblockMachine)
-                && rows.size()<2 && lot.getInt("Depth")<2 && !w.job.contains(JOURNAL)) return;
+                && rows.size()<2 && lot.getInt("Depth")<2 && !w.job.contains(JOURNAL)
+                && !w.hand.getPersistentData().contains(ObservedLine.KEY)) return;
         var scopes=new CompoundTag();
         if (!stamp(w,scopes,port.key) || !stamp(w,scopes,"仓库")
                 || !stamp(w,scopes,w.job.contains("Tank")?w.job.getString("Tank"):"交付箱")) return;
@@ -283,21 +284,25 @@ final class SignedProcess {
 
     static double continuation(CrewOrder w,IndustryPort p,String recipe,ListTag rows) {
         var skills=w.hand.getPersistentData().getCompound(FieldTeaching.SKILLS);
-        if (!skills.hasUUID("Team") || !w.band.commander.equals(skills.getUUID("Team"))
-                || !w.job.getBoolean("Active") || !w.job.hasUUID("Id") || !CrewOrder.matches(w.job,"A",w.hand.getUUID())) return 0;
+        if (!w.job.getBoolean("Active") || !w.job.hasUUID("Id") || !w.job.hasUUID("Issuer")
+                || !w.band.canManage(w.job.getUUID("Issuer")) || !CrewOrder.matches(w.job,"A",w.hand.getUUID())
+                || !w.job.contains(JOURNAL)) return 0;
         var note=skills.getCompound(SKILL).getCompound(p.key+"/"+recipe);
-        if (note.getInt("InputsSeen")<=0 || !valid(w,p,recipe,note)) return 0;
+        boolean repeat=skills.hasUUID("Team") && w.band.commander.equals(skills.getUUID("Team"))
+                && note.getInt("InputsSeen")>0 && valid(w,p,recipe,note);
+        if (!repeat && !w.hand.getPersistentData().contains(ObservedLine.KEY)) return 0;
         var planned=new CompoundTag();
         var lot=new CompoundTag();
         lot.put("Rows",rows);
-        manifest(planned,lot,note.getString("Made"));
+        manifest(planned,lot,repeat?note.getString("Made"):WitnessGT.product(w.level,w.band,p.key,recipe));
         var history=w.job.getList(JOURNAL,10);
         for (var raw:history) {
             var prior=(CompoundTag)raw;
             if (!prior.hasUUID("Order") || !w.job.getUUID("Id").equals(prior.getUUID("Order"))
                     || !valid(w,IndustryPort.open(w,prior.getString("Key")),prior.getString("Recipe"),prior)) return 0;
         }
-        return SignedHistory.continuation(history,note,planned,w.now);
+        double linked=LessonPlan.continuation(w.level,w.band,w.hand,p.key,recipe,history,planned,false);
+        return repeat?Math.min(linked,SignedHistory.continuation(history,note,planned,w.now)):linked;
     }
 
     static double cost(CrewOrder w,IndustryPort p,String recipe) {

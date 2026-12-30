@@ -204,7 +204,11 @@ final class FactoryPlan {
                 cost+=logistics*estimate.runs()+estimate.eu()/64.0+extra*(estimate.runs()-1);
                 children.forEach(scenario::include);
                 if (path.size()==1) cost+=scenario.penalty(available,left());
+                int outage=FactoryTrace.outageRisk(w.job,key,pos,recipe.id(),w.l.getGameTime(),
+                        m.energyContainer.getEnergyStored(),m.energyContainer.getInputPerSec(),recipe.voltage(),recipe.ticks());
+                cost+=outage;
                 String name=key+" "+recipe.id();
+                if (outage>0) name+="（近期缺电，未见入电，估计多等 "+outage+" 刻）";
                 Plan candidate;
                 if (upstream!=null) candidate=new Plan(upstream.lot,cost,upstream.steps+" → "+name,scenario);
                 else if (!rows.isEmpty()) {
@@ -380,6 +384,9 @@ final class FactoryPlan {
             FactoryTrace.running(w.job,lot,w.job.getUUID("Ticket"),w.l.getGameTime(),m.energyContainer.getEnergyStored(),
                     logic.isWorkingEnabled(),logic.isWorking(),logic.getProgress(),
                     logic.isWaiting() && logic.getWaitingReason()!=null?logic.getWaitingReason().getString():"");
+            if (w.job.contains("StalledLot"))
+                FactoryTrace.recheckPower(w.job,lot,w.job.getUUID("Ticket"),w.l.getGameTime(),m.energyContainer.getEnergyStored(),
+                        ()->new FactoryPower(w.l,m,w.team.commander,at->at.closerToCenterThan(w.actor.position(),48)).apply(0));
             FactoryScenario.inspect(w.job,m.getPos().asLong(),"开关",logic.isWorkingEnabled()?"":"设备已关闭",w.l.getGameTime());
             FactoryScenario.inspect(w.job,m.getPos().asLong(),"电源",m.energyContainer.getEnergyStored()==0?"储能为零":"",w.l.getGameTime());
         }

@@ -108,8 +108,11 @@ record ResidentSocial(PathfinderMob self) {
                 .map(ResidentSocial::new)
                 .filter(other -> other.available(now) && other.bond(self.getUUID()) >= 0)
                 .min(Comparator.comparingDouble(other -> self.distanceToSqr(other.self)
-                        - .5 * bond(other.self.getUUID()))).orElse(null);
+                        - .5 * bond(other.self.getUUID())
+                        - cn.minerealms.ImmersiveAstra.storage.NpcLifeMap.partner(self,other.self.getUUID()))).orElse(null);
         if (peer == null) return;
+        cn.minerealms.ImmersiveAstra.storage.NpcLifeMap.consult(self,peer.self);
+        cn.minerealms.ImmersiveAstra.storage.NpcLifeMap.consult(peer.self,self);
         greet(peer, now);
         peer.greet(this, now);
         if (meal && !share(peer)) peer.share(this);
