@@ -6,21 +6,22 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 
 import static cn.minerealms.ImmersiveAstra.environment.industry.ServiceStation.*;
 
-/** Automation can only supply the three consumables and retrieve processed dust. */
+/** Automation can only supply consumables and retrieve byproducts. */
 final class ServiceInventory extends ItemStackHandler {
     private final ServiceStation station;
 
     ServiceInventory(ServiceStation station) {
-        super(OUTPUT + 1);
+        super(SLOTS);
         this.station = station;
     }
 
     @Override protected void onContentsChanged(int slot) {
+        if (slot == MODULE) station.plant.moduleChanged();
         station.setChanged();
     }
 
     @Override public int getSlotLimit(int slot) {
-        return slot == DRONE || slot == COLLECTOR ? 1 : 64;
+        return slot == DRONE || slot == COLLECTOR || slot == MODULE ? 1 : 64;
     }
 
     @Override public boolean isItemValid(int slot, ItemStack stack) {
@@ -31,6 +32,10 @@ final class ServiceInventory extends ItemStackHandler {
             case DRONE -> stack.is(ServiceBlocks.DRONE.get());
             case COLLECTOR -> stack.is(ServiceBlocks.COLLECTOR.get());
             case OUTPUT -> stack.is(ServiceBlocks.DUST.get());
+            case MODULE -> Abatement.mode(stack) != null;
+            case ALKALI -> stack.is(ServiceBlocks.ALKALI.get());
+            case CAKE -> stack.is(ServiceBlocks.CAKE.get());
+            case WASTE -> stack.is(ServiceBlocks.SILT.get()) || stack.is(ServiceBlocks.SLUDGE.get());
             default -> false;
         };
     }
@@ -49,7 +54,7 @@ final class ServiceInventory extends ItemStackHandler {
         }
 
         @Override public boolean isItemValid(int slot, ItemStack stack) {
-            return slot <= KIT && ServiceInventory.this.isItemValid(slot, stack);
+            return (slot <= KIT || slot == ALKALI || slot == CAKE) && ServiceInventory.this.isItemValid(slot, stack);
         }
 
         @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
@@ -57,7 +62,7 @@ final class ServiceInventory extends ItemStackHandler {
         }
 
         @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            return slot == OUTPUT ? ServiceInventory.this.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+            return slot == OUTPUT || slot == WASTE ? ServiceInventory.this.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
         }
     };
 }

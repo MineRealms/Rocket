@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.proxima;
 
+import cn.minerealms.ImmersiveAstra.environment.industry.Biosphere;
+import cn.minerealms.ImmersiveAstra.environment.industry.EcoGrid;
 import cn.minerealms.ImmersiveAstra.environment.industry.ServiceBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -81,7 +83,13 @@ abstract class Habitat extends SavedData {
             long section = section(pos);
             long now = level.getGameTime();
             boolean intensive = player.isShiftKeyDown();
-            yield = habitat.collect(section, now, intensive, refuge(level, pos), yield);
+            boolean refuge = refuge(level, pos);
+            yield = habitat.collect(section, now, intensive, refuge, yield);
+            if (intensive) {
+                EcoGrid.emit(level, pos, player.getUUID(), "dust", refuge ? 1 : 3);
+            } else if (refuge && Biosphere.wildlife(level, pos)) {
+                habitat.change(section, now, -1);
+            }
             player.displayClientMessage(Component.translatable(KEY + (intensive ? "intensive" : "harvest"),
                     yield, habitat.seeds(section, now)), true);
         }

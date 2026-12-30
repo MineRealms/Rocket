@@ -25,8 +25,12 @@ abstract class IndustryRecipeMixin {
         if(io!=IO.OUT || !result.getReturnValue().isSuccess())return;
         if (((RecipeLogic)(Object)this).machine instanceof MetaMachine m && m.getLevel() instanceof ServerLevel level
                 && m.getOwnerUUID() != null && level.getServer().isSameThread() && level.hasChunkAt(m.getPos())) {
-            Industry.record(level, m.getPos(), m.getOwnerUUID(), m instanceof SpaceMiningMachine, true, 0,
+            // Treatment heat is metered by the running hook. Its outputs are captured waste.
+            if (!(m instanceof cn.minerealms.ImmersiveAstra.environment.industry.TreatmentMachine plant) || !plant.abatement())
+                Industry.record(level, m.getPos(), m.getOwnerUUID(), m instanceof SpaceMiningMachine, true, 0,
                     recipe.getTotalRuns());
+            cn.minerealms.ImmersiveAstra.environment.industry.EcoGrid.process(level, m.getPos(), m.getOwnerUUID(),
+                    recipe.getId(), recipe.getTotalRuns());
             if (recipe.getOutputContents(ItemRecipeCapability.CAP).stream().anyMatch(c -> c.chance >= c.maxChance))
                 ColonyNetwork.produced(level, m.getPos(), m.getOwnerUUID(), recipe.getId());
         }

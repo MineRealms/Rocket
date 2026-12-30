@@ -22,9 +22,12 @@ public final class CatalogAssertions {
         for (String vent : List.of("sulfur_fumarole","brine_fumarole","ice_geyser","methane_geyser"))
             require(ItemCatalog.find(vent).page() == CatalogPage.GEOLOGY, "vent " + vent);
         // Union of the two visible registry exports. Do not count the split controller IDs twice.
-        require(ItemCatalog.entries().size() == 787, "review ID changes against both registries: " + ItemCatalog.entries().size());
+        require(ItemCatalog.entries().size() == 821, "review ID changes against both registries: " + ItemCatalog.entries().size());
         for (String id : List.of("environmental_service", "dust_filter", "coolant_pack", "maintenance_kit",
-                "service_drone", "storm_collector", "storm_dust"))
+                "service_drone", "storm_collector", "storm_dust",
+                "cyclone_separator", "wet_scrubber", "filter_press", "heat_exchanger", "backfill_pump",
+                "alkaline_charge", "captured_silt", "saline_sludge", "filter_cake",
+                "exhaust_scrubbing_tower", "water_reclamation_works", "deep_backfill_station", "atmospheric_regulator"))
             require(ItemCatalog.find(id).page() == CatalogPage.INDUSTRY, id);
         for (var item : ItemCatalog.entries()) {
             if (item.id().startsWith("hab_")) require(item.page() == CatalogPage.STATION, item.id());

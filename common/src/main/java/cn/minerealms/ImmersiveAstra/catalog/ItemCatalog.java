@@ -90,10 +90,10 @@ public final class ItemCatalog {
                 orbital_thermal_panel orbital_refined_alloy vacuum_brazed_blank orbital_berth_guide
                 """);
         for (var bay : StationBayId.values()) station.add(INDUSTRIAL, bay.id, bay.controllerId(true));
-        station.add(ASTRAL, "orbital_observatory orbital_star_cell orbital_starlight_observatory orbital_spectrum");
+        station.add(ASTRAL, "orbital_observatory orbital_star_cell orbital_starlight_observatory orbital_spectrum spectrum_interferometer");
         station.add(THAUM, """
                 orbital_essentia_lab condensed_astral_essentia orbital_thermoregulator
-                orbital_rift_gate orbital_rift_reagent orbital_rift_echo
+                rift_stabilizer orbital_rift_gate orbital_rift_reagent orbital_rift_echo
                 """);
 
         var ships = new Group(VESSELS, index);
@@ -161,6 +161,13 @@ public final class ItemCatalog {
                 lunar_rock_flour martian_rock_flour sintered_regolith_binder ground_optical_glass
                 etched_resonance_plate ferric_head_blank fired_ferric_head barnard_c_unknown_liquid_bucket
                 environmental_service dust_filter coolant_pack maintenance_kit service_drone storm_collector storm_dust
+                cyclone_separator wet_scrubber filter_press heat_exchanger backfill_pump
+                alkaline_charge captured_silt saline_sludge filter_cake
+                exhaust_scrubbing_tower water_reclamation_works deep_backfill_station atmospheric_regulator
+                ev_process_matrix iv_process_matrix luv_process_matrix zpm_process_matrix uv_process_matrix uhv_process_matrix
+                oasis_life_support district_life_support orbital_gravity_works orbital_thermal_works
+                freight_packing_line sterile_culture_line biofat_turbine defense_power_plant
+                vessel_main_drive_mk1 vessel_main_drive_mk2 vessel_main_drive_mk3 vessel_main_drive_mk4 vessel_main_drive_mk5
                 """);
 
         var towns = new Group(SETTLEMENTS, index);

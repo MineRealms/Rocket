@@ -281,6 +281,7 @@ public final class Expeditions {
     static void tick(MinecraftServer server) {
         cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.tick(server);
         PlanetWeather.tick(server);
+        Industry.transport(server);
         if (server.getTickCount()%20==0) Industry.tick(server);
         cn.minerealms.ImmersiveAstra.diplomacy.Envoys.tick(server);
         BeltTraffic.tick(server);

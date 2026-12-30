@@ -23,7 +23,7 @@ import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 
 import java.util.UUID;
 
-public final class HabitatController extends BlockEntity {
+public final class HabitatController extends BlockEntity implements cn.minerealms.ImmersiveAstra.environment.industry.PlantReceiver {
     public enum Kind {
         SHELTER(8, 6, 600, 4, 3, 512),
         GREENHOUSE(10, 7, 1200, 12, 10, 2_048),
@@ -54,24 +54,28 @@ public final class HabitatController extends BlockEntity {
     private UUID id = UUID.randomUUID();
     private UUID owner;
     private boolean enabled = true, irrigation = true, shareReserve, electrolysis;
-    private boolean active, humid;
-    private int pressure, temperature = 20, moisture;
+    boolean active;
+    private boolean humid;
+    int pressure, temperature = 20, moisture;
+    boolean legacy, breathable, humidifying, vent, exchange;
+    int transfer, flow;
+    BlockPos outlet, target;
+    String status = "pending", ventStatus = "off", exchangeStatus = "off";
     private long nextSeal, nextUpdate, nextEcology;
     private BlockPos breach;
-    private LongSet sealedVolume = LongSet.of();
     private boolean sealed;
 
-    private final EnergyStorage battery = new EnergyStorage(ENERGY_CAPACITY, ENERGY_CAPACITY, 64_000) {
+    final EnergyStorage battery = new EnergyStorage(ENERGY_CAPACITY, ENERGY_CAPACITY, 64_000) {
         @Override public int receiveEnergy(int amount, boolean simulate) {
             int accepted = super.receiveEnergy(amount, simulate);
             if (!simulate && accepted > 0) setChanged();
             return accepted;
         }
     };
-    private final FluidTank oxygen = new FluidTank(FLUID_CAPACITY, HabitatController::isOxygen) {
+    final FluidTank oxygen = new FluidTank(FLUID_CAPACITY, HabitatController::isOxygen) {
         @Override protected void onContentsChanged() { setChanged(); }
     };
-    private final FluidTank water = new FluidTank(FLUID_CAPACITY, HabitatController::isWater) {
+    final FluidTank water = new FluidTank(FLUID_CAPACITY, HabitatController::isWater) {
         @Override protected void onContentsChanged() { setChanged(); }
     };
 
@@ -91,11 +95,12 @@ public final class HabitatController extends BlockEntity {
     int storedWater() { return water.getFluidAmount(); }
     BlockPos breach() { return breach; }
     int radius() { return kind().radius; }
-    LongSet sealedCells() { return sealedVolume; }
+    LongSet sealedCells() { return level instanceof ServerLevel server ? HabitatRooms.cells(server, this) : LongSet.of(); }
 
     void place(UUID placer) {
         if (owner != null) return;
         owner = placer;
+        if (level instanceof ServerLevel server) HabitatRooms.attach(server, this);
         setChanged();
     }
 
@@ -110,20 +115,20 @@ public final class HabitatController extends BlockEntity {
     void toggleElectrolysis() { electrolysis = !electrolysis; setChanged(); }
 
     Habitats.Snapshot snapshot() {
-        return new Habitats.Snapshot(id, pressure >= 65, temperature, humid, pressure, active);
+        return new Habitats.Snapshot(id, kind().needsSeal() ? breathable : pressure >= 65, temperature, humid, pressure, active);
     }
 
     boolean covers(BlockPos at) {
         if (owner == null || level == null) return false;
         var kind = kind();
-        if (kind.needsSeal()) return sealedVolume.contains(at.asLong());
+        if (kind.needsSeal()) return sealedCells().contains(at.asLong());
         return Math.abs(at.getX() - worldPosition.getX()) < kind.radius
                 && Math.abs(at.getY() - worldPosition.getY()) <= kind.height
                 && Math.abs(at.getZ() - worldPosition.getZ()) < kind.radius;
     }
 
     static void tick(ServerLevel level, HabitatController machine) {
-        if (machine.owner == null) return;
+        if (machine.owner == null || machine.kind().needsSeal()) return;
         long now = level.getGameTime();
         if (machine.nextUpdate == 0) {
             machine.nextUpdate = now + Math.floorMod(machine.worldPosition.asLong() ^ (machine.worldPosition.asLong() >>> 32), 20);
@@ -135,15 +140,7 @@ public final class HabitatController extends BlockEntity {
 
     private void cycle(ServerLevel level, long now) {
         var kind = kind();
-        if (kind.needsSeal() && now >= nextSeal) {
-            var check = HabitatSeal.find(level, worldPosition,
-                    getBlockState().getValue(HorizontalDirectionalBlock.FACING), kind.radius, kind.height);
-            sealed = check.sealed();
-            breach = check.breach();
-            if (sealed) sealedVolume = check.volume();
-            nextSeal = now + 40;
-        }
-        if (!kind.needsSeal() && now >= nextSeal) {
+        if (now >= nextSeal) {
             breach = missingPylon(level);
             sealed = breach == null;
             nextSeal = now + 40;
@@ -162,12 +159,11 @@ public final class HabitatController extends BlockEntity {
         if (wet) water.drain(kind.water, IFluidHandler.FluidAction.EXECUTE);
         int previousSignal = signal();
         pressure = approach(pressure, supplied ? 95 : Math.min(95, ambient.pressure()),
-                supplied ? 12 : kind.needsSeal() && !sealed ? 14 : 5);
+                supplied ? 12 : 5);
         temperature = approach(temperature, supplied ? 21 : ambient.temperature(), supplied ? 4 : 3);
         moisture = approach(moisture, wet ? 100 : 0, wet ? 16 : 5);
         humid = moisture >= 40;
         active = supplied;
-        if (kind.needsSeal() && !sealed && pressure < 10) sealedVolume = LongSet.of();
         if (supplied && shareReserve && kind == Kind.DISTRICT) Habitats.distribute(level, this);
         if (wet && snapshot().growing() && now >= nextEcology) {
             nextEcology = now + 80;
@@ -179,11 +175,88 @@ public final class HabitatController extends BlockEntity {
         setChanged();
     }
 
+    Direction facing() { return getBlockState().getValue(HorizontalDirectionalBlock.FACING); }
+    BlockPos interior() { return worldPosition.relative(facing()); }
+
+    boolean pump(int cost) {
+        if (storedPower() < cost) return false;
+        battery.extractEnergy(cost, false);
+        setChanged();
+        return true;
+    }
+
+    boolean supply(boolean recovery) {
+        var kind = kind();
+        boolean splitWater = electrolysis && storedOxygen() < kind.air;
+        int power = kind.power * (splitWater ? 3 : 1);
+        if (recovery) power -= kind.power / 4;
+        status = !enabled ? "off" : storedPower() < power ? "power"
+                : splitWater && storedWater() < kind.air * 2 ? "water"
+                : !splitWater && storedOxygen() < kind.air ? "air" : "running";
+        active = status.equals("running");
+        humidifying = false;
+        if (!active) return false;
+        pump(power);
+        if (splitWater) water.drain(kind.air * 2, IFluidHandler.FluidAction.EXECUTE);
+        else oxygen.drain(kind.air, IFluidHandler.FluidAction.EXECUTE);
+        humidifying = irrigation && storedWater() >= kind.water;
+        if (humidifying) water.drain(kind.water, IFluidHandler.FluidAction.EXECUTE);
+        return true;
+    }
+
+    void pause(ServerLevel level, BlockPos at) {
+        breach = at;
+        if (at != null) pressure = 0;
+        active = false;
+        breathable = false;
+        status = at == null ? "pending" : "leak";
+        flow = transfer = 0;
+        ventStatus = exchangeStatus = "off";
+    }
+
+    void publish(ServerLevel level, Habitats.Snapshot climate, int moisture) {
+        int previousSignal = signal();
+        breach = null;
+        pressure = climate.pressure();
+        temperature = climate.temperature();
+        breathable = climate.breathable();
+        this.moisture = moisture;
+        humid = climate.humid();
+        if (humidifying && climate.growing() && level.getGameTime() >= nextEcology) {
+            nextEcology = level.getGameTime() + 80;
+            int irrigated = HabitatEcology.irrigate(level, this, Math.min(storedWater(), kind().water * 4));
+            if (irrigated > 0) water.drain(irrigated, IFluidHandler.FluidAction.EXECUTE);
+        }
+        if (previousSignal != signal()) level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
+        setChanged();
+    }
+
+
     private static int approach(int value, int target, int by) {
         return value + Mth.clamp(target - value, -by, by);
     }
 
     int signal() { return pressure * 15 / 95; }
+
+    @Override public boolean acceptBatch(UUID operator, cn.minerealms.ImmersiveAstra.environment.industry.TreatmentPlant plant, boolean commit) {
+        if (!(level instanceof ServerLevel world) || !enabled || !operator.equals(owner)
+                || !kind().name().equals(plant.name()) || missingPylon(world) != null) return false;
+        var fluid = net.minecraft.core.registries.BuiltInRegistries.FLUID.getOptional(GT_OXYGEN).orElse(null);
+        if (fluid == null) return false;
+        var air = new FluidStack(fluid, kind().air * 10);
+        var wet = new FluidStack(net.minecraft.world.level.material.Fluids.WATER, kind().water * 10);
+        int power = kind().power * 10;
+        if (battery.receiveEnergy(power, true) != power
+                || oxygen.fill(air, IFluidHandler.FluidAction.SIMULATE) != air.getAmount()
+                || water.fill(wet, IFluidHandler.FluidAction.SIMULATE) != wet.getAmount()) return false;
+        if (commit) {
+            battery.receiveEnergy(power, false);
+            oxygen.fill(air, IFluidHandler.FluidAction.EXECUTE);
+            water.fill(wet, IFluidHandler.FluidAction.EXECUTE);
+            setChanged();
+        }
+        return true;
+    }
 
     private BlockPos missingPylon(ServerLevel level) {
         for (Direction side : Direction.Plane.HORIZONTAL) {
@@ -246,14 +319,23 @@ public final class HabitatController extends BlockEntity {
 
     @Override public void onLoad() {
         super.onLoad();
-        if (level instanceof ServerLevel server) Habitats.attach(server, this);
+        if (level instanceof ServerLevel server) {
+            Habitats.attach(server, this);
+            HabitatRooms.attach(server, this);
+        }
     }
     @Override public void onChunkUnloaded() {
-        if (level instanceof ServerLevel server) Habitats.detach(server, this);
+        if (level instanceof ServerLevel server) {
+            Habitats.detach(server, this);
+            HabitatRooms.detach(server, this);
+        }
         super.onChunkUnloaded();
     }
     @Override public void setRemoved() {
-        if (level instanceof ServerLevel server) Habitats.detach(server, this);
+        if (level instanceof ServerLevel server) {
+            Habitats.detach(server, this);
+            HabitatRooms.detach(server, this);
+        }
         super.setRemoved();
     }
 
@@ -272,8 +354,9 @@ public final class HabitatController extends BlockEntity {
         battery.deserializeNBT(registries, net.minecraft.nbt.IntTag.valueOf(Mth.clamp(tag.getInt("Energy"), 0, ENERGY_CAPACITY)));
         oxygen.readFromNBT(registries, tag.getCompound("Oxygen"));
         water.readFromNBT(registries, tag.getCompound("Water"));
-        long[] cells = tag.getLongArray("SealedVolume");
-        if (cells.length <= 1024) sealedVolume = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(cells);
+        legacy = !tag.contains("RoomManaged") && tag.getLongArray("SealedVolume").length > 0;
+        vent = tag.getBoolean("Vent");
+        exchange = tag.getBoolean("Exchange");
     }
 
     @Override protected void saveAdditional(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
@@ -290,7 +373,11 @@ public final class HabitatController extends BlockEntity {
         tag.putInt("Energy", battery.getEnergyStored());
         tag.put("Oxygen", oxygen.writeToNBT(registries, new CompoundTag()));
         tag.put("Water", water.writeToNBT(registries, new CompoundTag()));
-        if (kind().needsSeal()) tag.putLongArray("SealedVolume", sealedVolume.toLongArray());
+        if (kind().needsSeal()) {
+            tag.putBoolean("RoomManaged", true);
+            tag.putBoolean("Vent", vent);
+            tag.putBoolean("Exchange", exchange);
+        }
     }
     public static void capabilities(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, HabitatBlocks.CONTROLLER.get(), (be, side) -> be.inputBattery());

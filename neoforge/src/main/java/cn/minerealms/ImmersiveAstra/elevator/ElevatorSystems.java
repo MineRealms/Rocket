@@ -67,6 +67,7 @@ public final class ElevatorSystems {
         if (registered) return;
         registered = true;
         SpaceMining.registerMachines();
+        cn.minerealms.ImmersiveAstra.environment.industry.TreatmentMachines.registerMachines();
         cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyards.registerMachines();
         cn.minerealms.ImmersiveAstra.docking.gt.DockMachines.registerMachines();
         ElevatorTerminals.registerMachines();

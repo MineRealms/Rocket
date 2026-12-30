@@ -1,6 +1,12 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:uhv_process_matrix",
+    "immersiveastra:uv_process_matrix",
+    "immersiveastra:zpm_process_matrix",
+    "immersiveastra:luv_process_matrix",
+    "immersiveastra:iv_process_matrix",
+    "immersiveastra:ev_process_matrix",
     "immersiveastra:elevator_service_ladder",
     "immersiveastra:belt_grid_coupler",
     "immersiveastra:belt_recovery_winch",

@@ -33,6 +33,28 @@ public final class ServiceBlocks {
     public static final Supplier<Item> COLLECTOR = part("storm_collector", 1);
     public static final Supplier<Item> DUST = part("storm_dust", 64);
 
+    public static final Supplier<Item> CYCLONE = part("cyclone_separator", 1);
+    public static final Supplier<Item> SCRUBBER = part("wet_scrubber", 1);
+    public static final Supplier<Item> PRESS = part("filter_press", 1);
+    public static final Supplier<Item> EXCHANGER = part("heat_exchanger", 1);
+    public static final Supplier<Item> PUMP = part("backfill_pump", 1);
+    public static final Supplier<Item> ALKALI = part("alkaline_charge", 64);
+    public static final Supplier<Item> SILT = part("captured_silt", 64);
+    public static final Supplier<Item> SLUDGE = part("saline_sludge", 64);
+    public static final Supplier<Item> CAKE = part("filter_cake", 64);
+
+    public static final List<Supplier<Block>> MATRICES = List.of(
+            matrix("ev"), matrix("iv"), matrix("luv"), matrix("zpm"), matrix("uv"), matrix("uhv"));
+
+    private static Supplier<Block> matrix(String tier) {
+        String name = tier + "_process_matrix";
+        Supplier<Block> block = IA.BLOCKS.register(name, () -> new Block(
+                net.minecraft.world.level.block.state.BlockBehaviour.Properties.of()
+                        .strength(6, 12).requiresCorrectToolForDrops().sound(net.minecraft.world.level.block.SoundType.METAL)));
+        IA.ITEMS.register(name, () -> new BlockItem(block.get(), new Item.Properties()));
+        return block;
+    }
+
     private ServiceBlocks() {}
 
     public static void register(IEventBus bus) {
@@ -48,6 +70,7 @@ public final class ServiceBlocks {
                 lines.add(Component.translatable("immersiveastra.service.power"));
                 lines.add(Component.translatable("immersiveastra.service.controls"));
                 lines.add(Component.translatable("immersiveastra.service.supply"));
+                lines.add(Component.translatable("ia.abatement.station"));
             }
         });
     }

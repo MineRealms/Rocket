@@ -6,6 +6,10 @@
 
 [指令和管理员权限](commands.md) · [实机与模型图集](gallery/README.md) · [主带与货运测试记录](audit/2026-12-20-belt-and-freight.md) · [历史资料](archive/README.md)
 
+[火星第一片露天农田](environment-restoration.md) · 环境监测、治理配方、密闭舱与全球工程。
+
+[行星环境反馈与宜居化研究](research/planet-environment-loop.md) · 对照 IIIC、Pollution 和异星工厂，讨论工厂排放、地下居住与行星工程。含离线算例，属于设计提案。
+
 ## 从地面飞到主带
 
 | 想做什么 | 从这里开始 | 下一步 |

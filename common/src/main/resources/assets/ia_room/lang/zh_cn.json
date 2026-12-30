@@ -1,0 +1,19 @@
+{
+  "ia.room.enable": "开关调节器",
+  "ia.room.vent": "切换排气",
+  "ia.room.exchange": "切换换热",
+  "ia.room.on": "已开启",
+  "ia.room.off": "已关闭",
+  "ia.room.denied": "请靠近自己的调节器，距离不超过 8 格",
+  "ia.room.running": "运行中",
+  "ia.room.air": "氧气不足",
+  "ia.room.water": "电解用水不足",
+  "ia.room.power": "电力不足",
+  "ia.room.pending": "待复核密闭性",
+  "ia.room.leak": "漏气",
+  "ia.room.shared": "共享空气",
+  "ia.room.shaft": "检查铜块竖井与露天立柱",
+  "ia.room.pipe": "检查通向温室的铜块管路",
+  "ia.room.idle": "待机",
+  "ia.room.full": "温室满载或停机"
+}

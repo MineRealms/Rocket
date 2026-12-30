@@ -1,0 +1,19 @@
+{
+  "ia.room.enable": "Power",
+  "ia.room.vent": "Vent",
+  "ia.room.exchange": "Exchange",
+  "ia.room.on": "Enabled",
+  "ia.room.off": "Off",
+  "ia.room.denied": "Stand within 8 blocks of your regulator",
+  "ia.room.running": "Running",
+  "ia.room.air": "Oxygen depleted",
+  "ia.room.water": "Water depleted",
+  "ia.room.power": "Power depleted",
+  "ia.room.pending": "Awaiting seal check",
+  "ia.room.leak": "Breach",
+  "ia.room.shared": "Shared air",
+  "ia.room.shaft": "Check copper shaft and exposed pylon",
+  "ia.room.pipe": "Check copper line to greenhouse",
+  "ia.room.idle": "Standby",
+  "ia.room.full": "Receiver unavailable"
+}

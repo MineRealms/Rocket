@@ -16,6 +16,8 @@ import static cn.minerealms.ImmersiveAstra.belt.vessel.VesselLedger.Ship;
 final class VesselEquipment {
     boolean ready,sealed,transferring,light,working;
     int engines,cargo,nozzles,frame;
+    private int auxiliaries;
+    final Set<BlockPos> drives = new HashSet<>();
     long revision=-1;
     final List<BlockPos> modules=new ArrayList<>(), drills=new ArrayList<>();
     final Map<BlockPos,VesselLasers.Sample> laserSamples=new LinkedHashMap<>();
@@ -90,7 +92,7 @@ final class VesselEquipment {
         if(changed){
             revision=s.revision;
             DockMachines.invalidateGrid(l,s.plot);
-            frame=s.tier;cargo=0;engines=0;helms.clear();modules.clear();drills.clear();fixtures.clear();containers.clear();
+            frame=s.tier;cargo=0;auxiliaries=0;drives.clear();helms.clear();modules.clear();drills.clear();fixtures.clear();containers.clear();
             for(var entry:s.cells.entrySet()){
                 var p=entry.getKey();var st=entry.getValue();var key=id(st);
                 if(VesselWork.isModule(st))modules.add(p);
@@ -99,7 +101,8 @@ final class VesselEquipment {
                     if(id(s.cells.get(p.relative(back))).startsWith("vessel_cargo_module_mk"))drills.add(p);
                 }
                 if(key.equals("vessel_helm"))helms.add(p);
-                if(key.startsWith("vessel_engine_mk")&&formed(s.cells,p,tier(key)))engines+=tier(key);
+                if(key.startsWith("vessel_engine_mk")&&formed(s.cells,p,tier(key)))auxiliaries+=tier(key);
+                if(key.startsWith("vessel_main_drive_mk"))drives.add(p);
                 if(key.startsWith("vessel_cargo_module_mk"))cargo+=1<<(tier(key)-1);
                 if(key.startsWith("vessel_frame_mk")){
                     frame=Math.min(frame,tier(key));
@@ -111,6 +114,14 @@ final class VesselEquipment {
             modules.sort(null);drills.sort(null);
             laserSamples.keySet().removeIf(p -> !s.cells.containsKey(p) || !VesselWork.isModule(s.cells.get(p)));
             sealed=enclosed(s);
+        }
+        engines=auxiliaries;
+        for (var local : drives) {
+            var pos = s.plot.offset(local);
+            if (l.hasChunkAt(pos) && com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(l,pos)
+                    instanceof cn.minerealms.ImmersiveAstra.environment.industry.TreatmentMachine unit
+                    && unit.thrust()>0 && VesselWork.supplyPlant(l,pos,unit.getFrontFacing(),unit.getOwnerUUID(),unit.thrust()/2,false))
+                engines+=unit.thrust();
         }
         if(changed||tick%20==0){
             ready=DockMachines.shipReady(l,s.plot,s.tier);

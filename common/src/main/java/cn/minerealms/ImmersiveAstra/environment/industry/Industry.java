@@ -22,7 +22,8 @@ public final class Industry {
     static IndustryMap map(ServerLevel level) {return data(level).map;}
     static void dirty(ServerLevel level) {data(level).setDirty();}
     private static final Map<ServerLevel,IndustryData> CACHE=new IdentityHashMap<>();
-    private static IndustryData data(ServerLevel l) {return CACHE.computeIfAbsent(l,IndustryData::of);}
+    static IndustryData cached(ServerLevel level) {return CACHE.get(level);}
+    static IndustryData data(ServerLevel l) {return CACHE.computeIfAbsent(l,IndustryData::of);}
     private static boolean mars(ServerLevel l) {return l.dimension().location().toString().equals("gcyr:mars");}
 
     public static void record(ServerLevel level,BlockPos pos,UUID owner,boolean mining,boolean completion,long eut) {
@@ -57,6 +58,10 @@ public final class Industry {
             local[0] = Math.max(local[0], weight * source.load.dust);
             local[1] = Math.max(local[1], weight * source.load.heat);
         });
+        var grid=data(level).grid;
+        long cell=EcoGrid.key(level,pos);
+        local[0]=Math.max(local[0],grid.read(cell,0));
+        local[1]=Math.max(local[1],grid.read(cell,1));
         return local;
     }
 
@@ -136,7 +141,7 @@ public final class Industry {
         return changed;
     }
 
-    public static boolean raidsEnabled() {return IndustryData.patrols() && IndustryData.mode()!=Mode.EXPLORATION;}
+    public static boolean raidsEnabled() {return IndustryData.patrols() && !Ecology.iiic() && IndustryData.mode()!=Mode.EXPLORATION;}
     public static boolean canDefend(ServerLevel level,BlockPos source,ServerPlayer owner,BlockPos at) {
         if(owner==null || !owner.isAlive() || owner.isSpectator() || owner.level()!=level
                 || !level.hasChunkAt(source) || !level.hasChunkAt(at) || !level.getWorldBorder().isWithinBounds(at)
@@ -149,13 +154,19 @@ public final class Industry {
     static void resumeChunk(ServerLevel level, long chunk) {
         if (!level.getServer().isSameThread()) return;
         var cached = CACHE.get(level);
-        if (cached != null) cached.map.resume(chunk);
+        if (cached != null) {
+            cached.map.resume(chunk);
+            cached.grid.resume(chunk,level.getGameTime());
+        }
     }
 
     public static void stop(MinecraftServer server) {
         CACHE.keySet().removeIf(level->level.getServer()==server);
         IndustrialSecurity.stop(server);
+        EnvironmentPanel.stop(server);
     }
+
+    public static void transport(MinecraftServer server) { EcoGrid.tick(server); }
 
     public static void tick(MinecraftServer server) {
         IndustrialSecurity.tick(server);
@@ -165,6 +176,9 @@ public final class Industry {
             long now=level.getGameTime();
             if(map.harvest.values().removeIf(time->time<=now))store.setDirty();
             if(!map.terminals.isEmpty())map.terminals.keySet().removeIf(p->!level.hasChunkAt(p));
+            RoomClimate.tick(level);
+            Biosphere.tick(level);
+            Ecology.tick(level);
             if(map.active.isEmpty())continue;
             boolean red=mars(level), moon=level.dimension().location().toString().equals("gcyr:luna");
             boolean observe=server.getTickCount()%200==0;
@@ -178,10 +192,11 @@ public final class Industry {
                     site.sky=PlanetWeather.forecast(level,site.pos.above());
                 else if(site.sky.seconds()>1)site.sky=new PlanetWeather.Forecast(site.sky.seconds()-1,0,site.sky.minimumLight(),site.sky.light());
                 var a=site.load;
-                double external = pollution.computeIfAbsent(site.chunk, key -> PollutionBridge.sample(level, site.pos));
+                double external = pollution.computeIfAbsent(site.chunk, key -> Ecology.sample(level, site.pos));
                 var flow = flows.get(site);
                 if (flow == null) a.step(0, 0, 0, 0, 0, red, moon, site.sky.intensity(), external, IndustryData.mode());
                 else flow.step(a, red, moon, site.sky.intensity(), external, IndustryData.mode());
+                EcoGrid.source(level,site,external>=0);
                 site.finishMeter();
                 site.clearSample();
                 if(a.canRetire(++site.idle)) {
@@ -215,6 +230,11 @@ public final class Industry {
     public static int metric(ServerLevel level,BlockPos pos,UUID owner,String key) {
         int none="env_net".equals(key)?Integer.MIN_VALUE:-1;
         if(level==null || pos==null || !level.hasChunkAt(pos) || !level.getServer().isSameThread())return none;
+        if(key.startsWith("env_grid_")) {
+            String channel=key.substring(9);
+            if(channel.equals("stage"))return Biosphere.stage(level,pos);
+            if(EcoGrid.CHANNELS.contains(channel))return EcoGrid.value(level,pos,channel);
+        }
         IndustryMap map=map(level);
         Site site=owner==null?null:map.get(pos,owner);
         if(site==null) {
@@ -268,6 +288,7 @@ public final class Industry {
     public static void commands(CommandDispatcher<CommandSourceStack> dispatcher) {
         IaCommands.mount(dispatcher,Commands.literal("environment")
                 .executes(ctx->report(ctx.getSource().getPlayerOrException()))
+                .then(Commands.literal("panel").executes(ctx->EnvironmentPanel.open(ctx.getSource().getPlayerOrException())))
                 .then(Commands.literal("forecast").executes(ctx->forecast(ctx.getSource().getPlayerOrException()))));
     }
     private static int forecast(ServerPlayer player) {
@@ -276,7 +297,7 @@ public final class Industry {
                 e.seconds()<0?text("none"):e.seconds()==0?text("active"):text("in",e.seconds())));
         return 1;
     }
-    private static int report(ServerPlayer player) {
+    static int report(ServerPlayer player) {
         forecast(player);
         var level=player.serverLevel();
         var pos=player.blockPosition();

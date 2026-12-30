@@ -83,6 +83,7 @@ public final class AltitudeVisuals {
             if (profile != null) {
                 if (ShaderpackBridge.isActive() || !level.canSeeSky(event.getCamera().getBlockPosition())) return;
                 var fog = PlanetVisuals.rgb(profile.fog()).mul(Mth.lerp(PlanetVisuals.daylight(level), 0.35f, 1f));
+                cn.minerealms.ImmersiveAstra.client.eco.AirView.tint(level,fog);
                 event.setRed(fog.x);
                 event.setGreen(fog.y);
                 event.setBlue(fog.z);

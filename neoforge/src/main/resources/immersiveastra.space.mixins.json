@@ -31,6 +31,8 @@
     "defaultRequire": 1
   },
   "client": [
+    "TreatmentPartMixin",
+    "TreatmentModelMixin",
     "CreativeInventoryMixin",
     "ClientFlightBoundaryMixin",
     "PlanetLightmapMixin",

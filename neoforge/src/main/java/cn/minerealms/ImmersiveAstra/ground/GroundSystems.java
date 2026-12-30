@@ -76,14 +76,15 @@ public final class GroundSystems {
         int deep = radius(vehicle);
         if (x == 0 && z == 0 && y == vehicle.foundationHeight() - 1) return controller(vehicle);
         if (z == deep && y == 1) {
+            String prefix = vehicle == HvVehicle.H40 ? "iv_" : "hv_";
             if (x == 0) return CONSOLE.get();
-            if (x == -half) return gt("hv_input_bus");
-            if (x == -half + 1 || x == -half + 2) return gt("hv_input_hatch");
-            if (x == half - 1) return gt("hv_energy_input_hatch");
-            if (x == half) return gt("hv_output_bus");
+            if (x == -half) return gt(prefix + "input_bus");
+            if (x == -half + 1 || x == -half + 2) return gt(prefix + "input_hatch");
+            if (x == half - 1) return gt(prefix + "energy_input_hatch");
+            if (x == half) return gt(prefix + "output_bus");
         }
         if (y == 0 || Math.abs(x) == half || Math.abs(z) == deep || (x == 0 && z == 0))
-            return gt("solid_machine_casing");
+            return gt(vehicle == HvVehicle.H40 ? "robust_machine_casing" : "solid_machine_casing");
         return Blocks.AIR;
     }
 

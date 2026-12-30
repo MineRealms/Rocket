@@ -230,6 +230,8 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
             var climate = Habitats.local(level, pos);
             if (climate != null && climate.temperate() && (climate.active() || climate.pressure() > 10)) return false;
         }
+        var outside = cn.minerealms.ImmersiveAstra.environment.industry.Biosphere.climate(level, pos);
+        if (outside != null && outside.temperate()) return false;
         if (profile == null || profile.shelterDepth() == 0) return true;
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ())
                 - player.getEyeY() < profile.shelterDepth();

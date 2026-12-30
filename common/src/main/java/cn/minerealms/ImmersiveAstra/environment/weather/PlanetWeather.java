@@ -88,7 +88,13 @@ public final class PlanetWeather {
         if (event == null || event.transmission(3) == 1 || !level.hasChunkAt(at)) return 1;
         var time = window(level,event,at);
         if (time == null || !time.active()) return 1;
-        return event.transmission(event.intensity(sample(level,at.above(),event,time,false)));
+        int strength = event.intensity(sample(level,at.above(),event,time,false));
+        return event.transmission(adjusted(level, at, event, strength));
+    }
+
+    private static int adjusted(ServerLevel level, BlockPos pos, SpaceWeather event, int intensity) {
+        if (event != SpaceWeather.SAND || intensity == 0) return intensity;
+        return Math.max(0, intensity - cn.minerealms.ImmersiveAstra.environment.industry.Biosphere.shield(level, pos));
     }
 
     /** Local weather can change the second field sample, never the base output or mining reserves. */
@@ -108,6 +114,11 @@ public final class PlanetWeather {
         };
     }
 
+    /** A local observer may miss the moving dust band but still witnesses its weather cycle. */
+    public static boolean inMarsStorm(long seed, long second) {
+        return SpaceWeather.SAND.at(seed, second).active();
+    }
+
     public record Forecast(int seconds, int intensity, int minimumLight, int light) {}
 
     /** Sample actual local exposure. Reuse one terrain read for the entire forecast, no time or RNG mutation. */
@@ -125,6 +136,8 @@ public final class PlanetWeather {
                 peak=Math.max(peak,event.intensity(point));
             }
         }
+        peak = adjusted(level, at, event, peak);
+        intensity = adjusted(level, at, event, intensity);
         return new Forecast(Math.max(0,-time.second()),intensity,(int)Math.round(event.transmission(peak)*100),
                 (int)Math.round(event.transmission(intensity)*100));
     }
@@ -167,7 +180,7 @@ public final class PlanetWeather {
             if (!time.active() || !level.hasChunkAt(at) || sheltered(player)) continue;
             var vent = WeatherEffects.vent(level,at,front);
             var local = sample(level,at,front,time,vent != null);
-            int intensity = front.intensity(local);
+            int intensity = adjusted(level, at, front, front.intensity(local));
             if (intensity == 0) continue;
             if (preview == null || preview.front != front) WeatherEffects.render(player,front,intensity,vent);
             if (front == SpaceWeather.GEOMAGNETIC) continue;

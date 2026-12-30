@@ -10,7 +10,7 @@ import static cn.minerealms.ImmersiveAstra.command.ActionCatalog.Input.*;
  */
 public enum ActionCatalog {
     HOME(open("station directory"), open("colony gui"), open("expedition"), open("workflow open"),
-            open("environment"), open("environment forecast"), open("expedition weather"),
+            open("environment panel"), open("environment forecast"), open("expedition weather"),
             open("station risk status"), open("flight berths"), open("sin")),
     VESSEL(open("vessel status"), open("vessel shift"), form("vessel shift start", MINUTES), review("vessel shift stop"),
             open("vessel enter"), open("vessel exit"), open("vessel brake"), open("vessel coast"),

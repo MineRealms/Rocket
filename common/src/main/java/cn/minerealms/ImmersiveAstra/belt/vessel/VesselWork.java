@@ -57,6 +57,36 @@ public final class VesselWork {
                 || (owner.level()==outside && owner.distanceToSqr(ship.origin)<=24*24);
     }
 
+    /** Only the live interior may settle a GT batch. The moving hull is a read-only projection. */
+    public static boolean supplyPlant(ServerLevel inner, BlockPos mount, net.minecraft.core.Direction facing,
+                                      UUID owner, int drive, boolean commit) {
+        if (!inner.dimension().equals(Vessels.WORLD) || !inner.getServer().isSameThread()) return false;
+        var book = Vessels.log(inner.getServer());
+        var ship = book.at(mount);
+        if (book.offline || ship == null || !ship.owner.equals(owner) || !ship.contains(mount)
+                || !ship.paired() || ship.phase != Phase.LIVE || ship.checkSource || !ship.connected
+                || ship.weather.disabled() || ship.view == null || ship.view.isRemoved()
+                || !inner.hasChunkAt(mount)) return false;
+        var local = mount.subtract(ship.plot);
+        if (drive > 0) {
+            if (ship.tier < drive || facing != net.minecraft.core.Direction.NORTH
+                    || !ship.systems.drives.contains(local)) return false;
+            for (int i=1; i<=3; ++i) {
+                var nozzle = mount.above().north(i);
+                if (ship.cells.containsKey(nozzle.subtract(ship.plot)) || !inner.hasChunkAt(nozzle)
+                        || !inner.isEmptyBlock(nozzle)) return false;
+            }
+            return true;
+        }
+        if (ship.systems.modules.isEmpty() || ship.capacity()-ship.energy < 262144
+                || !VesselEquipment.id(ship.cells.get(local)).equals("defense_power_plant")) return false;
+        if (commit) {
+            ship.energy += 262144;
+            ship.dirty = true;
+        }
+        return true;
+    }
+
     /** Returns the localized status index and the current EU reading. */
     public static int[] serviceV1(ServerLevel inner,BlockPos mount,UUID ownerId,int modes,
             BiPredicate<ServerPlayer,Mob> effect,BiConsumer<ServerLevel,Vec3[]> display) {

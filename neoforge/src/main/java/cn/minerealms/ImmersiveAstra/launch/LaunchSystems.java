@@ -64,7 +64,7 @@ public final class LaunchSystems {
     }
 
     private static MultiblockMachineDefinition register(String id, String name, HvVehicle vehicle) {
-        int tier = vehicle == null ? GTValues.EV : GTValues.HV;
+        int tier = vehicle == null ? GTValues.EV : vehicle == HvVehicle.H40 ? GTValues.IV : GTValues.HV;
         return AstraGTAddon.REGISTRATE.multiblock(id, holder -> new LaunchComplexMachine(holder, vehicle))
                 .langValue(name).rotationState(RotationState.NON_Y_AXIS)
                 .allowFlip(false).allowExtendedFacing(false).tier(vehicle == null ? GTValues.LuV : tier)
@@ -79,7 +79,7 @@ public final class LaunchSystems {
                         shape.where(' ', air());
                     }
                     return shape.where('S', com.gregtechceu.gtceu.api.multiblock.Predicates.controller(blocks(definition.getBlock())))
-                            .where('C', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
+                            .where('C', blocks(tier == GTValues.IV ? GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get() : GTBlocks.CASING_STEEL_SOLID.get()))
                             .where('E', blocks(GTMachines.ENERGY_INPUT_HATCH[tier].getBlock()))
                             .where('I', blocks(GTMachines.ITEM_IMPORT_BUS[tier].getBlock()))
                             .where('F', blocks(GTMachines.FLUID_IMPORT_HATCH[tier].getBlock()))
@@ -117,8 +117,8 @@ public final class LaunchSystems {
         for (var vehicle : HvVehicle.values()) {
             GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("launch/fueling_" + vehicle.assetDirectory))
                     .inputItems(GroundSystems.controller(vehicle).asItem())
-                    .inputItems(GroundSystems.CONSOLE.get().asItem()).inputItems(GTItems.ELECTRIC_PUMP_HV.get(), 2)
-                    .outputItems(PADS.get(vehicle).asStack()).EUt(GTValues.VA[GTValues.HV]).duration(320).save(out);
+                    .inputItems(GroundSystems.CONSOLE.get().asItem()).inputItems(vehicle == HvVehicle.H40 ? GTItems.ELECTRIC_PUMP_IV.get() : GTItems.ELECTRIC_PUMP_HV.get(), vehicle == HvVehicle.H40 ? 4 : 2)
+                    .outputItems(PADS.get(vehicle).asStack()).EUt(GTValues.VA[vehicle == HvVehicle.H40 ? GTValues.IV : GTValues.HV]).duration(vehicle == HvVehicle.H40 ? 480 : 320).save(out);
         }
         GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("industry/luv/s50_kit"))
                 .inputItems(com.gregtechceu.gtceu.api.tag.TagPrefix.plate, GTMaterials.HSSE, 24)

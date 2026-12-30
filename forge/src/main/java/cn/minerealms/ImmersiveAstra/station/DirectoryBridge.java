@@ -19,6 +19,7 @@ import net.minecraftforge.network.PacketDistributor;
 public final class DirectoryBridge {
     private DirectoryBridge() {}
     private record Page(CompoundTag tag) {}
+    private record EcoAction(String action,long session) {}
     private record ColonyAction(String action, long session) {}
     private static final net.minecraftforge.network.simple.SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("immersiveastra", "directory"),
@@ -29,9 +30,18 @@ public final class DirectoryBridge {
                 .encoder((p,b) -> b.writeNbt(p.tag)).decoder(b -> new Page(b.readNbt()))
                 .consumerMainThread((p,c) -> {
                     if (p.tag == null) return;
-                    if (p.tag.contains("Actions", 8)) cn.minerealms.ImmersiveAstra.client.command.ActionScreen.show(p.tag.getString("Actions"));
+                    if (p.tag.getBoolean("EcoAir")) cn.minerealms.ImmersiveAstra.client.eco.AirView.sync(p.tag);
+                    else if (p.tag.contains("EcoPanel")) cn.minerealms.ImmersiveAstra.client.eco.EnvironmentScreen.accept(p.tag);
+                    else if (p.tag.contains("Actions", 8)) cn.minerealms.ImmersiveAstra.client.command.ActionScreen.show(p.tag.getString("Actions"));
                     else if (p.tag.getBoolean("Colony")) cn.minerealms.ImmersiveAstra.client.colony.ColonyScreen.show(p.tag);
                     else cn.minerealms.ImmersiveAstra.client.station.StationDirectoryScreen.show(p.tag, false);
+                }).add();
+        CHANNEL.messageBuilder(EcoAction.class, 2, NetworkDirection.PLAY_TO_SERVER)
+                .encoder((p,b) -> b.writeUtf(p.action, 32).writeLong(p.session))
+                .decoder(b -> new EcoAction(b.readUtf(32), b.readLong()))
+                .consumerMainThread((p,c) -> {
+                    ServerPlayer player=c.get().getSender();
+                    if (player!=null) cn.minerealms.ImmersiveAstra.environment.industry.EnvironmentPanel.request(player,p.action,p.session);
                 }).add();
         CHANNEL.messageBuilder(ColonyAction.class, 1, NetworkDirection.PLAY_TO_SERVER)
                 .encoder((p,b) -> b.writeUtf(p.action, 12).writeLong(p.session))
@@ -44,6 +54,17 @@ public final class DirectoryBridge {
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
         StationDirectory.register(event.getDispatcher());
+    }
+
+    public static String ecoText(net.minecraft.network.chat.Component message, net.minecraft.world.level.Level level) {
+        return TerminalPlatform.encode(message,level);
+    }
+    public static String ecoResult(String message, net.minecraft.world.level.Level level) {
+        return TerminalPlatform.decode(message,level);
+    }
+
+    public static void eco(String action,long session) {
+        CHANNEL.sendToServer(new EcoAction(action,session));
     }
 
     public static void colony(String action, long session) {

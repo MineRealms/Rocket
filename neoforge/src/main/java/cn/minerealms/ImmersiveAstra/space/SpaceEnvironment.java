@@ -72,6 +72,8 @@ public final class SpaceEnvironment {
         }
         boolean freezes = state.is(Blocks.WATER) && climate != Regime.HOT && (orbit || climate == Regime.COLD)
                 && !cn.minerealms.ImmersiveAstra.frontier.europa.Europa.inOcean(level, pos.getY());
+        if (freezes && level instanceof ServerLevel server
+                && cn.minerealms.ImmersiveAstra.environment.industry.Biosphere.liquid(server, pos)) return state;
         boolean vacuumSensitive = orbit && !state.is(Blocks.WATER) && sensitive(state);
         return (freezes || vacuumSensitive) && !SpaceFields.heated(level, pos) ? coldState(state) : state;
     }

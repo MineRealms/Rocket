@@ -127,6 +127,7 @@ public final class IndustrialSecurity {
                     || !(level.getEntity(witness.resident) instanceof Mob resident) || !resident.isAlive())
                 return level.getGameTime() >= witness.expires;
             int relations = Industry.metric(level, site.source, site.owner, "env_relations");
+            relations=residentRelations(site,resident,relations);
             if (relations >= 60) {
                 player.sendSystemMessage(Component.translatable(PREFIX + "restored",
                         resident.getDisplayName(), witness.group, relations));
@@ -212,15 +213,21 @@ public final class IndustrialSecurity {
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(source);
     }
 
+    private static int residentRelations(Site site,Mob witness,int ordinary) {
+        var pos=witness.blockPosition();
+        if(!pos.closerThan(site.source,RANGE) || !site.level.hasChunkAt(pos))return ordinary;
+        return EcoGrid.of(site.level).relations(EcoGrid.key(site.level,pos),site.owner,ordinary);
+    }
+
     private static void observe(Site site, ServerPlayer owner) {
         var level = site.level;
         int relations = Industry.metric(level, site.source, site.owner, "env_relations");
         if (relations < 0) return;
         var previous = witnesses.get(site);
         if (previous == null && witnesses.keySet().stream().anyMatch(s -> nearby(site, s))) return;
-        if (relations >= 40) return;
         var resident = level.getEntitiesOfClass(PathfinderMob.class, new AABB(site.source).inflate(RANGE),
                 mob -> mob instanceof ResidentBehavior.Resident r && r.residentBehavior() != null
+                        && residentRelations(site,mob,relations)<40
                         && r.residentBehavior().industrialWitness(level, site.source) && mob.isAlive()
                         && !mob.isNoAi() && !mob.isSleeping() && !mob.isAlliedTo(owner)
                         && !Envoys.faction(mob).isEmpty() && sees(level, mob, site.source)
@@ -231,7 +238,7 @@ public final class IndustrialSecurity {
         witnesses.put(site, new Witness(resident.getUUID(), group, level.getGameTime() + 1200));
         if (previous == null) {
             resident.getLookControl().setLookAt(owner, 30, 30);
-            owner.sendSystemMessage(Component.translatable(PREFIX + "complaint", resident.getDisplayName(), group, relations));
+            owner.sendSystemMessage(Component.translatable(PREFIX + "complaint", resident.getDisplayName(), group, residentRelations(site,resident,relations)));
         }
     }
 
@@ -248,7 +255,7 @@ public final class IndustrialSecurity {
                     && level.getEntity(witness.resident) instanceof Mob mob && mob.isAlive()
                     && valid(site, player, site.source)) {
                 int relations = Industry.metric(level, site.source, site.owner, "env_relations");
-                if (relations >= 0 && relations < 60) return 2;
+                if (relations >= 0 && residentRelations(site,mob,relations) < 60) return 2;
             }
         }
         return 0;

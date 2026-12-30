@@ -34,7 +34,7 @@ public final class Habitats {
         public boolean growing() { return breathable && temperate() && humid; }
     }
 
-    private static final Map<ServerLevel, Map<Long, List<HabitatController>>> INDEX = new IdentityHashMap<>();
+    static final Map<ServerLevel, Map<Long, List<HabitatController>>> INDEX = new IdentityHashMap<>();
     private static final Comparator<Snapshot> PREFERENCE = Comparator.comparing(Snapshot::growing)
             .thenComparing(Snapshot::breathable).thenComparing(Snapshot::temperate)
             .thenComparing(Snapshot::active).thenComparingInt(Snapshot::pressure);
@@ -42,11 +42,13 @@ public final class Habitats {
     private Habitats() {}
 
     public static Snapshot sample(ServerLevel level, BlockPos pos) {
+        var room = HabitatRooms.local(level, pos);
+        if (room != null) return room;
         var local = local(level, pos);
         if (local == null) return ambient(level, pos, true);
         if (local.growing()) return local;
         var outside = ambient(level, pos, true);
-        return outside.breathable() && !local.breathable() ? outside : local;
+        return PREFERENCE.compare(outside, local) > 0 ? outside : local;
     }
 
     public static Snapshot controlled(ServerLevel level, BlockPos pos) {
@@ -55,6 +57,8 @@ public final class Habitats {
     }
 
     public static Snapshot local(ServerLevel level, BlockPos pos) {
+        var room = HabitatRooms.local(level, pos);
+        if (room != null) return room;
         var levelIndex = INDEX.get(level);
         var controllers = levelIndex == null ? null : levelIndex.get(ChunkPos.asLong(pos));
         Snapshot selected = null;
@@ -110,6 +114,8 @@ public final class Habitats {
             if (climate != null) return climate;
             return new Snapshot(null, true, level.dimensionType().ultraWarm() ? 45 : 20, true, 101, false);
         }
+        var outside = cn.minerealms.ImmersiveAstra.environment.industry.Biosphere.climate(level, pos);
+        if (outside != null) return outside;
         var body = binding.body();
         boolean safeAir = binding.surface() && body.oxygen();
         return new Snapshot(null, safeAir, (int) Math.round(body.temperature() - 273.15),

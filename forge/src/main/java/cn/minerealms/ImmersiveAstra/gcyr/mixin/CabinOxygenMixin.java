@@ -33,7 +33,7 @@ public abstract class CabinOxygenMixin {
             return;
         }
         if (!IntegrationService.adaptsCabin()) return;
-        var climate = Habitats.local(level, BlockPos.containing(entity.getEyePosition()));
+        var climate = Habitats.sample(level, BlockPos.containing(entity.getEyePosition()));
         if (climate != null && climate.breathable() && !entity.isEyeInFluid(FluidTags.WATER) || HabitatEquipment.oxygenProtected(entity)
                 || entity.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin()
                 || cn.minerealms.ImmersiveAstra.station.StationService.habitable(entity)
@@ -43,7 +43,7 @@ public abstract class CabinOxygenMixin {
     @Inject(method="posHasOxygen",at=@At("HEAD"),cancellable=true,remap=false,require=0)
     private static void astra$habitat(Level world, BlockPos pos, CallbackInfoReturnable<Boolean> callback) {
         if (!(world instanceof ServerLevel level) || !IntegrationService.adaptsCabin()) return;
-        var climate = Habitats.local(level, pos);
+        var climate = Habitats.sample(level, pos);
         if (climate != null && climate.breathable()) callback.setReturnValue(true);
     }
 }

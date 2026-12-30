@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/district_life_support",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/district_life_support",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/district_life_support",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/district_life_support",
+      "y": 270
+    }
+  }
+}

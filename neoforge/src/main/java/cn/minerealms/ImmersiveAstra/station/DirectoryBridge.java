@@ -29,6 +29,12 @@ public final class DirectoryBridge {
         public Type<Page> type() { return TYPE; }
     }
 
+    private record EcoAction(String action,long session) implements CustomPacketPayload {
+        static final Type<EcoAction> TYPE = new Type<>(ResourceLocation.parse("immersiveastra:environment_action"));
+        static final StreamCodec<RegistryFriendlyByteBuf,EcoAction> CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(32),EcoAction::action,ByteBufCodecs.VAR_LONG,EcoAction::session,EcoAction::new);
+        public Type<EcoAction> type(){return TYPE;}
+    }
     private record ColonyAction(String action, long session) implements CustomPacketPayload {
         static final Type<ColonyAction> TYPE = new Type<>(ResourceLocation.parse("immersiveastra:colony_action"));
         static final StreamCodec<RegistryFriendlyByteBuf, ColonyAction> CODEC = StreamCodec.composite(
@@ -40,13 +46,30 @@ public final class DirectoryBridge {
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> StationDirectory.register(e.getDispatcher()));
         bus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("2")
                 .playToClient(Page.TYPE, Page.CODEC, (p,c) -> {
-                    if (p.tag.contains("Actions", 8)) cn.minerealms.ImmersiveAstra.client.command.ActionScreen.show(p.tag.getString("Actions"));
+                    if (p.tag.getBoolean("EcoAir")) cn.minerealms.ImmersiveAstra.client.eco.AirView.sync(p.tag);
+                    else if (p.tag.contains("EcoPanel")) cn.minerealms.ImmersiveAstra.client.eco.EnvironmentScreen.accept(p.tag);
+                    else if (p.tag.contains("Actions", 8)) cn.minerealms.ImmersiveAstra.client.command.ActionScreen.show(p.tag.getString("Actions"));
                     else if (p.tag.getBoolean("Colony")) cn.minerealms.ImmersiveAstra.client.colony.ColonyScreen.show(p.tag);
                     else cn.minerealms.ImmersiveAstra.client.station.StationDirectoryScreen.show(p.tag, true);
+                })
+                .playToServer(EcoAction.TYPE, EcoAction.CODEC,(p,c) -> {
+                    if(c.player() instanceof ServerPlayer player)
+                        cn.minerealms.ImmersiveAstra.environment.industry.EnvironmentPanel.request(player,p.action,p.session);
                 })
                 .playToServer(ColonyAction.TYPE, ColonyAction.CODEC, (p,c) -> {
                     if (c.player() instanceof ServerPlayer player) ColonyPanel.request(player, p.action, p.session);
                 }));
+    }
+
+    public static String ecoText(net.minecraft.network.chat.Component message, net.minecraft.world.level.Level level) {
+        return TerminalPlatform.encode(message,level);
+    }
+    public static String ecoResult(String message, net.minecraft.world.level.Level level) {
+        return TerminalPlatform.decode(message,level);
+    }
+
+    public static void eco(String action,long session) {
+        PacketDistributor.sendToServer(new EcoAction(action,session));
     }
 
     public static void colony(String action, long session) {

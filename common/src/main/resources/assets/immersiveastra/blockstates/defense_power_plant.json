@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/defense_power_plant",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/defense_power_plant",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/defense_power_plant",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/defense_power_plant",
+      "y": 270
+    }
+  }
+}

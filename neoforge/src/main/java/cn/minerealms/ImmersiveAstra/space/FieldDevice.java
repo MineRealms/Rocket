@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
-final class FieldDevice extends BlockEntity {
+final class FieldDevice extends BlockEntity implements cn.minerealms.ImmersiveAstra.environment.industry.PlantReceiver {
     enum Status { OFF, SIGNAL, GROUND, LINK, LEAK, EMPTY, BUFFER, STATION }
     static final int RESERVE = 100_000;
     final FieldTier tier;
@@ -50,6 +50,17 @@ final class FieldDevice extends BlockEntity {
         if (owner != null) return owner.equals(player.getUUID());
         var station = stationAt();
         return station == null || station.owns(player.getUUID());
+    }
+
+    @Override public boolean acceptBatch(UUID operator, cn.minerealms.ImmersiveAstra.environment.industry.TreatmentPlant plant, boolean commit) {
+        if (tier != FieldTier.LuV || !enabled || !operator.equals(owner) || !(level instanceof ServerLevel server)
+                || (kind == SpaceFields.Kind.HEAT) != (plant == cn.minerealms.ImmersiveAstra.environment.industry.TreatmentPlant.COOLING)
+                || energy > tier.capacity() - 524288 || linked(server) == null) return false;
+        if (commit) {
+            energy += 524288;
+            setChanged();
+        }
+        return true;
     }
 
     private StationService stationAt() {

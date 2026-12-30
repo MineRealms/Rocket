@@ -55,7 +55,12 @@ final class ServiceTile extends ServiceStation {
         super.loadAdditional(tag, registries);
         loadStation(tag);
         power.restore(tag.getInt("ReserveFE"));
-        if (tag.contains("Stock")) inventory.deserializeNBT(registries, tag.getCompound("Stock"));
+        if (tag.contains("Stock")) {
+            CompoundTag stock = tag.getCompound("Stock");
+            // Old stations serialized only six slots. Preserve their contents and append the new slots.
+            stock.putInt("Size", SLOTS);
+            inventory.deserializeNBT(registries, stock);
+        }
     }
 
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {

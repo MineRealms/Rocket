@@ -19,13 +19,15 @@ import java.util.UUID;
 /** One loaded station runs at most one job of each kind per five seconds. */
 abstract class ServiceStation extends BlockEntity {
     static final int FILTER = 0, COOLANT = 1, KIT = 2, DRONE = 3, COLLECTOR = 4, OUTPUT = 5;
+    static final int MODULE = 6, ALKALI = 7, CAKE = 8, WASTE = 9, SLOTS = 10;
     static final int PERIOD = 100;
     private static final int FREIGHT_LIMIT = 8;
     private static final String KEY = "immersiveastra.service.";
     final ServiceInventory inventory = new ServiceInventory(this);
+    final Abatement plant = new Abatement(this);
     private final long[] jobs = new long[4];
-    private long energyUsed;
-    private UUID owner;
+    long energyUsed;
+    UUID owner;
     private long nextCycle;
 
     ServiceStation(BlockPos pos, BlockState state) {
@@ -47,6 +49,11 @@ abstract class ServiceStation extends BlockEntity {
         if (owner == null || server.getGameTime() < nextCycle) return;
         nextCycle = server.getGameTime() + PERIOD;
         Industry.anchor(server, worldPosition, owner);
+        if (plant.mode() != null) {
+            if (!plant.paused(server) && plant.usesSupplies() && storedEu() >= 1_600) refill(server);
+            plant.cycle(server);
+            return;
+        }
         if (server.hasNeighborSignal(worldPosition) || storedEu() < 1_600) return;
         refill(server);
         run(server, COOLANT, 1, 3_200);
@@ -67,6 +74,12 @@ abstract class ServiceStation extends BlockEntity {
                 continue;
             pullSupplies(port);
         }
+        if (plant.mode() != null) {
+            if (plant.needsStock()) {
+                cn.minerealms.ImmersiveAstra.freight.ColonyNetwork.supply(server, worldPosition, owner, this::pullSupplies);
+            }
+            return;
+        }
         if (count(FILTER)<FREIGHT_LIMIT || count(COOLANT)<FREIGHT_LIMIT
                 || (count(DRONE)>0 && count(KIT)<FREIGHT_LIMIT)) {
             cn.minerealms.ImmersiveAstra.freight.ColonyNetwork.supply(server, worldPosition, owner, this::pullSupplies);
@@ -74,12 +87,16 @@ abstract class ServiceStation extends BlockEntity {
     }
 
     private void pullSupplies(FreightPortBlockEntity port) {
+        if (plant.mode() != null) {
+            plant.pull(port);
+            return;
+        }
         pull(port, FILTER, ServiceBlocks.FILTER.get());
         pull(port, COOLANT, ServiceBlocks.COOLANT.get());
         if (count(DRONE) > 0) pull(port, KIT, ServiceBlocks.KIT.get());
     }
 
-    private void pull(FreightPortBlockEntity port, int slot, Item item) {
+    void pull(FreightPortBlockEntity port, int slot, Item item) {
         int needed = FREIGHT_LIMIT - count(slot);
         if (needed <= 0) return;
         var stack = port.takeServiceStock(owner, item, needed);
@@ -100,7 +117,7 @@ abstract class ServiceStation extends BlockEntity {
         return true;
     }
 
-    private int count(int slot) {
+    int count(int slot) {
         return inventory.getStackInSlot(slot).getCount();
     }
 
@@ -113,17 +130,21 @@ abstract class ServiceStation extends BlockEntity {
         ItemStack held = actor.getItemInHand(hand);
         if (held.isEmpty()) {
             if (actor.isShiftKeyDown()) {
-                for (int slot = 0; slot <= OUTPUT; slot++) retrieve(actor, slot);
+                for (int slot = 0; slot < SLOTS; slot++) retrieve(actor, slot);
             } else {
-                retrieve(actor, OUTPUT);
+                unload(actor);
             }
         } else {
-            for (int slot = 0; slot < OUTPUT; slot++) {
-                if (!inventory.isItemValid(slot, held)) continue;
+            for (int slot = 0; slot < WASTE; slot++) {
+                if (slot == OUTPUT || !inventory.isItemValid(slot, held)) continue;
                 int amount = held.getCount() - inventory.insertItem(slot, held.copy(), false).getCount();
                 if (!actor.getAbilities().instabuild) held.shrink(amount);
                 break;
             }
+        }
+        if (plant.mode() != null) {
+            actor.displayClientMessage(plant.report(server), false);
+            return;
         }
         actor.displayClientMessage(Component.translatable(KEY + "stock", storedEu(), count(FILTER), count(COOLANT),
                 count(KIT), count(DRONE), count(COLLECTOR), count(OUTPUT)), false);
@@ -137,6 +158,11 @@ abstract class ServiceStation extends BlockEntity {
         actor.displayClientMessage(message, true);
     }
 
+    void unload(ServerPlayer actor) {
+        retrieve(actor, OUTPUT);
+        retrieve(actor, WASTE);
+    }
+
     private void retrieve(ServerPlayer actor, int slot) {
         var stack = inventory.extractItem(slot, 64, false);
         if (!stack.isEmpty() && !actor.addItem(stack)) actor.drop(stack, false);
@@ -144,13 +170,14 @@ abstract class ServiceStation extends BlockEntity {
 
     void broken(ServerLevel server) {
         Industry.unanchor(server, worldPosition);
-        for (int slot = 0; slot <= OUTPUT; slot++) {
+        for (int slot = 0; slot < SLOTS; slot++) {
             var stack = inventory.extractItem(slot, 64, false);
             if (!stack.isEmpty()) Containers.dropItemStack(server, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), stack);
         }
     }
 
     void loadStation(CompoundTag tag) {
+        plant.load(tag.getCompound("Abatement"));
         owner = tag.hasUUID("Owner") ? tag.getUUID("Owner") : null;
         nextCycle = Math.max(0, tag.getLong("NextCycle"));
         long[] savedJobs = tag.getLongArray("Jobs");
@@ -159,6 +186,7 @@ abstract class ServiceStation extends BlockEntity {
     }
 
     void saveStation(CompoundTag tag) {
+        tag.put("Abatement", plant.save());
         if (owner != null) tag.putUUID("Owner", owner);
         tag.putLong("NextCycle", nextCycle);
         tag.putLongArray("Jobs", jobs);

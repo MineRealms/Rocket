@@ -25,7 +25,7 @@ final class IndustryMap {
         final long chunk;
         final BlockPos pos;
         final IndustrialLoad load = new IndustrialLoad();
-        int working, drills, batches, extraction, heat, idle;
+        int working, drills, batches, extraction, heat, idle, acidBatches, wetBatches;
         long demand, generation, solar, storage;
         int net;
         boolean measured;
@@ -42,7 +42,7 @@ final class IndustryMap {
         void clearSample() {
             demand=generation=solar=storage=0;
             metered=false;
-            working=drills=batches=extraction=heat=0;
+            working=drills=batches=extraction=heat=acidBatches=wetBatches=0;
         }
         void finishMeter() {
             measured |= working > 0 || solar > 0 || metered;
