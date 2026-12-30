@@ -23,6 +23,21 @@ public final class MotionNeo180Tests {
         Motion180Checks.interruption(t);
     }
 
+    @GameTest(template="hand_meadow",batch="motion229_history")
+    public static void pastDoubtsSlowAcceptanceOfHelp(GameTestHelper t) {
+        Motion180Checks.history(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion229_reward")
+    public static void favouriteWorkLingersOnlyOnSuccess(GameTestHelper t) {
+        Motion180Checks.achievement(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion229_trust")
+    public static void reconciliationDiffersFromEmbarrassment(GameTestHelper t) {
+        Motion180Checks.reconciliation(t);
+    }
+
     @GameTest(template="hand_meadow",batch="motion180_help")
     public static void helpReleasesTensionWithoutClaimingSuccess(GameTestHelper t) {
         Motion180Checks.support(t);

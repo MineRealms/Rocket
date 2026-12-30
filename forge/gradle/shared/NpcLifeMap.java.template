@@ -483,11 +483,20 @@ public final class NpcLifeMap {
         int tick, checkpoint=Integer.MIN_VALUE;
         long started;
         int searches, surveys;
+        // A busy frame sheds only speculative work. Renew once per actual tick.
+        // Ramp back up after a save instead of releasing an entire queue at once.
+        int limit() {
+            if (tick==checkpoint) return 0;
+            if (tick<80 || checkpoint==tick+1) return 4;
+            int elapsed=tick-checkpoint;
+            return elapsed>0 && elapsed<8 ? 4+elapsed*2 : 18;
+        }
     }
     private static final ThreadLocal<Clock> CLOCK=ThreadLocal.withInitial(Clock::new);
 
     static void startFrame(int tick) {
         var clock=CLOCK.get();
+        if (tick<clock.tick) clock.checkpoint=Integer.MIN_VALUE;
         clock.tick=tick;
         clock.started=System.nanoTime();
         clock.searches=0;
@@ -506,7 +515,7 @@ public final class NpcLifeMap {
     static boolean searchSlot(ServerLevel level) {
         var clock=CLOCK.get();
         if (level.getServer().getTickCount()!=clock.tick) return true;
-        return clock.searches++<(busy(level)?1:5);
+        return clock.searches++<(busy(level)?1:clock.limit()<10?2:5);
     }
 
     // Hundreds of actors can acquire the same entity age on world/chunk
@@ -521,8 +530,7 @@ public final class NpcLifeMap {
         if (tick!=clock.tick) return true;
         if (tick==clock.checkpoint) return false;
         if (busy(level)) return m.tickCount>80 && Math.floorMod(tick+phase,17)==0 && clock.surveys++<1;
-        int limit=tick<80?4:clock.checkpoint==tick+1?4:18;
-        return clock.surveys++<limit;
+        return clock.surveys++<clock.limit();
     }
 
     // Called from the platform's 20-tick sensor. Actors that share that

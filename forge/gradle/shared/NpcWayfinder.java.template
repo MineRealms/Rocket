@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.List;
+import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -141,6 +142,53 @@ public final class NpcWayfinder {
         var body=new AABB(x-w,h+.002,z-w,x+w,h+mob.getBbHeight(),z+w);
         if (!level.noCollision(mob,body)) return null;
         return new Site(p,h,body);
+    }
+
+    // A room on the return trip may be between the two remembered endpoints.
+    // Only hint at a reverse path after replaying each tread, including a swept
+    // head clearance check. A gap, diagonal sample or lift cannot certify it.
+    static void returnLandings(Mob actor,BlockPos start,List<BlockPos> goals,net.minecraft.nbt.ListTag rows,
+                               long now,Predicate<BlockPos> usable,Map<Long,Double> hints) {
+        if (!(actor.level() instanceof ServerLevel level) || goals.isEmpty()
+                || goals.stream().noneMatch(g->g.getY()!=start.getY())) return;
+        int left=28;
+        for (int i=rows.size()-1;i>=Math.max(0,rows.size()-6);i--) {
+            var row=rows.getCompound(i);
+            long age=now-row.getLong("At");
+            if (row.getInt("Good")<=0 || age<0 || age>=24000 || row.contains("Failure")
+                    || !row.contains("Landing") || !row.contains("Walk") || !row.contains("From")) continue;
+            long[] samples=row.getLongArray("Walk");
+            if (samples.length<2 || samples.length>24) continue;
+            BlockPos pos=BlockPos.of(row.getLong("Landing"));
+            if (pos.getY()!=start.getY() || pos.distManhattan(start)>1 || --left<0) continue;
+            Site first=check(actor,level,pos,usable);
+            if (first==null) continue;
+            var route=new ArrayList<BlockPos>();
+            route.add(pos);
+            search: for (int j=samples.length-1;j>=-1;j--) {
+                var end=BlockPos.of(j<0?row.getLong("From"):samples[j]);
+                int dx=end.getX()-pos.getX(),dz=end.getZ()-pos.getZ(),dy=end.getY()-pos.getY();
+                int n=Math.abs(dx)+Math.abs(dz);
+                if (n>8 || dx!=0 && dz!=0 || dy!=0 && Math.abs(dy)!=n) break;
+                for (int k=0;k<n;k++) {
+                    if (--left<0) return;
+                    pos=pos.offset(Integer.signum(dx),Integer.signum(dy),Integer.signum(dz));
+                    if (pos.distSqr(start)>1089) break search;
+                    var next=check(actor,level,pos,usable);
+                    if (next==null || !crossing(level,actor,first,next)) break search;
+                    first=next;
+                    route.add(pos);
+                    if (pos.getY()==start.getY()) continue;
+                    for (var goal:goals) {
+                        if (!goal.equals(pos)) continue;
+                        int distance=0;
+                        for (int q=route.size()-1;q>=0;q--)
+                            hints.merge(route.get(q).asLong(),(double)distance++,Math::min);
+                        return;
+                    }
+                }
+            }
+        }
     }
 
     private static boolean crossing(ServerLevel level,Mob actor,Site a,Site b) {

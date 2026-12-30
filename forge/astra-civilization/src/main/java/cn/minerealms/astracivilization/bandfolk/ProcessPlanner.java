@@ -242,19 +242,22 @@ final class ProcessPlanner {
             }
         }
         if (path.size()==1 && !comparing && !fluid && best!=null && best.scenario()!=null && budget>24) {
-            var alternate=best.scenario().alternative(supplies,available);
-            if (alternate!=null) {
+            var baseline=best;
+            for (var alternate:baseline.scenario().alternatives(supplies,available)) {
+                if (budget<=24) break;
                 comparing=true;
-                if (best.lot().getInt("Depth")==1) retryRecipe=best.lot().getString("Recipe");
+                if (baseline.lot().getInt("Depth")==1) retryRecipe=baseline.lot().getString("Recipe");
                 var other=find(target,wanted,new ArrayList<>(),quantity,alternate);
                 retryRecipe="";
                 comparing=false;
-                if (other!=null && other.scenario()!=null) {
+                if (other!=null && other.scenario()!=null && !other.scenario().repeats(best.scenario())
+                        && (second==null || !other.scenario().repeats(second.scenario()))) {
                     count++;
                     if (FactoryScenario.prefer(other.scenario(),other.cost(),best.scenario(),best.cost(),available,left())) {
                         second=best;
                         best=other;
-                    } else second=other;
+                    } else if (second==null || FactoryScenario.prefer(other.scenario(),other.cost(),
+                            second.scenario(),second.cost(),available,left())) second=other;
                 }
             }
         }
@@ -509,10 +512,13 @@ final class ProcessPlanner {
         lot.putLong("At",p.at.asLong());
         lot.putString("World",w.level.dimension().location().toString());
         lot.putString("Ports",p.fingerprint());
+        if (!p.circuit.isEmpty() && p.machine instanceof SimpleTieredMachine)
+            lot.put("QuotedFixture",p.circuit.copyWithCount(1).save(new CompoundTag()));
         lot.putString("Recipe",r.id.toString());
         lot.putString("Layout",layout);
         lot.putInt("BaseTime",r.duration);
         lot.putInt("Required",quantity);
+        if (!fluid && expected>=1 && expected==Math.floor(expected)) lot.putInt("YieldEach",(int)expected);
         if (overhead>0) name+="（同线类似工序预计多等 "+overhead+" 刻）";
         lot.putLong("EU",eu);
         if (p.machine instanceof SimpleTieredMachine mill) {

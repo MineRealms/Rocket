@@ -232,16 +232,22 @@ final class Watch {
         // Recharging a low reserve is not another outage. Keep the two thresholds separate.
         int deadline=StationWatch.deadline(history,pressure,energy,minimum,now);
         int runway=FactoryReview.remaining(history,now,energy,minimum);
+        var plan=LifeSupportPlan.inspect(state);
+        if (!plan.warning().isEmpty()) status.add(plan.warning());
         boolean soon=runway>=0 && runway<=200 && energy<minimum*8;
         if (soon) status.add("供氧电量按当前消耗约 "+runway+" 刻到下限，提前备电");
-        if (energy<minimum*3 || soon) record.putBoolean("ChargingStation",true);
-        if (energy>=minimum*8) record.remove("ChargingStation");
-        if (soon || energy<2L*minimum) brain.reserveCell(pos,stack->acceptsCell(name,pos,stack));
+        if (energy<minimum*3 || soon || plan.preparePower()) record.putBoolean("ChargingStation",true);
+        if (energy>=minimum*8 && !plan.preparePower()) record.remove("ChargingStation");
+        if (soon || energy<2L*minimum || plan.preparePower()) brain.reserveCell(pos,stack->acceptsCell(name,pos,stack));
         if (record.getBoolean("ChargingStation"))
             brain.propose(crisis || soon?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",pos,()->power(name,pos,"供氧抢电"));
         if (!need.isEmpty() && !job.contains("BaseRun")) {
             airNeedsSupply=true;
             brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Supply",pos,()->fluid(name,pos,need));
+        } else if (!crisis && plan.prepareFluid() && !job.contains("BaseRun")) {
+            // Keep a healthy room in operation. A real outage preempts the trip.
+            brain.propose(CrewBrain.Goal.RESERVE,plan.fluidCycles()*20*1024,"Supply",pos,
+                    ()->fluid(name,pos,plan.fluid()));
         }
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
         int earlier=history.contains("Pressure")?history.getInt("Pressure"):pressure;

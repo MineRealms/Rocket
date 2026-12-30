@@ -119,7 +119,8 @@ public final class NpcActing {
 
     private static float priorDisplay(ResidentPose p,boolean body) {
         float age=p.priorAge();
-        float onset=p.wasRetry() ? (body?ease(age,16,28):ease(age,11,23))
+        float checked=age-(p.wasReconsidering()?5:0);
+        float onset=p.wasRetry() ? (body?ease(checked,16,28):ease(checked,11,23))
                 : (body?ease(age,5,13):ease(age,1,5));
         return p.priorIntensity()*onset*NpcNuance.display(p.priorMood(),age);
     }
@@ -151,8 +152,9 @@ public final class NpcActing {
         if (pose.workingThrough() && !pose.doubtful()) {
             // A successful retry is checked before it earns a smile. Delay
             // the broad pose on both the human face and alien appendages.
-            faceOnset = ease(age,11,23);
-            bodyOnset = ease(age,16,28);
+            float checked=age-(pose.reconsidering()?5:0);
+            faceOnset = ease(checked,11,23);
+            bodyOnset = ease(checked,16,28);
         }
         float display=NpcNuance.display(pose.mood(),age);
         faceOnset*=display;
@@ -160,6 +162,7 @@ public final class NpcActing {
         float expression=strength*faceOnset, posture=strength*bodyOnset;
         if (blend<1) {
             boolean continuing=pose.mood().equals(pose.priorMood()) && !pose.regrouping()
+                    && pose.wasReconsidering()==pose.reconsidering()
                     && pose.wasRetry()==(pose.workingThrough() && !pose.doubtful());
             expression=Mth.lerp(blend,continuing?prev*faceOnset:priorDisplay(pose,false),expression);
             posture=Mth.lerp(blend,continuing?prev*bodyOnset:priorDisplay(pose,true),posture);
@@ -282,6 +285,13 @@ public final class NpcActing {
                 case "RELIEVED", "RESCUE", "COMFORT", "AMENDS" -> {
                     sigh = pulse(age, 3, 11, 18, 34) * (1 - watch) * blend;
                     gazeY += .6f * sigh;
+                    if (pose.mood().equals("AMENDS") && pose.tense() && pose.shy()) {
+                        // It is a little awkward to trust someone again.
+                        // The cheek flush and chin follow the caught lip,
+                        // independently of the broad sigh of relief.
+                        var feeling=attention.feeling();
+                        shy=Math.max(shy,blend*(.56f*feeling.press()+.31f*feeling.concern()));
+                    }
                 }
                 case "FEAR", "WITNESS", "HURT" -> {
                     startle = pulse(age, 0, 3, 6, 15);
@@ -455,11 +465,14 @@ public final class NpcActing {
         float fold = motion.fold()*effort;
         spread += motion.open()*effort;
         float guard = .18f*n.wince() + .11f*n.gratitude();
+        // Shift one shoulder with the caught breath, before the wrist
+        // turns out. Use the blended roll so an interruption can unwind it.
+        float uneven=motion.roll()*effort*(f.attention.feeling().press()-.7f*f.attention.feeling().smile());
         if (rightArm != null) {
             rightArm.zRot += spread;
             rightArm.z -= rightArm.x*turn;
             rightArm.yRot += turn - fold*Math.min(1,1.65f*motion.right());
-            rightArm.y -= motion.lift();
+            rightArm.y -= motion.lift()+uneven;
             rightArm.xRot -= motion.right()*effort;
             if (n.side()<0) rightArm.xRot -= guard;
         }
@@ -467,7 +480,7 @@ public final class NpcActing {
             leftArm.zRot -= spread;
             leftArm.z -= leftArm.x*turn;
             leftArm.yRot += turn + fold*Math.min(1,1.65f*motion.left());
-            leftArm.y -= motion.lift();
+            leftArm.y -= motion.lift()-uneven;
             leftArm.xRot -= motion.left()*effort;
             if (n.side()>0) leftArm.xRot -= guard;
         }

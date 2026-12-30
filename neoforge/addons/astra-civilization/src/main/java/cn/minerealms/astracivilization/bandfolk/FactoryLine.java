@@ -216,7 +216,10 @@ final class FactoryLine {
         job.remove("Reason");
     }
 
+    boolean blockedRoute;
+
     BlockPos approach(String key) {
+        blockedRoute=false;
         var p=at(key);
         if (p==null) {why(key+" 未登记、异地、区块未加载或授权已失效");return null;}
         if (job.hasUUID("BaseRule") && (!CrewSpace.mayUse(l,p,team.commander) || !CrewSpace.safe(l,p,actor))) {
@@ -224,7 +227,10 @@ final class FactoryLine {
             return null;
         }
         if (!HandStorage.inReach(l,actor,p)) {
-            if (!actor.walkTo(p,1.1)) why(key+" "+p.toShortString()+" 等待安全通路，不拆障碍");
+            if (!actor.walkTo(p,1.1)) {
+                blockedRoute=true;
+                why(key+" "+p.toShortString()+" 等待安全通路，不拆障碍");
+            }
             else why("前往 "+key+" "+p.toShortString());
             return null;
         }

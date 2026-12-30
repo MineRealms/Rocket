@@ -228,7 +228,13 @@ public final class Factory160Tests {
 
         static void fluid(GameTestHelper t) {
             var s=new Site(t,270);
-            var a=s.pad.east(2);
+            // The inactive relief hand otherwise starts in this inspector's
+            // aisle. A shove between the reading and GT's completion hook can
+            // put the second canner behind the first, losing the live sighting.
+            s.next.moveTo(s.pad.west(3).south(3),0,0);
+            s.next.setNoAi(true);
+            s.lead.moveTo(s.pad.east(),0,0);
+            var a=s.pad.east(2).south();
             var b=s.pad.east(2).north();
             for (var pos:List.of(a,b)) {
                 s.l.setBlockAndUpdate(pos,com.gregtechceu.gtceu.data.machine.GTMachines.CANNER[1].defaultBlockState());
@@ -244,13 +250,13 @@ public final class Factory160Tests {
             t.onEachTick(()->{
                 if (charged[0]>0) charged[0]-=first.energyContainer.changeEnergy(Math.min(32,charged[0]));
                 if (charged[1]>0) charged[1]-=second.energyContainer.changeEnergy(Math.min(32,charged[1]));
-                if (!loaded[0] && route.contains("Read")) {
+                if (!loaded[0] && route.contains("Read") && HandStorage.inReach(s.l,s.lead,a)) {
                     t.assertTrue(first.importItems.insertItem(0,new ItemStack(Items.WATER_BUCKET),false).isEmpty(),"Water rejected");
                     loaded[0]=true;
                 }
-                if (!loaded[1] && route.getInt("Step")==1 && route.contains("Read")) {
+                if (!loaded[1] && route.getInt("Step")==1 && route.contains("Read") && HandStorage.inReach(s.l,s.lead,b)) {
                     t.assertTrue(route.getList("Signed",10).getCompound(0).getString("Text").contains("1000 mB"),
-                            "Fluid signature missing "+route);
+                            "Fluid signature missing "+route.getInt("Step"));
                     var water=first.exportFluids.drain(1000,execute);
                     var bucket=first.exportItems.extractItem(0,1,false);
                     t.assertTrue(water.getAmount()==1000 && bucket.is(Items.BUCKET)
@@ -263,9 +269,11 @@ public final class Factory160Tests {
                 t.assertTrue(loaded[1] && route.getInt("Step")==2 && !route.getBoolean("Active")
                         && route.getList("Signed",10).size()==2 && second.exportItems.getStackInSlot(0).is(Items.WATER_BUCKET)
                         && FactoryGT.receipt(s.l,a).isEmpty() && FactoryGT.receipt(s.l,b).isEmpty()
-                        && !s.lead.getPersistentData().contains(CrewOrders.BAG),"Route "+route+" "
-                        +first.getRecipeLogic().getStatus()+" first="+first.exportItems.getStackInSlot(0)
-                        +" fluid="+first.exportFluids.getFluidInTank(0));
+                        && !s.lead.getPersistentData().contains(CrewOrders.BAG),"Route step="+route.getInt("Step")
+                        +" feed="+loaded[0]+"/"+loaded[1]+" worker="+s.lead.position()
+                        +" second="+second.getRecipeLogic().getStatus()+" input="+second.importItems.getStackInSlot(0)
+                        +" mB="+second.importFluids.getFluidInTank(0).getAmount()+" output="+second.exportItems.getStackInSlot(0)
+                        +" state="+route.getString("State"));
                 com.mojang.logging.LogUtils.getLogger().info("BAND160_FLUID_OK version=neo sites=2 signatures=2 mb=1000");
                 s.done();
             });

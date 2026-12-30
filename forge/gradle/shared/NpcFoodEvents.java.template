@@ -9,7 +9,9 @@ public final class NpcFoodEvents {
 
     @SubscribeEvent public static void budget(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
         if (event.phase!=net.minecraftforge.event.TickEvent.Phase.START) return;
-        NpcLifeMap.startFrame(event.getServer().getTickCount());
+        // Forge fires START before incrementing tickCount. NeoForge fires Pre
+        // after the increment (the generator removes the +1 on that loader).
+        NpcLifeMap.startFrame(event.getServer().getTickCount()+1);
     }
 
     @SubscribeEvent public static void recipesReloaded(OnDatapackSyncEvent event) {

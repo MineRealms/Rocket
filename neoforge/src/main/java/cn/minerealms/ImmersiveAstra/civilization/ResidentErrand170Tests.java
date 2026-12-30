@@ -71,7 +71,13 @@ public final class ResidentErrand170Tests {
             var delivered=p.getInventory().removeItem(slot,amount);
             if (box.getItem(slot).isEmpty()) box.setItem(slot,delivered);
             else box.getItem(slot).grow(delivered.getCount());
-        } else p.getInventory().setItem(slot,box.removeItem(slot,amount));
+        } else {
+            var taken=box.removeItem(slot,amount);
+            var held=p.getInventory().getItem(slot);
+            if (held.isEmpty()) p.getInventory().setItem(slot,taken);
+            else if (held.is(taken.getItem())) held.grow(taken.getCount());
+            else throw new IllegalStateException("Different cargo in test slot");
+        }
         NeoForge.EVENT_BUS.post(new PlayerContainerEvent.Close(p,menu));
         p.containerMenu=p.inventoryMenu;
     }
@@ -203,10 +209,35 @@ public final class ResidentErrand170Tests {
                         && NpcSupplyLesson.destination(m,extra,green,UUID.randomUUID())==0
                         && NpcSupplyLesson.storageOrder(m,java.util.List.of(at,dest,extra),green,actor).get(0).equals(extra),
                         "Failed to distinguish temporary shelf and destination "+id);
+                // On a stocked shelf the withdrawn plank has no proven origin.
+                // Then demonstrate two complete corrections on empty shelves.
+                for (var plank:java.util.List.of(Items.SPRUCE_PLANKS,Items.OAK_PLANKS,Items.BIRCH_PLANKS)) {
+                    boolean ambiguous=plank==Items.SPRUCE_PLANKS;
+                    barrel.setItem(6,new ItemStack(plank,4));
+                    if (ambiguous) other.setItem(6,new ItemStack(plank));
+                    transferLeg(p,barrel,false,6,4);
+                    transferLeg(p,other,true,6,1);
+                    transferLeg(p,other,true,6,1);
+                    transferLeg(p,other,false,6,2);
+                    transferLeg(p,secondSource,true,6,4);
+                    var sample=new ItemStack(plank);
+                    t.assertTrue(NpcSupplyLesson.destination(m,extra,sample,actor)==(ambiguous?0:-5)
+                            && NpcSupplyLesson.destination(m,dest,sample,actor)==(ambiguous?0:3)
+                            && secondSource.countItem(plank)==4 && other.countItem(plank)==(ambiguous?1:0)
+                            && p.getInventory().getItem(6).isEmpty() && barrel.isEmpty(),"Shelf correction "+id);
+                    secondSource.clearContent();
+                    other.clearContent();
+                }
+                var unseen=new ItemStack(Items.JUNGLE_PLANKS);
+                t.assertTrue(NpcSupplyLesson.destination(m,dest,unseen,null)>0
+                        && NpcSupplyLesson.destination(m,extra,unseen,null)<0
+                        && NpcSupplyLesson.storageOrder(m,java.util.List.of(dest,at,extra),unseen,null).get(0).equals(extra)
+                        && NpcSupplyLesson.destination(m,extra,unseen,UUID.randomUUID())==0,"Shelf analogy "+id);
                 total++;
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT224_CORRECT restored=2 oldStock=blocked plankTypes=2 inferred=true total="+total);
         System.out.println("RESIDENT214_SUPPLY onward=true withdrew=true total="+total);
         System.out.println("RESIDENT204_RELAY origins=2+4 inferred=7 ownerGuard=true count="+total);
         System.out.println("RESIDENT200_MERGE twoSources=true partial=false delivered=5 count="+total);

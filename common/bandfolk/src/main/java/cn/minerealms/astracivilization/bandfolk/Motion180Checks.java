@@ -28,6 +28,104 @@ final class Motion180Checks {
         return frame(pose,age,1,1,0);
     }
 
+    static void history(GameTestHelper t) {
+        var actor=worker(t,3);
+        var helper=worker(t,5);
+        NpcLifeMap.learn(actor,"HAUL",false,24);
+        var data=actor.getPersistentData().getCompound("AstraLifeMap");
+        var interest=data.getCompound("Interests").getCompound("HAUL");
+        long now=t.getLevel().getGameTime();
+        // Same work, results and courage. Change only the persisted preference.
+        interest.putInt("Appeal",-3);
+        interest.putLong("Review",now+1);
+        t.assertTrue(!ResidentPose.read(actor).reconsidering(),"Anticipated a future review");
+        interest.putLong("Review",now);
+        var copy=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+        copy.load(actor.saveWithoutId(new CompoundTag()));
+        var before=data.copy();
+        var cautious=ResidentPose.read(copy);
+        t.assertTrue(cautious.doubtful() && cautious.reconsidering() && !cautious.reassuring()
+                        && copy.getPersistentData().getCompound("AstraLifeMap").equals(before),
+                "The prior experience vanished on reload or became a social promise "+cautious);
+        interest.putInt("Appeal",0);
+        NpcLifeMap.bond(actor,helper,"HAUL",true);
+        var usual=ResidentPose.read(actor);
+        var row=data.getCompound("Practice").getCompound("HAUL");
+        row.putUUID("Refuted",helper.getUUID());
+        row.putLong("RefutedAt",now+1);
+        t.assertTrue(usual.acceptingSupport() && !ResidentPose.read(actor).reconsidering(),
+                "A future disappointment coloured real help");
+        row.putLong("RefutedAt",now-1);
+        t.assertTrue(!ResidentPose.read(actor).reconsidering(),"A resolved obstacle cast doubt on a new one");
+        row.putLong("RefutedAt",now);
+        var wary=ResidentPose.read(actor);
+        var glance=frame(wary,9);
+        var turn=frame(wary,14);
+        var answer=frame(wary,34);
+        t.assertTrue(wary.reconsidering() && wary.acceptingSupport() && wary.doubtful() && wary.grateful()
+                        && glance.x()<-.55f && glance.follow()>0 && turn.follow()<-.2f
+                        && glance.lid(1)>glance.lid(-1) && glance.feeling().press()>.85f
+                        && frame(wary,17).motion().exhale()<frame(usual,17).motion().exhale()-.45f
+                        && answer.feeling().smile()>.6f && answer.response().nod()>.5f
+                        && frame(wary,47).motion().right()>.7f && answer.voice()==NpcGaze.Voice.SILENT,
+                "Cautious acceptance lost the double take, delayed breath or return to the job "+wary);
+        actor.setHealth(1);
+        var urgent=ResidentPose.read(actor);
+        t.assertTrue(urgent.scanning() && !urgent.reconsidering() && !urgent.acceptingSupport(),
+                "A social hesitation displaced the alarm");
+        t.succeed();
+    }
+
+    static void achievement(GameTestHelper t) {
+        var actor=worker(t,3);
+        NpcLifeMap.learn(actor,"HAUL",false,24);
+        var data=actor.getPersistentData().getCompound("AstraLifeMap");
+        var interest=data.getCompound("Interests").getCompound("HAUL");
+        data.getCompound("Practice").getCompound("HAUL").putInt("Proved",2);
+        interest.putInt("Appeal",7);
+        t.assertTrue(!ResidentPose.read(actor).savoring(),"Interest turned a setback into an achievement");
+        NpcLifeMap.learn(actor,"DELIVER",true,26);
+        var proud=ResidentPose.read(actor);
+        interest.putInt("Appeal",0);
+        var routine=ResidentPose.read(actor);
+        var display=frame(proud,49);
+        t.assertTrue(proud.savoring() && proud.practiced() && !proud.regrouping() && !routine.savoring()
+                        && frame(proud,38).x()>.7f && frame(proud,38).follow()<.14f && frame(proud,42).follow()>.45f
+                        && display.motion().right()>.78f && frame(routine,49).motion().right()==0
+                        && display.feeling().smile()>.8f && frame(proud,70).motion()==NpcNuance.Motion.STILL,
+                "A favourite craft failed to linger or routine work replayed the flourish "+proud);
+        for (int tick=0;tick<=78;tick++) {
+            var a=frame(proud,tick,1,1,1);
+            var b=frame(proud,tick,1,0,1);
+            t.assertTrue(a.equals(frame(proud,tick+1)) && a.x()==-b.x() && a.motion().right()==b.motion().left(),
+                    "The new gaze or hand jumped between passes at "+tick);
+        }
+        var pause=change("CALM",3,0,display);
+        t.assertTrue(pause.motion().right()>0 && pause.motion().right()<display.motion().right()
+                        && change("FEAR",0,4|8,pause).motion().equals(pause.motion())
+                        && change("FEAR",4,4|8,pause).feeling().smile()==0,
+                "An interrupted offer snapped or lingered through danger");
+        t.succeed();
+    }
+
+    static void reconciliation(GameTestHelper t) {
+        var actor=worker(t,3);
+        var helper=worker(t,5);
+        NpcLifeMap.bond(actor,helper,"HAUL",false);
+        var hurt=ResidentPose.read(actor);
+        NpcLifeMap.bond(actor,helper,"HAUL",true);
+        NpcLifeMap.bond(actor,helper,"HAUL",true);
+        var repaired=ResidentPose.read(actor);
+        var stillShy=new ResidentPose("EMBARRASSED",1,0,1,"NONE",255,false,64,0,36);
+        t.assertTrue(hurt.mood().equals("DELAY") && hurt.tense() && !hurt.embarrassed()
+                        && repaired.mood().equals("AMENDS") && repaired.grateful() && repaired.tense() && repaired.shy()
+                        && frame(repaired,20).x()<0 && frame(repaired,36).motion().right()>.65f
+                        && frame(stillShy,36).motion().right()<.2f && frame(stillShy,56).motion().right()>.3f
+                        && frame(stillShy,56).feeling().smile()<frame(repaired,36).feeling().smile(),
+                "Distrust, a hesitant reconciliation and embarrassment were indistinguishable "+hurt+" "+repaired);
+        t.succeed();
+    }
+
     static void personality(GameTestHelper t) {
         t.getLevel().setDayTime(3000);
         var actor=(HandEntity)EntityType.VILLAGER.create(t.getLevel());

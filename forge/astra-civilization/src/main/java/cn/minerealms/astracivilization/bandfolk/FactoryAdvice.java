@@ -72,7 +72,7 @@ final class FactoryAdvice {
         return guide(l,List.of()).preview(target,words);
     }
 
-    private static List<Rule> rules(ServerLevel l,GTRecipeType type,ItemStack target) {
+    static List<Rule> rules(ServerLevel l,GTRecipeType type,ItemStack target) {
         var result=new ArrayList<Rule>();
         var items=ItemRecipeCapability.CAP;
         int checked=0;

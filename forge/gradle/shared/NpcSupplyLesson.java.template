@@ -170,8 +170,22 @@ public final class NpcSupplyLesson {
             }
         }
         data.remove(TRANSIT); // Pre-upgrade single-leg observation, not yet a confirmed delivery.
-        if (delta<0) {
-            if (leg!=null && leg.contains("To")) return;
+        if (delta<0 && leg!=null && leg.contains("To")) {
+            // The player changed their mind midway. Only rewind a partial
+            // delivery to an initially empty shelf when both counts return
+            // exactly to their previous values. Never reset the trip clock.
+            long[] mistakes=leg.getLongArray("Corrected");
+            if (mistakes.length>=2 || at.asLong()!=leg.getLong("To") || !leg.getBoolean("Isolated")
+                    || -delta!=leg.getInt("Given") || event.before().getOrDefault(item,0)!=-delta
+                    || held!=leg.getInt("BeforeDrop")) return;
+            long[] updated=Arrays.copyOf(mistakes,mistakes.length+1);
+            updated[mistakes.length]=at.asLong();
+            leg.putLongArray("Corrected",updated);
+            leg.remove("To");
+            leg.remove("BeforeDrop");
+            leg.remove("Given");
+            leg.remove("Isolated");
+        } else if (delta<0) {
             // A multi-store collection is a single delivery. Keep the first
             // observed time, so visiting another barrel cannot renew it.
             if (leg!=null && !source(leg,at.asLong())) {
@@ -194,10 +208,13 @@ public final class NpcSupplyLesson {
         } else {
             if (leg==null || source(leg,at.asLong())
                     || leg.contains("To") && leg.getLong("To")!=at.asLong()) return;
-            int given=leg.getInt("Given")+delta;
+            int previous=leg.getInt("Given"),given=previous+delta;
+            if (previous==0) leg.putInt("BeforeDrop",prior);
+            leg.putBoolean("Isolated",(previous==0 || leg.getBoolean("Isolated"))
+                    && event.before().getOrDefault(item,0)==previous);
             if (given>=leg.getInt("Qty")) {
                 if (given==leg.getInt("Qty")) {
-                    leg.putBoolean("Isolated",event.before().getOrDefault(item,0)==leg.getInt("Given"));
+                    leg.remove("BeforeDrop");
                     observeTransfer(m,leg,at,item,now);
                 }
                 return;
@@ -268,6 +285,11 @@ public final class NpcSupplyLesson {
         return false;
     }
 
+    private static boolean corrected(CompoundTag r,long at) {
+        for (long p:r.getLongArray("Corrected")) if (p==at) return true;
+        return false;
+    }
+
     public static double destination(Mob m,BlockPos at,ItemStack item,UUID owner) {
         var data=m.getPersistentData();
         if (!data.contains(DEST) || !plain(item)) return 0;
@@ -291,7 +313,8 @@ public final class NpcSupplyLesson {
             if (key.equals(r.getString("Item"))) {
                 if (exact!=null && exact.getLong("To")!=r.getLong("To")) return 0;
                 exact=r;
-                origin|=source(r,at.asLong()) || passed(r,at.asLong()) || r.contains("Origin") && at.asLong()==r.getLong("Origin");
+                origin|=source(r,at.asLong()) || corrected(r,at.asLong()) || passed(r,at.asLong())
+                        || r.contains("Origin") && at.asLong()==r.getLong("Origin");
             } else if (!kind.isEmpty() && kind.equals(r.getString("Family"))) {
                 if (terminal==null) terminal=r.getLong("To");
                 else if (terminal!=r.getLong("To")) conflict=true;
@@ -299,6 +322,7 @@ public final class NpcSupplyLesson {
                 var other=routes.putIfAbsent(who,r);
                 if (other==null || other.getString("Item").equals(r.getString("Item"))) continue;
                 pattern=true;
+                if (corrected(r,at.asLong()) && corrected(other,at.asLong())) relay=true;
                 if (other.contains("Origin") && r.contains("Origin") && r.getLong("From")==other.getLong("From")
                         && r.getLong("Origin")==other.getLong("Origin")
                         && (at.asLong()==r.getLong("From") || at.asLong()==r.getLong("Origin")

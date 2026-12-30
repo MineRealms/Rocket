@@ -162,10 +162,15 @@ final class ColonyTrial {
                 if (reserve.countItem(Items.WATER_BUCKET)!=0) throw new IllegalStateException("free second refill");
                 var state=CrewSpace.call("read",moon,b.east(5),null,band.commander);
                 if (!state.getBoolean("Active") || !state.getBoolean("Breathable")) return false;
+                // More than one bucket after the second transfer proves that
+                // the room was still consuming its first reserve on arrival.
+                if (state.getInt("Water")<=1000 || state.getInt("Pressure")<90)
+                    throw new IllegalStateException("late refill "+state);
                 resupplied=true;
-                LogUtils.getLogger().info("GROWTH17_AIR_RESUPPLY water={} pressure={}",water,state.getInt("Pressure"));
+                LogUtils.getLogger().info("GROWTH17_AIR_RESUPPLY water={} pressure={} tank={} tick={}",
+                        water,state.getInt("Pressure"),state.getInt("Water"),tick);
             }
         }
-        return repaired && produced && (!growth || replaced);
+        return repaired && produced && (!growth || replaced && resupplied);
     }
 }

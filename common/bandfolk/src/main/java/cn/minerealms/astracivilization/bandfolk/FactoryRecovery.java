@@ -23,6 +23,14 @@ final class FactoryRecovery {
             history.add(row);
             trace.put("Affected",history);
         }
+        // A fresh shortfall reopens the incident. An earlier receipt
+        // must never certify a later fault, even at the same controller.
+        row.remove("Ticket");
+        row.remove("Actual");
+        row.remove("At");
+        row.remove("Machine");
+        row.remove("StartPassed");
+        row.remove("Bypass");
         row.putString("Site",site);
         row.putString("Recipe",recipe);
         row.putLong("Seen",now);
@@ -32,7 +40,8 @@ final class FactoryRecovery {
         for (var raw:trace.getList("Affected",10)) {
             var row=(CompoundTag)raw;
             long age=now-row.getLong("Seen");
-            if (age>=0 && age<=600 && !row.contains("Actual") && site.equals(row.getString("Site"))
+            if (age>=0 && age<=600 && (!row.contains("Actual") || !site.equals(row.getString("Machine")))
+                    && site.equals(row.getString("Site"))
                     && recipe.equals(row.getString("Recipe"))) return true;
         }
         return false;
@@ -44,11 +53,24 @@ final class FactoryRecovery {
         for (var raw:trace.getList("Affected",10)) {
             var row=(CompoundTag)raw;
             if (row.hasUUID("Ticket") && ticket.equals(row.getUUID("Ticket"))) return;
-            if (row.hasUUID("Ticket") || !lot.getString("Recipe").equals(row.getString("Recipe"))) continue;
-            if (chosen==null) chosen=row;
-            if (name.equals(row.getString("Site"))) {chosen=row;break;}
+            if (!lot.getString("Recipe").equals(row.getString("Recipe"))) continue;
+            if (name.equals(row.getString("Site"))) {
+                if (row.hasUUID("Ticket")) {
+                    // The previous receipt proved a bypass. Only a later
+                    // run back on this controller can verify this repair.
+                    if (!row.contains("Actual") || name.equals(row.getString("Machine"))) return;
+                    row.putString("Bypass",row.getString("Machine")+" 实收 "+row.getInt("Actual"));
+                    row.remove("Actual");
+                    row.remove("StartPassed");
+                }
+                chosen=row;
+                break;
+            }
+            if (chosen==null && !row.hasUUID("Ticket")) chosen=row;
         }
         if (chosen==null) return;
+        if (lot.getLong("EU")>0 && lot.getLong("StartEU")>=lot.getLong("EU"))
+            chosen.putBoolean("StartPassed",true);
         chosen.putString("Machine",name);
         chosen.putLong("At",lot.getLong("At"));
         chosen.putUUID("Ticket",ticket);
@@ -70,9 +92,12 @@ final class FactoryRecovery {
         for (var raw:trace.getList("Affected",10)) {
             var row=(CompoundTag)raw;
             String step=row.getString("Site")+" "+row.getString("Recipe");
+            if (row.contains("Bypass")) step+="（此前改道 "+row.getString("Bypass")+"）";
             if (row.contains("Machine") && !row.getString("Machine").equals(row.getString("Site")))
                 step+=" → "+row.getString("Machine")+"（改道）";
-            text.add(step+(row.contains("Actual")?" 同票实收 "+row.getInt("Actual"):" 尚无匹配实收"));
+            if (row.getBoolean("StartPassed")) step+=" 启动储能复测达标";
+            text.add(step+(row.contains("Actual")?" 同票实收 "+row.getInt("Actual")
+                    +(row.getString("Site").equals(row.getString("Machine"))?"":"，原机仍待复查"):" 尚无匹配实收"));
         }
         return text.toString();
     }

@@ -454,4 +454,156 @@ public final class Insight180Tests {
             t.succeed();
         });
     }
+
+    @GameTest(template="hand_meadow",batch="air221")
+    public static void reserveBeforeAnotherOutage(GameTestHelper t) {
+        var state=new CompoundTag();
+        for (String flag:java.util.List.of("Known","Enabled","Active","Breathable")) state.putBoolean(flag,true);
+        state.putInt("Power",18000);
+        state.putInt("MinPower",1800);
+        state.putInt("WaterPerCycle",11);
+        state.putInt("Water",88);
+        var dry=LifeSupportPlan.inspect(state);
+        t.assertTrue(dry.prepareFluid() && dry.fluidCycles()==8 && !dry.preparePower(),"missed water warning");
+        state.putInt("Water",1088);
+        state.putInt("Power",3600);
+        var low=LifeSupportPlan.inspect(state);
+        t.assertTrue(!low.prepareFluid() && low.preparePower() && low.powerCycles()==2,"wrong bottleneck");
+        state.putInt("WaterPerCycle",0);
+        state.putInt("OxygenPerCycle",4);
+        state.putInt("Oxygen",8);
+        state.putBoolean("Electrolysis",true);
+        state.putInt("MinPower",600);
+        var split=LifeSupportPlan.inspect(state);
+        t.assertTrue(split.powerCycles()==3 && !split.prepareFluid(),"ignored oxygen to water switchover");
+        state.putInt("IrrigationPerCycle",3);
+        state.putInt("Water",116);
+        var shared=LifeSupportPlan.inspect(state);
+        t.assertTrue(shared.fluidCycles()==12 && shared.prepareFluid() && shared.fluid().equals("水"),
+                "counted irrigation reserve twice");
+        state.putBoolean("Electrolysis",false);
+        t.assertTrue(LifeSupportPlan.inspect(state).fluid().equals("氧气"),"asked for water without electrolyser");
+        state.putLong("Breach",12);
+        t.assertTrue(LifeSupportPlan.inspect(state).warning().isEmpty(),"automatic service during breach");
+        state.remove("Breach");
+        state.putBoolean("Enabled",false);
+        t.assertTrue(LifeSupportPlan.inspect(state).warning().isEmpty(),"disobeyed manual stop");
+        System.out.println("AIR221 runway=8 next=power split=3 breach=hold");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="reverse226")
+    public static void verifyTheReturnToAnIntermediateFloor(GameTestHelper t) {
+        var l=t.getLevel();
+        var lo=t.absolutePos(new BlockPos(2,1,2)).atY(216);
+        var hi=lo.east(4).above(4);
+        var mid=lo.east(2).above(2);
+        var m=at(t,lo);
+        var saved=new java.util.LinkedHashMap<BlockPos,net.minecraft.world.level.block.state.BlockState>();
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        try {
+            NpcErrand.depart(m,hi,NpcErrand.STORE);
+            for(int i=0;i<=4;i++) {
+                var p=lo.east(i).above(i);
+                for(int y=-1;y<=2;y++) {
+                    var cell=p.above(y);
+                    saved.put(cell,l.getBlockState(cell));
+                    l.setBlockAndUpdate(cell,y<0?stone:net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+                }
+                m.setPos(Vec3.atBottomCenterOf(p));
+                m.setDeltaMovement(.12,0,0);
+                m.setOnGround(true);
+                NpcLifeMap.tick(m);
+            }
+            NpcErrand.finish(m,hi,NpcErrand.STORE);
+            var goals=java.util.List.of(mid);
+            t.assertTrue(NpcPassage.approaches(m,goals).contains(hi.asLong()),"missed middle floor on way back");
+            var ceiling=mid.above(2);
+            l.setBlockAndUpdate(ceiling,stone);
+            t.assertTrue(!NpcPassage.approaches(m,goals).contains(hi.asLong()),"head would hit overhang");
+            l.setBlockAndUpdate(ceiling,net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+            l.setBlockAndUpdate(mid.below(),net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+            t.assertTrue(!NpcPassage.approaches(m,goals).contains(hi.asLong()),"crossed missing step");
+            l.setBlockAndUpdate(mid.below(),stone);
+            t.assertTrue(NpcPassage.approaches(m,goals).contains(hi.asLong()),"repaired step ignored");
+        } finally {saved.forEach(l::setBlockAndUpdate);}
+        System.out.println("RET226 intermediate=true overhang=blocked gap=blocked reopened=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="lessons227")
+    public static void oldWorkaroundNeedsFreshEvidence(GameTestHelper t) {
+        var start=t.absolutePos(new BlockPos(3,1,3)).atY(226);
+        var m=at(t,start);
+        long now=t.getLevel().getGameTime();
+        var old=start.north(2);
+        var alt=start.east();
+        String need=NpcErrand.FETCH;
+        for (int i=0;i<3;i++) {
+            NpcErrand.depart(m,old,need);
+            NpcErrand.fail(m,old,need,true);
+            NpcErrand.depart(m,alt,need);
+            NpcErrand.finish(m,alt,need);
+            var row=m.getPersistentData().getList("AstraFallbacks",10).getCompound(0);
+            row.putLong("At",now-40);
+            row.putLong("First",now-26000);
+        }
+        m.getPersistentData().getList("AstraFallbacks",10).getCompound(0).putLong("At",now-24000L*18);
+        var copy=at(t,start);
+        copy.load(m.saveWithoutId(new CompoundTag()));
+        t.assertTrue(NpcErrand.cost(copy,alt,need)==0,"old information became an instruction");
+        NpcErrand.depart(copy,old,need);
+        NpcErrand.fail(copy,old,need,true);
+        t.assertTrue(NpcErrand.cost(copy,alt,need)<0,"lost proven workaround after reload");
+        NpcErrand.depart(copy,alt,need);
+        NpcErrand.fail(copy,alt,need,true);
+        t.assertTrue(!copy.getPersistentData().contains("AstraFallbacks"),"failed alternative remains preferred");
+        System.out.println("LESSON227 days=18 triggers=3 replay=withdrawn");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="team228")
+    public static void thirdVolunteerLeavesTheOtherTwoAlone(GameTestHelper t) {
+        var level=t.getLevel();
+        var start=t.absolutePos(new BlockPos(3,1,3)).atY(226);
+        var a=at(t,start);
+        var b=at(t,start.east(2));
+        var c=at(t,start.south(2));
+        var near=start.west();
+        var far=start.east(3);
+        var extra=start.south(3);
+        var need=NpcErrand.FETCH;
+        try {
+            t.assertTrue(level.addFreshEntity(a) && level.addFreshEntity(b) && level.addFreshEntity(c),"no actors");
+            for(var actor:java.util.List.of(a,b,c)) {
+                for(var target:actor==c?java.util.List.of(near,extra):java.util.List.of(near,far)) {
+                    NpcErrand.depart(actor,target,need);
+                    NpcErrand.finish(actor,target,need);
+                }
+                NpcErrand.depart(actor,start.north(),need);
+                NpcErrand.fail(actor,start.north(),need,false);
+            }
+            t.assertTrue(NpcLifeMap.consult(a,b) && NpcLifeMap.consult(c,b),"third speaker did not join");
+            t.assertTrue(NpcErrand.cost(a,near,need)<0 && NpcErrand.cost(b,far,need)<0
+                    && NpcErrand.cost(c,extra,need)<0 && NpcErrand.cost(c,near,need)==0
+                    && !NpcErrand.defer(a,extra,need),"third worker competed or reserved a private stop");
+            a.discard();
+            t.assertTrue(NpcErrand.cost(c,extra,need)==0,"departed worker still influenced group");
+        } finally {a.discard();b.discard();c.discard();}
+        System.out.println("TEAM228 volunteers=3 independent=true release=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="budget230")
+    public static void frameBudgetUsesTheEntityTick(GameTestHelper t) {
+        var m=at(t,t.absolutePos(new BlockPos(2,2,2)));
+        m.tickCount=200;
+        // Use the actual server event and clock. Starting a synthetic frame
+        // here would mask the Forge/NeoForge ordering difference.
+        int admitted=0;
+        for (int i=0;i<64;i++) if (NpcLifeMap.survey(m)) admitted++;
+        t.assertTrue(admitted<=18,"server pre-tick and AI disagreed on the tick number");
+        System.out.println("FRAME230 attempts=64 admitted="+admitted);
+        t.succeed();
+    }
 }

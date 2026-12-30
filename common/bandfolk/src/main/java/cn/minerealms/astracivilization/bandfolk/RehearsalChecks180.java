@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcRehearsal;
+import cn.minerealms.astracivilization.storage.NpcSupplyLesson;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
@@ -16,11 +17,76 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import static cn.minerealms.astracivilization.bandfolk.TeachingPlatform180.*;
+import static cn.minerealms.astracivilization.bandfolk.TeachingMenus180.*;
 
 final class RehearsalChecks180 {
+    static void storage(GameTestHelper t,ServerPlayer p) {
+        var l=t.getLevel();
+        var center=t.absolutePos(new BlockPos(2,0,2)).atY(184);
+        var at=center.offset(7-Math.floorMod(center.getX(),16),0,7-Math.floorMod(center.getZ(),16));
+        var chunk=new ChunkPos(at);
+        boolean forced=l.setChunkForced(chunk.x,chunk.z,true);
+        t.startSequence().thenWaitUntil(()->t.assertTrue(l.isPositionEntityTicking(at)
+                && l.areEntitiesLoaded(chunk.toLong()),"Shelf section not ticking"))
+                .thenExecute(()->{
+                    var h=(HandEntity)EntityType.VILLAGER.create(l);
+                    try {
+                        for (var pos:BlockPos.betweenClosed(at.offset(-2,-1,-1),at.offset(2,-1,3))) {
+                            l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+                            for (int i=1;i<=4;i++) l.setBlockAndUpdate(pos.above(i),Blocks.AIR.defaultBlockState());
+                        }
+                        p.moveTo(at.south(2),180,0);
+                        h.moveTo(at.south(3),180,0);
+                        h.setYHeadRot(180);
+                        h.setNoAi(true);
+                        t.assertTrue(l.addFreshEntity(h),"Missing observer");
+                        for (var pos:List.of(at.west(),at,at.east())) l.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
+                        var source=(Container)l.getBlockEntity(at.west());
+                        var wrong=(Container)l.getBlockEntity(at);
+                        var end=(Container)l.getBlockEntity(at.east());
+                        var bag=p.getInventory();
+                        for (int i=1;i<=3;i++) {
+                            var sample=new ItemStack(i==1?Items.FLINT:i==2?Items.BLUE_WOOL:Items.RED_WOOL);
+                            source.setItem(i,sample.copyWithCount(4));
+                            open(p,ChestMenu.threeRows(60,bag,source));
+                            bag.setItem(i,source.removeItem(i,4));
+                            close(p);
+                            open(p,ChestMenu.threeRows(61,bag,wrong));
+                            wrong.setItem(i,bag.removeItem(i,2));
+                            close(p);
+                            open(p,ChestMenu.threeRows(62,bag,wrong));
+                            var back=wrong.removeItem(i,i==1?1:2);
+                            bag.getItem(i).grow(back.getCount());
+                            close(p);
+                            t.assertTrue(NpcSupplyLesson.destination(h,at,sample,null)==0,"Premature lesson");
+                            open(p,ChestMenu.threeRows(63,bag,end));
+                            end.setItem(i,bag.removeItem(i,4));
+                            close(p);
+                            t.assertTrue(NpcSupplyLesson.destination(h,at.east(),sample,p.getUUID())==(i==1?0:-5)
+                                    && end.countItem(sample.getItem())==(i==1?3:4) && bag.getItem(i).isEmpty(),
+                                    "Partial correction lost custody "+i);
+                        }
+                        var saved=h.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+                        h.discard();
+                        var restored=(HandEntity)EntityType.VILLAGER.create(l);
+                        restored.load(saved);
+                        var green=new ItemStack(Items.GREEN_WOOL);
+                        var ranked=NpcSupplyLesson.storageOrder(restored,List.of(at,at.east()),green,p.getUUID());
+                        t.assertTrue(ranked.get(0).equals(at.east()) && NpcSupplyLesson.destination(restored,at,green,null)>0
+                                && NpcSupplyLesson.destination(restored,at.east(),green,UUID.randomUUID())==0
+                                && wrong.countItem(Items.FLINT)==1 && source.isEmpty(),"Lost correction on reload");
+                        System.out.println("TEACH224_SHELF undo=2 partial=blocked analogy=wool restored=true");
+                    } finally {
+                        h.discard();
+                        if (forced) l.setChunkForced(chunk.x,chunk.z,false);
+                    }
+                }).thenSucceed();
+    }
+
     static void longLine(GameTestHelper t) {
         var line=new NpcRehearsal();
         t.assertTrue(line.take(Map.of("grain",567,"binder",1)),line.problem());
@@ -39,6 +105,15 @@ final class RehearsalChecks180 {
         t.assertTrue(loop.take(Map.of("raw",1)) && loop.append("a","make",Map.of("raw",1),"part",1)
                 && loop.append("b","work",Map.of("part",1),"middle",1)
                 && !loop.append("c","undo",Map.of("middle",1),"part",1),"Cyclic intermediate accepted");
+        var mixed=new NpcRehearsal();
+        t.assertTrue(mixed.take(Map.of("raw",2)) && mixed.append("a","make",Map.of("raw",1),"part",1)
+                && mixed.append("b","make",Map.of("raw",1),"part",1) && mixed.putBack(Map.of("part",1),"case")
+                && mixed.append("c","use",Map.of("part",1),"case",1) && mixed.snapshot("case",1).isEmpty(),
+                "Guessed which of two different machines had produced the returned batch");
+        var split=new NpcRehearsal();
+        t.assertTrue(split.take(Map.of("raw",1)) && split.append("a","make",Map.of("raw",1),"part",2)
+                && split.putBack(Map.of("part",1),"case") && split.append("c","use",Map.of("part",1),"case",1)
+                && split.snapshot("case",1).isEmpty(),"Credited part of a batch");
         System.out.println("REPEAT180 steps=64 repeated=63 guard=0 overflow=blocked loop=blocked");
         t.succeed();
     }
@@ -54,14 +129,18 @@ final class IndustrialChecks180 {
     }
 
     static void start(GameTestHelper t,boolean wire) {
+        start(t,wire,false);
+    }
+
+    static void start(GameTestHelper t,boolean wire,boolean order) {
         var l=t.getLevel();
-        var center=t.absolutePos(new BlockPos(2,0,2)).atY(270);
+        var center=t.absolutePos(new BlockPos(2,0,2)).atY(order?315:270);
         var site=center.offset(7-Math.floorMod(center.getX(),16),0,7-Math.floorMod(center.getZ(),16));
         var chunk=new ChunkPos(site);
         boolean forced=l.setChunkForced(chunk.x,chunk.z,true);
         t.startSequence().thenWaitUntil(()->t.assertTrue(l.isPositionEntityTicking(site)
                 && l.areEntitiesLoaded(chunk.toLong()),"Section not ticking"))
-                .thenExecute(()->check(t,site,wire,()->{
+                .thenExecute(()->check(t,site,wire,order,()->{
                     if (forced) l.setChunkForced(chunk.x,chunk.z,false);
                 }));
     }
@@ -78,11 +157,12 @@ final class IndustrialChecks180 {
         open(p,new ModularUIContainer(new ModularUI(176,166,mill,p),id));
     }
 
-    private static void check(GameTestHelper t,BlockPos at,boolean wire,Runnable release) {
+    private static void check(GameTestHelper t,BlockPos at,boolean wire,boolean order,Runnable unforce) {
         var l=t.getLevel();
-        for (var pos:BlockPos.betweenClosed(at.offset(-3,-1,-1),at.offset(3,-1,3))) {
+        for (var pos:BlockPos.betweenClosed(at.offset(-4,-1,-2),at.offset(4,-1,4))) {
             l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
             for (int i=1;i<=4;i++) l.setBlockAndUpdate(pos.above(i),Blocks.AIR.defaultBlockState());
+            if (order) l.setBlockAndUpdate(pos.above(5),Blocks.GLASS.defaultBlockState());
         }
         var b=new BandData.Band(UUID.randomUUID());
         var data=BandData.get(l);
@@ -92,6 +172,15 @@ final class IndustrialChecks180 {
         var h=(HandEntity)EntityType.VILLAGER.create(l);
         var member=new BandData.Member("Worker",BandData.Profession.HAULER,BandData.TradeTheme.FIELD);
         data.addHand(b,h.getUUID(),member);
+        // A GameTestServer can reuse its world. A discarded actor does not
+        // release its team's warehouse claims, including in other dimensions.
+        Runnable release=()->{
+            try {
+                data.removeHand(b,h.getUUID());
+                data.removeEmptyBand(b);
+                t.assertTrue(data.owned(b.commander)==null,"Test team retained station claims");
+            } finally { unforce.run(); }
+        };
         h.moveTo(at.south(3),180,0);
         h.syncBand(b,member);
         h.setNoAi(true);
@@ -121,12 +210,17 @@ final class IndustrialChecks180 {
         });
         var stock=(Container)l.getBlockEntity(at.west(2));
         var sink=(Container)l.getBlockEntity(at.east(2));
+        if (order) {
+            order(t,at,h,b,p,press,mill,stock,sink,release);
+            return;
+        }
         if (wire) {
             wire(t,at,h,b,p,press,mill,stock,sink,release);
             return;
         }
         stock.setItem(0,item("gtceu:copper_nugget",27));
         stock.setItem(1,item("gtceu:tin_nugget",9));
+        stock.setItem(3,item("gtceu:copper_nugget",9));
         var bag=p.getInventory();
         tell(p,b,"观察");
         open(p,ChestMenu.threeRows(10,bag,stock));
@@ -224,6 +318,22 @@ final class IndustrialChecks180 {
                     t.assertTrue(resumption.contains("已续学") && resumption.contains("核对 4 道")
                             && !h.getPersistentData().contains(ObservedLine.DRAFT),resumption);
                     System.out.println("TEACH200_DRAFT verified=4 missing=true revoked=true foreign=true");
+                }).thenWaitUntil(()->t.assertTrue(WitnessGT.idle(l,b,"机器",press),"Waiting for compressor"))
+                .thenExecute(()->{
+                    // One extra complete cycle. It goes back to the warehouse
+                    // and must not inflate the quantities of the learned line.
+                    open(p,ChestMenu.threeRows(36,bag,stock));
+                    bag.setItem(1,stock.removeItem(3,9));
+                    close(p);
+                    machine(p,press,37);
+                    t.assertTrue(press.importItems.insertItem(0,bag.removeItem(1,9),false).isEmpty(),"Extra input rejected");
+                }).thenWaitUntil(()->t.assertTrue(press.exportItems.getStackInSlot(0).getCount()==1,"Extra copper pending"))
+                .thenExecute(()->{
+                    bag.setItem(1,press.exportItems.extractItem(0,1,false));
+                    close(p);
+                    open(p,ChestMenu.threeRows(38,bag,stock));
+                    stock.setItem(3,bag.removeItem(1,1));
+                    close(p);
                     machine(p,mill,16);
                     t.assertTrue(mill.importItems.insertItem(0,bag.removeItem(3,3),false).isEmpty()
                             && mill.importItems.insertItem(1,bag.removeItem(4,1),false).isEmpty(),"Alloy inputs rejected");
@@ -245,6 +355,11 @@ final class IndustrialChecks180 {
                     t.assertTrue(answer.contains("同箱换料 1 次") && answer.contains("纠正误放 1 次")
                             && stock.removeItem(2,1).is(net.minecraft.world.item.Items.FLINT),answer);
                     System.out.println("TEACH190_UNDO wrongSink=true foreignRejected=true swap=true");
+                    var proof=h.getPersistentData().getList(ObservedLine.KEY,10).getCompound(0);
+                    t.assertTrue(answer.contains("重复加工 1 批") && proof.getInt("Trimmed")==1
+                            && proof.getCompound("Sources").getInt("gtceu:copper_nugget")==27
+                            && stock.removeItem(3,1).is(net.minecraft.world.item.Items.COPPER_INGOT),answer);
+                    System.out.println("TEACH224_REDUCE seen=6 learned=5 copper=36 retained=27 returned=1");
                     t.assertTrue(stock.isEmpty() && sink.getItem(0).getCount()==3 && sink.getItem(1).getCount()==1
                             && sink.getItem(0).is(sample.getItem()) && sink.getItem(1).is(sample.getItem())
                             && p.getMainHandItem().getCount()==1 && WitnessGT.empty(press) && WitnessGT.empty(mill),"Stock mismatch");
@@ -332,8 +447,118 @@ final class IndustrialChecks180 {
                     t.assertTrue(dust.contains("比较 ") && dust.contains("合计 2 批") && !dust.contains("待补")
                             && dust.contains("tin_dust=1") && !dust.contains("tin_ingot") && stock.getItem(5).getCount()==1,dust);
                     stock.setItem(3,saved);
+                    stock.setItem(4,item("minecraft:copper_ingot",4));
+                    var mixed=FieldTeaching.command(p,b,new String[]{"教学","推演","8"});
+                    var supplies=List.of(new FactoryTrace.Stock(stock.getItem(2),6),
+                            new FactoryTrace.Stock(saved,1),new FactoryTrace.Stock(stock.getItem(5),1));
+                    var choice=LessonPlan.advise(l,b,h,sample,8,2,supplies);
+                    t.assertTrue(mixed.contains("分批换料") && mixed.contains("合计 2 批") && !mixed.contains("待补")
+                            && mixed.contains("tin_dust=1") && mixed.contains("tin_ingot=1")
+                            && mixed.contains("copper_ingot=6") && choice.methods().size()==2 && choice.runs()==2
+                            && LessonPlan.advise(l,b,h,sample,8,1,supplies).runs()==0 && stock.getItem(3).getCount()==1,mixed);
+                    System.out.println("TEACH224_MIX alternatives=2 limit=checked "+mixed);
                     stock.setItem(1,nuggets);
                     System.out.println("TEACH213_BRANCH "+bars+" | "+dust);
+                    h.discard();
+                    release.run();
+                }).thenSucceed();
+    }
+
+    // The two courses have no shared stock or receipt. Only the worker's
+    // order connects the press and wiremill, on different tiers and metal.
+    private static void order(GameTestHelper t,BlockPos at,HandEntity h,BandData.Band b,ServerPlayer p,
+                              SimpleTieredMachine press,SimpleTieredMachine mill,Container stock,Container sink,Runnable release) {
+        var l=t.getLevel();
+        var bag=p.getInventory();
+        var copper=item("minecraft:copper_ingot",1);
+        var wire=item("gtceu:copper_single_wire",1);
+        var gold=item("gtceu:gold_single_wire",1);
+        var a=at.west(2).south(2);
+        var z=at.east(2).south(2);
+        p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,copper);
+        stock.setItem(0,item("gtceu:copper_nugget",9));
+        stock.setItem(1,copper.copy());
+        circuit(mill,1);
+        var start=tell(p,b,"观察");
+        t.assertTrue(start.startsWith("从登记"),start);
+        open(p,ChestMenu.threeRows(50,bag,stock));
+        bag.setItem(1,stock.removeItem(0,9));
+        close(p);
+        machine(p,press,51);
+        t.assertTrue(press.importItems.insertItem(0,bag.removeItem(1,9),false).isEmpty(),"Press feed rejected");
+        t.startSequence().thenWaitUntil(()->t.assertTrue(press.exportItems.getStackInSlot(0).getCount()==1,"Compressing copper"))
+                .thenExecute(()->{
+                    bag.setItem(1,press.exportItems.extractItem(0,1,false));
+                    close(p);
+                    open(p,ChestMenu.threeRows(52,bag,sink));
+                    sink.setItem(0,bag.removeItem(1,1));
+                    close(p);
+                    var learned=tell(p,b,"确认");
+                    t.assertTrue(learned.startsWith("已学会") && sink.countItem(copper.getItem())==1,learned);
+                    p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,wire);
+                    var second=tell(p,b,"观察");
+                    t.assertTrue(second.startsWith("从登记"),second);
+                    open(p,ChestMenu.threeRows(53,bag,stock));
+                    bag.setItem(1,stock.removeItem(1,1));
+                    close(p);
+                    machine(p,mill,54);
+                    t.assertTrue(mill.importItems.insertItem(0,bag.removeItem(1,1),false).isEmpty(),"Wire feed rejected");
+                }).thenWaitUntil(()->t.assertTrue(mill.exportItems.getStackInSlot(0).getCount()==2,"Drawing copper"))
+                .thenExecute(()->{
+                    bag.setItem(1,mill.exportItems.extractItem(0,2,false));
+                    close(p);
+                    open(p,ChestMenu.threeRows(55,bag,sink));
+                    sink.setItem(1,bag.removeItem(1,2));
+                    close(p);
+                    var learned=tell(p,b,"确认");
+                    t.assertTrue(learned.startsWith("已学会") && ObservedLine.verified(l,h,b).size()==2
+                            && stock.isEmpty() && sink.countItem(wire.getItem())==2,learned);
+                }).thenWaitUntil(()->t.assertTrue(WitnessGT.idle(l,b,"机器2",mill),"Waiting for first line"))
+                .thenExecute(()->{
+                    press.getRecipeLogic().setWorkingEnabled(false);
+                    mill.getRecipeLogic().setWorkingEnabled(false);
+                    l.setBlockAndUpdate(a,press(2));
+                    l.setBlockAndUpdate(z,wiremill(2));
+                    for (String key:List.of("机器3","机器4")) {
+                        var pos=key.equals("机器3")?a:z;
+                        CrewOrders.bind(b.workOrder,key,l,pos,Direction.UP);
+                        b.workOrder.getCompound(key).putUUID("Issuer",b.commander);
+                        var machine=(SimpleTieredMachine)MetaMachine.getMachine(l,pos);
+                        if (pos.equals(z)) circuit(machine,1);
+                        machine.energyContainer.setEnergyStored(machine.energyContainer.getEnergyCapacity());
+                    }
+                    p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,gold);
+                    stock.setItem(0,item("minecraft:gold_nugget",9));
+                    var supplies=List.of(new FactoryTrace.Stock(stock.getItem(0),9));
+                    var mark=b.workOrder.getCompound("机器3");
+                    mark.putUUID("Issuer",UUID.randomUUID());
+                    t.assertTrue(LessonPlan.advise(l,b,h,gold,2,2,supplies).runs()==0,"Foreign alternative selected");
+                    mark.putUUID("Issuer",b.commander);
+                    var quote=FieldTeaching.command(p,b,new String[]{"教学","推演","2"});
+                    t.assertTrue(quote.contains("依据 2 次示范") && quote.contains("合计 2 批") && !quote.contains("待补")
+                            && quote.contains("类推 换机 机器3") && quote.contains("类推 换机 机器4")
+                            && LessonPlan.advise(l,b,h,gold,2,2,supplies).methods().size()==2
+                            && stock.getItem(0).getCount()==9 && sink.countItem(gold.getItem())==0,quote);
+                    h.moveTo(at.south(),180,0);
+                    h.setHealth(h.getMaxHealth());
+                    h.setNoAi(false);
+                    issue(l,b,h,gold);
+                    t.assertTrue(b.workOrder.getCompound("Job").getBoolean("Active"),"Order not accepted");
+                    System.out.println("TEACH225_PLAN revoked=blocked "+quote);
+                }).thenWaitUntil(()->{
+                    var job=b.workOrder.getCompound("Job");
+                    t.assertTrue(!job.getBoolean("Active"),"Order pending "+job);
+                }).thenExecute(()->{
+                    var job=b.workOrder.getCompound("Job");
+                    var lessons=h.getPersistentData().getList(ObservedLine.KEY,10);
+                    String first=lessons.getCompound(0).getString("LastUse"),second=lessons.getCompound(1).getString("LastUse");
+                    t.assertTrue(job.getInt("Cycles")==2 && stock.isEmpty() && sink.countItem(gold.getItem())==2
+                            && sink.countItem(copper.getItem())==1 && sink.countItem(wire.getItem())==2
+                            && WitnessGT.unclaimed(l,a) && WitnessGT.unclaimed(l,z)
+                            && WitnessGT.empty(WitnessGT.machine(l,b,"机器3")) && WitnessGT.empty(WitnessGT.machine(l,b,"机器4"))
+                            && first.contains("机器3") && second.contains("机器4") && first.contains("已核实") && second.contains("已核实"),
+                            first+" / "+second+" "+job);
+                    System.out.println("TEACH225_ORDER lessons=2 tier=MV goldNuggets=9 goldWires=2 cycles=2 "+first+" / "+second);
                     h.discard();
                     release.run();
                 }).thenSucceed();
@@ -349,7 +574,9 @@ final class IndustrialChecks180 {
         // world's entity index has time to populate, even on a cold save.
         var destination=l.getServer().getLevel(net.minecraft.world.level.Level.END);
         t.assertTrue(destination!=null,"Need second test world");
-        var site=new BlockPos(87,220,87);
+        // Keep each lesson in its own section, including on the destination side.
+        // Existing teams at old test sites must continue to exclude other crews.
+        var site=at.atY(220);
         var chunk=new ChunkPos(site);
         destination.getChunkSource().addRegionTicket(TRANSFER,chunk,3,chunk);
         destination.getChunkAt(site);

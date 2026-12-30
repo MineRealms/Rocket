@@ -226,6 +226,9 @@ final class TeachingGT130 {
                     t.assertTrue(MethodTrial.preference(w,port,batch.id())==0,"Used wrong circuit");
                 } finally {
                     h.discard();
+                    var data=BandData.get(t.getLevel());
+                    data.removeHand(b,h.getUUID());
+                    data.removeEmptyBand(b);
                     release.run();
                 }
             }).thenSucceed();

@@ -1454,6 +1454,12 @@ public final class ResidentBehavior {
                 else mob.getLookControl().setLookAt(attacker, 30, 30);
             }
             if (target == null) {
+                // The first passive wide scan is expensive if a whole district
+                // has just loaded. Do not defer a retaliation or a law alert.
+                if (attacker==null && mob.tickCount<(mob.getId()&7)) {
+                    nextLook=0;
+                    return false;
+                }
                 boolean resting = role == Role.CIVILIAN && ResidentRest.night(level);
                 boolean armedAtRange = !respondToThreatsOnly && !resting && combat.hasUsableBow();
                 var area = mob.getBoundingBox().inflate(NpcSight.VIEW_RANGE);

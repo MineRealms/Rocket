@@ -231,8 +231,10 @@ final class IndustryPort {
         return lot.getString("Ports").equals(old+"/"+circuit.getTag());
     }
 
-    String fingerprint() {
+    String fingerprint() {return fingerprint(circuit);}
+
+    String fingerprint(ItemStack setting) {
         return level.getBlockState(at).getBlock()+"/"+at.asLong()+"/"+inputs.keySet()+"/"+outputs.keySet()
-                +"/"+sources.keySet()+"/"+drains.keySet()+"/"+peers+"/"+circuit.getTag();
+                +"/"+sources.keySet()+"/"+drains.keySet()+"/"+peers+"/"+setting.getTag();
     }
 }

@@ -69,22 +69,50 @@ final class FactorySourcing {
         return seen.toString();
     }
 
-    // Try omitting the most costly used source/variant on a private copy.
-    // This lets a nearby precursor route compete with a stocked remote ingot,
-    // or a second legal tag member compete with a scarce one. No retries
-    // after the existing search budget runs low.
-    int[] alternative(long[] use,int[] available) {
-        int index=-1;
-        double worst=-1;
+    // Test the two largest dependencies independently. A scarce but
+    // irreplaceable catalyst must not hide a viable alternative to another
+    // ingredient. Also check loss of the entire first depot when it supplied
+    // several rows. Every probe uses the original order's search allowance.
+    List<int[]> alternatives(long[] use,int[] available) {
+        if (offers.size()<2) return List.of();
+        int first=-1,next=-1;
+        double high=-1,second=-1;
         for (int i=0;i<use.length;i++) {
             if (use[i]<=0 || available[i]<=0) continue;
             var row=offers.get(i);
             double price=row.cost+24.0*Math.min(1.0,(double)use[i]/available[i]);
-            if (price>worst) {worst=price;index=i;}
+            if (price>high) {
+                next=first;
+                second=high;
+                first=i;
+                high=price;
+            } else if (price>second) {
+                next=i;
+                second=price;
+            }
         }
-        if (index<0 || offers.size()<2) return null;
-        int[] copy=available.clone();
-        copy[index]=0;
-        return copy;
+        if (first<0) return List.of();
+        var views=new ArrayList<int[]>(3);
+        for (int index:new int[]{first,next}) {
+            if (index<0) continue;
+            int[] copy=available.clone();
+            copy[index]=0;
+            views.add(copy);
+        }
+        if (next>=0) {
+            String source=offers.get(first).source;
+            int affected=0;
+            boolean other=false;
+            for (int i=0;i<offers.size();i++) {
+                if (!source.equals(offers.get(i).source)) other|=available[i]>0;
+                else if (use[i]>0) affected++;
+            }
+            if (other && affected>1 && !source.equals("协作者")) {
+                int[] copy=available.clone();
+                for (int i=0;i<offers.size();i++) if (source.equals(offers.get(i).source)) copy[i]=0;
+                views.add(copy);
+            }
+        }
+        return views;
     }
 }

@@ -103,7 +103,9 @@ final class Factory210Checks {
         var job=new CompoundTag();
         job.putUUID("Id",UUID.randomUUID());
         job.putBoolean("Active",true);
-        for (int i=0;i<4;i++) {
+        var generator=(SimpleGeneratorMachine)MetaMachine.getMachine(level,gen);
+        for (int i=0;i<5;i++) {
+            if (i==4) generator.energyContainer.setEnergyStored(256);
             boolean visible=i!=2;
             var stations=List.of(a,b).stream().map(m->new FactoryGuide.Station<>(m.getRecipeType(),
                     "机器 "+m.getPos().toShortString(),32L,0L,0L,ItemStack.EMPTY,
@@ -111,11 +113,22 @@ final class Factory210Checks {
                     new FactoryPower(level,m,owner,p->visible || !p.equals(gen)),s->true)).toList();
             var stock=new ArrayList<>(List.of(new FactoryTrace.Stock(copper,27,"仓库"),new FactoryTrace.Stock(tin,1,"仓库")));
             if (i>0) stock.add(new FactoryTrace.Stock(fuel,1,"仓库2"));
-            new FactoryTrace(stock,FactoryAdvice.guide(level,stations)).diagnose(job,bronze,4,4,i==3?1400:20*i,"");
+            new FactoryTrace(stock,FactoryAdvice.guide(level,stations)).diagnose(job,bronze,4,4,i>=3?1400+20*i:20*i,"");
             var trace=job.getCompound("FactoryTrace");
             var msg=trace.getString("Findings");
             t.assertTrue(!trace.contains("Verified") && trace.getCompound("Causes").getBoolean("Power"),trace.toString());
+            var common=trace.getCompound("Cascade");
             if (i==0) {
+                t.assertTrue(common.getLong("Source")==gen.asLong() && common.getBoolean("Empty")
+                                && common.getLong("A")!=common.getLong("B") && msg.contains("共因候选"),
+                        "Did not separate shared outage from disabled switch");
+                String recipe=trace.getCompound("Low").getString("机器 "+alloy.toShortString());
+                var weak=job.copy();
+                weak.getCompound("FactoryTrace").remove("Cascade");
+                t.assertTrue(FactoryTrace.outageRisk(job,"机器",alloy,recipe,1,16,0,16,100)
+                                >FactoryTrace.outageRisk(weak,"机器",alloy,recipe,1,16,0,16,100)
+                                && FactoryTrace.outageRisk(job,"机器",alloy,recipe,1,16,32,16,100)==0,
+                        "Shared supply did not affect ranking or survived fresh inflow");
                 t.assertTrue(msg.contains("同一发电机 "+gen.toShortString()) && msg.contains("供液管封闭")
                         && msg.contains("未见满足") && msg.contains("工作开关已关闭"),trace.toString());
                 valve.setBlocked(Direction.DOWN,false);
@@ -126,10 +139,14 @@ final class Factory210Checks {
                         && msg.contains("有匹配燃料 仓库2") && msg.contains("燃料仓空") && !msg.contains("未见满足"),msg);
             } else if (i==2) {
                 t.assertTrue(!msg.contains(gen.toShortString()) && !msg.contains("逐项复测已排除") && !msg.contains("燃料仓空"),msg);
-            } else t.assertTrue(!msg.contains("逐项复测已排除") && msg.contains("有匹配燃料"),msg);
+                t.assertTrue(common.isEmpty(),"Retained inaccessible common source");
+            } else if (i==3) t.assertTrue(!msg.contains("逐项复测已排除") && msg.contains("有匹配燃料"),msg);
+            else t.assertTrue(common.isEmpty() && msg.contains("仅接线相同") && !msg.contains("共因候选")
+                    && generator.energyContainer.getEnergyStored()==256,"Buffered source falsely blamed for two empty machines");
         }
         t.assertTrue(fuel.getCount()==1 && copper.getCount()==27 && a.energyContainer.getEnergyStored()==0
                 && b.energyContainer.getEnergyStored()==0 && !valve.isBlocked(Direction.DOWN),"Survey changed conditions");
+        com.mojang.logging.LogUtils.getLogger().info("BAND221_CAUSE_OK oneRoot=1 affected=2 hidden=unknown buffered=unknown");
         com.mojang.logging.LogUtils.getLogger().info("BAND211_SHARED_OK consumers=2 source={} valve=clear tank=empty diesel=1",gen);
     }
 
@@ -205,5 +222,23 @@ final class Factory210Checks {
         var restored=job.copy();
         FactoryTrace.received(restored,lot,ticket,1,24);
         t.assertTrue(restored.getCompound("FactoryTrace").getInt("PowerReceived")==1,restored.toString());
+        t.assertTrue(FactoryTrace.outageRisk(restored,"机器",at,"fixture",25,16,0,16,60)>0,
+                "Replacement machine falsely certified original controller");
+        var back=lot.copy();
+        back.putString("Key","机器");
+        back.putLong("At",at.asLong());
+        back.putLong("EU",16);
+        back.putLong("StartEU",64);
+        var next=UUID.randomUUID();
+        FactoryTrace.armed(restored,back,next);
+        FactoryTrace.received(restored,back,ticket,1,26);
+        t.assertTrue(FactoryTrace.outageRisk(restored,"机器",at,"fixture",27,16,0,16,60)>0,
+                "Old ticket certified a new repair");
+        FactoryTrace.received(restored,back,next,1,28);
+        t.assertTrue(FactoryTrace.outageRisk(restored,"机器",at,"fixture",29,16,0,16,60)==0
+                && FactoryTrace.report(restored).contains("启动储能复测达标"),"Unverified same-site return");
+        FactoryRecovery.low(restored.getCompound("FactoryTrace"),"机器 "+at.toShortString(),"fixture",30);
+        t.assertTrue(FactoryTrace.outageRisk(restored,"机器",at,"fixture",31,16,0,16,60)>0,
+                "Old recovery suppressed a new shortfall");
     }
 }

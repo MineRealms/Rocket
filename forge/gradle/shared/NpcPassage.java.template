@@ -315,6 +315,7 @@ public final class NpcPassage {
         var rows=data.getList("Trips",10);
         var distances=new java.util.HashMap<Long,Double>();
         var known=new java.util.HashMap<Long,Boolean>();
+        NpcWayfinder.returnLandings(actor,start,goals,rows,now,usable,distances);
         int inspected=0;
         for (int pass=0;pass<3;pass++) {
             boolean change=false;

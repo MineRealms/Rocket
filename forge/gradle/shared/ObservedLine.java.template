@@ -302,7 +302,7 @@ final class ObservedLine {
     }
 
     private static String goal(CompoundTag note) {
-        int ignored=note.getInt("Inspections"),other=note.getInt("Excluded");
+        int ignored=note.getInt("Inspections"),trimmed=note.getInt("Trimmed"),other=note.getInt("Excluded")-trimmed;
         var prepared=note.getCompound("Preparation");
         var guards=new StringBuilder();
         for (String key:new TreeSet<>(prepared.getAllKeys())) {
@@ -319,6 +319,7 @@ final class ObservedLine {
                 +(note.getInt("Corrections")>0?"，纠正误放 "+note.getInt("Corrections")+" 次":"")
                 +(note.getInt("Exchanges")>0?"，同箱换料 "+note.getInt("Exchanges")+" 次":"")
                 +(ignored==0?"":"，忽略查看 "+ignored+" 次")
+                +(trimmed==0?"":"，已退库的重复加工 "+trimmed+" 批不再照做")
                 +(other==0?"":"，排除已退库的旁支 "+other+" 批");
     }
 

@@ -753,6 +753,11 @@ public final class ResidentBehavior {
                 target = player;
                 enforcing = true;
             }
+            else if (attacker==null && mob.tickCount<(mob.getId()&7)) {
+                // Stagger only the first passive search, after checking alarms.
+                nextLook=0;
+                return false;
+            }
             else target = level.getEntitiesOfClass(Mob.class, mob.getBoundingBox().inflate(6, 3, 6),
                             other -> other != mob && threatening(other) && legalTarget(other) && mob.hasLineOfSight(other))
                     .stream().min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);

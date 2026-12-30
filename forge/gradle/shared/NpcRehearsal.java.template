@@ -15,7 +15,7 @@ public final class NpcRehearsal {
     private final Map<String,Integer> stock=new LinkedHashMap<>();
     private final Set<String> products=new HashSet<>();
     private final ListTag operations=new ListTag();
-    private final Set<String> returned=new HashSet<>();
+    private final Map<String,Integer> returned=new HashMap<>();
     private int trips;
     // Record custody changes in order. End-state counts alone cannot tell
     // whether an intermediate existed before the operation which consumed it.
@@ -104,7 +104,7 @@ public final class NpcRehearsal {
         if (!problem.isEmpty() || trips>=LIMIT || !sane(debit)) return reject("取料记录不完整");
         for (var part:debit.entrySet()) {
             String key=part.getKey();
-            if (products.contains(key) || returned.contains(key) || stock.getOrDefault(key,0)>1_000_000-part.getValue())
+            if (products.contains(key) || returned.containsKey(key) || stock.getOrDefault(key,0)>1_000_000-part.getValue())
                 return reject("取料混入已加工或退回的物品");
         }
         if (stock.size()+debit.keySet().stream().filter(k->!stock.containsKey(k)).count()>16+products.size())
@@ -123,7 +123,7 @@ public final class NpcRehearsal {
         for (var part:credit.entrySet())
             if (stock.getOrDefault(part.getKey(),0)<part.getValue()) return reject("退库物品来源不明");
         credit.forEach((key,n)->stock.compute(key,(k,v)->v-n));
-        returned.addAll(credit.keySet());
+        credit.forEach((key,n)->returned.merge(key,n,Integer::sum));
         movement("Return",credit);
         return true;
     }
@@ -135,7 +135,7 @@ public final class NpcRehearsal {
     public boolean append(String station,String recipe,Map<String,Integer> inputs,String product,int quantity,long elapsed) {
         if (!problem.isEmpty() || !taken() || size()>=LIMIT || station.isBlank() || station.length()>64 || recipe.isBlank()
                 || recipe.length()>256 || !sane(inputs) || !sane(Map.of(product,quantity))) return reject("工序过多或账目不全");
-        if (inputs.containsKey(product) || returned.contains(product) || stock.containsKey(product) && !products.contains(product))
+        if (inputs.containsKey(product) || returned.containsKey(product) || stock.containsKey(product) && !products.contains(product))
             return reject("原料与成品混存，无法核实来源");
         for (var part:inputs.entrySet())
             if (stock.getOrDefault(part.getKey(),0)<part.getValue()) return reject("缺少已见证的投入 "+part.getKey());
@@ -179,7 +179,7 @@ public final class NpcRehearsal {
         // origins of a unit or credit half a batch.
         var kept=new ListTag();
         var required=new HashSet<String>();
-        var side=new HashSet<String>();
+        var unused=new ArrayList<CompoundTag>();
         required.add(target);
         var demand=new HashMap<String,Integer>();
         demand.put(target,count);
@@ -189,8 +189,7 @@ public final class NpcRehearsal {
             int need=demand.getOrDefault(out,0);
 
             if (need==0) {
-                side.add(out);
-                side.addAll(step.getCompound("Debit").getAllKeys());
+                unused.add(step);
                 continue;
             }
             if (need<step.getInt("Amount")) return new CompoundTag();
@@ -202,7 +201,29 @@ public final class NpcRehearsal {
             for (String key:parts.getAllKeys()) demand.merge(key,parts.getInt(key),Integer::sum);
         }
 
-        if (kept.isEmpty() || !Collections.disjoint(required,side) || !side.isEmpty() && Collections.disjoint(side,returned))
+        // An extra identical batch may have been returned before delivery.
+        // Its entire output must be accounted for by returns, all producers
+        // must agree and no independent branch may share those ingredients.
+        int trimmed=0;
+        var excess=new HashMap<String,Integer>();
+        var side=new HashSet<String>();
+        for (var step:unused) {
+            String out=step.getString("Made");
+            if (required.contains(out)) {
+                for (var raw:operations) {
+                    var producer=(CompoundTag)raw;
+                    if (out.equals(producer.getString("Made")) && !sameBatch(step,producer)) return new CompoundTag();
+                }
+                excess.merge(out,step.getInt("Amount"),Integer::sum);
+                trimmed++;
+            } else {
+                side.add(out);
+                side.addAll(step.getCompound("Debit").getAllKeys());
+            }
+        }
+        for (var e:excess.entrySet()) if (!e.getValue().equals(returned.get(e.getKey()))) return new CompoundTag();
+        if (kept.isEmpty() || !Collections.disjoint(required,side)
+                || !side.isEmpty() && Collections.disjoint(side,returned.keySet()))
             return new CompoundTag();
         var sources=new CompoundTag();
         for (var part:demand.entrySet()) if (part.getValue()>0) {
@@ -215,6 +236,7 @@ public final class NpcRehearsal {
         proof.put("Sources",sources);
         proof.putInt("Trips",trips);
         proof.putInt("Excluded",size()-kept.size());
+        if (trimmed>0) proof.putInt("Trimmed",trimmed);
         proof.putString("Target",target);
         proof.putInt("Count",count);
         return proof;

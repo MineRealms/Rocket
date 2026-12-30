@@ -177,7 +177,49 @@ public final class NpcErrand {
                 || !matching(row,pair,now) || !(actor.level() instanceof ServerLevel level)
                 || !(level.getEntity(pair.getUUID("With")) instanceof Mob peer)
                 || !peer.isAlive() || peer.isSleeping() || peer.isOnFire() || peer.getTarget()!=null) return null;
+        if (pair.hasUUID("Also") && (!(level.getEntity(pair.getUUID("Also")) instanceof Mob third)
+                || !third.isAlive() || third.isSleeping() || third.isOnFire() || third.getTarget()!=null)) return null;
         return pair;
+    }
+
+    // A third volunteer can join an existing conversation, but cannot reassign
+    // either speaker or learn an unfamiliar container. Use a reciprocal pair:
+    // one newcomer per agreement, no recursive scans or transitive invitations.
+    private static boolean join(Mob volunteer,Mob speaker,CompoundTag job,CompoundTag pair,String need,long now) {
+        if (!(speaker.level() instanceof ServerLevel level) || pair.hasUUID("Third")
+                || !matching(job,pair,now) || !(level.getEntity(pair.getUUID("With")) instanceof Mob partner)
+                || volunteer==partner || partner.isSilent() || partner.isInvisible() || partner.distanceToSqr(volunteer)>16
+                || NpcLifeMap.trust(volunteer,partner.getUUID())<0 || NpcLifeMap.trust(partner,volunteer.getUUID())<0
+                || !volunteer.hasLineOfSight(speaker) || !speaker.hasLineOfSight(volunteer)
+                || !volunteer.hasLineOfSight(partner) || !partner.hasLineOfSight(volunteer)) return false;
+        var theirJob=active(partner,need);
+        var other=theirJob==null?null:assignment(partner,theirJob,now);
+        if (other==null || !speaker.getUUID().equals(other.getUUID("With")) || other.hasUUID("Third")
+                || !matching(job,other,now)) return false;
+        BlockPos choice=null;
+        double cost=Double.POSITIVE_INFINITY;
+        for (var raw:volunteer.getPersistentData().getList(FAMILIAR,10)) {
+            var stop=(CompoundTag)raw;
+            long key=stop.getLong("At");
+            if (key==pair.getLong("Use") || key==other.getLong("Use") || !need.equals(stop.getString("Need"))
+                    || !job.getString("World").equals(stop.getString("World"))
+                    || !possible(job,key,now) || !familiar(volunteer,need,key,now)) continue;
+            var pos=BlockPos.of(key);
+            if (!level.hasChunkAt(pos) || ahead(volunteer,pos)!=null) continue;
+            double score=effort(volunteer,pos,need);
+            if (score<cost) {cost=score;choice=pos;}
+        }
+        if (choice==null) return false;
+        var tip=new CompoundTag();
+        tip.putLong("Blocked",pair.getLong("Blocked"));
+        tip.putBoolean("Path",pair.getBoolean("Path"));
+        offer(job,tip,speaker,choice,now);
+        var own=job.getCompound("Pair");
+        own.putUUID("Also",partner.getUUID());
+        own.putLong("Until",Math.min(pair.getLong("Until"),other.getLong("Until")));
+        pair.putUUID("Third",volunteer.getUUID());
+        other.putUUID("Third",volunteer.getUUID());
+        return true;
     }
 
     private static boolean possible(CompoundTag r,long at,long now) {
@@ -199,8 +241,13 @@ public final class NpcErrand {
         for (var need:List.of(CARE,FETCH,STORE)) {
             var ra=active(a,need);
             var rb=active(b,need);
-            if (ra==null || rb==null || !ra.contains("Failed") || !rb.contains("Failed")
-                    || assignment(a,ra,now)!=null || assignment(b,rb,now)!=null) continue;
+            if (ra==null || rb==null || !ra.contains("Failed") || !rb.contains("Failed")) continue;
+            var pa=assignment(a,ra,now);
+            var pb=assignment(b,rb,now);
+            if (pa!=null || pb!=null) {
+                if (pa==null && join(a,b,ra,pb,need,now) || pb==null && join(b,a,rb,pa,need,now)) return true;
+                continue;
+            }
             CompoundTag reason=null;
             for (var raw:ra.getList("Failed",10)) {
                 var f=(CompoundTag)raw;
@@ -253,13 +300,33 @@ public final class NpcErrand {
         job.put("Pair",pair);
     }
 
+    // Preserve a repeatable workaround, never the stale claim that an item
+    // still exists. A failed replay withdraws the advice immediately.
+    private static long retention(CompoundTag row) {
+        return row.getInt("Trials")>=3 && row.getBoolean("LongTerm")?60L*24000:MEMORY;
+    }
+
+    private static void disprove(Mob m,BlockPos pos,String need,boolean path,CompoundTag job,long now) {
+        var data=m.getPersistentData();
+        if (!data.contains(RECOVERIES)) return;
+        var lessons=data.getList(RECOVERIES,10);
+        lessons.removeIf(raw->{
+            var r=(CompoundTag)raw;
+            return r.getLong("Use")==pos.asLong() && r.getString("World").equals(job.getString("World"))
+                    && (need.equals(r.getString("Need")) || path && r.getBoolean("Path")) && matching(job,r,now);
+        });
+        if (lessons.isEmpty()) data.remove(RECOVERIES);
+    }
+
     private static double recall(Mob m,String need,BlockPos at,net.minecraft.nbt.ListTag misses,long now) {
         double best=0;
         for (var raw:m.getPersistentData().getList(RECOVERIES,10)) {
             var rule=(CompoundTag)raw;
             long age=now-rule.getLong("At");
-            if (age<0 || age>=MEMORY || rule.getLong("Use")!=at.asLong()
-                    || !need.equals(rule.getString("Need"))
+            long keep=retention(rule);
+            boolean transfer=!need.equals(rule.getString("Need"));
+            if (age<0 || age>=keep || rule.getLong("Use")!=at.asLong()
+                    || transfer && (!rule.getBoolean("Path") || keep==MEMORY || !familiar(m,need,at.asLong(),now))
                     || !rule.getString("World").equals(m.level().dimension().location().toString())) continue;
             for (var entry:misses) {
                 var failed=(CompoundTag)entry;
@@ -275,7 +342,7 @@ public final class NpcErrand {
                     if (rule.getInt("Trials")<2 || !rule.getBoolean("Path")
                             || before.getY()!=current.getY() || before.distSqr(current)>4) continue;
                 }
-                best=Math.max(best,(same?2.25:.8)*(1-age/(double)MEMORY));
+                best=Math.max(best,(same?2.25:.8)*(1-age/(double)keep)*(transfer?.45:1));
             }
         }
         return best;
@@ -290,13 +357,17 @@ public final class NpcErrand {
         var data=m.getPersistentData();
         var list=data.getList(RECOVERIES,10);
         int trials=1;
+        long first=now;
         for (int i=list.size()-1;i>=0;i--) {
             var old=list.getCompound(i);
             long age=now-old.getLong("At");
-            if (age<0 || age>=MEMORY) {list.remove(i); continue;}
+            if (age<0 || age>=retention(old)) {list.remove(i); continue;}
             if (old.getLong("Blocked")!=last.getLong("At") || old.getBoolean("Path")!=last.getBoolean("Path")
                     || !old.getString("World").equals(job.getString("World")) || !need.equals(old.getString("Need"))) continue;
-            if (old.getLong("Use")==at.asLong()) trials=Math.min(8,old.getInt("Trials")+(age>=20?1:0));
+            if (old.getLong("Use")==at.asLong()) {
+                trials=Math.min(8,old.getInt("Trials")+(age>=20?1:0));
+                first=old.contains("First")?old.getLong("First"):old.getLong("At");
+            }
             list.remove(i);
         }
         var learned=new CompoundTag();
@@ -307,6 +378,8 @@ public final class NpcErrand {
         learned.putBoolean("Path",last.getBoolean("Path"));
         learned.putLong("Use",at.asLong());
         learned.putInt("Trials",trials);
+        learned.putLong("First",first);
+        if (trials>=3 && now-first>=24000) learned.putBoolean("LongTerm",true);
         while(list.size()>=8) list.remove(0);
         list.add(learned);
         data.put(RECOVERIES,list);
@@ -476,6 +549,7 @@ public final class NpcErrand {
         if (r==null) return;
         long now=m.level().getGameTime();
         review(m,r,pos,need,false);
+        disprove(m,pos,need,path,r,now);
         var failed=r.getList("Failed",10);
         int misses=0;
         for (int i=failed.size()-1;i>=0;i--) {
@@ -557,7 +631,8 @@ public final class NpcErrand {
                 }
             }
             var pair=assignment(actor,r,actor.level().getGameTime());
-            if (pair!=null) why+="，和同伴分头复查，我去 "+BlockPos.of(pair.getLong("Use")).toShortString();
+            if (pair!=null) why+=(pair.hasUUID("Also")?"，避开两名同伴的去处，分头复查，我去 ":"，和同伴分头复查，我去 ")
+                    +BlockPos.of(pair.getLong("Use")).toShortString();
             if (r.contains("Advice")) {
                 var tip=r.getCompound("Advice");
                 long time=actor.level().getGameTime();

@@ -101,7 +101,12 @@ public final class StageThirtyTests {
         CrewOrders.command(admin,"说 把这种补到16");
         CrewOrders.command(admin,"确认派工");
         t.assertTrue(crew.workOrder.getCompound("Job").getInt("Count")==16,"Missing confirmed order");
-        h.discard();data.removeHand(crew,h.getUUID());data.removeEmptyBand(crew);
+        h.discard();
+        data.removeHand(crew,h.getUUID());
+        crew.administrators.remove(admin.getUUID());
+        crew.playerMembers.remove(admin.getUUID());
+        data.removeEmptyBand(crew);
+        t.assertTrue(data.owned(crew.commander)==null,"Tutorial kept its warehouse reservation");
     }
 
     @GameTest(template="hand_meadow",batch="practice30")

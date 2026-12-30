@@ -231,6 +231,8 @@ final class Observed160 {
                 .thenExecuteAfter(2,()->Transfer170.select(t,at,h,b,"机器"));
         seq.thenExecute(()->{
             h.discard();
+            data.removeHand(b,h.getUUID());
+            data.removeEmptyBand(b);
             release.run();
         }).thenSucceed();
     }

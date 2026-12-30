@@ -32,7 +32,7 @@ final class FactoryPower implements FactoryEvidence.Grid {
     private long recent;
     private String blocked="";
 
-    private record Feed(long voltage,boolean live,String detail) {}
+    private record Feed(BlockPos source,long voltage,boolean live,String detail) {}
     // Voltage/current limits apply only to the contiguous cable span. Keep
     // the final consumer's voltage distinct from the transformer's input.
     private record Span(BlockPos at,long limit,long amps,long loss,long output,int wires,int stages,String path) {
@@ -118,7 +118,7 @@ final class FactoryPower implements FactoryEvidence.Grid {
                 long end=span.output==0?volts:span.output;
                 if (source instanceof TransformerMachine transformer) {
                     String path=name+"（"+transformer.energyContainer.getInputVoltage()+" → "+volts+" V）";
-                    if (out.getEnergyStored()>0) feeds.add(new Feed(end,true,path+" 有储能，复查出线负载"));
+                    if (out.getEnergyStored()>0) feeds.add(new Feed(at,end,true,path+" 有储能，复查出线负载"));
                     if (span.stages>=3) {partial=true;continue;}
                     visited.add(at);
                     queue.add(new Span(at,transformer.energyContainer.getInputVoltage(),Long.MAX_VALUE,
@@ -143,7 +143,7 @@ final class FactoryPower implements FactoryEvidence.Grid {
                                 logic.isWorkingEnabled(),busy,charged,valves,stock->FactoryAdvice.fuelStock(level,generator,stock)));
                     charged|=logic.isWorking();
                 }
-                feeds.add(new Feed(end,charged,detail));
+                feeds.add(new Feed(at,end,charged,detail));
             }
         }
         if (!queue.isEmpty()) partial=true;
@@ -194,6 +194,16 @@ final class FactoryPower implements FactoryEvidence.Grid {
         }
         if (!queue.isEmpty()) partial=true;
         return "燃料仓空，"+(!finding.isEmpty()?finding:seen.size()>1?"已查管段无流体，核对供液与泵":"未见接通的供液管，核对燃料配送");
+    }
+
+    // Reuse the bounded walk. Even one unverified branch, charged
+    // transformer or recent packet defeats a single-source attribution.
+    @Override public boolean onlyIdleSource(BlockPos source,long required) {
+        if (!checked || partial || recent>0 || feeds.isEmpty()) return false;
+        for (var feed:feeds) {
+            if (feed.live || feed.voltage<required || !source.equals(feed.source)) return false;
+        }
+        return true;
     }
 
     @Override public String apply(long required) {

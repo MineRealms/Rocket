@@ -88,12 +88,169 @@ public final class Factory180Tests {
     @GameTest(template="job_yard",batch="neo_factory212_supply",timeoutTicks=1800)
     public static void compareStockWithLocalCompression(GameTestHelper t) {
         if (!CrewOrders.gt()) {t.succeed();return;}
-        Machines.copper(t);
+        Machines.copper(t,8);
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory222_supply",timeoutTicks=1800)
+    public static void compareSecondDependencyWhenRareTinIsEssential(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.copper(t,1);
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory223_route",timeoutTicks=2200)
+    public static void redirectIntactBillBeforeTicketOnly(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.diversion(t);
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory223_fixture",timeoutTicks=1800)
+    public static void borrowConfiguredMillWithoutMovingCircuit(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.tool(t);
     }
 
     private static final class Machines {
-        static void copper(GameTestHelper t) {
-            var s=new Factory160Tests.Site(t,284);
+        static void tool(GameTestHelper t) {
+            var s=new Factory160Tests.Site(t,276);
+            var level=s.l;
+            var team=s.team;
+            var box=s.box;
+            var wire=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:copper_single_wire")));
+            var mills=new SimpleTieredMachine[3];
+            for (int i=0;i<mills.length;i++) {
+                var at=s.pad.east(2).south(i-1);
+                level.setBlockAndUpdate(at,GTMachines.WIREMILL[1].defaultBlockState());
+                var m=(SimpleTieredMachine)MetaMachine.getMachine(level,at);
+                mills[i]=m;
+                int n=i==2?2:1;
+                m.getCircuitInventory().setStackInSlot(0,
+                        com.gregtechceu.gtceu.common.item.behavior.IntCircuitBehaviour.stack(n));
+                m.energyContainer.setEnergyStored(m.energyContainer.getEnergyCapacity());
+                m.getRecipeLogic().setWorkingEnabled(i==0);
+                String key=i==0?"机器":"机器"+(i+1);
+                CrewOrders.bind(team.workOrder,key,level,at,Direction.UP);
+                team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
+            }
+            var fixture=mills[1].getCircuitInventory().getStackInSlot(0).copy();
+            box.setItem(0,new ItemStack(Items.COPPER_INGOT,1));
+            CrewOrders.submit(level,team,team.commander,wire,2,0,1);
+            boolean[] removed={false};
+            long[] remaining={4000};
+            t.onEachTick(()->{
+                var j=s.job();
+                if (!removed[0] && j.getInt("Loaded")==1) {
+                    mills[0].getCircuitInventory().setStackInSlot(0,ItemStack.EMPTY);
+                    mills[1].getRecipeLogic().setWorkingEnabled(true);
+                    mills[2].getRecipeLogic().setWorkingEnabled(true);
+                    removed[0]=true;
+                }
+                if (remaining[0]>0) remaining[0]-=mills[1].energyContainer.changeEnergy(Math.min(32,remaining[0]));
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                var moved=j.getCompound("Diversion");
+                t.assertTrue(removed[0] && !j.getBoolean("Active") && j.getInt("Cycles")==1
+                        && moved.getInt("Actual")==2 && moved.getInt("Options")==1
+                        && moved.getLong("At")==mills[1].getPos().asLong() && box.isEmpty() && s.sink.countItem(wire.getItem())==2
+                        && mills[0].getCircuitInventory().getStackInSlot(0).isEmpty()
+                        && FactoryLine.same(fixture,mills[1].getCircuitInventory().getStackInSlot(0)),
+                        "Missing fixture "+removed[0]+" "+j.getString("Stage")+" "+j.getString("Reason"));
+                com.mojang.logging.LogUtils.getLogger().info("BAND223_FIXTURE_OK copper=1 wire=2 circuitIntact=true");
+                s.done();
+            });
+        }
+
+
+        static void diversion(GameTestHelper t) {
+            var s=new Factory160Tests.Site(t,264);
+            var level=s.l;
+            var team=s.team;
+            var box=s.box;
+            var bronze=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:bronze_ingot")));
+            var tin=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:tin_ingot"));
+            var machines=new SimpleTieredMachine[4];
+            for (int i=0;i<4;i++) {
+                var at=s.pad.east(2).south(i-1);
+                level.setBlockAndUpdate(at,GTMachines.ALLOY_SMELTER[1].defaultBlockState());
+                var m=(SimpleTieredMachine)MetaMachine.getMachine(level,at);
+                machines[i]=m;
+                m.energyContainer.setEnergyStored(i==0?m.energyContainer.getEnergyCapacity():0);
+                if (i>0) m.getRecipeLogic().setWorkingEnabled(false);
+                String key=i==0?"机器":"机器"+(i+1);
+                CrewOrders.bind(team.workOrder,key,level,at,Direction.UP);
+                team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
+            }
+            box.setItem(0,new ItemStack(Items.COPPER_INGOT,3));
+            box.setItem(1,new ItemStack(tin,1));
+            CrewOrders.submit(level,team,team.commander,bronze,4,0,1);
+            var id=s.job().getUUID("Id");
+            int[] phase={0};
+            UUID[] paid={null};
+            long[] remaining={6400},stopped={0};
+            t.onEachTick(()->{
+                var j=s.job();
+                var lot=j.getCompound("Lot");
+                var moved=j.getCompound("Diversion");
+                if (phase[0]==0 && lot.contains("Recipe") && j.getInt("Loaded")==2) {
+                    t.assertTrue("机器".equals(lot.getString("Key")) && box.isEmpty() && !j.hasUUID("Ticket"),"Unexpected pickup");
+                    machines[0].getRecipeLogic().setWorkingEnabled(false);
+                    machines[0].energyContainer.setEnergyStored(0);
+                    for (int i=1;i<4;i++) {
+                        var m=machines[i];
+                        m.getRecipeLogic().setWorkingEnabled(true);
+                        m.energyContainer.setEnergyStored(i==1?lot.getLong("EU"):m.energyContainer.getEnergyCapacity());
+                    }
+                    machines[3].setOwnerUUID(UUID.randomUUID());
+                    phase[0]=1;
+                    return;
+                }
+                var chosen=machines[2];
+                if (phase[0]==1 && !moved.isEmpty()) {
+                    t.assertTrue(moved.getInt("Options")==2 && moved.getInt("Rows")==2
+                                    && moved.getLong("From")==machines[0].getPos().asLong()
+                                    && moved.getLong("At")==chosen.getPos().asLong() && box.isEmpty()
+                                    && lot.getBoolean("Redirected") && !FactoryDetour.movable(j,lot),"Invalid diversion");
+                    phase[0]=2;
+                    s.reload();
+                    return;
+                }
+                if (phase[0]<2) return;
+                if (remaining[0]>0) remaining[0]-=chosen.energyContainer.changeEnergy(Math.min(32,remaining[0]));
+                if (!j.hasUUID("Ticket")) return;
+                var ticket=j.getUUID("Ticket");
+                var logic=chosen.getRecipeLogic();
+                if (phase[0]==2 && logic.getProgress()>=4) {
+                    paid[0]=ticket;
+                    machines[0].energyContainer.setEnergyStored(machines[0].energyContainer.getEnergyCapacity());
+                    machines[0].getRecipeLogic().setWorkingEnabled(true);
+                    logic.setWorkingEnabled(false);
+                    phase[0]=3;
+                }
+                if (phase[0]==3 && j.getCompound("StalledLot").hasUUID("Ticket")) {
+                    stopped[0]=level.getGameTime();
+                    phase[0]=4;
+                }
+                if (phase[0]==4 && level.getGameTime()-stopped[0]>=45) {
+                    t.assertTrue(ticket.equals(paid[0]) && box.isEmpty() && s.sink.isEmpty()
+                            && moved.getLong("At")==chosen.getPos().asLong(),"Moved or refunded paid lot");
+                    logic.setWorkingEnabled(true);
+                    phase[0]=5;
+                }
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                var moved=j.getCompound("Diversion");
+                t.assertTrue(phase[0]==5 && !j.getBoolean("Active") && id.equals(j.getUUID("Id")) && j.getInt("Cycles")==1
+                        && moved.hasUUID("Ticket") && moved.getUUID("Ticket").equals(paid[0]) && moved.getInt("Actual")==4
+                        && j.getCompound("StalledLot").getInt("Actual")==4 && box.isEmpty() && s.sink.countItem(bronze.getItem())==4,
+                        "Diversion "+phase[0]+" "+j.getString("Stage")+" "+j.getString("Reason"));
+                com.mojang.logging.LogUtils.getLogger().info("BAND223_DIVERSION_OK bronze=4 cycles=1 options=2 reload=1 paid=1");
+                s.done();
+            });
+        }
+
+        static void copper(GameTestHelper t,int tins) {
+            var s=new Factory160Tests.Site(t,tins==1?272:284);
             var level=s.l;
             var team=s.team;
             var box=s.box;
@@ -112,7 +269,20 @@ public final class Factory180Tests {
                 team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
             }
             box.setItem(0,new ItemStack(bits,27));
-            box.setItem(1,new ItemStack(tin,8));
+            box.setItem(1,new ItemStack(tin,tins));
+            if (tins==1) {
+                // One failed dependency, a second supplier and closure
+                // of the entire first depot must be separate dry runs.
+                var supply=new FactorySourcing(s.lead,key->s.pad);
+                supply.record("仓库",new ItemStack(tin),1);
+                supply.record("仓库",new ItemStack(Items.COPPER_INGOT),3);
+                supply.record("仓库2",new ItemStack(bits),27);
+                int[] available={1,3,27};
+                var views=supply.alternatives(new long[]{1,3,0},available);
+                t.assertTrue(views.size()==3 && views.get(0)[0]==0 && views.get(0)[1]==3 && views.get(1)[0]==1
+                        && views.get(1)[1]==0 && views.get(2)[0]==0 && views.get(2)[1]==0 && views.get(2)[2]==27
+                        && available[0]==1 && available[1]==3,"Shared stock mutated between dependency tests");
+            }
             s.second.setItem(0,new ItemStack(Items.COPPER_INGOT,3));
             CrewOrders.submit(level,team,team.commander,bronze,4,0,4);
             long[] remaining={6400};
@@ -124,11 +294,16 @@ public final class Factory180Tests {
                 var j=s.job();
                 var bids=j.getString("Alternatives");
                 t.assertTrue(!j.getBoolean("Active") && j.getInt("Cycles")==1 && s.sink.countItem(bronze.getItem())==4
-                        && box.countItem(bits)==27 && box.countItem(tin)==7 && s.second.isEmpty()
+                        && box.countItem(bits)==27 && box.countItem(tin)==tins-1 && s.second.isEmpty()
                         && bids.contains("备选") && bids.contains("仓库2") && bids.contains("机器 ") && bids.contains("×27"),
                         "Copper "+j.getString("Stage")+" cycles="+j.getInt("Cycles")+" "+bids.substring(0,Math.min(480,bids.length())));
-                inbound(t,s);
-                com.mojang.logging.LogUtils.getLogger().info("BAND212_COPPER_OK bronze=4 intactNuggets=27 plans={}",bids);
+                if (tins==1) {
+                    t.assertTrue(bids.contains("原路退料约"),"Missing return cost");
+                    com.mojang.logging.LogUtils.getLogger().info("BAND222_SUPPLY_OK tin=1 bronze=4 backupNuggets=27");
+                } else {
+                    inbound(t,s);
+                    com.mojang.logging.LogUtils.getLogger().info("BAND212_COPPER_OK bronze=4 intactNuggets=27 plans={}",bids);
+                }
                 s.done();
             });
         }

@@ -39,6 +39,28 @@ public final class CrewPort {
                             && (!PlanetRegistry.zeroGravity(level) || SpaceFields.gravity(level,at)));
                 }
             }
+            case "read" -> {
+                if (!level.hasChunkAt(at) || !(level.getBlockEntity(at) instanceof HabitatController c)
+                        || owner == null || !owner.equals(c.owner()) || !Habitats.mayModify(level,at,owner)) break;
+                var status = c.snapshot();
+                boolean split = c.electrolysing() && c.storedOxygen()<c.kind().air;
+                result.putBoolean("Known",true);
+                result.putBoolean("Enabled",c.enabled());
+                result.putBoolean("Active",status.active());
+                result.putInt("Power",c.storedPower());
+                result.putInt("MinPower",c.kind().power*(split?3:1));
+                int irrigation=c.irrigation()?c.kind().water:0;
+                result.putInt("WaterPerCycle",split?2*c.kind().air+irrigation:0);
+                result.putInt("IrrigationPerCycle",irrigation);
+                result.putInt("OxygenPerCycle",split?0:c.kind().air);
+                result.putBoolean("Electrolysis",c.electrolysing());
+                result.putInt("Oxygen",c.storedOxygen());
+                result.putInt("Water",c.storedWater());
+                result.putInt("Pressure",status.pressure());
+                result.putBoolean("Breathable",status.breathable());
+                result.putString("Need",split && c.storedWater()<c.kind().air*2 ? "水" : !split && c.storedOxygen()<c.kind().air ? "氧气" : "");
+                if (c.breach()!=null) result.putLong("Breach",c.breach().asLong());
+            }
             case "suit" -> {
                 var armor = entity.getItemBySlot(EquipmentSlot.CHEST);
                 result.putInt("Seconds", (int)Math.min(LunarEVA.remainingSeconds(armor),

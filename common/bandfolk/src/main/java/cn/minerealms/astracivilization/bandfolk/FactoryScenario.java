@@ -21,7 +21,8 @@ final class FactoryScenario {
     private boolean outside;
     private final Map<String,Long> operations=new LinkedHashMap<>();
     private long travel,delay,detours;
-    private double exposure;
+    private double exposure,recovery;
+    private long rollback;
     private boolean unknownLeg;
 
     FactoryScenario(FactoryOutlook.Quote quote,long at,long stored,int duration,int[] stock,int[] free) {
@@ -44,6 +45,7 @@ final class FactoryScenario {
     void include(FactoryScenario child) {
         if (child==null) {outside=true;return;}
         outside|=child.outside;
+        rollback=Math.max(rollback,child.rollback);
         unknownLeg|=child.unknownLeg;
         travel=add(travel,product(repeats,child.travel));
         detours=add(detours,product(repeats,child.detours));
@@ -105,6 +107,9 @@ final class FactoryScenario {
             route+=Math.sqrt(previous.distSqr(machine));
             extra+=NpcPassage.detour(actor,previous,machine);
         }
+        // At the machine, a refused intact bill must return by the
+        // pickup route. Do not include delivery of a nonexistent product.
+        rollback=Math.max(rollback,Math.round(2*(route+extra)));
         if (drop!=null) {
             route+=Math.sqrt(machine.distSqr(drop));
             extra+=NpcPassage.detour(actor,machine,drop);
@@ -138,16 +143,25 @@ final class FactoryScenario {
 
     double exposure(FactorySourcing supplies) {
         exposure=supplies.risk(use);
-        return exposure;
+        // Travel to return a load matters only under observed trouble.
+        // The multiplier is a bounded cost weight, not a failure probability.
+        recovery=Math.min(240,rollback)*Math.min(1,(exposure+(delay+detours*2.0)/Math.max(1,runs))/120);
+        return exposure+recovery;
     }
 
     String materials(FactorySourcing supplies) {
         String parts=supplies.materials(use);
-        return (parts.isEmpty()?"":"，取料 "+parts)+(exposure>0?"，危险物品及受阻风险成本 "+Math.round(exposure):"");
+        return (parts.isEmpty()?"":"，取料 "+parts)+(exposure>0?"，危险物品及受阻风险成本 "+Math.round(exposure):"")
+                +(rollback>0?"，若拒收，最远一批原路退料约 "+rollback+" 刻":"");
     }
 
-    int[] alternative(FactorySourcing supplies,int[] available) {
-        return outside?null:supplies.alternative(use,available);
+    java.util.List<int[]> alternatives(FactorySourcing supplies,int[] available) {
+        return outside?java.util.List.of():supplies.alternatives(use,available);
+    }
+
+    boolean repeats(FactoryScenario other) {
+        return other!=null && power.equals(other.power) && operations.equals(other.operations)
+                && java.util.Arrays.equals(use,other.use);
     }
 
     // Both proposals already passed the live recipe, machine, port and
@@ -189,7 +203,8 @@ final class FactoryScenario {
     static String difference(FactoryScenario selected,FactoryScenario other,int[] stock) {
         if (selected==null || other==null) return "";
         var changes=new StringJoiner("，");
-        detail(changes,"风险成本",Math.round(selected.exposure),Math.round(other.exposure),"");
+        detail(changes,"风险成本",Math.round(selected.exposure+selected.recovery),Math.round(other.exposure+other.recovery),"");
+        detail(changes,"拒收退料",selected.rollback,other.rollback," 刻");
         detail(changes,"加工",selected.ticks,other.ticks,"刻");
         detail(changes,"耗电",selected.energy,other.energy," EU");
         detail(changes,"搬运",selected.travel,other.travel," 格");

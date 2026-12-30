@@ -128,6 +128,11 @@ public final class CrewPort {
                 reply.putBoolean("Active",status.active());
                 reply.putInt("Power",c.storedPower());
                 reply.putInt("MinPower",c.kind().power*(split?3:1));
+                int irrigation=c.irrigation()?c.kind().water:0;
+                reply.putInt("WaterPerCycle",split?2*c.kind().air+irrigation:0);
+                reply.putInt("IrrigationPerCycle",irrigation);
+                reply.putInt("OxygenPerCycle",split?0:c.kind().air);
+                reply.putBoolean("Electrolysis",c.electrolysing());
                 reply.putInt("Oxygen",c.storedOxygen());
                 reply.putInt("Water",c.storedWater());
                 reply.putInt("Pressure",status.pressure());

@@ -70,7 +70,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public boolean thinking() { return (cues & THINK)!=0; }
     public boolean fatigued() { return (cues & TIRED)!=0; }
     public boolean shy() { return (cues & SHY)!=0; }
-    public boolean reassuring() { return (cues & SOOTHE)!=0; }
+    public boolean reassuring() { return (cues & SOOTHE)!=0 && !workingThrough(); }
     public boolean inConversation() { return (cues & TALK)!=0; }
     public boolean workingThrough() {
         return (cues & WORK)!=0 && !inConversation() && !speaking && !scanning()
@@ -81,8 +81,14 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public boolean decisive() { return (cues&DECISIVE)!=0 && workingThrough(); }
     public boolean regrouping() { return doubtful() && (cues & PERSIST)!=0 && workingThrough(); }
     public boolean acceptingSupport() { return (cues & ACKNOWLEDGE)!=0 && regrouping(); }
-    boolean wasRegrouping() { return (effort(prior)&PERSIST)!=0; }
+    // During silent work there is no listener to reassure. Reuse that
+    // otherwise idle cue for a wary second look. On success PERSIST conveys
+    // a lingering display of the result, never a second attempt or credit.
+    public boolean reconsidering() { return (cues&SOOTHE)!=0 && workingThrough(); }
+    public boolean savoring() { return (cues&PERSIST)!=0 && !doubtful() && workingThrough(); }
+    boolean wasRegrouping() { return (effort(prior)&PERSIST)!=0 && priorMood().equals("DOUBT"); }
     boolean wasRetry() { return (effort(prior)&WORK)!=0 && priorMood().equals("PRIDE"); }
+    boolean wasReconsidering() { return (effort(prior)&WORK)!=0 && (prior&(SOOTHE<<15))!=0; }
     /** The second speaker keeps this role throughout the exchange, including their listening turn. */
     public boolean respondent() { return inConversation() && (cues&ANSWER)!=0; }
     public boolean listening() { return inConversation() && !speaking; }
@@ -208,8 +214,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             // conversation, a reminder or a freshly loaded save is not proof.
             if (at<=interrupted || now-at>=60) return null;
             String response=switch(event) {
-                case "消息过时" -> "DELAY";
-                case "重新信任" -> "AMENDS";
+                case "消息过时","失信" -> "DELAY";
+                case "重新信任","和解" -> "AMENDS";
                 case "默契搭档" -> "FRIEND";
                 default -> null;
             };
@@ -217,7 +223,12 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             var entry=data.getCompound("Chapters").getCompound(event);
             if (!entry.hasUUID("Who") || !entry.contains("At") || entry.getLong("At")!=at
                     || !entry.getString("Level").equals(mob.level().dimension().location().toString())) return null;
-            return new Work(response,at,response.equals("DELAY")?TENSE:WARMTH);
+            int cues=switch(response) {
+                case "DELAY" -> TENSE;
+                case "AMENDS" -> TENSE|WARMTH|SHY;
+                default -> WARMTH;
+            };
+            return new Work(response,at,cues);
         }
         var chapters=data.getCompound("Chapters");
         // A recovery remains the biography headline for a while. The next
@@ -244,6 +255,16 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         boolean steady=practice.getInt("Turns")>(success?1:0) || practice.getInt("Proved")>=(success?3:2);
         int courage=NpcLifeMap.courage(mob);
         int cues=WORK | (steady ? STEADY : 0) | (courage<45 ? CAUTIOUS : courage>=60 ? DECISIVE : 0);
+        // Read just this craft's decaying preference and latest verified
+        // disappointment. A correction resolves it for the NEXT obstacle.
+        // A preference alone must never create or replay a work event.
+        double interest=NpcLifeMap.inclination(mob,topic);
+        long refuted=practice.getLong("RefutedAt");
+        boolean letDown=practice.hasUUID("Refuted") && practice.contains("RefutedAt")
+                && practice.contains("StuckAt") && refuted>=practice.getLong("StuckAt")
+                && refuted>=0 && refuted<=result && now-refuted<24000;
+        if (interest<0 || letDown) cues|=SOOTHE;
+        else if (success && steady && interest>=.25) cues|=PERSIST;
         if (success) return new Work("PRIDE",at,cues);
         if (!practice.contains("StuckAt") || practice.getLong("StuckAt")!=at || practice.getInt("Missed")<=0) return null;
         if (practice.getInt("Missed")>=2 && result>at) {
@@ -471,7 +492,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         boolean spoken=(bits&(1<<14))!=0;
         boolean paired=(cues&TALK)!=0;
         if (motion>=(paired?TURN_TICKS*2:36)) {
-            cues&=~(TALK|ANSWER|SOOTHE);
+            cues&=~(TALK|ANSWER);
+            if ((cues&WORK)==0) cues&=~SOOTHE;
             spoken=false;
             gesture="NONE";
         } else if (!paired && (cues&ANSWER)!=0) {

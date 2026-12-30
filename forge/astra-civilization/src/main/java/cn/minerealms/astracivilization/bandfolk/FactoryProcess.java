@@ -50,6 +50,8 @@ final class FactoryProcess {
         if (p!=null && p.error.isEmpty() && p.matches(lot) && lot.hasUUID("Ticket"))
             PowerInquiry.inspect(w,p.at,p.energy,lot.getLong("EU"));
         if (p==null || !p.error.isEmpty() || !p.matches(lot)) {
+            if (p!=null && p.error.isEmpty() && lot.contains("QuotedFixture")
+                    && FactoryRedirect.tryMove(w,lot,p,"原机电路或固定催化剂变化")) return;
             MethodTrial.result(w,lot,p==null?TeachingEvidence.Cause.ACCESS:TeachingEvidence.Cause.EQUIPMENT);
             issue(w,state,lot,p==null?"机器未加载或未授权":p.error.isEmpty()?"结构、仓口或电路已变更":p.error);
             return;
@@ -90,6 +92,8 @@ final class FactoryProcess {
             if (!hold.isEmpty()) { w.pause(hold+"；本批未投料"); return; }
             var reason=p.blocked();
             if (!reason.isEmpty() || p.energy<FactoryOffice.minimum(w,p,lot.getLong("EU")) || !CycleReceipt.read(p).isEmpty()) {
+                if (FactoryRedirect.tryMove(w,lot,p,!reason.isEmpty()?reason:
+                        p.energy<FactoryOffice.minimum(w,p,lot.getLong("EU"))?"启动储能不足":"已有其他批次")) return;
                 MethodTrial.result(w,lot,p.energy<lot.getLong("EU")?TeachingEvidence.Cause.POWER:TeachingEvidence.Cause.EQUIPMENT);
                 issue(w,state,lot,reason.isEmpty()?"电源或占用情况变动":reason);
                 return;
@@ -314,8 +318,16 @@ final class FactoryProcess {
             var held=w.bag.getItem(i+1);
             int amount=row.getInt("mB");
             var dock=amount>0?p.fluidDock(held,amount):p.itemDock(held);
-            if (dock==null) { issue(w,state,lot,"没有可接收全部余料的仓口"); return; }
-            if (!w.reach(amount>0?"流体输入仓":"物品输入",dock)) return;
+            if (dock==null) {
+                if (amount==0 && FactoryRedirect.tryMove(w,lot,p,"原输入面过滤或容量变动")) return;
+                issue(w,state,lot,"没有可接收全部余料的仓口");
+                return;
+            }
+            if (!w.reach(amount>0?"流体输入仓":"物品输入",dock)) {
+                if (w.blockedRoute && amount==0 && !lot.hasUUID("Ticket"))
+                    FactoryRedirect.tryMove(w,lot,p,"原输入面通路受阻");
+                return;
+            }
             if (p.energy<lot.getLong("EU") || !p.machine.getRecipeLogic().isWorkingEnabled()
                     || p.busy() || !CrewOrder.same(held,ItemStack.of(row)) || held.getCount()!=row.getInt("Qty")) {
                 issue(w,state,lot,"请复核能源、机器和余料"); return;
@@ -331,6 +343,7 @@ final class FactoryProcess {
                 }
                 lot.putLong("Before",p.fluidOutput());
                 if (lot.contains("Carrier")) lot.putInt("PriorMB",FluidDelivery.output(p,FluidDelivery.outputKind(w,lot)));
+                lot.putLong("StartEU",p.energy);
                 if (!CycleReceipt.arm(p,lot)) { issue(w,state,lot,"设备正被占用"); return; }
                 FactoryTrace.armed(w.job,lot,lot.getUUID("Ticket"));
                 w.stage("联产投料");

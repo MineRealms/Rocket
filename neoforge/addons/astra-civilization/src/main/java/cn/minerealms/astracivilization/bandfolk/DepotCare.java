@@ -45,6 +45,15 @@ final class DepotCare {
         var tile=level.getBlockEntity(at);
         if (tile==null || !tile.getClass().getName().equals("cn.minerealms.ImmersiveAstra.environment.HabitatController"))
             return new CompoundTag();
+        var live=CrewSpace.call("read",level,at,null,band.commander);
+        if (live.getBoolean("Known")) {
+            live.putInt("Energy",live.getInt("Power"));
+            live.putBoolean("Safe",live.getBoolean("Breathable") && live.getBoolean("Active")
+                    && !live.contains("Breach") && live.getString("Need").isEmpty()
+                    && live.getInt("Power")>=live.getInt("MinPower"));
+            return live;
+        }
+        // Compatibility with hosts predating the live station inspection endpoint.
         var state=tile.saveWithoutMetadata(level.registryAccess());
         if (!state.hasUUID("Owner") || !band.commander.equals(state.getUUID("Owner"))) return new CompoundTag();
         var air=CrewSpace.call("environment",level,at,null,band.commander);
@@ -57,7 +66,7 @@ final class DepotCare {
         var at=CrewOrders.site(level,band,base.getCompound("值守站"));
         if (at==null) return true;
         long now=level.getGameTime();
-        if (!base.contains("Checked") || now-base.getLong("Checked")>=20)
+        if (!base.contains("Checked") || now<base.getLong("Checked") || now-base.getLong("Checked")>=20)
             sample(base,read(level,band,at),now);
         return base.getBoolean("Suspended");
     }
@@ -78,6 +87,7 @@ final class DepotCare {
             }
         }
         base.putLong("Checked",now);
+        base.putString("Supplies",LifeSupportPlan.inspect(state).warning());
         base.putInt("Air",pressure);
         base.putInt("Energy",state.getInt("Energy"));
         base.putString("Health",state.isEmpty()?"设备离线":!state.getBoolean("Enabled")?"手动关闭":
@@ -89,21 +99,37 @@ final class DepotCare {
         for (var name:bases.getAllKeys()) {
             var base=bases.getCompound(name);
             if (base.contains("值守站")) report.append("\n").append(name).append(" 电量 ").append(base.getInt("Energy"))
-                    .append(" 气压 ").append(base.getInt("Air")).append(" ").append(base.getString("Health"));
+                    .append(" 气压 ").append(base.getInt("Air")).append(" ").append(base.getString("Health"))
+                    .append(" ").append(base.getString("Supplies"));
         }
     }
 
     static boolean respond(ServerLevel level,Band band,HandEntity hand) {
         var base=PlanetSupply.base(band,level);
-        if (!hold(level,band,base)) return false;
+        boolean emergency=hold(level,band,base);
+        if (!emergency && (!base.contains("值守站") || base.getString("Supplies").isEmpty()
+                || base.getLong("NextService")>level.getGameTime() || !CrewSpace.safe(level,hand.blockPosition(),hand)))
+            return false;
         var station=CrewOrders.site(level,band,base.getCompound("值守站"));
         var chest=CrewOrders.site(level,band,base.getCompound("应急箱"));
         var box=chest==null?null:PlanetSupply.store(level,band,chest);
         var refuge=CrewOrders.site(level,band,base.getCompound("避难点"));
         if (box!=null && station!=null && chest.distManhattan(station)==1 && HandStorage.inReach(level,hand,chest)
-                && HandStorage.inReach(level,hand,station) && read(level,band,station).getBoolean("Enabled")) {
-            if (supply(level,station,box)) return true;
+                && HandStorage.inReach(level,hand,station)) {
+            var live=read(level,band,station);
+            if (live.getBoolean("Enabled") && !live.contains("Breach")) {
+                var plan=LifeSupportPlan.inspect(live);
+                boolean power=live.getInt("Power")<live.getInt("MinPower") || plan.preparePower();
+                String liquid=live.getString("Need").isEmpty()?(plan.prepareFluid()?plan.fluid():""):live.getString("Need");
+                if (!emergency) base.putLong("NextService",level.getGameTime()+20);
+                if (supply(level,station,box,!live.getBoolean("Known") || power,
+                        live.getBoolean("Known")?liquid:null)) {
+                    base.remove("Checked");
+                    return true;
+                }
+            }
         }
+        if (!emergency) return false;
         if (box!=null && station!=null && chest.distManhattan(station)==1 && CrewSpace.safe(level,station,hand)
                 && !HandStorage.inReach(level,hand,chest) && hand.walkTo(chest,1.05)) return true;
         if (refuge!=null && CrewSpace.safe(level,refuge.above(),hand) && CrewSpace.mayUse(level,refuge,band.commander)
@@ -114,13 +140,17 @@ final class DepotCare {
     }
 
     static boolean supply(ServerLevel level,BlockPos station,Container box) {
-        var energy=level.getCapability(Capabilities.EnergyStorage.BLOCK,station,Direction.UP);
+        return supply(level,station,box,true,null);
+    }
+
+    private static boolean supply(ServerLevel level,BlockPos station,Container box,boolean power,String liquid) {
+        var energy=power?level.getCapability(Capabilities.EnergyStorage.BLOCK,station,Direction.UP):null;
         var tank=level.getCapability(Capabilities.FluidHandler.BLOCK,station,Direction.UP);
         for (int i=0;i<box.getContainerSize();i++) {
             var item=box.getItem(i);
             if (item.isEmpty() || item.getCount()!=1) continue;
             var cell=item.getCapability(Capabilities.EnergyStorage.ITEM);
-            if (cell!=null && energy!=null && energy.getEnergyStored()<energy.getMaxEnergyStored()/4) {
+            if (cell!=null && energy!=null && (liquid!=null || energy.getEnergyStored()<energy.getMaxEnergyStored()/4)) {
                 int n=energy.receiveEnergy(cell.extractEnergy(4096,true),true);
                 if (n>0) {
                     int extracted=cell.extractEnergy(n,false);
@@ -130,9 +160,14 @@ final class DepotCare {
                     return accepted>0;
                 }
             }
-            if (tank==null) continue;
+            if (tank==null || "".equals(liquid)) continue;
             var fluid=FluidUtil.getFluidContained(item.copy()).orElse(null);
-            if (fluid==null || fluid.isEmpty() || tank.fill(fluid,IFluidHandler.FluidAction.SIMULATE)!=fluid.getAmount()) continue;
+            if (fluid==null || fluid.isEmpty()) continue;
+            if (liquid!=null) {
+                int index="水".equals(liquid)?1:0;
+                if (index>=tank.getTanks() || !tank.isFluidValid(index,fluid)) continue;
+            }
+            if (tank.fill(fluid,IFluidHandler.FluidAction.SIMULATE)!=fluid.getAmount()) continue;
             var result=FluidUtil.tryEmptyContainer(item,tank,fluid.getAmount(),null,true);
             if (!result.isSuccess()) continue;
             box.setItem(i,result.getResult());

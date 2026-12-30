@@ -30,6 +30,15 @@ final class ResidentMotionChecks {
             test.assertTrue(setback.workingThrough() && setback.doubtful()
                     && sample(setback,13).reaction().retreat()>0 && sample(setback,13).feeling().press()>0
                     && sample(setback,13).feeling().smile()==0,"No setback for "+id+" "+setback);
+            var history=mob.getPersistentData().getCompound("AstraLifeMap");
+            var interest=history.getCompound("Interests").getCompound("HAUL");
+            interest.putInt("Appeal",-3);
+            var hesitant=ResidentPose.read(mob);
+            var check=sample(hesitant,9);
+            test.assertTrue(hesitant.reconsidering() && !hesitant.reassuring() && !hesitant.savoring()
+                    && check.x()<0 && check.follow()>0 && check.feeling().smile()==0,
+                    "Past disappointments did not change the new inspection for "+id);
+            interest.putInt("Appeal",0);
             NpcLifeMap.learn(mob,"DELIVER",true,26);
             var retry=ResidentPose.read(mob);
             int courage=NpcLifeMap.courage(mob);
@@ -38,9 +47,15 @@ final class ResidentMotionChecks {
                     && sample(retry,6).reaction().soften()==0 && sample(retry,21).motion().exhale()>.6f
                     && sample(retry,35).reaction().soften()>.75f && sample(retry,6).feeling().smile()==0
                     && sample(retry,35).feeling().smile()>.5f,"Incorrect recovery for "+id+" "+retry);
+            interest.putInt("Appeal",7);
+            history.getCompound("Practice").getCompound("HAUL").putInt("Proved",4);
+            var favourite=ResidentPose.read(mob);
+            test.assertTrue(favourite.savoring() && !favourite.regrouping() && sample(favourite,49).feeling().smile()>.7f
+                    && sample(favourite,49).motion().right()>.5f && !sample(favourite,72).motion().usesArms(),
+                    "No measured follow-through for "+id);
             mob.setHealth(mob.getMaxHealth()*.1f);
             var alarm=ResidentPose.read(mob);
-            test.assertTrue(alarm.scanning() && sample(alarm,11).feeling().concern()>.9f
+            test.assertTrue(alarm.scanning() && !alarm.savoring() && sample(alarm,11).feeling().concern()>.9f
                     && sample(alarm,11).feeling().smile()==0,"Recovery overrode alarm for "+id);
             seen.add(id.getPath());
             count++;

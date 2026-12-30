@@ -195,8 +195,13 @@ final class MachineWatch {
         var mark=r.getList("Sites",10).getCompound(r.getInt("Step"));
         var at=BlockPos.of(mark.getLong("At"));
         var m=visit(l,b,mark,at);
-        if (m==null) {r.putString("State","授权失效、设备变更或区块未加载 "+at.toShortString());return true;}
+        if (m==null) {
+            r.remove("Read");
+            r.putString("State","授权失效、设备变更或区块未加载 "+at.toShortString());
+            return true;
+        }
         if (!HandStorage.inReach(l,h,at)) {
+            r.remove("Read");
             r.putString("State",(approach(l,h,m)?"前往 ":"未找到安全通路，不拆障碍 ")+at.toShortString());
             return true;
         }
@@ -233,6 +238,7 @@ final class MachineWatch {
         if (map.size()>=64) map.values().removeIf(v->v.until<now);
         var old=map.get(at.asLong());
         if (old!=null && old.until>=now && !old.run.equals(r.getUUID("Run"))) {
+            r.remove("Read");
             r.putString("State",prefix+"已有另一班组现场签收");
             return true;
         }
@@ -304,8 +310,16 @@ final class MachineWatch {
         if (b==null || !(l.getEntity(lease.hand) instanceof HandEntity h)) return;
         var r=b.workOrder.getCompound(KEY);
         if (!authorized(l,b,h,r) || !r.hasUUID("Run") || !lease.run.equals(r.getUUID("Run"))
-                || r.getInt("Step")!=lease.step || !HandStorage.inReach(l,h,pos)
+                || r.getInt("Step")!=lease.step
                 || visit(l,b,r.getList("Sites",10).getCompound(lease.step),pos)!=m || !structure(l,m,b.commander).isEmpty()) return;
+        // A fresh reading was not a guarantee of sight at completion.
+        // Never backfill a missing callback from a later, idle output slot.
+        if (!HandStorage.inReach(l,h,pos)) {
+            map.remove(pos.asLong());
+            r.remove("Read");
+            r.putString("Rejected","现场观察中断，复查站位和视线，等待下一次完整加工");
+            return;
+        }
         var contents=read(logic.machine);
         if (contents==null) {r.putString("Rejected","输出超过巡检上限");return;}
         if (!done) {

@@ -23,6 +23,11 @@ public final class Imitation180Tests {
         RehearsalChecks180.longLine(t);
     }
 
+    @GameTest(template="crew_yard",batch="teaching224_storage",timeoutTicks=500)
+    public static void correctedShelfSurvivesReload(GameTestHelper t) {
+        RehearsalChecks180.storage(t,TeachingMenus180.teacher(t.getLevel(),UUID.randomUUID()));
+    }
+
     @GameTest(template="crew_yard",batch="teaching180_resume",timeoutTicks=2400)
     public static void resumeAndDeliver(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
@@ -34,17 +39,22 @@ public final class Imitation180Tests {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         IndustrialChecks180.start(t,true);
     }
+
+    @GameTest(template="crew_yard",batch="teaching225_order",timeoutTicks=3600)
+    public static void sourceLessonsFeedAnOrder(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        IndustrialChecks180.start(t,true,true);
+    }
 }
 
 // Loaded only by the optional GT scenario.
 final class TeachingPlatform180 {
-    static ServerPlayer teacher(ServerLevel l,UUID id) {
-        return new FakePlayer(l,new com.mojang.authlib.GameProfile(id,"Tutor"));
-    }
-
     static BlockState press(int tier) { return GTMachines.COMPRESSOR[tier].defaultBlockState(); }
     static BlockState alloy() { return GTMachines.ALLOY_SMELTER[1].defaultBlockState(); }
     static BlockState wiremill(int tier) { return GTMachines.WIREMILL[tier].defaultBlockState(); }
+    static void issue(ServerLevel l,BandData.Band b,HandEntity h,net.minecraft.world.item.ItemStack goal) {
+        CrewOrders.submit(l,b,b.commander,goal,2,0,2);
+    }
     static String quote(ServerLevel l,BandData.Band b,HandEntity h,net.minecraft.world.item.ItemStack goal,
                         net.minecraft.world.item.ItemStack input) {
         var seen=new net.minecraft.nbt.ListTag();
@@ -60,6 +70,13 @@ final class TeachingPlatform180 {
     }
     static void circuit(com.gregtechceu.gtceu.api.machine.SimpleTieredMachine mill,int n) {
         mill.getCircuitInventory().setStackInSlot(0,com.gregtechceu.gtceu.common.item.behavior.IntCircuitBehaviour.stack(n));
+    }
+
+}
+
+final class TeachingMenus180 {
+    static ServerPlayer teacher(ServerLevel l,UUID id) {
+        return new FakePlayer(l,new com.mojang.authlib.GameProfile(id,"Tutor"));
     }
 
     static void open(ServerPlayer p,AbstractContainerMenu menu) {

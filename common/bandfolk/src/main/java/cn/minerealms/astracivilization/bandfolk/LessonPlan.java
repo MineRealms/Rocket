@@ -198,6 +198,7 @@ final class LessonPlan {
         final Map<String,Integer> used=new TreeMap<>(),surplus=new HashMap<>(),missing=new TreeMap<>();
         UUID teacher;
         int total,unfilled;
+        boolean split;
         double score;
 
         Route(String item,int n) {pending.push(new Need(item,n,List.of()));}
@@ -208,6 +209,7 @@ final class LessonPlan {
             surplus.putAll(from.surplus);
             missing.putAll(from.missing);
             teacher=from.teacher;
+            split=from.split;
             total=from.total;
             score=from.score;
             unfilled=from.unfilled;
@@ -223,7 +225,8 @@ final class LessonPlan {
 
         boolean betterThan(Route prior) {
             if (prior==null || unfilled!=prior.unfilled) return prior==null || unfilled<prior.unfilled;
-            return total!=prior.total?total<prior.total:score<prior.score;
+            if (total!=prior.total) return total<prior.total;
+            return split!=prior.split?!split:score<prior.score;
         }
 
         String explain() {
@@ -239,9 +242,56 @@ final class LessonPlan {
                 }
             }
             return "依据 "+sources.size()+" 次示范，合计 "+total+" 批。"
+                    +(split?"按库存分批换料，每批沿用完整配方。":"")
                     +(used.isEmpty()?"":"可用 "+used+"。")
                     +(saved.isEmpty()?"":"已有中间件，跳过对应加工 "+saved+"。")
                     +(missing.isEmpty()?"":"待补或另行加工 "+missing+"。")+steps;
+        }
+    }
+
+    private boolean schedule(Route route,Step step,int runs,int extra,List<String> path,int limit) {
+        if (runs<1 || runs>limit-route.total || step.inputs.values().stream().anyMatch(n->(long)n*runs>1_000_000)) return false;
+        route.teacher=step.match.teacher();
+        route.total+=runs;
+        route.score+=score(step)*runs;
+        route.pending.push(new Batch(step,runs,extra));
+        for (var input:step.inputs.entrySet()) route.pending.push(new Need(input.getKey(),input.getValue()*runs,path));
+        return true;
+    }
+
+    // The teacher may have shown two different ways to make the same lot.
+    // Try changing recipe BETWEEN cycles where the available ingredient
+    // would run out. Avoid a branch per requested item on large orders.
+    private void splitLots(Deque<Route> stack,Route route,List<Step> options,int amount,List<String> path,int limit) {
+        int slots=24;
+        for (int i=0;i<options.size();i++) {
+            var a=options.get(i);
+            int runs=(amount-1)/a.units+1;
+            if (runs<2 || runs>limit) continue;
+            for (int j=i+1;j<options.size();j++) {
+                var b=options.get(j);
+                if (a.units!=b.units || !a.match.teacher().equals(b.match.teacher())) continue;
+                var parts=new TreeSet<>(a.inputs.keySet());
+                parts.addAll(b.inputs.keySet());
+                var splits=new TreeSet<Integer>();
+                for (var id:parts) {
+                    int first=a.inputs.getOrDefault(id,0),second=b.inputs.getOrDefault(id,0);
+                    if (first==second) continue;
+                    long free=stock.getOrDefault(id,0);
+                    long extra=free-(long)Math.min(first,second)*runs;
+                    int available=(int)(extra/Math.abs(first-second));
+                    if (available>0 && available<runs) splits.add(first>second?available:runs-available);
+                }
+                for (int first:splits) {
+                    if (slots--<=0) return;
+                    var next=new Route(route);
+                    next.split=true;
+                    if (!schedule(next,b,runs-first,runs*a.units-amount,path,limit)
+                            || !schedule(next,a,first,0,path,limit)) continue;
+                    if (--branches<0) {limited=true;return;}
+                    stack.push(next);
+                }
+            }
         }
     }
 
@@ -274,20 +324,16 @@ final class LessonPlan {
                 var options=choices(need.id);
                 var path=new ArrayList<>(need.path);
                 path.add(need.id);
+                if (root && options.size()>1) splitLots(stack,route,options,amount,path,limit);
                 boolean hasMethod=false;
                 for (int i=options.size()-1;i>=0;i--) {
                     var step=options.get(i);
                     if (route.teacher!=null && !route.teacher.equals(step.match.teacher())) continue;
                     hasMethod=true;
                     int runs=(amount-1)/step.units+1;
-                    if (runs>limit-route.total || step.inputs.values().stream().anyMatch(n->(long)n*runs>1_000_000)) continue;
-                    if (--branches<0) {limited=true;break;}
                     var next=new Route(route);
-                    next.teacher=step.match.teacher();
-                    next.total+=runs;
-                    next.score+=score(step)*runs;
-                    next.pending.push(new Batch(step,runs,runs*step.units-amount));
-                    for (var input:step.inputs.entrySet()) next.pending.push(new Need(input.getKey(),input.getValue()*runs,path));
+                    if (!schedule(next,step,runs,runs*step.units-amount,path,limit)) continue;
+                    if (--branches<0) {limited=true;break;}
                     stack.push(next);
                 }
                 if (hasMethod || root) {route=null;break;}

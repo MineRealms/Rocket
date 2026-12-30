@@ -276,7 +276,10 @@ public final class AlienFace {
     public float orient() {
         if (!near()) return 0;
         var gaze = frame.attention();
-        return Mth.clamp(.58f*gaze.follow() + .39f*gaze.arch() - 1.7f*gaze.motion().turn(),-1,1);
+        // The leading feeler follows a doubtful glance. As the expression
+        // softens, the other one opens with the turn of the torso.
+        float lead=.24f*gaze.x()*gaze.feeling().press()-.19f*gaze.motion().roll()*gaze.feeling().smile();
+        return Mth.clamp(.58f*gaze.follow() + .39f*gaze.arch() - 1.7f*gaze.motion().turn()+lead,-1,1);
     }
     public float accent() {
         return near() && frame.pose().speaking() ? frame.attention().voice().emphasis() : 0;
@@ -559,6 +562,7 @@ public final class AlienFace {
             float width = w*Mth.clamp(.23f - .09f*alert + .13f*frame.nuance().release()
                     + .095f*frame.attention().motion().exhale() + .09f*accent() + .15f*intake() - .1f*acknowledge()
                     + .09f*reaction.surprise() + .08f*reaction.soften()
+                    + .068f*frame.attention().feeling().smile() - .049f*frame.attention().feeling().press()
                     - .14f*frame.attention().convergence() + .055f*frame.attention().warmth(),.07f,.46f);
             float height = h*.76f*aperture;
             pixel(cx,gy,z+.04f,width,height,.96f);
