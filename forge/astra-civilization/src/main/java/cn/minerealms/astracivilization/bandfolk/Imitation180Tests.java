@@ -28,6 +28,11 @@ public final class Imitation180Tests {
         RehearsalChecks180.storage(t,TeachingMenus180.teacher(t.getLevel(),UUID.randomUUID()));
     }
 
+    @GameTest(template="hand_meadow",batch="teaching235_storage")
+    public static void fillThenOverflowAtNewShelves(GameTestHelper t) {
+        RehearsalChecks180.overflow(t,TeachingMenus180.teacher(t.getLevel(),UUID.randomUUID()));
+    }
+
     @GameTest(template="hand_meadow",batch="teaching180_resume",timeoutTicks=2400)
     public static void resumeAndDeliver(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}

@@ -87,7 +87,14 @@ final class DepotCare {
             }
         }
         base.putLong("Checked",now);
-        base.putString("Supplies",LifeSupportPlan.inspect(state).warning());
+        var forecast=LifeSupportPlan.forecast(base,state,now,base.getInt("ApproachSeconds"));
+        base.putString("Supplies",forecast.warning());
+        base.putBoolean("FuelWatch",forecast.preparePower());
+        base.putString("FluidWatch",forecast.prepareFluid()?forecast.fluid():"");
+        if (forecast.imminent()) {
+            base.putBoolean("Suspended",true);
+            base.remove("Recovery");
+        }
         base.putInt("Air",pressure);
         base.putInt("Energy",state.getInt("Energy"));
         base.putString("Health",state.isEmpty()?"设备离线":!state.getBoolean("Enabled")?"手动关闭":
@@ -106,6 +113,16 @@ final class DepotCare {
 
     static boolean respond(ServerLevel level,Band band,HandEntity hand) {
         var base=PlanetSupply.base(band,level);
+        if (base.contains("值守站")) {
+            var point=CrewOrders.site(level,band,base.getCompound("值守站"));
+            if (point!=null) {
+                int lead=Math.min(18,Math.max(0,hand.blockPosition().distManhattan(point)-2)/3);
+                if (level.getGameTime()!=base.getLong("ApproachAt") || lead<base.getInt("ApproachSeconds")) {
+                    base.putLong("ApproachAt",level.getGameTime());
+                    base.putInt("ApproachSeconds",lead);
+                }
+            }
+        }
         boolean emergency=hold(level,band,base);
         if (!emergency && (!base.contains("值守站") || base.getString("Supplies").isEmpty()
                 || base.getLong("NextService")>level.getGameTime() || !CrewSpace.safe(level,hand.blockPosition(),hand)))
@@ -119,8 +136,8 @@ final class DepotCare {
             var live=read(level,band,station);
             if (live.getBoolean("Enabled") && !live.contains("Breach")) {
                 var plan=LifeSupportPlan.inspect(live);
-                boolean power=live.getInt("Power")<live.getInt("MinPower") || plan.preparePower();
-                String liquid=live.getString("Need").isEmpty()?(plan.prepareFluid()?plan.fluid():""):live.getString("Need");
+                boolean power=live.getInt("Power")<live.getInt("MinPower") || plan.preparePower() || base.getBoolean("FuelWatch");
+                String liquid=live.getString("Need").isEmpty()?(plan.prepareFluid()?plan.fluid():base.getString("FluidWatch")):live.getString("Need");
                 if (!emergency) base.putLong("NextService",level.getGameTime()+20);
                 if (supply(level,station,box,!live.getBoolean("Known") || power,
                         live.getBoolean("Known")?liquid:null)) {
@@ -129,9 +146,10 @@ final class DepotCare {
                 }
             }
         }
-        if (!emergency) return false;
+        if (!emergency && (box==null || station==null || HandStorage.inReach(level,hand,chest))) return false;
         if (box!=null && station!=null && chest.distManhattan(station)==1 && CrewSpace.safe(level,station,hand)
                 && !HandStorage.inReach(level,hand,chest) && hand.walkTo(chest,1.05)) return true;
+        if (!emergency) return false;
         if (refuge!=null && CrewSpace.safe(level,refuge.above(),hand) && CrewSpace.mayUse(level,refuge,band.commander)
                 && hand.brain.follow.safeLanding(level,refuge.above())) {
             if (!refuge.above().closerToCenterThan(hand.position(),2)) hand.walkTo(refuge.above(),1.1);

@@ -395,6 +395,84 @@ final class Motion180Checks {
         t.succeed();
     }
 
+    static void sharedRecovery(GameTestHelper t) {
+        var pupil=worker(t,3);
+        var mentor=worker(t,5);
+        NpcLifeMap.learn(pupil,"HAUL",false,24);
+        NpcLifeMap.learn(mentor,"HAUL",true,20);
+        t.runAfterDelay(2,()->{
+            NpcLifeMap.learn(mentor,"HAUL",true,20);
+            t.assertTrue(NpcLifeMap.consult(pupil,mentor),"No suggestion for the blocked job");
+            t.runAfterDelay(65,()->{
+                var waiting=ResidentPose.read(pupil);
+                t.assertTrue(waiting.acceptingSupport() && !waiting.sharingRelief(),
+                        "An untested suggestion was credited as a successful result");
+                // Branch the same lesson before either resident has tried it.
+                var failed=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+                failed.load(pupil.saveWithoutId(new CompoundTag()));
+                NpcLifeMap.learn(failed,"HAUL",false,26);
+                var puzzled=ResidentPose.read(failed);
+                var first=frame(puzzled,7);
+                var second=frame(puzzled,19);
+                t.assertTrue(puzzled.questioning() && !puzzled.sharingRelief()
+                                && first.x()>.74f && first.motion().left()>1 && first.motion().lean()>.08f
+                                && second.x()<-.75f && second.motion().fold()>.6f && second.motion().lean()<0
+                                && second.feeling().press()>.9f && second.feeling().smile()==0
+                                && frame(puzzled,24).follow()<-.55f && frame(puzzled,55).response().nod()==0,
+                        "A failed tip did not interrupt the reaching hand "+puzzled);
+                var trial=failed.getPersistentData().getCompound("AstraLifeMap").getCompound("Practice").getCompound("HAUL");
+                trial.putUUID("Refuted",pupil.getUUID());
+                t.assertTrue(!ResidentPose.read(failed).questioning(),"Blamed another adviser for this trial");
+                NpcLifeMap.learn(pupil,"DELIVER",true,26);
+                var data=pupil.getPersistentData().getCompound("AstraLifeMap");
+                var row=data.getCompound("Practice").getCompound("HAUL");
+                var before=data.copy();
+                var helped=ResidentPose.read(pupil);
+                var pause=frame(helped,31);
+                var eyes=frame(helped,43);
+                var nod=frame(helped,55);
+                t.assertTrue(helped.sharingRelief() && helped.tense() && helped.grateful()
+                                && !helped.acceptingSupport() && !helped.reassuring() && helped.age()==0
+                                && pause.feeling().concern()>.45f && pause.feeling().smile()>.22f
+                                && pause.feeling().press()>.4f && pause.motion().lift()>.3f
+                                && eyes.motion().lift()<0 && eyes.x()>.65f && eyes.y()<-.3f
+                                && frame(helped,47).follow()>eyes.follow() && eyes.response().nod()==0
+                                && nod.motion().fold()>.7f && nod.motion().left()>1 && nod.response().nod()>.8f
+                                && nod.voice()==NpcGaze.Voice.SILENT && frame(helped,79).motion()==NpcNuance.Motion.STILL
+                                && data.equals(before),"Missing delayed relief or separate thanks "+helped);
+                long at=row.getLong("AssistedAt");
+                row.putLong("AssistedAt",at+1);
+                var alone=ResidentPose.read(pupil);
+                t.assertTrue(!alone.sharingRelief() && alone.tense() && frame(alone,55).response().nod()==0
+                                && frame(alone,55).motion().left()==0,
+                        "An unrelated or future tip received credit "+alone);
+                row.putLong("AssistedAt",at);
+                for (int tick=0;tick<80;tick++) {
+                    var g=frame(helped,tick,1,1,1);
+                    var mirror=frame(helped,tick,1,0,1);
+                    t.assertTrue(g.equals(frame(helped,tick+1)) && g.x()==-mirror.x()
+                                    && g.motion().left()==mirror.motion().right(),
+                            "Discontinuous acknowledgement at "+tick);
+                }
+                t.runAfterDelay(3,()->{
+                    NpcLifeMap.learn(pupil,"HAUL",true,26);
+                    var copy=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+                    copy.load(pupil.saveWithoutId(new CompoundTag()));
+                    var continued=ResidentPose.read(copy);
+                    t.assertTrue(continued.sharingRelief() && continued.age()>=3,
+                            "Routine work or loading a save restarted the nod "+continued);
+                    pupil.setHealth(1);
+                    var alarm=ResidentPose.read(pupil);
+                    pupil.setHealth(pupil.getMaxHealth());
+                    t.assertTrue(alarm.scanning() && !alarm.sharingRelief() && !ResidentPose.read(pupil).sharingRelief()
+                                    && change("FEAR",4,4|8,nod).motion().fold()==0,
+                            "Danger failed to interrupt the thank-you");
+                    t.succeed();
+                });
+            });
+        });
+    }
+
     static void lesson(GameTestHelper t) {
         var pupil=worker(t,3);
         var mentor=worker(t,5);

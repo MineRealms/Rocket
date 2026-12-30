@@ -80,6 +80,8 @@ final class Factory210Checks {
             generator.energyContainer.setEnergyStored(0);
             end.setBlocked(Direction.DOWN,true);
             shared(t,owner,at,side,gen,end);
+            commonStop(t,owner,at,side,tx);
+            balances(t,(SimpleTieredMachine)MetaMachine.getMachine(level,at));
             evidence(t,at);
             arrivals(t,at);
             com.mojang.logging.LogUtils.getLogger().info("BAND210_POWER_OK before={} after={}",text,fresh);
@@ -148,6 +150,63 @@ final class Factory210Checks {
                 && b.energyContainer.getEnergyStored()==0 && !valve.isBlocked(Direction.DOWN),"Survey changed conditions");
         com.mojang.logging.LogUtils.getLogger().info("BAND221_CAUSE_OK oneRoot=1 affected=2 hidden=unknown buffered=unknown");
         com.mojang.logging.LogUtils.getLogger().info("BAND211_SHARED_OK consumers=2 source={} valve=clear tank=empty diesel=1",gen);
+    }
+
+    private static void commonStop(GameTestHelper t,UUID owner,BlockPos a,BlockPos b,TransformerMachine tx) {
+        var trace=new CompoundTag();
+        String id="Transformer/"+tx.getPos().asLong();
+        tx.setWorkingEnabled(false);
+        for (int pass=0;pass<3;pass++) {
+            var evidence=new FactoryEvidence();
+            for (var pos:List.of(a,b)) {
+                var machine=(SimpleTieredMachine)MetaMachine.getMachine(t.getLevel(),pos);
+                boolean hidden=pass==1 && pos.equals(b);
+                var grid=new FactoryPower(t.getLevel(),machine,owner,p->!hidden || !p.equals(tx.getPos()));
+                grid.apply(16);
+                evidence.read(grid,16,List.of());
+            }
+            evidence.save(trace,100+pass);
+            var stop=trace.getCompound("CommonStop");
+            if (pass==0) {
+                t.assertTrue(id.equals(stop.getString("Stop")) && stop.getLong("A")!=stop.getLong("B")
+                        && trace.getString("Findings").contains("共因候选") && !trace.contains("Cascade"),
+                        "Shared transformer not identified "+trace);
+            } else {
+                t.assertTrue(stop.isEmpty() && !trace.getString("Findings").contains("共因候选"),
+                        "Unseen or restored transformer blamed "+trace);
+            }
+            if (pass==1) tx.setWorkingEnabled(true);
+        }
+        com.mojang.logging.LogUtils.getLogger().info("BAND232_CAUSE_OK transformer=1 affected=2 hidden=unknown repaired=true");
+    }
+
+    private static void balances(GameTestHelper t,SimpleTieredMachine machine) {
+        var job=new CompoundTag();
+        var lot=new CompoundTag();
+        var receipt=new CompoundTag();
+        var id=UUID.randomUUID();
+        job.putUUID("Id",UUID.randomUUID());
+        lot.putLong("At",machine.getPos().asLong());
+        lot.putString("Recipe","test");
+        lot.putLong("EU",16);
+        var rows=new net.minecraft.nbt.ListTag();
+        var row=new CompoundTag();
+        row.putInt("Qty",1);
+        rows.add(row);
+        lot.put("Rows",rows);
+        receipt.putUUID("Ticket",id);
+        receipt.putBoolean("Done",true);
+        FactoryReconcile.sign(lot,receipt);
+        lot.putInt("Debited",1);
+        FactoryTrace.running(job,lot,id,12,0,false,false,3,"");
+        t.assertTrue(FactoryReconcile.inspect(job,lot,receipt,machine,true,true),"Clean batch rejected");
+        var invalid=lot.copy();
+        invalid.putInt("Debited",2);
+        t.assertTrue(!FactoryReconcile.inspect(job.copy(),invalid,receipt,machine,true,true)
+                && !FactoryReconcile.inspect(job,lot,receipt,machine,true,false)
+                && !FactoryReconcile.inspect(job.copy(),lot,receipt,machine,true,true)
+                && !job.getCompound("StalledLot").contains("Finished"),"Conflicting inputs or residual cleared");
+        com.mojang.logging.LogUtils.getLogger().info("BAND234_BALANCE_OK inputs=1 conflict=true locked=true");
     }
 
     private static void arrivals(GameTestHelper t,BlockPos at) {

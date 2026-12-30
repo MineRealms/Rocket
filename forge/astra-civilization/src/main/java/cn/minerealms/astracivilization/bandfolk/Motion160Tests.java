@@ -15,6 +15,11 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 public final class Motion160Tests {
     private static final int GRIEF=1, WARM=2, TENSE=4, SCAN=8, TALK=256, ANSWER=512;
 
+    @GameTest(template="hand_meadow",batch="motion239_recovery",timeoutTicks=150)
+    public static void thanksFollowVerifiedAdvice(GameTestHelper t) {
+        Motion180Checks.sharedRecovery(t);
+    }
+
     private static NpcGaze listener(int elapsed,int style,int cues,float partial) {
         var p = new ResidentPose("CALM",0,180+elapsed,style,"NOD",elapsed%31,elapsed>=31,
                 TALK|ANSWER|cues,0,36);

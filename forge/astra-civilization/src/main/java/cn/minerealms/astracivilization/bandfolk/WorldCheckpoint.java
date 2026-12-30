@@ -69,7 +69,7 @@ public final class WorldCheckpoint {
         // Drain dirty dimension data one loaded dimension at a time in the last
         // few seconds. Vanilla still checks every dirty flag at the real save.
         // Never touch chunks, entities, disabled worlds or save-off servers here.
-        if (tick%6000>=5812 && tick%6000<5992 && !server.overworld().noSave && event.haveTime()) {
+        if (tick%6000>=5700 && tick%6000<5984 && !server.overworld().noSave && event.haveTime()) {
             var window=WINDOW.get();
             if (window.pause(tick/6000)) return;
             int index=window.take(tick/6000);

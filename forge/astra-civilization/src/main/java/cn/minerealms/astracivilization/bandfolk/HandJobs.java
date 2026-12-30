@@ -47,6 +47,7 @@ public final class HandJobs {
     private long nextWorkTick;
     private long nextSupplyCheck;
     private BlockPos supplyStorage;
+    private boolean followingLesson;
     private final Map<BlockPos, Long> storageRetries = new HashMap<>();
     private Path supplyPath;
     private int supplySlot;
@@ -206,7 +207,8 @@ public final class HandJobs {
         long now = level.getGameTime();
         if (supplyStorage != null) {
             if (HandStorage.inReach(level, hand, supplyStorage)) {
-                if (storeAt(level, hand, band, supplySlot, supplyStorage, false)) return true;
+                if ((!followingLesson || supplyStorage.equals(lesson(level,hand,band,hand.valuables.getItem(supplySlot),null)))
+                        && storeAt(level, hand, band, supplySlot, supplyStorage, false)) return true;
             } else if (canWalk && hand.getNavigation().getPath() == supplyPath) {
                 if (!supplyPath.isDone()) return true;
                 NpcErrand.fail(hand,supplyStorage,NpcErrand.STORE,true);
@@ -228,10 +230,35 @@ public final class HandJobs {
                 var assigned = storageFor(level, hand, band, item, 1);
                 if (assigned != null && storeAt(level, hand, band, i, assigned.pos(), canWalk)) return true;
             }
+            var preferred=lesson(level,hand,band,item,nearby);
+            if (preferred!=null && storeAt(level,hand,band,i,preferred,canWalk)) {
+                followingLesson=supplyStorage!=null;
+                return true;
+            }
             for (var pos : NpcSupplyLesson.storageOrder(hand,nearby,item,owner))
                 if (storeAt(level, hand, band, i, pos, canWalk)) return true;
         }
         return false;
+    }
+
+    private BlockPos lesson(ServerLevel level,HandEntity hand,Band band,ItemStack item,Set<BlockPos> sites) {
+        if (sites==null) {
+            sites=new LinkedHashSet<>();
+            HandStorage.nearby(level,hand,NpcLoot.STORAGE_RADIUS,sites);
+        }
+        return NpcSupplyLesson.nextShelf(hand,sites,item,band==null?null:band.commander,
+                pos->supplies(level,band,pos,item));
+    }
+
+    private Container supplies(ServerLevel level,Band band,BlockPos pos,ItemStack item) {
+        if (HandEntity.isStreetLitter(item) != HandStorage.streetBin(level, pos)) return null;
+        if (band != null) {
+            var key = BandService.canonical(level, pos);
+            var mark = band.marks.get(key);
+            if (mark != null && mark != category(item) && !key.equals(band.strongbox)) return null;
+        }
+        var storage=HandStorage.available(level,band,pos);
+        return storage==null || HandStorage.locked(level,pos)?null:storage;
     }
 
     private boolean storeAt(ServerLevel level, HandEntity hand, Band band, int slot, BlockPos pos, boolean canWalk) {
@@ -240,14 +267,8 @@ public final class HandJobs {
         if (NpcErrand.defer(hand,pos,NpcErrand.STORE)) return false;
         var item = hand.valuables.getItem(slot);
         if ((!inReach && !canWalk) || item.isEmpty() || hand.keepsArrows(item)) return false;
-        if (HandEntity.isStreetLitter(item) != HandStorage.streetBin(level, pos)) return false;
-        if (band != null) {
-            var key = BandService.canonical(level, pos);
-            var mark = band.marks.get(key);
-            if (mark != null && mark != category(item) && !key.equals(band.strongbox)) return false;
-        }
-        var storage = HandStorage.available(level, band, pos);
-        if (storage == null || capacity(storage, item) == 0 || HandStorage.locked(level, pos)) {
+        var storage = supplies(level,band,pos,item);
+        if (storage == null || capacity(storage, item) == 0) {
             if (pos.equals(supplyStorage) && inReach) NpcErrand.fail(hand,pos,NpcErrand.STORE,false);
             return false;
         }
@@ -280,6 +301,7 @@ public final class HandJobs {
         if (supplyPath != null && hand.getNavigation().getPath() == supplyPath) hand.getNavigation().stop();
         supplyPath = null;
         supplyStorage = null;
+        followingLesson = false;
     }
 
     private final Map<BlockPos,Long> intakeRetry = new HashMap<>();

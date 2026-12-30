@@ -79,7 +79,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         try {
             var result = extended || multiFloor ? createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4)
                     : createPath(destinations, 0);
-            if ((result == null || !result.canReach()) && extended && multiFloor) {
+            if ((result == null || !result.canReach()) && multiFloor) {
                 var detour = NpcWayfinder.find(mob,destinations,0,
                         p -> (avoid == null || (!avoid.test(level.getBlockState(p).getBlock())
                              && !avoid.test(level.getBlockState(p.below()).getBlock())))

@@ -31,6 +31,19 @@ final class FactoryPower implements FactoryEvidence.Grid {
     private int probes=96,segments=28,pipes=12;
     private long recent;
     private String blocked="";
+    private final Map<String,String> stops=new LinkedHashMap<>();
+    private final Set<String> cleared=new LinkedHashSet<>();
+
+    @Override public Map<String,String> stops() {return stops;}
+    @Override public Set<String> cleared() {return cleared;}
+    @Override public boolean onlyStop(String id) {
+        return checked && !partial && recent==0 && feeds.isEmpty() && stops.size()==1 && stops.containsKey(id);
+    }
+
+    private void obstruction(String id,String description,boolean failed) {
+        if (failed) stops.putIfAbsent(id,description);
+        else cleared.add(id);
+    }
 
     private record Feed(BlockPos source,long voltage,boolean live,String detail) {}
     // Voltage/current limits apply only to the contiguous cable span. Keep
@@ -72,8 +85,10 @@ final class FactoryPower implements FactoryEvidence.Grid {
             for (var side:Direction.values()) {
                 if (current instanceof CableBlockEntity wire) {
                     if (!wire.isConnected(side)) continue;
-                    if (wire.isBlocked(side)) {blocked=span.label()+"电缆封闭 "+span.at.toShortString();continue;}
                     if (wire.getCoverContainer().hasCover(side)) {partial=true;continue;}
+                    obstruction("Cable/"+span.at.asLong()+"/"+side.getName(),
+                            "电缆封闭 "+span.at.toShortString()+" "+side.getName(),wire.isBlocked(side));
+                    if (wire.isBlocked(side)) continue;
                 } else {
                     if (consumer==null || consumer.getCoverContainer().hasCover(side)) {partial=true;continue;}
                     var input=GTCapabilityHelper.getEnergyContainer(level,span.at,side);
@@ -83,11 +98,11 @@ final class FactoryPower implements FactoryEvidence.Grid {
                 if (visited.contains(at) || !visible(at)) continue;
                 var back=side.getOpposite();
                 if (level.getBlockEntity(at) instanceof CableBlockEntity wire) {
-                    if (!wire.isConnected(back) || wire.isBlocked(back)) {
-                        blocked=span.label()+"电缆接口未通 "+at.toShortString()+"，复查接线与输入面";
-                        continue;
-                    }
                     if (wire.getCoverContainer().hasCover(back)) {partial=true;continue;}
+                    boolean closed=!wire.isConnected(back) || wire.isBlocked(back);
+                    obstruction("Cable/"+at.asLong()+"/"+back.getName(),
+                            "电缆接口未通 "+at.toShortString()+" "+back.getName()+"，复查接线与输入面",closed);
+                    if (closed) continue;
                     visited.add(at);
                     queue.add(new Span(at,Math.min(span.limit,wire.getMaxVoltage()),
                             Math.min(span.amps,wire.getMaxAmperage()),span.loss+Math.max(0,wire.getNodeData().getLossPerBlock()),
@@ -99,22 +114,27 @@ final class FactoryPower implements FactoryEvidence.Grid {
                 if (source.getCoverContainer().hasCover(back)) {partial=true;continue;}
                 String name=span.label()+(source instanceof TransformerMachine?"变压器 ":
                         source instanceof SimpleGeneratorMachine?"发电机 ":"供电端 ")+at.toShortString();
-                if (source instanceof TransformerMachine transformer && !transformer.isWorkingEnabled()) {
-                    blocked=name+" 已停用";
-                    continue;
+                if (source instanceof TransformerMachine transformer) {
+                    obstruction("Transformer/"+at.asLong(),"变压器 "+at.toShortString()+" 已停用",!transformer.isWorkingEnabled());
+                    if (!transformer.isWorkingEnabled()) continue;
                 }
                 var out=GTCapabilityHelper.getEnergyContainer(level,at,back);
                 if (out==null || !out.outputsEnergy(back) || out.getOutputVoltage()<=0 || out.getOutputAmperage()<=0) {
                     if (source instanceof SimpleGeneratorMachine || source instanceof TransformerMachine)
-                        blocked=name+" 输出面未对接，核对朝向与档位";
+                        obstruction("Face/"+at.asLong()+"/"+back.getName(),name+" 输出面未对接，核对朝向与档位",true);
                     continue;
                 }
+                cleared.add("Face/"+at.asLong()+"/"+back.getName());
                 long volts=out.getOutputVoltage();
                 if (volts>span.limit || out.getOutputAmperage()>span.amps) {
-                    blocked=name+" 输出 "+volts+" V / "+out.getOutputAmperage()+" A 超过输入或线路额定值，勿强送电";
+                    obstruction("Rating/"+at.asLong()+"/"+span.at.asLong(),
+                            name+" 输出 "+volts+" V / "+out.getOutputAmperage()+" A 超过输入或线路额定值，勿强送电",true);
                     continue;
                 }
-                if (volts<=span.loss) {blocked=name+" 额定线损已达输出电压";continue;}
+                if (volts<=span.loss) {
+                    obstruction("Loss/"+at.asLong()+"/"+span.at.asLong(),name+" 额定线损已达输出电压",true);
+                    continue;
+                }
                 long end=span.output==0?volts:span.output;
                 if (source instanceof TransformerMachine transformer) {
                     String path=name+"（"+transformer.energyContainer.getInputVoltage()+" → "+volts+" V）";
@@ -186,7 +206,8 @@ final class FactoryPower implements FactoryEvidence.Grid {
                 if (next.isBlocked(back)) {finding="流体管封闭 "+at.toShortString();continue;}
                 for (var fluid:next.getContainedFluids()) {
                     if (fluid==null || fluid.isEmpty()) continue;
-                    return "燃料仓空，上游管 "+at.toShortString()+" 有液体，"+FactoryAdvice.probeFuel(port,fluid);
+                    if (finding.isEmpty()) finding="上游管 "+at.toShortString()+" 有液体，"+FactoryAdvice.probeFuel(port,fluid);
+                    break;
                 }
                 seen.add(at);
                 queue.add(new Pipe(at,inlet));
@@ -199,7 +220,7 @@ final class FactoryPower implements FactoryEvidence.Grid {
     // Reuse the bounded walk. Even one unverified branch, charged
     // transformer or recent packet defeats a single-source attribution.
     @Override public boolean onlyIdleSource(BlockPos source,long required) {
-        if (!checked || partial || recent>0 || feeds.isEmpty()) return false;
+        if (!checked || partial || recent>0 || feeds.isEmpty() || !stops.isEmpty()) return false;
         for (var feed:feeds) {
             if (feed.live || feed.voltage<required || !source.equals(feed.source)) return false;
         }
@@ -218,10 +239,12 @@ final class FactoryPower implements FactoryEvidence.Grid {
             if (score>rank) {other=best;best=feed;rank=score;}
             else if (other==null) other=feed;
         }
+        String obstruction=String.join("；",stops.values().stream().limit(3).toList());
+        if (!obstruction.isEmpty()) blocked=obstruction;
         if (best==null && partial && blocked.isEmpty()) return prefix+"可查邻面未确认电源";
         if (best==null) return prefix+(!blocked.isEmpty()?blocked:visited.size()>1?
                 "已查电缆未见接通的供电端，复查上游":"邻面未见格雷供电端，复查接线与输入面");
         return prefix+best.detail+(best.voltage<required?"，输出 "+best.voltage+" V 低于配方 "+required+" V":"")
-                +(other!=null?"。另一路 "+other.detail:blocked.contains("超过")?"。另一路 "+blocked:"");
+                +(other!=null?"。另一路 "+other.detail:"")+(obstruction.isEmpty()?"":"。另查 "+obstruction);
     }
 }

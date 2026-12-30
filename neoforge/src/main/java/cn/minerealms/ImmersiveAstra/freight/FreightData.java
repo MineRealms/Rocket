@@ -341,9 +341,11 @@ public final class FreightData extends SavedData {
 
     /** Opt-in team network. Only bind cargo to an idle, commissioned freighter.
      * A human route, a changed binding, a queued request and an active flight always take precedence. */
+    // A chunk ticket is not evidence that the block entities are
+    // available yet. Never join a pending chunk future during a restore.
     public static CompoundTag factoryNetwork(ServerLevel level, BlockPos at, UUID actor, ItemStack sample, CompoundTag request) {
         var reply=new CompoundTag();
-        if (sample.isEmpty() || !sample.getComponentsPatch().isEmpty() || !level.hasChunkAt(at)
+        if (sample.isEmpty() || !sample.getComponentsPatch().isEmpty() || level.getChunkSource().getChunkNow(at.getX()>>4,at.getZ()>>4)==null
                 || !(level.getBlockEntity(at) instanceof FreightPortBlockEntity tile)) return reply;
         var port=tile.port();
         if (port==null || !port.publicAccess() || !actor.equals(port.owner)

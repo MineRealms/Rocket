@@ -1,6 +1,7 @@
 package @PACKAGE@;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -111,7 +112,7 @@ public final class NpcSupplyLesson {
             if (!(l.getEntity(id) instanceof PathfinderMob m) || !resident.test(m) || !visible(m,p,at)) continue;
             var data=m.getPersistentData();
             for (var entry:moved.entrySet())
-                carry(m,p,event,at,entry.getKey(),entry.getValue(),bag.getOrDefault(entry.getKey(),0),now);
+                carry(m,p,event,at,entry.getKey(),entry.getValue(),bag.getOrDefault(entry.getKey(),0),now,chest.getContainer());
             if (direction<0) {
                 NpcErrand.revise(m,at,false,NpcErrand.STORE);
                 var note=memory(m,at);
@@ -149,7 +150,8 @@ public final class NpcSupplyLesson {
         return false;
     }
 
-    private static void carry(Mob m,ServerPlayer p,Watch event,BlockPos at,Item item,int delta,int held,long now) {
+    private static void carry(Mob m,ServerPlayer p,Watch event,BlockPos at,Item item,int delta,int held,long now,
+                              Container box) {
         var data=m.getPersistentData();
         var legs=data.getList("AstraObservedLoads",10);
         var id=BuiltInRegistries.ITEM.getKey(item).toString();
@@ -185,6 +187,9 @@ public final class NpcSupplyLesson {
             leg.remove("BeforeDrop");
             leg.remove("Given");
             leg.remove("Isolated");
+            leg.remove("Filled");
+            leg.remove("PrimaryType");
+            leg.remove("StockBefore");
         } else if (delta<0) {
             // A multi-store collection is a single delivery. Keep the first
             // observed time, so visiting another barrel cannot renew it.
@@ -206,10 +211,27 @@ public final class NpcSupplyLesson {
             }
             leg.putInt("Qty",leg.getInt("Qty")-delta);
         } else {
-            if (leg==null || source(leg,at.asLong())
-                    || leg.contains("To") && leg.getLong("To")!=at.asLong()) return;
+            if (leg==null || source(leg,at.asLong())) return;
+            if (leg.contains("To") && leg.getLong("To")!=at.asLong()) {
+                // A change of shelf can mean overflow, a correction, or an
+                // unrelated split. Only a completed, balanced load is evidence.
+                if (held!=0 || delta+leg.getInt("Given")!=leg.getInt("Qty")) return;
+                if (leg.getBoolean("Filled") && !corrected(leg,at.asLong())
+                        && event.before().getOrDefault(item,0)==0) {
+                    leg.putLong("Overflow",at.asLong());
+                    leg.putString("OverflowType",shelfType(box));
+                } else leg.putBoolean("Exception",true);
+                leg.remove("BeforeDrop");
+                observeTransfer(m,leg,BlockPos.of(leg.getLong("To")),item,now);
+                return;
+            }
             int previous=leg.getInt("Given"),given=previous+delta;
-            if (previous==0) leg.putInt("BeforeDrop",prior);
+            if (previous==0) {
+                leg.putInt("BeforeDrop",prior);
+                leg.putInt("StockBefore",event.before().getOrDefault(item,0));
+            } else if (leg.getInt("StockBefore")+previous!=event.before().getOrDefault(item,0)) {
+                leg.remove("StockBefore");
+            }
             leg.putBoolean("Isolated",(previous==0 || leg.getBoolean("Isolated"))
                     && event.before().getOrDefault(item,0)==previous);
             if (given>=leg.getInt("Qty")) {
@@ -221,6 +243,11 @@ public final class NpcSupplyLesson {
             }
             leg.putLong("To",at.asLong());
             leg.putInt("Given",given);
+            // A partial drop into an empty or still writable shelf is not
+            // evidence for the rule "fill the existing stack first".
+            leg.putBoolean("Filled",leg.getInt("StockBefore")>0 && !corrected(leg,at.asLong())
+                    && leg.getInt("BeforeDrop")==leg.getInt("Qty") && room(box,item.getDefaultInstance())==0);
+            leg.putString("PrimaryType",shelfType(box));
         }
         leg.putInt("Total",held);
         while (legs.size()>=6) legs.remove(0);
@@ -256,7 +283,9 @@ public final class NpcSupplyLesson {
             // Only join two balanced transfers through an initially empty
             // staging shelf. An arbitrary visit to a stocked box proves no link.
             long gap=seen.getLong("At")-r.getLong("At");
-            if (gap<0 || gap>600 || !r.getBoolean("Isolated") || !seen.getBoolean("Emptied")
+            if (gap<0 || gap>600 || r.contains("Overflow") || seen.contains("Overflow")
+                    || r.getBoolean("Exception") || seen.getBoolean("Exception")
+                    || !r.getBoolean("Isolated") || !seen.getBoolean("Emptied")
                     || seen.contains("Additional") || r.contains("Additional")
                     || seen.getInt("Qty")!=r.getInt("Qty") || r.getLong("To")!=seen.getLong("From")) continue;
             long origin=r.contains("Origin")?r.getLong("Origin"):r.getLong("From");
@@ -290,6 +319,88 @@ public final class NpcSupplyLesson {
         return false;
     }
 
+    private static String shelfType(Container box) {
+        if (box instanceof BarrelBlockEntity) return "barrel";
+        if (box instanceof ChestBlockEntity) return "chest";
+        return "";
+    }
+
+    private static int room(Container box,ItemStack item) {
+        int free=0;
+        int limit=Math.min(box.getMaxStackSize(),item.getMaxStackSize());
+        for (int slot=0;slot<box.getContainerSize() && free<item.getCount();slot++) {
+            if (!box.canPlaceItem(slot,item)) continue;
+            var stack=box.getItem(slot);
+            if (stack.isEmpty()) free+=limit;
+            else if (stack.is(item.getItem()) && plain(stack)) free+=Math.max(0,limit-stack.getCount());
+        }
+        return free;
+    }
+
+    private static boolean avoided(CompoundTag row,long pos) {
+        return source(row,pos) || corrected(row,pos) || passed(row,pos)
+                || row.contains("Origin") && row.getLong("Origin")==pos;
+    }
+
+    // Match an ordered pair only inside the caller's current set of permitted
+    // stores. A pre-existing stack identifies the first role. The second must
+    // be the unique corresponding shelf, even after moving the whole layout.
+    public static BlockPos nextShelf(Mob mob,Collection<BlockPos> sites,ItemStack item,UUID owner,
+                                     Function<BlockPos,Container> available) {
+        var data=mob.getPersistentData();
+        if (!data.contains(DEST) || !plain(item) || sites.size()<2 || sites.size()>12) return null;
+        String kind=family(item);
+        if (kind.isEmpty()) return null;
+        String key=BuiltInRegistries.ITEM.getKey(item.getItem()).toString();
+        String world=mob.level().dimension().location().toString();
+        var rows=new ArrayList<CompoundTag>();
+        CompoundTag example=null;
+        boolean exact=false,paired=false;
+        var teachers=new HashSet<UUID>();
+        for (var raw:data.getList(DEST,10)) {
+            var row=(CompoundTag)raw;
+            long age=mob.level().getGameTime()-row.getLong("At");
+            if (age<0 || age>24000 || !world.equals(row.getString("World")) || !row.hasUUID("Who")
+                    || owner!=null && !owner.equals(row.getUUID("Who")) || !kind.equals(row.getString("Family"))) continue;
+            if (row.getBoolean("Exception")) return null;
+            rows.add(row);
+            if (key.equals(row.getString("Item"))) {
+                if (!row.contains("Overflow")) return null;
+                exact=true;
+            }
+            if (!row.contains("Overflow")) continue;
+            if (example==null) example=row;
+            else if (example.getLong("To")!=row.getLong("To")
+                    || example.getLong("Overflow")!=row.getLong("Overflow")
+                    || !example.getString("PrimaryType").equals(row.getString("PrimaryType"))
+                    || !example.getString("OverflowType").equals(row.getString("OverflowType"))) return null;
+            // Each teacher has at most one retained record per item.
+            if (!teachers.add(row.getUUID("Who"))) paired=true;
+        }
+        if (example==null || !exact && !paired) return null;
+        var first=BlockPos.of(example.getLong("To"));
+        var second=BlockPos.of(example.getLong("Overflow"));
+        for (var row:rows) if (row.getLong("To")!=first.asLong()) return null;
+        var offset=second.subtract(first);
+        BlockPos choice=null;
+        for (var pos:sites) {
+            if (!paired && !pos.equals(first)) continue;
+            var backup=pos.offset(offset);
+            if (!sites.contains(backup)) continue;
+            if (rows.stream().anyMatch(row->avoided(row,pos.asLong()) || avoided(row,backup.asLong()))) continue;
+            var primary=available.apply(pos);
+            if (primary==null || !shelfType(primary).equals(example.getString("PrimaryType"))
+                    || !primary.hasAnyMatching(stack->stack.is(item.getItem()) && plain(stack))) continue;
+            var overflow=available.apply(backup);
+            if (overflow==null || overflow==primary || !shelfType(overflow).equals(example.getString("OverflowType"))) continue;
+            int space=room(primary,item);
+            if (space<item.getCount() && room(overflow,item)<item.getCount()-space) continue;
+            if (choice!=null) return null;
+            choice=space>0?pos:backup;
+        }
+        return choice;
+    }
+
     public static double destination(Mob m,BlockPos at,ItemStack item,UUID owner) {
         var data=m.getPersistentData();
         if (!data.contains(DEST) || !plain(item)) return 0;
@@ -310,11 +421,15 @@ public final class NpcSupplyLesson {
             if (age<0 || age>24000 || !world.equals(r.getString("World")) || !r.hasUUID("Who")) continue;
             var who=r.getUUID("Who");
             if (owner!=null && !who.equals(owner)) continue;
+            if (r.contains("Overflow") || r.getBoolean("Exception")) {
+                if (key.equals(r.getString("Item"))) return 0;
+                if (!kind.isEmpty() && kind.equals(r.getString("Family"))) conflict=true;
+                continue;
+            }
             if (key.equals(r.getString("Item"))) {
                 if (exact!=null && exact.getLong("To")!=r.getLong("To")) return 0;
                 exact=r;
-                origin|=source(r,at.asLong()) || corrected(r,at.asLong()) || passed(r,at.asLong())
-                        || r.contains("Origin") && at.asLong()==r.getLong("Origin");
+                origin|=avoided(r,at.asLong());
             } else if (!kind.isEmpty() && kind.equals(r.getString("Family"))) {
                 if (terminal==null) terminal=r.getLong("To");
                 else if (terminal!=r.getLong("To")) conflict=true;
@@ -401,6 +516,7 @@ public final class NpcSupplyLesson {
     }
 
     public static void blocked(Mob actor,BlockPos at) {
+        if (NpcWayfinder.pending(actor,at)) return;
         var note=memory(actor,at);
         if (note!=null) note.putLong("RouteRetry",actor.level().getGameTime()+160);
     }

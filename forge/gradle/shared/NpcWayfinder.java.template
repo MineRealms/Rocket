@@ -65,6 +65,59 @@ public final class NpcWayfinder {
     private static final WeakHashMap<ServerLevel,Limit> LIMITS=new WeakHashMap<>();
     private NpcWayfinder() {}
 
+    // Evidence belongs to this query, not to the building. Never persist a
+    // server scheduling delay as a failed trip or an unreliable witness.
+    public enum Result {
+        REACHED, AT_SITE, WAIT, UNLOADED, RANGE, UNSAFE_START, EXHAUSTED, NO_ROUTE
+    }
+    private record Attempt(long tick,Result result,BlockPos purpose) {}
+    private static final WeakHashMap<Mob,Attempt> attempts=new WeakHashMap<>();
+
+    static void begin(Mob mob,BlockPos purpose) {
+        attempts.put(mob,new Attempt(mob.level().getGameTime(),Result.NO_ROUTE,purpose.immutable()));
+    }
+
+    static void note(Mob mob,Result outcome) {
+        var old=attempts.get(mob);
+        long now=mob.level().getGameTime();
+        var at=old!=null && old.tick==now ? old.purpose : null;
+        attempts.put(mob,new Attempt(now,outcome,at));
+    }
+
+    @Nullable public static Result last(Mob mob) {
+        var a=attempts.get(mob);
+        return a!=null && a.tick==mob.level().getGameTime()?a.result:null;
+    }
+
+    public static boolean pending(Mob mob,BlockPos at) {
+        var a=attempts.get(mob);
+        if (a==null || a.tick!=mob.level().getGameTime() || !at.equals(a.purpose)) return false;
+        return a.result!=Result.REACHED && a.result!=Result.NO_ROUTE;
+    }
+
+    // Penalize exposed bridges, especially on a turn by a stair. A rail or
+    // a solid side wall protects that side. Never inspect a remote chunk.
+    private static double edgeRisk(ServerLevel level,Site site,Direction along) {
+        double risk=0;
+        var side=along.getClockWise();
+        for (int i=0;i<2;i++,side=side.getOpposite()) {
+            var p=site.p.relative(side);
+            if (!level.hasChunkAt(p)) { risk+=.5; continue; }
+            var wall=level.getBlockState(p);
+            if (danger(wall)) { risk+=2; continue; }
+            if (!wall.getCollisionShape(level,p).isEmpty()) continue;
+            var under=p.below();
+            var floor=level.getBlockState(under);
+            if (danger(floor)) risk+=2;
+            else if (floor.getCollisionShape(level,under).isEmpty()) {
+                var lower=under.below();
+                var support=level.getBlockState(lower);
+                if (danger(support) || support.getCollisionShape(level,lower).isEmpty()) risk+=1;
+            }
+        }
+        return risk;
+    }
+
     private static BlockPos feet(Mob mob) {
         var at=mob.blockPosition();
         if (mob.getY()-at.getY()>.05 && mob.level().hasChunkAt(at)) {
@@ -215,6 +268,11 @@ public final class NpcWayfinder {
     }
 
     public static @Nullable Path detour(Mob mob, BlockPos goal, int tolerance) {
+        begin(mob,goal);
+        if (!mob.level().hasChunkAt(goal)) {
+            note(mob,Result.UNLOADED);
+            return null;
+        }
         // At a solid worksite the actual destination is a reachable side, not
         // the solid block itself. Score alternate landings in the same search.
         if (tolerance==1 && mob.level().hasChunkAt(goal)
@@ -233,16 +291,25 @@ public final class NpcWayfinder {
 
     static @Nullable Path find(Mob mob,Set<BlockPos> goals,int tolerance,Predicate<BlockPos> allowed,
                                 BiPredicate<BlockPos,BlockPos> edge) {
+        note(mob,Result.WAIT);
         if (!(mob.level() instanceof ServerLevel level) || !mob.onGround() || mob.isPassenger() || mob.isSleeping()
                 || goals.isEmpty() || goals.size()>32 || tolerance<0 || tolerance>1 || mob.getTarget()!=null) return null;
         var start=feet(mob);
         var options=goals.stream().filter(p->p.closerThan(start,33) && level.hasChunkAt(p))
                 .sorted(Comparator.comparingLong(p->p.asLong())).toList();
-        if (options.isEmpty() || options.stream().anyMatch(g->g.distManhattan(start)<=tolerance)) return null;
+        if (options.isEmpty()) {
+            note(mob,goals.stream().anyMatch(p->p.closerThan(start,33))?Result.UNLOADED:Result.RANGE);
+            return null;
+        }
+        if (options.stream().anyMatch(g->g.distManhattan(start)<=tolerance)) {
+            note(mob,Result.AT_SITE);
+            return null;
+        }
         var crossings=LIMITS.computeIfAbsent(level,l->new Limit());
         if (!crossings.take(mob,level.getGameTime()) || !NpcLifeMap.searchSlot(level)) return null;
         var origin=check(mob,level,start,allowed);
-        if (origin==null) return null;
+        if (origin==null) { note(mob,Result.UNSAFE_START); return null; }
+        boolean incomplete=options.size()!=goals.size(), frontier=false;
         var map=mob.getPersistentData().getCompound(KEY);
         var known=new HashSet<Long>();
         if (level.dimension().location().toString().equals(map.getString("World")))
@@ -267,10 +334,16 @@ public final class NpcWayfinder {
         queue.add(new Step(origin,null,0,0,0));
         double caution=NpcLifeMap.caution(mob);
         int budget=NpcLifeMap.busy(level)?MAX_EXPANDED/2:MAX_EXPANDED;
-        while (!queue.isEmpty() && budget-->0) {
+        int verticalGap=Integer.MAX_VALUE;
+        for (var goal:options) verticalGap=Math.min(verticalGap,Math.abs(goal.getY()-start.getY()));
+        // A popped stale entry is not another expansion. Bound both operations
+        // independently, including a graph with many competing ramps.
+        int polls=budget*2;
+        while (!queue.isEmpty() && budget>0 && polls-->0) {
             var step=queue.remove();
             var p=step.site.p;
             if (step.cost>best.getOrDefault(p,Double.POSITIVE_INFINITY)) continue;
+            --budget;
             BlockPos target=null;
             for (var g:options) if (p.distManhattan(g)<=tolerance) { target=g; break; }
             if (target!=null) {
@@ -280,13 +353,17 @@ public final class NpcWayfinder {
                     nodes.add(new Node(v.getX(),v.getY(),v.getZ()));
                 }
                 Collections.reverse(nodes);
+                note(mob,Result.REACHED);
                 return new Path(nodes,target,true);
             }
-            if (step.depth>=MAX_STEPS) continue;
+            if (step.depth>=MAX_STEPS) { frontier=true; continue; }
             for (var dir:SIDES) for (int dy:HEIGHT) {
                 var q=p.relative(dir).above(dy);
                 if (step.cost+.9>=best.getOrDefault(q,Double.POSITIVE_INFINITY) || start.distSqr(q)>1089) continue;
-                if (!tested.containsKey(q)) tested.put(q,check(mob,level,q,allowed));
+                if (!tested.containsKey(q)) {
+                    if (!level.hasChunkAt(q)) { incomplete=true; tested.put(q,null); }
+                    else tested.put(q,check(mob,level,q,allowed));
+                }
                 var next=tested.get(q);
                 if (next==null || !edge.test(p,q) || !crossing(level,mob,step.site,next)) continue;
                 boolean joined=linked.contains(q.asLong());
@@ -298,6 +375,8 @@ public final class NpcWayfinder {
                 double traffic=crossings.penalty(mob,q,level.getGameTime());
                 double cost=step.cost+(marked?.92:familiar?1.0:1.05+caution*.12)
                         +exposure*(.35+(marked?0:caution*.18))+traffic;
+                if (cost>=best.getOrDefault(q,Double.POSITIVE_INFINITY)) break;
+                cost+=edgeRisk(level,next,dir)*(.55+caution*.55);
                 if (cost>=best.getOrDefault(q,Double.POSITIVE_INFINITY)) break;
                 double guidance=estimate(q,options,tolerance);
                 // Prefer a witnessed stair over a blind same-X/Z approach.
@@ -314,11 +393,22 @@ public final class NpcWayfinder {
                     }
                     guidance=Math.max(0,guidance-bestTrail);
                 }
+                // At a stacked destination, distance to its X/Z projection
+                // alone makes us sweep the entire lower floor. Prefer progress
+                // on a verified flight, even when it initially leads away.
+                // This changes queue priority only, never footing, cost or the
+                // per-tick node budget. A dead-end landing remains escapable.
+                if (verticalGap>=2) {
+                    int gap=Integer.MAX_VALUE;
+                    for (var goal:options) gap=Math.min(gap,Math.abs(goal.getY()-q.getY()));
+                    guidance+=4.5*Math.min(verticalGap,gap);
+                }
                 best.put(q,cost);
                 queue.add(new Step(next,step,step.depth+1,cost,cost+guidance));
                 break;
             }
         }
+        note(mob,!queue.isEmpty() || frontier?Result.EXHAUSTED:incomplete?Result.UNLOADED:Result.NO_ROUTE);
         return null;
     }
 }

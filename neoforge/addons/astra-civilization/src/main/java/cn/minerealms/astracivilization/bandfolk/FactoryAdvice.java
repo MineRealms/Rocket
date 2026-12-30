@@ -114,7 +114,7 @@ final class FactoryAdvice {
             if (!w.team.workOrder.contains(key)) continue;
             var pos=CrewOrders.site(w.l,w.team,key);
             var m=pos==null || !pos.closerToCenterThan(w.actor.position(),48)?null:FactoryGT.machine(w.l,pos,w.team.commander);
-            if (m==null) {missing=key+" 不在可查范围";continue;}
+            if (m==null || !CrewSpace.mayUse(w.l,pos,w.team.commander)) {missing=key+" 不在可查范围";continue;}
             var issues=new LinkedHashMap<String,String>();
             var side=CrewOrders.face(w.team,key);
             if (!m.getRecipeLogic().isWorkingEnabled()) issues.put("Switch","工作开关已关闭");
@@ -125,7 +125,8 @@ final class FactoryAdvice {
             if (!m.exportItems.isEmpty() || m.isAutoOutputItems()) issues.put("Output","清空产物并关闭自动输出");
             var circuit=m.getCircuitInventory();
             var setting=circuit==null || circuit.getSlots()==0?ItemStack.EMPTY:circuit.getStackInSlot(0);
-            var supply=new FactoryPower(w.l,m,w.team.commander,at->at.closerToCenterThan(w.actor.position(),48));
+            var supply=new FactoryPower(w.l,m,w.team.commander,at->at.closerToCenterThan(w.actor.position(),48)
+                    && CrewSpace.mayUse(w.l,at,w.team.commander));
             stations.add(new FactoryGuide.Station<>(m.getRecipeType(),key+" "+pos.toShortString(),m.getOverclockVoltage(),
                     m.energyContainer.getEnergyStored(),0,setting,issues,supply,item->inlet!=null
                             && net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(inlet,item,true).isEmpty()));

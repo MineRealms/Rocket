@@ -76,7 +76,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         public static final Feeling STILL=new Feeling(0,0,0,0,0);
 
         private static Feeling at(ResidentPose p,int seed,float partial,float phase,float clock,
-                                  NpcNuance.Attempt attempt,NpcNuance.SecondLook look) {
+                                  NpcNuance.Attempt attempt,NpcNuance.SecondLook look,NpcNuance.Recovery recovery) {
             float worry=0, smile=0, press=0, swallow=0, glance=0;
             boolean quiet=p.style()==0, bold=p.style()==2;
             float delay=(quiet?2.5f:bold?0:1)+((seed>>>13)&7)*.21f;
@@ -180,6 +180,14 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 worry=Math.max(worry,.79f*look.hold());
                 press=Math.max(press,.91f*look.hold());
                 smile=Math.max(smile*(1-.74f*look.hold()),look.release());
+            }
+            if (recovery!=NpcNuance.Recovery.STILL) {
+                float hold=recovery.catchBreath(), settle=recovery.settle();
+                worry=Math.max(worry,.82f*hold+.29f*settle);
+                press=Math.max(press,.72f*hold);
+                swallow=Math.max(swallow,hold*ease(phase,28,33));
+                // Keep one corner lifted while the opposite side tightens.
+                smile=Math.max(smile*(1-.59f*hold),.43f*settle+(quiet?.47f:.71f)*recovery.hand());
             }
             if (worry==0 && smile==0 && press==0 && swallow==0 && glance==0) return STILL;
             return new Feeling(worry,smile,press,swallow,glance);
@@ -285,11 +293,12 @@ public record NpcGaze(float x, float y, float follow, float convergence,
     public record Response(float press,float cheek,float inhale,float nod) {
         public static final Response STILL = new Response(0,0,0,0);
 
-        private static Response at(ResidentPose p,int seed,float partial,float clock,NpcNuance.Attempt attempt) {
+        private static Response at(ResidentPose p,int seed,float partial,float clock,NpcNuance.Attempt attempt,
+                                   NpcNuance.Recovery recovery) {
             if (p.scanning() || p.proposing()) return STILL;
             float press=0, cheek=0, inhale=0, nod=0;
             boolean mixed = p.grieving() || p.tense();
-            if (mixed && p.grateful() && !p.regrouping()) {
+            if (mixed && p.grateful() && !p.regrouping() && !p.sharingRelief()) {
                 // The lips try to smile before the crease lets go. A lasting
                 // mixture recurs quietly on the resident's own breathing clock.
                 float t = (clock + (seed>>>5)%83) % (119+((seed>>>16)&31));
@@ -335,6 +344,11 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                         nod=attempt.nod();
                     } else press=Math.max(press,.43f*attempt.check());
                 } else if (!p.doubtful()) cheek=Math.max(cheek,.76f*attempt.check());
+            }
+            if (recovery!=NpcNuance.Recovery.STILL) {
+                inhale=Math.max(inhale,.49f*recovery.catchBreath());
+                nod=recovery.nod();
+                cheek=Math.max(cheek,.58f*recovery.hand());
             }
             if (press==0 && cheek==0 && inhale==0 && nod==0) return STILL;
             return new Response(press,Math.min(1,cheek),inhale,nod);
@@ -474,9 +488,10 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         var voice = Voice.at(p,seed,beat);
         var attempt = NpcNuance.Attempt.at(p,phase);
         var glanceBack=NpcNuance.SecondLook.at(p,seed,phase);
-        var feeling = Feeling.at(p,seed,partial,phase,clock,attempt,glanceBack);
+        var recovery=NpcNuance.Recovery.at(p,seed,phase);
+        var feeling = Feeling.at(p,seed,partial,phase,clock,attempt,glanceBack,recovery);
         var reaction = Reaction.at(p,seed,partial,phase,attempt);
-        var response = Response.at(p,seed,partial,clock,attempt);
+        var response = Response.at(p,seed,partial,clock,attempt,recovery);
         var regulation = Regulation.at(p,seed,partial,clock);
         float x=0, y=0, follow=0, depth=0, brow=0, arch=0, lift=0, curl=0, jaw=0;
         float first=0, second=0;
@@ -877,7 +892,19 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             curl+=side*(.19f*head-.28f*show);
             lift+=.24f*relax-.16f*hold;
         }
-        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt,reaction,feeling,glanceBack);
+        if (recovery!=NpcNuance.Recovery.STILL) {
+            float eyes=recovery.eyes(), head=recovery.head(), catchBreath=recovery.catchBreath();
+            x=Mth.lerp(eyes,x,side*.69f);
+            y=Mth.lerp(eyes,y,-.65f)+.26f*catchBreath;
+            follow=Mth.lerp(head,follow,side*.52f);
+            depth=Math.max(depth,.37f*eyes);
+            arch+=side*(.29f*eyes-.25f*catchBreath);
+            curl+=side*(.28f*recovery.hand()-.34f*catchBreath);
+            first=Math.max(first,.58f*catchBreath);
+            second=Math.max(second,.28f*catchBreath);
+            tension=Math.max(tension*(1-.82f*recovery.settle()),.86f*catchBreath);
+        }
+        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt,reaction,feeling,glanceBack,recovery);
         if (motion.exhale()>0 && !alarm && !talking) {
             first = Math.max(first,.86f*motion.exhale());
             second = Math.max(second,.73f*motion.exhale());

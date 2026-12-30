@@ -252,7 +252,7 @@ public final class NpcActing {
             // Ambient inspection only. A real decision, discovery or doubt has
             // its own clock, including the hand moving away from the chin.
             if (focus > 0 && !pose.proposing() && !insight && !pose.workingThrough() && !pose.doubtful() && !pose.mood().equals("THINKING")
-                    && !pose.inConversation() && handsFree && !attention.motion().usesArms()) {
+                    && !pose.inConversation() && !pose.questioning() && handsFree && !attention.motion().usesArms()) {
                 float study = pulse(cycle % 72, 1, 6, 25, 31);
                 gazeX += side * focus * (.75f - 1.5f * study);
                 gazeY -= focus * (.55f + .35f * study);
@@ -325,7 +325,7 @@ public final class NpcActing {
                 gazeY += ease(age, 16, 30);
                 posture *= ease(age, 13, 29);
             }
-            case "TIRED", "DELAY" -> gazeY += .9f * expression;
+            case "TIRED", "DELAY" -> gazeY += (pose.questioning()?.27f:.9f) * expression;
             case "RESCUE", "COMFORT", "AMENDS", "KEPT", "RELIEVED" -> {
                 if (detail<2) blink = pulse(age,5,10,18,27);
             }

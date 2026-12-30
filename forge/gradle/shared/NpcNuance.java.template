@@ -79,6 +79,15 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                     || !p.gesture().equals("NONE")) return STILL;
             float delay=((seed>>>19)&15)*.21f+(p.style()==0?2.5f:p.style()==1?1:0);
             float t=phase-delay;
+            if (p.questioning()) {
+                // Trace the suggestion, then compare it with what actually
+                // happened. Reserved workers hold the first fixation longer.
+                if (t<=1 || t>=43) return STILL;
+                float next=t-(p.style()==0?4:p.style()==2?0:2);
+                return new SecondLook(.78f*pulse(t,1,3,8,13)-.86f*pulse(next,13,15,20,26),
+                        .49f*pulse(t,4,9,11,17)-.61f*pulse(next,16,21,23,32),
+                        pulse(t,7,11,17,27),0,0);
+            }
             if (p.reconsidering()) {
                 // The new result gets its own first inspection. Only then
                 // does an old disappointment make them check the other edge.
@@ -179,9 +188,38 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         }
     }
 
+    /** The first breath is for checking the work. After a long ordeal the
+     * smile catches briefly. If a suggestion really worked, a glance up
+     * precedes the hand to the chest and a separate nod of thanks. */
+    record Recovery(float catchBreath,float settle,float eyes,float head,float hand,float nod) {
+        static final Recovery STILL=new Recovery(0,0,0,0,0,0);
+
+        static Recovery at(ResidentPose p,int seed,float phase) {
+            if (phase<=23 || phase>=79 || p.doubtful() || !p.workingThrough()
+                    || !(p.tense() || p.sharingRelief())) return STILL;
+            float t=phase-((seed>>>20)&7)*.25f-(p.style()==0?3:p.style()==2?0:1);
+            float strain=p.cautious()?1:p.decisive()?.58f:.8f;
+            float hold=p.tense()?strain*pulse(t,23,28,31,41):0;
+            float drop=p.tense()?strain*pulse(t,32,39,42,53):0;
+            float eyes=0, head=0, hand=0, nod=0;
+            if (p.sharingRelief()) {
+                // A wary worker waits out the catch. Keep the broad display of
+                // favourite work on the other arm, without turning away from it.
+                t-=(p.tense()?10:0)+(p.cautious()?4:p.decisive()?0:2);
+                eyes=pulse(t,26,28,33,40);
+                head=pulse(t,29,34,37,46);
+                hand=pulse(t,32,39,46,58);
+                nod=pulse(t,36,41,42,50);
+            }
+            if (hold==0 && drop==0 && eyes==0 && head==0 && hand==0 && nod==0) return STILL;
+            return new Recovery(hold,drop,eyes,head,hand,nod);
+        }
+    }
+
     static Motion motion(ResidentPose p, int seed, float partial, float clock,
                          NpcGaze.Voice voice, NpcGaze.Response response, NpcGaze.Regulation regulation,
-                         Attempt attempt,NpcGaze.Reaction reaction,NpcGaze.Feeling feeling,SecondLook look) {
+                         Attempt attempt,NpcGaze.Reaction reaction,NpcGaze.Feeling feeling,SecondLook look,
+                         Recovery recovery) {
         float dt = p.transitionAge()+partial;
         var last = p.previousGaze();
         if (last!=null && dt==0) return last.motion();
@@ -427,6 +465,17 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 open = .19f*easeBack;
             }
             case "LOSS","DELAY" -> {
+                if (p.questioning()) {
+                    float reach=pulse(t,3,7,9,16);
+                    float draw=pulse(t,10,16,22,37);
+                    pitch=.11f*reach-.078f*draw;
+                    lean=.1f*reach-.09f*draw;
+                    lift=.34f*draw;
+                    near=1.06f*reach+.66f*draw;
+                    fold=.66f*draw;
+                    open=-.21f*draw;
+                    break;
+                }
                 float catchBreath = pulse(t,9,15,18,27);
                 float bow = pulse(t,20,32,44,68);
                 float mourn = p.mood().equals("LOSS") ? 1 : .48f;
@@ -535,6 +584,19 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             near=Math.max(near,.67f*hold);
             far=Math.max(far,.82f*show);
             fold=Math.max(fold,.54f*hold+.16f*show);
+        }
+        if (recovery!=Recovery.STILL) {
+            float catchBreath=recovery.catchBreath, settle=recovery.settle;
+            float follow=recovery.head, hand=recovery.hand;
+            exhale=Math.max(exhale,.71f*settle);
+            lift+=.34f*catchBreath-.43f*settle;
+            pitch+=.12f*settle-.14f*follow;
+            lean+=.057f*settle+.069f*hand;
+            turn+=side*.13f*follow;
+            roll+=side*(.08f*catchBreath-.09f*follow);
+            near=Math.max(near,1.19f*hand);
+            fold=Math.max(fold,.76f*hand);
+            open+=.17f*hand-.14f*catchBreath;
         }
         if (last!=null && !p.scanning() && !paired && (p.prior()&(ResidentPose.SCAN<<15))!=0) {
             // Only someone who saw the alarm sees the breath held and released.

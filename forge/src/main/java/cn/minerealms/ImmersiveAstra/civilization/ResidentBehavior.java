@@ -963,6 +963,7 @@ public final class ResidentBehavior {
                     if (approach == null || !approach.canReach() || approach.isDone()) {
                         progress.failed(level, mob, at);
                         if (!progress.congested(at)) NpcSupplyLesson.blocked(mob,at);
+                        if (cn.minerealms.ImmersiveAstra.storage.NpcWayfinder.pending(mob,at)) continue;
                         learning.blocked(at);
                         aid.missed(at, true);
                         continue;
@@ -983,18 +984,32 @@ public final class ResidentBehavior {
 
         private String purpose=NpcErrand.FETCH;
 
+        private ItemStack carried() {
+            for (int i=0;i<inventory().getContainerSize();i++) {
+                var stack=inventory().getItem(i);
+                if (!stack.isEmpty() && valuable(stack)) return stack;
+            }
+            return ItemStack.EMPTY;
+        }
+
+        private BlockPos learnedShelf;
+
+        private BlockPos lesson(ServerLevel level,List<BlockPos> sites,ItemStack carried) {
+            if (!purpose.equals(NpcErrand.STORE) || carried.isEmpty()
+                    || inventory().hasAnyMatching(stack->valuable(stack) && stack!=carried)) return null;
+            return NpcSupplyLesson.nextShelf(mob,sites.stream().limit(12).toList(),carried,null,pos->storage(level,pos,true));
+        }
+
         private double intention(BlockPos at, ItemStack carried) {
-            return NpcErrand.cost(mob,at,purpose)+(purpose.equals(NpcErrand.STORE)
-                    ? NpcSupplyLesson.destination(mob,at,carried,null):0);
+            double preference=at.equals(learnedShelf)?-50:purpose.equals(NpcErrand.STORE)
+                    ? NpcSupplyLesson.destination(mob,at,carried,null):0;
+            return NpcErrand.cost(mob,at,purpose)+preference;
         }
 
         private boolean findBox(ServerLevel level, List<BlockPos> stores, Predicate<Container> useful) {
-            var carried=ItemStack.EMPTY;
-            for (int i=0;i<inventory().getContainerSize();i++) {
-                var item=inventory().getItem(i);
-                if (!item.isEmpty() && valuable(item)) { carried=item; break; }
-            }
+            var carried=carried();
             purpose=patient!=null || needsCare()?NpcErrand.CARE:carried.isEmpty()?NpcErrand.FETCH:NpcErrand.STORE;
+            learnedShelf=lesson(level,stores,carried);
             int routes = 0;
             record Stop(BlockPos pos,double cost) {}
             var ranked=new ArrayList<Stop>();
@@ -1024,6 +1039,7 @@ public final class ResidentBehavior {
                 }
                 progress.failed(level,mob,pos);
                 if (!progress.congested(pos)) NpcSupplyLesson.blocked(mob,pos);
+                if (cn.minerealms.ImmersiveAstra.storage.NpcWayfinder.pending(mob,pos)) continue;
                 learning.blocked(pos);
             }
             return false;
@@ -1090,6 +1106,10 @@ public final class ResidentBehavior {
                 var container = storage(level, box, true);
                 if (container == null) { replaceSource(level); return; }
                 if (!NpcStoragePath.turn(level,mob,box,patient!=null || mob.getHealth()<=.4f*mob.getMaxHealth())) return;
+                if (box.equals(learnedShelf) && !box.equals(lesson(level,boxes(level),carried()))) {
+                    done=true;
+                    return;
+                }
                 int supply=NpcSupplyLesson.amount(mob,box,container);
                 boolean used;
                 if (patient == null) {
@@ -1168,6 +1188,7 @@ public final class ResidentBehavior {
 
         @Override public void stop() {
             busy = false;
+            learnedShelf = null;
             if (box != null && mob.tickCount >= deadline && calm() && mob.level().hasChunkAt(box))
                 learning.arrive(false);
             else learning.interrupt();

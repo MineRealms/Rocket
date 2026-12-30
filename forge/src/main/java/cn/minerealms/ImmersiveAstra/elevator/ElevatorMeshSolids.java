@@ -43,7 +43,11 @@ public final class ElevatorMeshSolids {
     private record Snapshot(List<Placement> placements, List<Branch> terminals, Map<Placement, Branch> stationGeometry,
                             List<CableRun> cables) {}
 
-    private static final Map<String, MeshModel> LIBRARY = load();
+    // The first resident collision query can precede all elevator
+    // placements. No level needs the collision library until it has a lift.
+    private static final class Geometry {
+        static final Map<String, MeshModel> LIBRARY = load();
+    }
     private static final Map<Level, Snapshot> LEVELS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final List<String> DRIVES = List.of("i", "ii", "iii", "iv");
     private static final List<String> MODULES = List.of("assembly", "extraction", "mining");
@@ -83,7 +87,7 @@ public final class ElevatorMeshSolids {
         var stationGeometry = new HashMap<Placement, Branch>();
         for (var placement : placements) {
             String key = (placement.heavy ? "heavy" : "standard") + (placement.ground ? "_ground" : "_orbit");
-            var model = LIBRARY.get(key);
+            var model = Geometry.LIBRARY.get(key);
             if (model == null) continue;
             int turns = placement.heavy ? 0 : Math.floorMod(2 - placement.facing, 4);
             String family = placement.heavy ? "heavy" : "standard";
@@ -102,7 +106,7 @@ public final class ElevatorMeshSolids {
                 terminals.add(station);
             }
             if (placement.ground) {
-                var cable = LIBRARY.get(family + "_cable");
+                var cable = Geometry.LIBRARY.get(family + "_cable");
                 if (cable != null) {
                     var segment = new ArrayList<Solid>();
                     double height = placement.heavy ? 30 : 9;
@@ -117,7 +121,7 @@ public final class ElevatorMeshSolids {
             for (int lane = 0; lane < 8; lane++) {
                 if ((placement.dockedLanes & (1 << lane)) == 0) continue;
                 String podKey = (placement.heavy ? "heavy" : "standard") + (lane % 2 == 0 ? "_pod_passenger" : "_pod_cargo");
-                var pod = LIBRARY.get(podKey);
+                var pod = Geometry.LIBRARY.get(podKey);
                 if (pod == null) continue;
                 var track = ElevatorTrips.laneOffset(placement.heavy, lane);
                 double deck = placement.ground ? (placement.heavy ? 30 : 9) : (placement.heavy ? -14 : -10);
@@ -133,7 +137,7 @@ public final class ElevatorMeshSolids {
                 int kind = (placement.fittings >>> (i * bits)) & ((1 << bits) - 1);
                 var variants = placement.ground ? DRIVES : MODULES;
                 if (kind < 1 || kind > variants.size()) continue;
-                var part = LIBRARY.get(family + (placement.ground ? "_drive_" : "_module_") + variants.get(kind - 1));
+                var part = Geometry.LIBRARY.get(family + (placement.ground ? "_drive_" : "_module_") + variants.get(kind - 1));
                 if (part == null) continue;
                 var offset = placement.ground ? ElevatorTrips.driveOffset(i) : ElevatorTrips.moduleOffset(placement.heavy, i);
                 int rotation = placement.ground ? ElevatorTrips.driveQuarterTurn(i) : ElevatorTrips.moduleQuarterTurn(placement.heavy, i);

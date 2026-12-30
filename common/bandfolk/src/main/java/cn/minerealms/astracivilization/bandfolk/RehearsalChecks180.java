@@ -87,6 +87,121 @@ final class RehearsalChecks180 {
                 }).thenSucceed();
     }
 
+    private static void demonstrate(ServerPlayer p,Container source,Container first,Container overflow,
+                                    Container wrong,ItemStack sample,int fill) {
+        var bag=p.getInventory();
+        source.setItem(0,sample.copy());
+        first.clearContent();
+        overflow.clearContent();
+        first.setItem(0,sample.copyWithCount(64-fill));
+        for (int i=1;i<first.getContainerSize();i++) first.setItem(i,new ItemStack(Items.STONE,64));
+        open(p,ChestMenu.threeRows(70,bag,source));
+        bag.setItem(0,source.removeItem(0,sample.getCount()));
+        close(p);
+        if (wrong!=null) {
+            open(p,ChestMenu.threeRows(73,bag,wrong));
+            wrong.setItem(0,bag.removeItem(0,1));
+            close(p);
+            open(p,ChestMenu.threeRows(74,bag,wrong));
+            bag.getItem(0).grow(wrong.removeItem(0,1).getCount());
+            close(p);
+        }
+        open(p,ChestMenu.threeRows(71,bag,first));
+        first.getItem(0).grow(bag.removeItem(0,fill).getCount());
+        close(p);
+        open(p,ChestMenu.threeRows(72,bag,overflow));
+        overflow.setItem(0,bag.removeItem(0,sample.getCount()-fill));
+        close(p);
+    }
+
+    static void overflow(GameTestHelper t,ServerPlayer p) {
+        var l=t.getLevel();
+        var center=t.absolutePos(new BlockPos(2,0,2)).atY(185);
+        var start=center.offset(7-Math.floorMod(center.getX(),16),0,5-Math.floorMod(center.getZ(),16));
+        var chunk=new ChunkPos(start);
+        boolean forced=l.setChunkForced(chunk.x,chunk.z,true);
+        t.startSequence().thenWaitUntil(()->t.assertTrue(l.isPositionEntityTicking(start)
+                && l.areEntitiesLoaded(chunk.toLong()),"Shelf section not ticking"))
+                .thenExecute(()->checkOverflow(t,p,start))
+                .thenIdle(22)
+                .thenExecute(()->{ if (forced) l.setChunkForced(chunk.x,chunk.z,false); })
+                .thenSucceed();
+    }
+
+    private static void checkOverflow(GameTestHelper t,ServerPlayer p,BlockPos start) {
+        var l=t.getLevel();
+        for (var pos:BlockPos.betweenClosed(start.offset(-1,-1,-1),start.offset(2,-1,6))) {
+            l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            for (int i=1;i<=3;i++) l.setBlockAndUpdate(pos.above(i),Blocks.AIR.defaultBlockState());
+        }
+        var first=start.south(5);
+        var backup=first.east();
+        for (var pos:List.of(start.west(),start,start.east(),start.east(2)))
+            l.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
+        var source=(Container)l.getBlockEntity(start.west());
+        var primary=(Container)l.getBlockEntity(start);
+        var secondary=(Container)l.getBlockEntity(start.east());
+        var hand=(HandEntity)EntityType.VILLAGER.create(l);
+        p.moveTo(start.south(),180,0);
+        hand.moveTo(start.south(3),180,0);
+        hand.setYHeadRot(180);
+        hand.setNoAi(true);
+        t.assertTrue(l.addFreshEntity(hand),"Missing observer");
+        // Gems are collectable on both loaders. Forge sorts loose planks
+        // into street bins, which have their own access and deposit rules.
+        var sample=new ItemStack(Items.AMETHYST_SHARD,7);
+        t.assertTrue(HandEntity.isCollectible(sample),"Cargo is not a collectable item");
+        var sites=List.of(backup,first);
+        java.util.function.Function<BlockPos,Container> access=pos->HandStorage.available(l,null,pos);
+        var wrong=(Container)l.getBlockEntity(start.east(2));
+        demonstrate(p,source,primary,secondary,wrong,new ItemStack(Items.EMERALD,5),2);
+        l.setBlockAndUpdate(first,Blocks.BARREL.defaultBlockState());
+        l.setBlockAndUpdate(backup,Blocks.BARREL.defaultBlockState());
+
+        var moved=(Container)l.getBlockEntity(first);
+        var remainder=(Container)l.getBlockEntity(backup);
+        moved.setItem(0,sample.copyWithCount(61));
+        for (int i=1;i<moved.getContainerSize();i++) moved.setItem(i,new ItemStack(Items.STONE,64));
+        t.assertTrue(NpcSupplyLesson.nextShelf(hand,sites,sample,p.getUUID(),access)==null,"One example generalized");
+        demonstrate(p,source,primary,secondary,null,new ItemStack(Items.DIAMOND,6),4);
+        t.assertTrue(first.equals(NpcSupplyLesson.nextShelf(hand,sites,sample.copyWithCount(2),p.getUUID(),access)),
+                "Short load should fit the first shelf");
+        for (int i=0;i<remainder.getContainerSize();i++) remainder.setItem(i,new ItemStack(Items.STONE,64));
+        t.assertTrue(NpcSupplyLesson.nextShelf(hand,sites,sample,p.getUUID(),access)==null,
+                "No space for the rest");
+        remainder.clearContent();
+        hand.moveTo(first.south(),180,0);
+        var saved=hand.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        hand.discard();
+        var restored=(HandEntity)EntityType.VILLAGER.create(l);
+        restored.load(saved);
+        t.assertTrue(first.equals(NpcSupplyLesson.nextShelf(restored,sites,sample,p.getUUID(),access))
+                && NpcSupplyLesson.nextShelf(restored,sites,sample,UUID.randomUUID(),access)==null
+                && NpcSupplyLesson.nextShelf(restored,sites,sample,p.getUUID(),pos->pos.equals(backup)?null:access.apply(pos))==null,
+                "Missing translated pair or bypassed access");
+        restored.valuables.setItem(0,sample.copy());
+        var employer=new BandData.Band(p.getUUID());
+        var member=new BandData.Member("Porter",BandData.Profession.HAULER,BandData.TradeTheme.FIELD);
+        employer.hands.put(restored.getUUID(),member);
+        restored.syncBand(employer,member);
+        var nearby=new LinkedHashSet<BlockPos>();
+        HandStorage.nearby(l,restored,3,nearby);
+        t.assertTrue(nearby.containsAll(sites) && HandStorage.inReach(l,restored,first)
+                && HandStorage.inReach(l,restored,backup),"Shelves out of reach "+nearby+" at "+restored.position());
+        boolean stored=restored.jobs.storeSupplies(l,restored,employer,false);
+        t.assertTrue(stored && moved.countItem(sample.getItem())==64 && remainder.isEmpty()
+                && restored.valuables.countItem(sample.getItem())==4,"First deposit "+stored+" primary="
+                +moved.countItem(sample.getItem())+" backup="+remainder.countItem(sample.getItem())
+                +" carried="+restored.valuables.countItem(sample.getItem()));
+        t.runAfterDelay(21,()->{
+            boolean finished=restored.jobs.storeSupplies(l,restored,employer,false);
+            t.assertTrue(finished && moved.countItem(sample.getItem())==64 && remainder.countItem(sample.getItem())==4
+                    && restored.valuables.isEmpty(),"Second deposit "+finished+" primary="+moved.countItem(sample.getItem())
+                    +" backup="+remainder.countItem(sample.getItem())+" carried="+restored.valuables.countItem(sample.getItem()));
+            System.out.println("TEACH235_236 primary=3 remainder=4 translated=true reloaded=true");
+        });
+    }
+
     static void longLine(GameTestHelper t) {
         var line=new NpcRehearsal();
         t.assertTrue(line.take(Map.of("grain",567,"binder",1)),line.problem());

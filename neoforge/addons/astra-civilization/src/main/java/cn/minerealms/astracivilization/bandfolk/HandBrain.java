@@ -535,6 +535,7 @@ final class HandBrain {
             path=cn.minerealms.astracivilization.storage.NpcWayfinder.detour(hand,pos,1);
         nextPath=hand.tickCount+10;
         if (path==null || !path.canReach() || !hand.getNavigation().moveTo(path,speed)) {
+            if (cn.minerealms.astracivilization.storage.NpcWayfinder.pending(hand,pos)) return false;
             if (hand.onGround() && hand.getTarget()==null) NpcDiagnosis.failed(hand,pos);
             if (++pathFailures>=5) {pathFailures=0; nextPath=hand.tickCount+200; hand.getNavigation().stop();}
             return false;

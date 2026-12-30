@@ -29,6 +29,7 @@ public final class NpcDiagnosis {
     }
 
     public static void failed(Entity actor,BlockPos site) {
+        if (actor instanceof net.minecraft.world.entity.Mob m && NpcWayfinder.pending(m,site)) return;
         if (!(actor.level() instanceof ServerLevel level) || !level.hasChunkAt(site)
                 || !site.closerThan(actor.blockPosition(),80) || actor.distanceToSqr(site.getCenter())<4) return;
         if (actor instanceof net.minecraft.world.entity.Mob mob) NpcPassage.result(mob,site,false);

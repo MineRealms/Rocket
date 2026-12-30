@@ -21,6 +21,39 @@ final class FactoryLiquid {
         return !lot.contains("TankRead") || snapshot(port).equals(lot.getList("TankRead",10));
     }
 
+    // Validate the residual after GT consumes the recipe. The last pre-start
+    // snapshot already includes the actual bucket transfers.
+    static boolean remaining(IndustryPort port,CompoundTag lot,boolean started) {
+        if (!lot.contains("TankRead")) return true;
+        if (!started) return matches(port,lot);
+        if (!lot.contains("LiquidNeeds")) return false;
+        var expected=new java.util.ArrayList<FluidStack>();
+        for (var raw:lot.getList("TankRead",10)) expected.add(FluidStack.loadFluidStackFromNBT((CompoundTag)raw));
+        for (var raw:lot.getList("LiquidNeeds",10)) {
+            var need=FluidStack.loadFluidStackFromNBT((CompoundTag)raw);
+            if (need.isEmpty()) return false;
+            for (var stack:expected) {
+                if (stack.isEmpty() || !stack.isFluidEqual(need)) continue;
+                int used=Math.min(stack.getAmount(),need.getAmount());
+                stack.shrink(used);
+                need.shrink(used);
+            }
+            if (!need.isEmpty()) return false;
+        }
+        for (var raw:snapshot(port)) {
+            var actual=FluidStack.loadFluidStackFromNBT((CompoundTag)raw);
+            if (actual.isEmpty()) continue;
+            for (var stack:expected) {
+                if (stack.isEmpty() || !stack.isFluidEqual(actual)) continue;
+                int used=Math.min(stack.getAmount(),actual.getAmount());
+                stack.shrink(used);
+                actual.shrink(used);
+            }
+            if (!actual.isEmpty()) return false;
+        }
+        return expected.stream().allMatch(FluidStack::isEmpty);
+    }
+
     static boolean verifyFill(IndustryPort port,CompoundTag lot,FluidStack liquid,int quantity) {
         var after=snapshot(port);
         var before=lot.getList("TankRead",10);

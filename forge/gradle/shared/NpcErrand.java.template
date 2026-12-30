@@ -32,7 +32,8 @@ public final class NpcErrand {
         if (c==null) return null;
         var who=c.actor.get();
         if (who==null || who.level()!=l || !who.isAlive() || who.isRemoved() || who.isSleeping()
-                || who.getTarget()!=null || c.until<=l.getGameTime()) {
+                || who.getTarget()!=null || c.until<=l.getGameTime()
+                || c.priority==1 && (who.isOnFire() || who.getHealth()<=who.getMaxHealth()*.3f)) {
             lanes.remove(pos.asLong());
             return null;
         }
@@ -104,6 +105,7 @@ public final class NpcErrand {
         }
         var pair=assignment(m,row,now);
         if (pair!=null && pair.getLong("Use")==at.asLong() && score<=0) score-=4;
+        if (score<=0 && handoff(m,row,at,now)) score-=5;
         return score+experience(m,at,need);
     }
 
@@ -182,6 +184,52 @@ public final class NpcErrand {
         return pair;
     }
 
+    // A retiring porter can offer a known approach, never their stack or
+    // authority. The substitute must already have the same errand. If the first
+    // actor unloaded, the persisted pair is evidence only for its named peer.
+    private static boolean relief(Mob listener,Mob source,long now) {
+        if (!(listener.level() instanceof ServerLevel level) || source.level()!=level
+                || listener.getHealth()<=listener.getMaxHealth()*.4f
+                || !listener.hasLineOfSight(source) || !source.hasLineOfSight(listener)) return false;
+        for (var need:List.of(FETCH,STORE)) {
+            var current=active(listener,need);
+            var retiring=active(source,need);
+            if (current==null || retiring==null || assignment(listener,current,now)!=null) continue;
+            long use=retiring.getLong("At");
+            if (source.getHealth()>source.getMaxHealth()*.3f) {
+                var old=retiring.getCompound("Pair");
+                if (!old.hasUUID("With") || old.getLong("When")>now || old.getLong("Until")<=now
+                        || !matching(retiring,old,now) || !matching(current,old,now)
+                        || level.getEntity(old.getUUID("With"))!=null) continue;
+                use=old.getLong("PeerStop");
+                if (!old.contains("PeerStop") || use==old.getLong("Use")) continue;
+            }
+            var at=BlockPos.of(use);
+            if (!possible(current,use,now) || !possible(retiring,use,now) || !level.hasChunkAt(at)
+                    || !familiar(listener,need,use,now) || !familiar(source,need,use,now)
+                    || ahead(listener,at)!=null || !listener.isWithinRestriction(at)) continue;
+            var note=new CompoundTag();
+            note.putUUID("By",source.getUUID());
+            note.putLong("Use",use);
+            note.putLong("At",now);
+            current.put("Relief",note);
+            // A short advisory claim prevents a second volunteer taking the
+            // same handoff. The real pickup will recheck inventory and access.
+            var lanes=LANES.computeIfAbsent(level,k->new LinkedHashMap<>());
+            if (lanes.size()<MAX_LEASES) lanes.put(use,new Claim(new WeakReference<>(listener),1,now+60));
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean handoff(Mob actor,CompoundTag job,BlockPos at,long now) {
+        if (!job.contains("Relief")) return false;
+        var hint=job.getCompound("Relief");
+        long age=now-hint.getLong("At");
+        return age>=0 && age<60 && hint.getLong("Use")==at.asLong()
+                && possible(job,at.asLong(),now) && actor.level().hasChunkAt(at) && !defer(actor,at,STORE);
+    }
+
     // A third volunteer can join an existing conversation, but cannot reassign
     // either speaker or learn an unfamiliar container. Use a reciprocal pair:
     // one newcomer per agreement, no recursive scans or transitive invitations.
@@ -238,6 +286,8 @@ public final class NpcErrand {
         if (!a.getPersistentData().contains(KEY) || !b.getPersistentData().contains(KEY)
                 || a.isOnFire() || b.isOnFire() || a.isInvisible() || b.isInvisible()
                 || a.isSilent() || b.isSilent() || NpcLifeMap.trust(b,a.getUUID())<0) return false;
+        if (relief(a,b,now) || relief(b,a,now)) return true;
+        if (a.getHealth()<=a.getMaxHealth()*.3f || b.getHealth()<=b.getMaxHealth()*.3f) return false;
         for (var need:List.of(CARE,FETCH,STORE)) {
             var ra=active(a,need);
             var rb=active(b,need);
@@ -280,6 +330,8 @@ public final class NpcErrand {
             if (x==null) continue;
             offer(ra,reason,b,x,now);
             offer(rb,reason,a,y,now);
+            ra.getCompound("Pair").putLong("PeerStop",y.asLong());
+            rb.getCompound("Pair").putLong("PeerStop",x.asLong());
             return true;
         }
         return false;
@@ -512,6 +564,10 @@ public final class NpcErrand {
             r.putInt("Changes",Math.min(255,1+r.getInt("Changes")));
         }
         long now=l.getGameTime();
+        if (r.contains("Relief") && pos.asLong()!=r.getCompound("Relief").getLong("Use")) {
+            release(actor,BlockPos.of(r.getCompound("Relief").getLong("Use")));
+            r.remove("Relief");
+        }
         r.putLong("At",pos.asLong());
         r.putLong("When",now);
         if (!reserve) return;
@@ -539,7 +595,7 @@ public final class NpcErrand {
 
     public static void fail(Mob m,BlockPos pos,String need,boolean path) {
         release(m,pos);
-        if (!m.level().hasChunkAt(pos)) return;
+        if (!m.level().hasChunkAt(pos) || path && NpcWayfinder.pending(m,pos)) return;
         NpcPassage.result(m,pos,!path);
         var r=active(m,need);
         if (r==null) {
@@ -562,6 +618,10 @@ public final class NpcErrand {
         if (!path) outcome(m,pos,need,true,true);
         outcome(m,pos,need,path,false);
         r.remove("Pair");
+        if (r.contains("Relief")) {
+            release(m,BlockPos.of(r.getCompound("Relief").getLong("Use")));
+            r.remove("Relief");
+        }
         var note=new CompoundTag();
         note.putLong("At",pos.asLong());
         note.putBoolean("Path",path);
@@ -601,6 +661,7 @@ public final class NpcErrand {
             consolidate(m,need,at,r);
         }
         release(m,BlockPos.of(r.getLong("At")));
+        if (r.contains("Relief")) release(m,BlockPos.of(r.getCompound("Relief").getLong("Use")));
         var book=m.getPersistentData().getCompound(KEY);
         book.remove(need);
         if (book.isEmpty()) m.getPersistentData().remove(KEY);
@@ -629,6 +690,11 @@ public final class NpcErrand {
                         break;
                     }
                 }
+            }
+            if (r.contains("Relief")) {
+                var next=BlockPos.of(r.getCompound("Relief").getLong("Use"));
+                if (handoff(actor,r,next,actor.level().getGameTime()))
+                    why+="，接替同伴复查 "+next.toShortString()+"，到达后再核对库存";
             }
             var pair=assignment(actor,r,actor.level().getGameTime());
             if (pair!=null) why+=(pair.hasUUID("Also")?"，避开两名同伴的去处，分头复查，我去 ":"，和同伴分头复查，我去 ")

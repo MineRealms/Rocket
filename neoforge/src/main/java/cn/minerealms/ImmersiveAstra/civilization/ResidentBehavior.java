@@ -479,7 +479,11 @@ public final class ResidentBehavior {
 
     private boolean canCarryToStore(Container box) {
         for (int i = 0; i < box.getContainerSize(); i++) {
-            if (box.getItem(i).isEmpty()) return true;
+            var stored=box.getItem(i);
+            if (stored.isEmpty()) return true;
+            if (stored.getCount()>=Math.min(box.getMaxStackSize(),stored.getMaxStackSize())) continue;
+            if (inventory().hasAnyMatching(stack->valuable(stack) && ItemStack.isSameItemSameComponents(stack,stored)))
+                return true;
         }
         return false;
     }
@@ -575,18 +579,32 @@ public final class ResidentBehavior {
 
         private String purpose=NpcErrand.FETCH;
 
+        private ItemStack carried() {
+            for (int i=0;i<inventory().getContainerSize();i++) {
+                var stack=inventory().getItem(i);
+                if (!stack.isEmpty() && valuable(stack)) return stack;
+            }
+            return ItemStack.EMPTY;
+        }
+
+        private BlockPos learnedShelf;
+
+        private BlockPos lesson(ServerLevel level,List<BlockPos> sites,ItemStack carried) {
+            if (!purpose.equals(NpcErrand.STORE) || carried.isEmpty()
+                    || inventory().hasAnyMatching(stack->valuable(stack) && stack!=carried)) return null;
+            return NpcSupplyLesson.nextShelf(mob,sites.stream().limit(12).toList(),carried,null,pos->storage(level,pos,true));
+        }
+
         private double intention(BlockPos at, ItemStack carried) {
-            return NpcErrand.cost(mob,at,purpose)+(purpose.equals(NpcErrand.STORE)
-                    ? NpcSupplyLesson.destination(mob,at,carried,null):0);
+            double preference=at.equals(learnedShelf)?-50:purpose.equals(NpcErrand.STORE)
+                    ? NpcSupplyLesson.destination(mob,at,carried,null):0;
+            return NpcErrand.cost(mob,at,purpose)+preference;
         }
 
         private boolean findBox(ServerLevel level, List<BlockPos> stores, Predicate<Container> useful) {
-            var carried=ItemStack.EMPTY;
-            for (int i=0;i<inventory().getContainerSize();i++) {
-                var item=inventory().getItem(i);
-                if (!item.isEmpty() && valuable(item)) { carried=item; break; }
-            }
+            var carried=carried();
             purpose=patient!=null || needsCare()?NpcErrand.CARE:carried.isEmpty()?NpcErrand.FETCH:NpcErrand.STORE;
+            learnedShelf=lesson(level,stores,carried);
             int routes = 0;
             var ranked=new ArrayList<>(stores.stream().limit(12).toList());
             var cargo=carried;
@@ -654,6 +672,10 @@ public final class ResidentBehavior {
                     done = true;
                     return;
                 }
+                if (box.equals(learnedShelf) && !box.equals(lesson(level,boxes(level),carried()))) {
+                    done=true;
+                    return;
+                }
                 int supply=NpcSupplyLesson.amount(mob,box,container);
                 boolean used;
                 if (patient == null) {
@@ -705,6 +727,7 @@ public final class ResidentBehavior {
 
         @Override public void stop() {
             busy = false;
+            learnedShelf = null;
             releaseRoute();
             aid.stop();
             box = null;

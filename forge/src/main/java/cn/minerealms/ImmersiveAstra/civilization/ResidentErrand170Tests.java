@@ -95,6 +95,42 @@ public final class ResidentErrand170Tests {
         p.containerMenu=p.inventoryMenu;
     }
 
+    private static void verifyOverflow(GameTestHelper t,PathfinderMob m,FakePlayer p,Container source,
+                                       Container primary,Container overflow,BlockPos first,BlockPos backup) {
+        // Two matching top-ups, then an equally balanced split with room
+        // left in the first shelf. A shortcut based on quantities alone fails.
+        var cargo=new ItemStack(Items.DARK_OAK_LOG,7);
+        var layout=java.util.List.of(backup,first);
+        java.util.function.Function<BlockPos,Container> available=pos->pos.equals(first)?primary:overflow;
+        for (var sample:java.util.List.of(Items.OAK_LOG,Items.BIRCH_LOG,Items.ACACIA_LOG)) {
+            source.clearContent();
+            primary.clearContent();
+            overflow.clearContent();
+            int fill=sample==Items.OAK_LOG?2:3;
+            source.setItem(0,new ItemStack(sample,5));
+            primary.setItem(0,new ItemStack(sample,64-fill));
+            if (sample!=Items.ACACIA_LOG) {
+                for (int slot=1;slot<primary.getContainerSize();slot++) primary.setItem(slot,new ItemStack(Items.STONE,64));
+            }
+            transferLeg(p,source,false,0,5);
+            transferLeg(p,primary,true,0,fill);
+            transferLeg(p,overflow,true,0,5-fill);
+            primary.setItem(0,cargo.copyWithCount(60));
+            var next=NpcSupplyLesson.nextShelf(m,layout,cargo,p.getUUID(),available);
+            if (sample==Items.BIRCH_LOG) {
+                t.assertTrue(first.equals(next),"Did not learn first shelf "+m.getType());
+                primary.setItem(0,cargo.copyWithCount(64));
+                t.assertTrue(backup.equals(NpcSupplyLesson.nextShelf(m,layout,cargo,p.getUUID(),available)),
+                        "No overflow after filling the primary "+m.getType());
+                t.assertTrue(NpcSupplyLesson.nextShelf(m,layout,cargo,p.getUUID(),
+                        pos->pos.equals(backup)?null:primary)==null,"Permission loss ignored "+m.getType());
+            } else t.assertTrue(next==null,"Unverified or contradicted rule "+m.getType());
+        }
+        source.clearContent();
+        primary.clearContent();
+        overflow.clearContent();
+    }
+
     private static void verify(GameTestHelper t,BlockPos site) {
         var l=t.getLevel();
         var p=new FakePlayer(l,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"Steward"));
@@ -233,10 +269,12 @@ public final class ResidentErrand170Tests {
                         && NpcSupplyLesson.destination(m,extra,unseen,null)<0
                         && NpcSupplyLesson.storageOrder(m,java.util.List.of(dest,at,extra),unseen,null).get(0).equals(extra)
                         && NpcSupplyLesson.destination(m,extra,unseen,UUID.randomUUID())==0,"Shelf analogy "+id);
+                verifyOverflow(t,m,p,barrel,other,secondSource,dest,extra);
                 total++;
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT235_236 overflow=true exception=true access=true total="+total);
         System.out.println("RESIDENT224_CORRECT restored=2 oldStock=blocked plankTypes=2 inferred=true total="+total);
         System.out.println("RESIDENT214_SUPPLY onward=true withdrew=true total="+total);
         System.out.println("RESIDENT204_RELAY origins=2+4 inferred=7 ownerGuard=true count="+total);

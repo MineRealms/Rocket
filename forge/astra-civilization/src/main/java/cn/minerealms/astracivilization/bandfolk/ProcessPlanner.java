@@ -505,7 +505,17 @@ final class ProcessPlanner {
             if (!lot.contains("Carrier")) { faults.add("缺能装 "+carry+" mB 的空桶或储液单元"); return null; }
         }
         FactoryOutlook.plan(lot,estimate);
-        if (!r.getInputContents(FLUID).isEmpty()) lot.put("TankRead",FactoryLiquid.snapshot(p));
+        if (!r.getInputContents(FLUID).isEmpty()) {
+            lot.put("TankRead",FactoryLiquid.snapshot(p));
+            var needs=new ListTag();
+            for (var entry:r.getInputContents(FLUID)) {
+                var input=(FluidIngredient)entry.content;
+                var variants=input.getStacks();
+                if (variants.length!=1 || variants[0].isEmpty()) break;
+                needs.add(new FluidStack(variants[0],input.getAmount()).writeToNBT(new CompoundTag()));
+            }
+            if (needs.size()==r.getInputContents(FLUID).size()) lot.put("LiquidNeeds",needs);
+        }
         lot.putLongArray("Locks",p.locks.stream().mapToLong(Long::longValue).toArray());
         lot.putInt("Depth",path.size());
         lot.putString("Key",p.key);
@@ -518,7 +528,12 @@ final class ProcessPlanner {
         lot.putString("Layout",layout);
         lot.putInt("BaseTime",r.duration);
         lot.putInt("Required",quantity);
-        if (!fluid && expected>=1 && expected==Math.floor(expected)) lot.putInt("YieldEach",(int)expected);
+        if (!fluid && expected>=1 && expected==Math.floor(expected)) {
+            lot.putInt("YieldEach",(int)expected);
+            var output=r.getOutputContents(ITEM);
+            if (output.size()==1 && output.get(0).chance==output.get(0).maxChance && r.outputs.size()==1)
+                lot.putBoolean("ExactOutput",true);
+        }
         if (overhead>0) name+="（同线类似工序预计多等 "+overhead+" 刻）";
         lot.putLong("EU",eu);
         if (p.machine instanceof SimpleTieredMachine mill) {

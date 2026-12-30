@@ -232,21 +232,40 @@ final class Watch {
         // Recharging a low reserve is not another outage. Keep the two thresholds separate.
         int deadline=StationWatch.deadline(history,pressure,energy,minimum,now);
         int runway=FactoryReview.remaining(history,now,energy,minimum);
-        var plan=LifeSupportPlan.inspect(state);
+        int travel=18;
+        for (var worker:available)
+            travel=Math.min(travel,(int)Math.ceil(Math.max(0,worker.blockPosition().distManhattan(pos)-2)/3.0));
+        var plan=LifeSupportPlan.forecast(history,state,now,travel);
         if (!plan.warning().isEmpty()) status.add(plan.warning());
         boolean soon=runway>=0 && runway<=200 && energy<minimum*8;
         if (soon) status.add("供氧电量按当前消耗约 "+runway+" 刻到下限，提前备电");
         if (energy<minimum*3 || soon || plan.preparePower()) record.putBoolean("ChargingStation",true);
         if (energy>=minimum*8 && !plan.preparePower()) record.remove("ChargingStation");
         if (soon || energy<2L*minimum || plan.preparePower()) brain.reserveCell(pos,stack->acceptsCell(name,pos,stack));
+        if (plan.imminent()) {
+            StationWatch.hold(book,level,pos,now);
+            if (plan.preparePower() && plan.powerCycles()<=3 && !available.isEmpty()
+                    && available.stream().noneMatch(m->ready(kit(m),"Cell")
+                            && acceptsCell(name,pos,ItemStack.of(kit(m).getCompound("Cell"))))) {
+                status.add("供氧将断电，未见可用随身电源，请补电 "+pos.toShortString());
+                // A precautionary move cannot consume a suit or cancel the
+                // existing order. Rescue of actual casualties still goes first.
+                for (var worker:new ArrayList<>(available)) {
+                    if (!pos.closerToCenterThan(worker.position(),9) || suit(worker.getItemBySlot(EquipmentSlot.CHEST))) continue;
+                    brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Refuge",pos,()->{
+                        if (available.contains(worker) && shelter(worker)) available.remove(worker);
+                    });
+                }
+            }
+        }
         if (record.getBoolean("ChargingStation"))
-            brain.propose(crisis || soon?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",pos,()->power(name,pos,"供氧抢电"));
+            brain.propose(crisis || soon || plan.preparePower()?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",pos,()->power(name,pos,"供氧抢电"));
         if (!need.isEmpty() && !job.contains("BaseRun")) {
             airNeedsSupply=true;
             brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Supply",pos,()->fluid(name,pos,need));
         } else if (!crisis && plan.prepareFluid() && !job.contains("BaseRun")) {
             // Keep a healthy room in operation. A real outage preempts the trip.
-            brain.propose(CrewBrain.Goal.RESERVE,plan.fluidCycles()*20*1024,"Supply",pos,
+            brain.propose(plan.imminent()?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,plan.fluidCycles()*20*1024,"Supply",pos,
                     ()->fluid(name,pos,plan.fluid()));
         }
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
@@ -333,6 +352,10 @@ final class Watch {
                 return;
             }
         }
+        shelter(victim);
+    }
+
+    private boolean shelter(PathfinderMob victim) {
         var shelters=new LinkedHashSet<BlockPos>();
         for (String key:StationWatch.SHELTERS) {
             if (colony.contains(key)) shelters.add(location(key));
@@ -347,10 +370,11 @@ final class Watch {
         for (var safe:routes) {
             if (!approach(victim,safe.above(),"撤离",true)) continue;
             status.add(victim.getName().getString()+" 撤往 "+safe.toShortString());
-            return;
+            return true;
         }
         status.add(victim.getName().getString()+(routes.isEmpty()?" 缺氧，无可用避难点 ":" 撤离受阻 ")
                 +victim.blockPosition().toShortString());
+        return false;
     }
 
     private boolean approach(PathfinderMob mob,BlockPos pos,String task,boolean feet) {

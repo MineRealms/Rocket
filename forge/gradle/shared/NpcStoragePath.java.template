@@ -71,6 +71,13 @@ public final class NpcStoragePath {
         public void failed(ServerLevel level,PathfinderMob mob,BlockPos at) {
             start(level,mob,at);
             long now=level.getGameTime();
+            if (NpcWayfinder.pending(mob,at)) {
+                crowded=true;
+                retry=now+12+(mob.getId()&7);
+                checked=retry;
+                since=now;
+                return;
+            }
             failures=Math.min(4,failures+1);
             signature=scene(level,mob);
             checked=now+3;
@@ -285,18 +292,35 @@ public final class NpcStoragePath {
 
     // Trading has to touch both inventories from a single safe standing position.
     public static @Nullable Path approach(ServerLevel level, PathfinderMob mob, BlockPos container, @Nullable BlockPos other) {
+        NpcWayfinder.begin(mob,container);
+        if (!level.hasChunkAt(container) || other!=null && !level.hasChunkAt(other)) {
+            NpcWayfinder.note(mob,NpcWayfinder.Result.UNLOADED);
+            return null;
+        }
         var approaches = new LinkedHashSet<BlockPos>();
         collect(level, mob, container, other, approaches);
         if (other != null) collect(level, mob, other, container, approaches);
         Path first=path(mob,container,approaches);
-        if (first!=null && first.canReach()) return first;
+        if (first!=null && first.canReach()) {
+            NpcWayfinder.note(mob,NpcWayfinder.Result.REACHED);
+            return first;
+        }
+        var initial=NpcWayfinder.last(mob);
         // Try a second local ring only if a reachable neighbouring face did not
         // exist. No distant scans, new chunks, inventory lookups or extra reach.
         approaches.clear();
         shelves(level,mob,container,other,approaches);
         if (other!=null) shelves(level,mob,other,container,approaches);
         Path second=path(mob,container,approaches);
-        return second!=null && second.canReach() ? second : first;
+        if (second!=null && second.canReach()) {
+            NpcWayfinder.note(mob,NpcWayfinder.Result.REACHED);
+            return second;
+        }
+        // An incomplete first ring cannot become a confirmed obstruction
+        // just because the second ring was sealed.
+        if (initial!=null && initial!=NpcWayfinder.Result.NO_ROUTE)
+            NpcWayfinder.note(mob,initial);
+        return first;
     }
 
     /** A transfer window must expose the other person's eyes, not the block under them. */

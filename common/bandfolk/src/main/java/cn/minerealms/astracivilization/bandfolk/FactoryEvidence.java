@@ -11,6 +11,9 @@ final class FactoryEvidence {
         BlockPos consumer();
         Map<BlockPos,Generator> generators();
         boolean onlyIdleSource(BlockPos source,long required);
+        Map<String,String> stops();
+        Set<String> cleared();
+        boolean onlyStop(String id);
     }
     record Generator(boolean empty,boolean enabled,boolean working,boolean buffered,
                      Map<String,Boolean> valves,java.util.function.Function<List<FactoryTrace.Stock>,String> fuel) {}
@@ -18,8 +21,11 @@ final class FactoryEvidence {
     private final Map<String,String> faults=new LinkedHashMap<>();
     private final Map<BlockPos,BlockPos> consumers=new LinkedHashMap<>();
     private final Set<String> measured=new HashSet<>();
+    private final Map<String,Set<BlockPos>> cuts=new LinkedHashMap<>();
+    private final Map<String,Set<BlockPos>> blocked=new LinkedHashMap<>();
     private final Set<BlockPos> shared=new LinkedHashSet<>();
     private final Map<BlockPos,Set<BlockPos>> isolated=new LinkedHashMap<>();
+    private final Map<String,Set<BlockPos>> fuelStops=new LinkedHashMap<>();
 
     void condition(String id,String label,boolean failed) {
         if (measured.size()>=64) return;
@@ -28,12 +34,24 @@ final class FactoryEvidence {
     }
 
     void read(Grid grid,long required,List<FactoryTrace.Stock> stock) {
+        for (var id:grid.cleared()) condition(id,"",false);
+        grid.stops().forEach((id,label)->{
+            condition(id,label,true);
+            blocked.computeIfAbsent(id,k->new LinkedHashSet<>()).add(grid.consumer());
+            if (grid.onlyStop(id)) cuts.computeIfAbsent(id,k->new LinkedHashSet<>()).add(grid.consumer());
+        });
         for (var e:grid.generators().entrySet()) {
             var pos=e.getKey();
             var generator=e.getValue();
             if (!generator.working && !generator.buffered && (generator.empty || !generator.enabled)
                     && grid.onlyIdleSource(pos,required))
                 isolated.computeIfAbsent(pos,p->new LinkedHashSet<>()).add(grid.consumer());
+            if (generator.empty && generator.enabled && !generator.working && !generator.buffered
+                    && grid.onlyIdleSource(pos,required)) {
+                generator.valves.forEach((face,closed)->{
+                    if (closed) fuelStops.computeIfAbsent(face,k->new LinkedHashSet<>()).add(pos);
+                });
+            }
             var previous=consumers.putIfAbsent(pos,grid.consumer());
             if (previous!=null) {
                 if (!grid.consumer().equals(previous)) shared.add(pos);
@@ -45,13 +63,36 @@ final class FactoryEvidence {
             String available=stock==null?"，燃料库存待核实":
                     generator.empty && consumers.size()<=2?generator.fuel.apply(stock):"";
             condition("Tank/"+pos.asLong(),name+" 燃料仓空"+available,generator.empty);
-            generator.valves.forEach((face,blocked)->condition("Valve/"+pos.asLong()+"/"+face,"供液管封闭 "+face,blocked));
+            generator.valves.forEach((face,blocked)->condition("Valve/"+face,"供液管封闭 "+face,blocked));
         }
     }
 
     void save(CompoundTag trace,long now) {
         var parts=new StringJoiner("；");
         trace.remove("Cascade");
+        trace.remove("CommonStop");
+        for (var entry:blocked.entrySet()) {
+            var id=entry.getKey();
+            if (entry.getValue().size()<2 || !faults.containsKey(id)) continue;
+            var affected=cuts.get(id);
+            if (affected==null || affected.size()<2) {
+                parts.add("两处线路均见 "+faults.get(id)+"，另有馈线或未核实分支");
+                continue;
+            }
+            var root=new CompoundTag();
+            var it=affected.iterator();
+            root.putLong("A",it.next().asLong());
+            root.putLong("B",it.next().asLong());
+            root.putString("Stop",id);
+            root.putLong("When",now);
+            trace.put("CommonStop",root);
+            parts.add("共因候选 "+faults.get(id)+" → "+affected.size()+" 处启动储能不足，复查修复后各端入电");
+        }
+        for (var entry:fuelStops.entrySet()) {
+            if (entry.getValue().size()<2) continue;
+            parts.add("供液管封闭 "+entry.getKey()+"，"+entry.getValue().size()
+                    +" 台空仓发电机均受此处阻断，复查旁路、管内余液和供给");
+        }
         for (var pos:shared) {
             String source="两处用电端接入同一发电机 "+pos.toShortString();
             var affected=isolated.get(pos);
@@ -72,7 +113,9 @@ final class FactoryEvidence {
             root.putBoolean("Closed",closed);
             root.putBoolean("Empty",faults.containsKey("Tank/"+pos.asLong()));
             trace.put("Cascade",root);
-            parts.add(source+"。共因候选 "+(closed?"发电开关关闭":"燃料仓空")+" → 发电端无储能 → 两处启动储能不足。"
+            boolean empty=root.getBoolean("Empty");
+            String reason=closed?"发电开关关闭"+(empty?"且燃料仓空":""):"燃料仓空";
+            parts.add(source+"。共因候选 "+reason+" → 发电端无储能 → 两处启动储能不足。"
                     +"先复查发电与两端入电，各机开关和物料另验");
         }
         var previous=trace.getCompound("ObservedFaults");
@@ -93,7 +136,7 @@ final class FactoryEvidence {
             if (remain.length()<320) remain.add(label);
         }
         if (remain.length()>0) parts.add("仍需处理 "+remain);
-        if (faults.size()>1 && !trace.contains("Cascade")) parts.add("只解除一项仍有 "+(faults.size()-1)+" 项待查");
+        if (faults.size()>1) parts.add("只解除一项仍有 "+(faults.size()-1)+" 项待查");
         trace.put("ObservedFaults",current);
         String details=parts.toString();
         trace.putString("Findings",details.substring(0,Math.min(640,details.length())));

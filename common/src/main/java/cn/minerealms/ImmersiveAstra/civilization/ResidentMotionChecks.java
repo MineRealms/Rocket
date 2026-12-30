@@ -5,6 +5,7 @@ import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
 import cn.minerealms.ImmersiveAstra.storage.ResidentPose;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 
@@ -53,9 +54,26 @@ final class ResidentMotionChecks {
             test.assertTrue(favourite.savoring() && !favourite.regrouping() && sample(favourite,49).feeling().smile()>.7f
                     && sample(favourite,49).motion().right()>.5f && !sample(favourite,72).motion().usesArms(),
                     "No measured follow-through for "+id);
+            // Same public signal on every rig. Only this task has a matching
+            // suggestion. The actual two-turn lesson runs in motion239_recovery.
+            NpcLifeMap.learn(mob,"GATHER",false,24);
+            var tips=new CompoundTag();
+            var tip=new CompoundTag();
+            tip.putUUID("Who",new java.util.UUID(0,17));
+            tip.putString("World",level.dimension().location().toString());
+            tip.putLong("At",level.getGameTime());
+            tips.put("GATHER",tip);
+            history.put("Tips",tips);
+            NpcLifeMap.learn(mob,"GATHER",true,24);
+            var helped=ResidentPose.read(mob);
+            var nod=sample(helped,45);
+            test.assertTrue(!favourite.sharingRelief() && helped.sharingRelief() && helped.grateful()
+                    && nod.response().nod()>.3f && nod.motion().left()>.7f && nod.motion().fold()>.45f
+                    && nod.voice()==NpcGaze.Voice.SILENT && !sample(helped,79).motion().usesArms(),
+                    "No acknowledgement after a verified suggestion for "+id+" "+helped);
             mob.setHealth(mob.getMaxHealth()*.1f);
             var alarm=ResidentPose.read(mob);
-            test.assertTrue(alarm.scanning() && !alarm.savoring() && sample(alarm,11).feeling().concern()>.9f
+            test.assertTrue(alarm.scanning() && !alarm.savoring() && !alarm.sharingRelief() && sample(alarm,11).feeling().concern()>.9f
                     && sample(alarm,11).feeling().smile()==0,"Recovery overrode alarm for "+id);
             seen.add(id.getPath());
             count++;

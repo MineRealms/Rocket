@@ -312,7 +312,7 @@ final class FactoryTrace {
                 evidence.condition(id,route.faults.getOrDefault(id,""),route.faults.containsKey(id));
             }
             if (!site.faults.containsKey("Power")) continue;
-            if (!low.contains(site.name) && site.supply!=null && walks++<2) {
+            if (!low.contains(site.name) && site.supply!=null && walks++<4) {
                 String detail=site.supply.apply(site.rule.voltage);
                 if (site.supply instanceof FactoryEvidence.Grid grid) evidence.read(grid,site.rule.voltage,surveyed?stock:null);
                 route.faults.computeIfPresent("Power/"+site.name,(key,text)->text+"，"+detail);
@@ -367,6 +367,7 @@ final class FactoryTrace {
         trace.remove("Checks");
         trace.remove("Findings");
         trace.remove("Cascade");
+        trace.remove("CommonStop");
         if (route!=null) {
             // An unread warehouse cannot disprove a measured machine fault
             // or support a negative inventory conclusion.
@@ -476,9 +477,9 @@ final class FactoryTrace {
         } else if (trace.contains("PowerReceived") || now<trace.getLong("OutageAt")
                 || now-trace.getLong("OutageAt")>600 || !recipe.equals(trace.getCompound("Outage")
                 .getString(key+" "+at.toShortString()))) return 0;
-        var shared=trace.getCompound("Cascade");
+        var shared=trace.getCompound(trace.contains("CommonStop")?"CommonStop":"Cascade");
         long age=now-shared.getLong("When");
-        boolean upstream=shared.contains("Source") && age>=0 && age<=600
+        boolean upstream=(shared.contains("Source") || shared.contains("Stop")) && age>=0 && age<=600
                 && (shared.getLong("A")==at.asLong() || shared.getLong("B")==at.asLong());
         return (int)Math.min(300,(upstream?80L:20L)+ticks-stored/rate);
     }
@@ -637,6 +638,8 @@ final class FactoryTrace {
                             +"，保留原批复查，勿重复投料";
             text.add(BlockPos.of(rec.getLong("At")).toShortString()+" 原批在 "+rec.getInt("Progress")+" 刻中断，"
                     +rec.getString("First")+" → "+result);
+            if (rec.contains("Balance")) text.add("在机核账 "+rec.getString("Balance"));
+            if (rec.contains("Onward")) text.add(rec.getString("Onward"));
         }
         return text.toString();
     }

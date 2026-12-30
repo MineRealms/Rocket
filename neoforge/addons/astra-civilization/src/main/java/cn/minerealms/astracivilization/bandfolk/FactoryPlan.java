@@ -361,7 +361,9 @@ final class FactoryPlan {
         }
         lot.remove("NoPath");
         var m=FactoryGT.machine(w.l,at,w.team.commander);
-        if (m==null || at.asLong()!=lot.getLong("At")) {w.why("机器权限或位置改变，保留原单");return;}
+        if (m==null || at.asLong()!=lot.getLong("At") || !CrewSpace.mayUse(w.l,at,w.team.commander)) {
+            w.why("机器权限或位置改变，保留原单");return;
+        }
         var goal=stack(w.l,lot,"Output");
         if (goal.isEmpty()) {w.why("产品规格无法核实");return;}
         if (w.job.hasUUID("Ticket")) {collect(w,lot,m,goal);return;}
@@ -391,6 +393,7 @@ final class FactoryPlan {
         receipt.putString("Recipe",recipe.id());
         receipt.put("Output",goal.save(w.l.registryAccess()));
         FactoryLiquid.sign(lot,receipt);
+        FactoryReconcile.sign(lot,receipt);
         FactoryGT.mark(w.l,at,receipt);
         w.job.putUUID("Ticket",ticket);
         lot.putLong("StartEU",m.energyContainer.getEnergyStored());
@@ -475,6 +478,47 @@ final class FactoryPlan {
         return index==held.size();
     }
 
+    // Choose only a complete next step, supplied by this one physical stack.
+    // A rejected bid leaves the normal warehouse return path intact.
+    private static void onward(FactoryLine w,CompoundTag prior,ItemStack held,CompoundTag shipment) {
+        if (w.at("交付箱")==null || w.at("仓库")==null || w.job.getInt("Count")>=w.job.getInt("Target")) return;
+        for (var key:MACHINES) {
+            var at=w.at(key);
+            if (at==null || at.asLong()==prior.getLong("At") || !at.closerToCenterThan(w.actor.position(),48)
+                    || !CrewSpace.mayUse(w.l,at,w.team.commander)) continue;
+            var m=FactoryGT.machine(w.l,at,w.team.commander);
+            if (m==null) continue;
+            var side=w.side(key);
+            for (var recipe:FactoryGT.formulas(w.l,m,w.goal,null)) {
+                var single=recipe.single();
+                if (single==null || single.amount()!=held.getCount() || !single.input().test(held)
+                        || !FactoryGT.check(w.l,m,side,recipe).isEmpty()
+                        || !fits(w,FactoryGT.input(w.l,m,side),w.cargo())) continue;
+                var row=shipment.copy();
+                row.putInt("Qty",held.getCount());
+                var rows=new ListTag();
+                rows.add(row);
+                var next=new CompoundTag();
+                next.put("Rows",rows);
+                next.putString("Key",key);
+                next.putLong("At",at.asLong());
+                next.putString("Recipe",recipe.id());
+                next.putLong("EU",recipe.voltage());
+                next.putInt("BaseTime",recipe.ticks());
+                next.putInt("Required",w.job.getInt("Target")-w.job.getInt("Count"));
+                next.put("Output",recipe.product().save(w.l.registryAccess()));
+                var circuit=fixture(m);
+                if (!circuit.isEmpty()) next.put("QuotedFixture",circuit.copyWithCount(1).save(w.l.registryAccess()));
+                FactoryOutlook.plan(next,FactoryOutlook.estimate(rows,next.getInt("Required"),recipe.product().getCount(),
+                        recipe.voltage(),recipe.ticks(),m.energyContainer.getEnergyStored()));
+                w.job.put("Lot",next);
+                FactoryReconcile.onward(w.job,prior,next,held);
+                w.stage("投料");
+                return;
+            }
+        }
+    }
+
     private static void collect(FactoryLine w,CompoundTag lot,SimpleTieredMachine m,ItemStack output) {
         var tag=FactoryGT.receipt(w.l,m.getPos());
         if (!tag.hasUUID("Ticket") || !tag.getUUID("Ticket").equals(w.job.getUUID("Ticket"))
@@ -498,12 +542,18 @@ final class FactoryPlan {
                     logic.isWaiting() && logic.getWaitingReason()!=null?logic.getWaitingReason().getString():"");
             if (w.job.contains("StalledLot"))
                 FactoryTrace.recheckPower(w.job,lot,w.job.getUUID("Ticket"),w.l.getGameTime(),m.energyContainer.getEnergyStored(),
-                        ()->new FactoryPower(w.l,m,w.team.commander,at->at.closerToCenterThan(w.actor.position(),48)).apply(0));
+                        ()->new FactoryPower(w.l,m,w.team.commander,at->at.closerToCenterThan(w.actor.position(),48)
+                                && CrewSpace.mayUse(w.l,at,w.team.commander)).apply(0));
             FactoryScenario.inspect(w.job,m.getPos().asLong(),"开关",logic.isWorkingEnabled()?"":"设备已关闭",w.l.getGameTime());
             FactoryScenario.inspect(w.job,m.getPos().asLong(),"电源",m.energyContainer.getEnergyStored()==0?"储能为零":"",w.l.getGameTime());
         }
         FactoryOutlook.observe(lot,m.energyContainer.getEnergyStored(),logic.getProgress(),logic.isWorkingEnabled(),
                 logic.isWorking(),w.l.getGameTime());
+        boolean started=FactoryReconcile.started(m,tag);
+        if (!FactoryReconcile.inspect(w.job,lot,tag,m,started, !started || FactoryLiquid.verified(w.l,m,tag))) {
+            w.why("投料、产物或流体余量与原票不符，锁定原批");
+            return;
+        }
         if (!tag.getBoolean("Done") || !FactoryGT.idle(m)) {
             w.why("原料已投，等候实际完工。"+lot.getString("Flow"));
             return;
@@ -545,6 +595,8 @@ final class FactoryPlan {
                 NpcLifeMap.learn(w.actor,"格雷/"+key,true,(int)Math.max(1,Math.min(24000,w.l.getGameTime()-lot.getLong("Start"))));
                 if (!w.job.hasUUID("BaseRule")) FieldTeaching.result(w.actor,w.team,key,lot.getString("Recipe"),actual.copy(),true);
             }
+            if (!same(w.goal,actual) && bag.size()==1 && FactoryReconcile.canContinue(w.job,lot,tag.getUUID("Ticket"),
+                    actual,w.job.getInt("Limit")-w.job.getInt("Cycles"))) onward(w,lot,actual,shipment);
             return;
         }
         w.why("本批已完成，输出面没有足量成品，请核对抽取面与外部运输");

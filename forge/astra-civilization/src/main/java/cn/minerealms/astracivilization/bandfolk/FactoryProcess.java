@@ -72,7 +72,11 @@ final class FactoryProcess {
                         ?TeachingEvidence.Cause.METHOD:TeachingEvidence.Cause.UNKNOWN);
                 w.pause("批次或实际配方不符，已锁定余料，请检查 "+p.at.toShortString()); return;
             }
-            if (receipt.getBoolean("Done")) { collect(w,lot,p); return; }
+            if (receipt.getBoolean("Done")) {
+                if (!lot.getBoolean("Checked") && !account(w,lot,p,receipt)) return;
+                collect(w,lot,p);
+                return;
+            }
             if (lot.getBoolean("Sent")) {
                 var logic=p.machine.getRecipeLogic();
                 FactoryOutlook.observe(lot,p.energy,logic.getProgress(),logic.isWorkingEnabled(),logic.isWorking(),w.now);
@@ -82,6 +86,7 @@ final class FactoryProcess {
                     FactoryTrace.recheckPower(job,lot,lot.getUUID("Ticket"),w.now,p.energy,
                             ()->new FactoryPower(w.level,mill,w.band.commander,at->at.closerToCenterThan(w.hand.position(),48)
                                     && CrewSpace.mayUse(w.level,at,w.band.commander)).apply(0));
+                if (!account(w,lot,p,receipt)) return;
                 var message=FactoryGT.report(w.level,p.at);
                 if (!message.isEmpty() && w.now-lot.getLong("Started")>40) w.pause(message+" "+p.at.toShortString());
                 else w.actor.putString("Message",p.key+" 已投料，等待实际完工");
@@ -372,10 +377,38 @@ final class FactoryProcess {
             }
             row.putBoolean("Done",true);
         }
+        if (p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine
+                && !w.job.contains("Trial") && !lot.contains("Carrier") && lot.getInt("YieldEach")>0) {
+            FactoryReconcile.sign(lot,CycleReceipt.read(p));
+            w.level.getBlockEntity(p.at).setChanged();
+        }
         lot.putBoolean("Sent",true);
         lot.putLong("Started",w.now);
         ShopWitness.feed(w,p,lot);
         w.stage("联产加工");
+    }
+
+    private static boolean account(CrewOrder w,CompoundTag lot,IndustryPort p,CompoundTag receipt) {
+        if (!receipt.contains("Bill") || !(p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine m)
+                || !w.job.contains("StalledLot")) return true;
+        boolean started=FactoryReconcile.started(m,receipt);
+        boolean fluids=!lot.contains("TankRead") || !lot.contains("LiquidNeeds") || FactoryLiquid.remaining(p,lot,started);
+        if (FactoryReconcile.inspect(w.job,lot,receipt,m,started,fluids)) {
+            if (!receipt.getBoolean("Done") || !lot.getBoolean("ExactOutput") || !w.job.getCompound("StalledLot").hasUUID("Ticket")
+                    || !lot.getUUID("Ticket").equals(w.job.getCompound("StalledLot").getUUID("Ticket"))) return true;
+            long count=lot.getInt("Actual");
+            var target=ItemStack.of(lot.getCompound("Goal"));
+            for (int i=0;i<m.exportItems.getSlots();i++) {
+                var product=m.exportItems.getStackInSlot(i);
+                if (CrewOrder.same(product,target)) count+=product.getCount();
+                else if (!product.isEmpty()) {count=-1;break;}
+            }
+            if (count==lot.getInt("YieldEach") && !m.isAutoOutputItems() && !m.isAutoOutputFluids()) return true;
+            lot.putBoolean("BalanceConflict",true);
+            w.job.getCompound("StalledLot").putBoolean("Conflict",true);
+        }
+        w.pause("投料、产物或流体余量与原票不符，锁定原批");
+        return false;
     }
 
     private static void collect(CrewOrder w,CompoundTag lot,IndustryPort p) {
@@ -419,8 +452,72 @@ final class FactoryProcess {
         return -1;
     }
 
+    // Reuse the collected stack directly. The new visit must still pass the
+    // usual reach, port, power and receipt checks before the first insertion.
+    private static boolean onward(CrewOrder w,CompoundTag prior) {
+        var held=w.bag.getItem(0);
+        var job=w.job;
+        if (!prior.hasUUID("Ticket") || !FactoryReconcile.canContinue(job,prior,prior.getUUID("Ticket"),held,
+                job.getInt("Batches")-job.getInt("Cycles")) || CrewOrder.same(held,w.product)
+                || job.getBoolean("Adaptive") || job.getInt("Need")<=0 || !CrewOrder.same(held,ItemStack.of(prior.getCompound("Goal")))
+                || prior.getInt("YieldEach")!=held.getCount() || !ProductionChain.permitted(w,"仓库")
+                || !prior.getBoolean("ExactOutput") || w.site("交付箱")==null || w.site("仓库")==null)
+            return false;
+        for (int i=1;i<=7;i++) if (!w.bag.getItem(i).isEmpty()) return false;
+        for (var key:FactoryFleet.machines(w.book)) {
+            var p=IndustryPort.open(w,key);
+            if (p==null || p.at.asLong()==prior.getLong("At") || !p.at.closerToCenterThan(w.hand.position(),48)
+                    || !(p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine mill)
+                    || mill.isAutoOutputItems() || !p.blocked().isEmpty() || !CycleReceipt.read(p).isEmpty()
+                    || FactoryFleet.claimed(w,p) || p.itemDock(held)==null || p.outputs.isEmpty()) continue;
+            for (var rule:FactoryAdvice.rules(w.level,mill.getRecipeType(),w.product)) {
+                if (rule.inputs().size()!=1 || rule.inputs().get(0).count()!=held.getCount()
+                        || !rule.inputs().get(0).accepts().test(held) || rule.voltage()>p.voltage
+                        || p.energy<FactoryOffice.minimum(w,p,rule.rate())
+                        || rule.fixed().stream().anyMatch(in->p.circuit.isEmpty() || !in.accepts().test(p.circuit))) continue;
+                var row=held.copyWithCount(1).save(new CompoundTag());
+                row.putInt("Qty",held.getCount());
+                row.putString("From","仓库");
+                row.putBoolean("Loaded",true);
+                var rows=new ListTag();
+                rows.add(row);
+                var next=new CompoundTag();
+                next.put("Rows",rows);
+                next.putString("Key",key);
+                next.putLong("At",p.at.asLong());
+                next.putString("World",w.level.dimension().location().toString());
+                next.putString("Ports",p.fingerprint());
+                next.putLongArray("Locks",new long[]{p.at.asLong()});
+                next.putString("Recipe",rule.id());
+                next.putLong("EU",rule.rate());
+                next.putInt("BaseTime",rule.ticks());
+                next.putInt("Depth",1);
+                next.putInt("Required",job.getInt("Need"));
+                next.putInt("YieldEach",rule.yield());
+                next.putBoolean("ExactOutput",true);
+                next.put("Goal",w.product.copyWithCount(1).save(new CompoundTag()));
+                if (!p.circuit.isEmpty()) next.put("QuotedFixture",p.circuit.copyWithCount(1).save(new CompoundTag()));
+                FactoryOutlook.plan(next,FactoryOutlook.estimate(rows,next.getInt("Required"),rule.yield(),
+                        rule.rate(),rule.ticks(),p.energy));
+                if (!CycleReceipt.release(w.level,prior)) return false;
+                FactoryReview.review(w.band.workOrder,prior,w.now,true);
+                MethodTrial.result(w,prior,TeachingEvidence.Cause.PASS);
+                FactoryOffice.record(w,prior);
+                w.bag.setItem(0,ItemStack.EMPTY);
+                w.bag.setItem(1,held);
+                job.getCompound("Industrial").put("Lot",next);
+                FactoryReconcile.onward(job,prior,next,held);
+                ProcessPlanner.inspect(w,key,rule.rate());
+                w.stage("联产备料");
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void unload(CrewOrder w,CompoundTag lot,boolean rollback) {
         if (!rollback && !FluidDelivery.deliver(w,lot)) return;
+        if (!rollback && lot.getBoolean("Checked") && onward(w,lot)) return;
         boolean deliver=!rollback && !w.job.contains("Tank") && CrewOrder.same(w.product,w.bag.getItem(0));
         for (int i=deliver?1:0;i<=7;i++) {
             if (w.bag.getItem(i).isEmpty()) continue;

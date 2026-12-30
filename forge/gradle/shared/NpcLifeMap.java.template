@@ -129,6 +129,11 @@ public final class NpcLifeMap {
                 if (!success) {
                     row.putUUID("Refuted",tip.getUUID("Who"));
                     row.putLong("RefutedAt",now);
+                } else if (missed>0 && !changed && row.contains("StuckAt") && tip.contains("At")
+                        && tip.getLong("At")>=row.getLong("StuckAt")) {
+                    // This suggestion was actually used to overcome this obstacle.
+                    // Remember the result clock, never the teacher's identity here.
+                    row.putLong("AssistedAt",now);
                 }
             }
             tips.remove(k);
@@ -136,6 +141,7 @@ public final class NpcLifeMap {
         if (!success) {
             row.putInt("Missed",Math.min(8,missed+1));
             if (missed == 0) {
+                row.remove("AssistedAt");
                 row.putLong("StuckAt",now);
                 row.putLong("Obstacle",actor.blockPosition().asLong());
                 mark(actor,d,"受阻",k,null,2);
@@ -482,12 +488,16 @@ public final class NpcLifeMap {
     private static final class Clock {
         int tick, checkpoint=Integer.MIN_VALUE;
         long started;
-        int searches, surveys;
+        int searches, surveys, visits;
         // A busy frame sheds only speculative work. Renew once per actual tick.
         // Ramp back up after a save instead of releasing an entire queue at once.
         int limit() {
             if (tick==checkpoint) return 0;
-            if (tick<80 || checkpoint==tick+1) return 4;
+            if (tick<=10) return 1;
+            if (tick<80) return 2+tick/16;
+            int ahead=checkpoint-tick;
+            int regular=Math.floorMod(-tick,6000);
+            if (ahead>0 && ahead<=5 || regular>0 && regular<=5) return 3;
             int elapsed=tick-checkpoint;
             return elapsed>0 && elapsed<8 ? 4+elapsed*2 : 18;
         }
@@ -501,6 +511,7 @@ public final class NpcLifeMap {
         clock.started=System.nanoTime();
         clock.searches=0;
         clock.surveys=0;
+        clock.visits=0;
         if (tick%6000==0) clock.checkpoint=tick;
     }
 
@@ -528,7 +539,7 @@ public final class NpcLifeMap {
         var clock=CLOCK.get();
         int tick=level.getServer().getTickCount();
         if (tick!=clock.tick) return true;
-        if (tick==clock.checkpoint) return false;
+        if (tick==clock.checkpoint || tick<=4) return false;
         if (busy(level)) return m.tickCount>80 && Math.floorMod(tick+phase,17)==0 && clock.surveys++<1;
         return clock.surveys++<clock.limit();
     }
@@ -537,6 +548,8 @@ public final class NpcLifeMap {
     // sensor offset must not all inspect their homes on the same server tick.
     public static boolean leisure(Mob m,int cycles) {
         if (!(m.level() instanceof ServerLevel level) || m.tickCount<40 || busy(level)) return false;
+        var clock=CLOCK.get();
+        if (level.getServer().getTickCount()==clock.tick && clock.limit()<=4) return false;
         return Math.floorMod(m.tickCount/20+(m.getId()>>>4),cycles)==0;
     }
 
@@ -545,10 +558,12 @@ public final class NpcLifeMap {
         if (phase>8 || !(m.level() instanceof ServerLevel server)) return false;
         int tick=server.getServer().getTickCount();
         var clock=CLOCK.get();
-        if (phase==0) return tick!=clock.checkpoint && !busy(server);
+        if (tick==clock.tick && (tick<12 || m.tickCount<6)) return false;
+        if (phase==0) return tick!=clock.checkpoint && !busy(server)
+                && (tick!=clock.tick || clock.visits++<clock.limit());
         // Spread postponed visits over 8 frames. Never replay a transaction.
         return tick-phase==clock.checkpoint && phase==1+Math.floorMod(m.getUUID().hashCode(),8)
-                && !busy(server);
+                && !busy(server) && (tick!=clock.tick || clock.visits++<clock.limit());
     }
 
     public static void tick(Mob mob) {

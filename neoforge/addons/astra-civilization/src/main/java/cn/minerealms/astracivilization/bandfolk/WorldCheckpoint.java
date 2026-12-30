@@ -42,8 +42,8 @@ public final class WorldCheckpoint {
     private CompletableFuture<Void> writing;
 
     public static void prepare(MinecraftServer server,int remaining,BooleanSupplier spare) {
-        if (remaining==1) cn.minerealms.astracivilization.storage.NpcLifeMap.reserveSave(server.getTickCount()+1);
-        if (remaining<10 || remaining>189 || Boolean.getBoolean("bandfolk.syncLevelSave")
+        if (remaining>0 && remaining<=5) cn.minerealms.astracivilization.storage.NpcLifeMap.reserveSave(server.getTickCount()+remaining);
+        if (remaining<16 || remaining>300 || Boolean.getBoolean("bandfolk.syncLevelSave")
                 || server.overworld().noSave || !spare.getAsBoolean()) return;
         var window=WINDOW.get();
         long cycle=server.getTickCount()+(long)remaining;

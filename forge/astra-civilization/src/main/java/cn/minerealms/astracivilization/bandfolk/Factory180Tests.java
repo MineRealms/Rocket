@@ -109,7 +109,91 @@ public final class Factory180Tests {
         Machines.tool(t);
     }
 
+    @GameTest(template="hand_meadow",batch="forge_factory234_recovery",timeoutTicks=2400)
+    public static void resumePaidBatchThenSwitchDownstream(GameTestHelper t) {
+        if (!Response.gt()) {t.succeed();return;}
+        Machines.recovery(t);
+    }
+
     private static final class Machines {
+        static void recovery(GameTestHelper t) {
+            var s=new WorkshopTests.Site(t,288);
+            var level=s.level;
+            var team=s.band;
+            var box=s.store;
+            var wire=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:copper_single_wire")));
+            var bits=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:copper_nugget"));
+            var machines=new SimpleTieredMachine[4];
+            for (int i=0;i<machines.length;i++) {
+                var at=s.pad.east(2).south(i-1);
+                var type=i==0?GTMachines.COMPRESSOR[1]:GTMachines.WIREMILL[1];
+                level.setBlockAndUpdate(at,type.defaultBlockState());
+                var machine=(SimpleTieredMachine)MetaMachine.getMachine(level,at);
+                machines[i]=machine;
+                if (i>0) machine.getCircuitInventory().setStackInSlot(0,
+                        com.gregtechceu.gtceu.api.recipe.ingredient.IntCircuitIngredient.of(1).getItems()[0].copy());
+                machine.energyContainer.setEnergyStored(machine.energyContainer.getEnergyCapacity());
+                machine.getRecipeLogic().setWorkingEnabled(i<2);
+                String key=i==0?"机器":"机器"+(i+1);
+                CrewOrders.bind(team.workOrder,key,level,at,Direction.UP);
+                team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
+            }
+            box.setItem(0,new ItemStack(bits,9));
+            CrewOrders.start(team,team.commander,s.lead,null,wire,2);
+            s.job().putBoolean("Process",true);
+            s.job().putInt("Batches",2);
+            var order=s.job().getUUID("Id");
+            var press=machines[0].getRecipeLogic();
+            int[] phase={0};
+            long[] charge={16000};
+            t.onEachTick(()->{
+                var j=s.job();
+                var stall=j.getCompound("StalledLot");
+                var lot=j.getCompound("Industrial").getCompound("Lot");
+                if (phase[0]==0 && press.getProgress()>=3) {
+                    press.setWorkingEnabled(false);
+                    machines[1].getRecipeLogic().setWorkingEnabled(false);
+                    machines[2].getRecipeLogic().setWorkingEnabled(true);
+                    machines[3].getRecipeLogic().setWorkingEnabled(true);
+                    machines[2].setOwnerUUID(UUID.randomUUID());
+                    phase[0]=1;
+                }
+                if (phase[0]==1 && stall.contains("Balance")) {
+                    t.assertTrue(stall.getString("Balance").contains("实投 9 件") && !stall.getBoolean("Conflict")
+                            && box.isEmpty() && s.sink.isEmpty() && j.getInt("Cycles")==0,"Invalid paid balance "+stall);
+                    phase[0]=2;
+                    s.reload();
+                    return;
+                }
+                if (phase[0]==2 && level.getGameTime()-stall.getLong("Since")>=45) {
+                    t.assertTrue(stall.getUUID("Ticket").equals(lot.getUUID("Ticket"))
+                            && box.isEmpty() && s.sink.isEmpty(),"Paid material was reused");
+                    press.setWorkingEnabled(true);
+                    phase[0]=3;
+                }
+                if (phase[0]>=3 && charge[0]>0) {
+                    var source=phase[0]==3?machines[0]:machines[3];
+                    charge[0]-=source.energyContainer.changeEnergy(Math.min(32,charge[0]));
+                }
+                if (phase[0]==3 && stall.contains("Onward")) {
+                    t.assertTrue(j.getInt("Cycles")==1 && lot.getLong("At")==machines[3].getPos().asLong()
+                            && box.isEmpty() && s.sink.isEmpty() && stall.getInt("Actual")==1,
+                            "Unsafe handoff "+stall+" "+lot);
+                    phase[0]=4;
+                    s.reload();
+                }
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                t.assertTrue(phase[0]==4 && !j.getBoolean("Active") && order.equals(j.getUUID("Id"))
+                        && j.getInt("Cycles")==2 && s.sink.countItem(wire.getItem())==2 && box.isEmpty()
+                        && machines[1].importItems.isEmpty() && machines[2].importItems.isEmpty(),
+                        "Recovery phase "+phase[0]+" "+j.getString("Stage")+" "+j.getString("Reason"));
+                com.mojang.logging.LogUtils.getLogger().info("BAND234_RECOVERY_OK forge inputs=9 intermediate=1 wire=2 cycles=2");
+                s.done();
+            });
+        }
+
         static void tool(GameTestHelper t) {
             var s=new WorkshopTests.Site(t,276);
             var level=s.level;

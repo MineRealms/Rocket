@@ -81,6 +81,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public boolean decisive() { return (cues&DECISIVE)!=0 && workingThrough(); }
     public boolean regrouping() { return doubtful() && (cues & PERSIST)!=0 && workingThrough(); }
     public boolean acceptingSupport() { return (cues & ACKNOWLEDGE)!=0 && regrouping(); }
+    /** During a verified success the same gesture slot gives credit to the helper. */
+    public boolean sharingRelief() { return (cues & ACKNOWLEDGE)!=0 && !doubtful() && workingThrough(); }
     // During silent work there is no listener to reassure. Reuse that
     // otherwise idle cue for a wary second look. On success PERSIST conveys
     // a lingering display of the result, never a second attempt or credit.
@@ -94,6 +96,10 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public boolean listening() { return inConversation() && !speaking; }
     public boolean proposing() { return gesture.equals("PROPOSE") && !scanning() && !inConversation() && !speaking; }
     public boolean doubtful() { return mood.equals("DOUBT"); }
+    public boolean questioning() {
+        return mood.equals("DELAY") && tense() && thinking() && !scanning() && !speaking
+                && !inConversation() && !grieving() && gesture.equals("NONE");
+    }
     public boolean embarrassed() { return mood.equals("EMBARRASSED"); }
     public boolean relieved() { return mood.equals("RELIEVED"); }
     boolean rechecking() {
@@ -228,6 +234,15 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 case "AMENDS" -> TENSE|WARMTH|SHY;
                 default -> WARMTH;
             };
+            if (event.equals("失信") && entry.contains("Topic")) {
+                // A missed appointment is disappointing too. Only a failed
+                // trial of this person's advice calls for a puzzled comparison.
+                var trial=data.getCompound("Practice").getCompound(entry.getString("Topic"));
+                if (trial.hasUUID("Refuted") && trial.getUUID("Refuted").equals(entry.getUUID("Who"))
+                        && trial.contains("RefutedAt") && trial.getLong("RefutedAt")==at
+                        && trial.getInt("Missed")>0 && !trial.getBoolean("OK")
+                        && entry.getString("Level").equals(trial.getString("World"))) cues|=THINK;
+            }
             return new Work(response,at,cues);
         }
         var chapters=data.getCompound("Chapters");
@@ -265,7 +280,18 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 && refuted>=0 && refuted<=result && now-refuted<24000;
         if (interest<0 || letDown) cues|=SOOTHE;
         else if (success && steady && interest>=.25) cues|=PERSIST;
-        if (success) return new Work("PRIDE",at,cues);
+        if (success) {
+            // A long struggle can still show in the shoulders after the result
+            // checks out. A nearby friend alone is not evidence that a tip worked.
+            long stuck=practice.getLong("StuckAt");
+            if (practice.contains("StuckAt") && stuck>=0 && stuck<=at
+                    && practice.contains("Recovery") && practice.getLong("Recovery")==at-stuck) {
+                if (at-stuck>=2*TURN_TICKS) cues|=TENSE;
+                if (practice.contains("AssistedAt") && practice.getLong("AssistedAt")==at)
+                    cues|=ACKNOWLEDGE|WARMTH;
+            }
+            return new Work("PRIDE",at,cues);
+        }
         if (!practice.contains("StuckAt") || practice.getLong("StuckAt")!=at || practice.getInt("Missed")<=0) return null;
         if (practice.getInt("Missed")>=2 && result>at) {
             var id=mob.getUUID();
