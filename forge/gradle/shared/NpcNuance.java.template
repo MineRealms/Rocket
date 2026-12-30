@@ -219,7 +219,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
     static Motion motion(ResidentPose p, int seed, float partial, float clock,
                          NpcGaze.Voice voice, NpcGaze.Response response, NpcGaze.Regulation regulation,
                          Attempt attempt,NpcGaze.Reaction reaction,NpcGaze.Feeling feeling,SecondLook look,
-                         Recovery recovery) {
+                         Recovery recovery,NpcGaze.Accent accent) {
         float dt = p.transitionAge()+partial;
         var last = p.previousGaze();
         if (last!=null && dt==0) return last.motion();
@@ -605,6 +605,15 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             pitch += .16f*exhale;
             lean += .057f*exhale;
             open += .18f*exhale;
+        }
+        if (accent!=NpcGaze.Accent.STILL) {
+            // A small counterturn stabilises the head. Hands remain available
+            // to the main gesture. Rigid rigs use open for the shutter instead.
+            roll-=.076f*accent.tilt();
+            turn+=.072f*accent.tilt();
+            open+=.09f*accent.breath()-.07f*accent.squeeze();
+            lift+=.25f*accent.breath();
+            if (!p.scanning()) pitch-=.057f*accent.breath();
         }
         var old = last==null ? Motion.STILL : last.motion();
         if ((old==Motion.STILL || dt>=9) && pitch==0 && roll==0 && lean==0 && lift==0 && near==0 && far==0

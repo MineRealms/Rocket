@@ -237,6 +237,21 @@ public final class HandFollowTests {
     public static void followsAPlayersAttackAgainstAnOtherwiseIdleMonster(GameTestHelper test) {
         var start = new BlockPos(6, 85, 5);
         floor(test, start.offset(-2, -1, -2), start.offset(3, -1, 2));
+        prepareCombatLane(test,start,20);
+    }
+
+    private static void prepareCombatLane(GameTestHelper test, BlockPos start, int remaining) {
+        // A generated lane can straddle two chunks. Blocks can already be
+        // present before both entity sections tick. Wait before spawning, so
+        // neither combatant gets an unsupervised turn before the first hit.
+        var level=test.getLevel();
+        var first=test.absolutePos(start);
+        var second=test.absolutePos(start.east());
+        if (!level.isPositionEntityTicking(first) || !level.isPositionEntityTicking(second)) {
+            test.assertTrue(remaining>0,"Combat lane did not start ticking at "+first+" and "+second);
+            test.runAfterDelay(1,()->prepareCombatLane(test,start,remaining-1));
+            return;
+        }
         var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
         var owner = player(test, "MonsterFightCaptain", start.north(2));
         var band = recruit(test, hand, owner);
@@ -249,7 +264,9 @@ public final class HandFollowTests {
         {
             var nearby=test.getLevel().getEntities(owner,owner.getBoundingBox().inflate(6));
             test.assertTrue(nearby.contains(hand) && nearby.contains(skeleton)
-                    && test.getLevel().isPositionEntityTicking(hand.blockPosition()),"Follower and target not indexed");
+                    && level.isPositionEntityTicking(hand.blockPosition()) && level.isPositionEntityTicking(skeleton.blockPosition()),
+                    "Follower and target not indexed at "+hand.blockPosition()+" and "+skeleton.blockPosition()
+                            +", present="+nearby.contains(hand)+"/"+nearby.contains(skeleton));
         }
         test.assertTrue(skeleton.hurt(test.getLevel().damageSources().playerAttack(owner), 1),
                 "The captain could not hit the test skeleton");

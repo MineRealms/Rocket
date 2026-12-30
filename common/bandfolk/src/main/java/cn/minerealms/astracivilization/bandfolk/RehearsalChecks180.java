@@ -115,27 +115,31 @@ final class RehearsalChecks180 {
     }
 
     static void overflow(GameTestHelper t,ServerPlayer p) {
+        overflow(t,p,false);
+    }
+
+    static void overflow(GameTestHelper t,ServerPlayer p,boolean rotate) {
         var l=t.getLevel();
-        var center=t.absolutePos(new BlockPos(2,0,2)).atY(185);
+        var center=t.absolutePos(new BlockPos(2,0,2)).atY(rotate?192:185);
         var start=center.offset(7-Math.floorMod(center.getX(),16),0,5-Math.floorMod(center.getZ(),16));
         var chunk=new ChunkPos(start);
         boolean forced=l.setChunkForced(chunk.x,chunk.z,true);
         t.startSequence().thenWaitUntil(()->t.assertTrue(l.isPositionEntityTicking(start)
                 && l.areEntitiesLoaded(chunk.toLong()),"Shelf section not ticking"))
-                .thenExecute(()->checkOverflow(t,p,start))
+                .thenExecute(()->checkOverflow(t,p,start,rotate))
                 .thenIdle(22)
                 .thenExecute(()->{ if (forced) l.setChunkForced(chunk.x,chunk.z,false); })
                 .thenSucceed();
     }
 
-    private static void checkOverflow(GameTestHelper t,ServerPlayer p,BlockPos start) {
+    private static void checkOverflow(GameTestHelper t,ServerPlayer p,BlockPos start,boolean rotate) {
         var l=t.getLevel();
         for (var pos:BlockPos.betweenClosed(start.offset(-1,-1,-1),start.offset(2,-1,6))) {
             l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
             for (int i=1;i<=3;i++) l.setBlockAndUpdate(pos.above(i),Blocks.AIR.defaultBlockState());
         }
         var first=start.south(5);
-        var backup=first.east();
+        var backup=rotate?first.south():first.east();
         for (var pos:List.of(start.west(),start,start.east(),start.east(2)))
             l.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
         var source=(Container)l.getBlockEntity(start.west());
@@ -170,7 +174,14 @@ final class RehearsalChecks180 {
         t.assertTrue(NpcSupplyLesson.nextShelf(hand,sites,sample,p.getUUID(),access)==null,
                 "No space for the rest");
         remainder.clearContent();
-        hand.moveTo(first.south(),180,0);
+        if (rotate) {
+            var another=first.west();
+            l.setBlockAndUpdate(another,Blocks.BARREL.defaultBlockState());
+            t.assertTrue(NpcSupplyLesson.nextShelf(hand,List.of(backup,another,first),sample,p.getUUID(),access)==null,
+                    "Ambiguous rotated pair");
+            l.removeBlock(another,false);
+        }
+        hand.moveTo(rotate?first.east():first.south(),180,0);
         var saved=hand.saveWithoutId(new net.minecraft.nbt.CompoundTag());
         hand.discard();
         var restored=(HandEntity)EntityType.VILLAGER.create(l);
@@ -198,7 +209,8 @@ final class RehearsalChecks180 {
             t.assertTrue(finished && moved.countItem(sample.getItem())==64 && remainder.countItem(sample.getItem())==4
                     && restored.valuables.isEmpty(),"Second deposit "+finished+" primary="+moved.countItem(sample.getItem())
                     +" backup="+remainder.countItem(sample.getItem())+" carried="+restored.valuables.countItem(sample.getItem()));
-            System.out.println("TEACH235_236 primary=3 remainder=4 translated=true reloaded=true");
+            System.out.println((rotate?"TEACH244 quarterTurn=true ambiguous=blocked":"TEACH235_236")
+                    +" primary=3 remainder=4 translated=true reloaded=true");
         });
     }
 
@@ -413,6 +425,20 @@ final class IndustrialChecks180 {
                     close(p);
                     String before=tell(p,b,"预览");
                     t.assertTrue(before.startsWith("已核对 4 道"),before);
+                    open(p,ChestMenu.threeRows(71,bag,sink));
+                    sink.setItem(0,bag.removeItem(3,3));
+                    close(p);
+                    open(p,ChestMenu.threeRows(72,bag,sink));
+                    bag.setItem(3,sink.removeItem(0,1));
+                    close(p);
+                    String partial=tell(p,b,"确认");
+                    t.assertTrue(partial.contains("保留前 4 道") && partial.contains("copper_ingot=2")
+                            && !h.getPersistentData().contains(ObservedLine.KEY),partial);
+                    open(p,ChestMenu.threeRows(73,bag,sink));
+                    bag.getItem(3).grow(sink.removeItem(0,2).getCount());
+                    close(p);
+                    t.assertTrue(tell(p,b,"预览").startsWith("已核对 4 道")
+                            && bag.getItem(3).getCount()==3 && sink.isEmpty(),"Split undo lost material");
                     String held=tell(p,b,"暂存");
                     t.assertTrue(held.startsWith("已暂存"),held);
                     var draft=h.getPersistentData().getCompound(ObservedLine.DRAFT).copy();
@@ -467,8 +493,9 @@ final class IndustrialChecks180 {
                     String answer=tell(p,b,"确认");
                     t.assertTrue(answer.startsWith("已学会") && answer.contains("连做 3 批")
                             && answer.contains("续看 2 次") && answer.contains("分 2 次交付"),answer);
-                    t.assertTrue(answer.contains("同箱换料 1 次") && answer.contains("纠正误放 1 次")
+                    t.assertTrue(answer.contains("同箱换料 1 次") && answer.contains("纠正误放 2 次")
                             && stock.removeItem(2,1).is(net.minecraft.world.item.Items.FLINT),answer);
+                    System.out.println("TEACH243_UNDO split=1+2 copper=3 loaded=true foreign=blocked");
                     System.out.println("TEACH190_UNDO wrongSink=true foreignRejected=true swap=true");
                     var proof=h.getPersistentData().getList(ObservedLine.KEY,10).getCompound(0);
                     t.assertTrue(answer.contains("重复加工 1 批") && proof.getInt("Trimmed")==1
@@ -740,24 +767,39 @@ final class IndustrialChecks180 {
             answer=tell(p,b,"续学");
             t.assertTrue(answer.contains("已核对 10 道"),answer);
             machine(p,mill,45);
-            t.assertTrue(mill.importItems.insertItem(0,bag.removeItem(3,10),false).isEmpty(),"Wire feed rejected");
+            t.assertTrue(mill.importItems.insertItem(0,bag.removeItem(3,6),false).isEmpty(),"Wire feed rejected");
             circuit(mill,1);
-        }).thenWaitUntil(()->t.assertTrue(mill.exportItems.getStackInSlot(0).getCount()==20,"Wire incomplete"))
+        }).thenWaitUntil(()->t.assertTrue(mill.exportItems.getStackInSlot(0).getCount()==12,"First delivery pending"))
                 .thenExecute(()->{
-                    bag.setItem(4,mill.exportItems.extractItem(0,20,false));
+                    bag.setItem(4,mill.exportItems.extractItem(0,12,false));
+                    close(p);
+                    open(p,ChestMenu.threeRows(47,bag,sink));
+                    sink.setItem(0,bag.removeItem(4,12));
+                    close(p);
+                    var early=tell(p,b,"确认");
+                    t.assertTrue(early.contains("已交 12") && early.contains("copper_ingot=4")
+                            && !h.getPersistentData().contains(ObservedLine.KEY),early);
+                }).thenWaitUntil(()->t.assertTrue(WitnessGT.idle(l,b,"机器2",mill),"Wiremill occupied"))
+                .thenExecute(()->{
+                    machine(p,mill,48);
+                    t.assertTrue(mill.importItems.insertItem(0,bag.removeItem(3,4),false).isEmpty(),"Second feed rejected");
+                }).thenWaitUntil(()->t.assertTrue(mill.exportItems.getStackInSlot(0).getCount()==8,"Wire incomplete"))
+                .thenExecute(()->{
+                    bag.setItem(4,mill.exportItems.extractItem(0,8,false));
                     close(p);
                     var progress=tell(p,b,"预览");
                     t.assertTrue(progress.contains("已核对 20 道"),progress);
                     open(p,ChestMenu.threeRows(46,bag,sink));
-                    sink.setItem(0,bag.removeItem(4,20));
+                    sink.getItem(0).grow(bag.removeItem(4,8).getCount());
                     close(p);
                     String result=tell(p,b,"确认");
                     var proof=h.getPersistentData().getList(ObservedLine.KEY,10).getCompound(0);
-                    t.assertTrue(result.contains("占用才清理") && result.contains("不符才调机")
+                    t.assertTrue(result.contains("占用才清理") && result.contains("不符才调机") && result.contains("分 2 次交付")
                             && proof.getList("Operations",10).size()==20 && NpcRehearsal.balanced(proof.copy())
                             && proof.getCompound("Sources").size()==1 && proof.getCompound("Sources").getInt("gtceu:copper_nugget")==90
                             && bag.getItem(7).is(net.minecraft.world.item.Items.IRON_NUGGET)
                             && stock.isEmpty() && sink.countItem(sample.getItem())==20,result);
+                    System.out.println("TEACH243_INCREMENTAL paid=12 remaining=4 delivered=20 stock=0");
                     System.out.println("TEACH213_GUARDS cycles=20 copper=90 wires=20 old=isolated stolen=blocked resumed=10 circuit=verified");
                 }).thenWaitUntil(()->t.assertTrue(WitnessGT.idle(l,b,"机器2",mill),"Waiting for wiremill"))
                 .thenExecute(()->{
@@ -793,6 +835,31 @@ final class IndustrialChecks180 {
                             && LessonPlan.advise(l,b,h,gold,4,2,List.of(new FactoryTrace.Stock(stock.getItem(1),1))).runs()==0
                             && stock.getItem(1).getCount()==2 && sink.countItem(sample.getItem())==20,selected);
                     System.out.println("TEACH214_WIRE "+skip+" | "+transfer+" | "+selected);
+                    // A moved warehouse and a higher-tier machine retain no
+                    // stock. The old teacher must approve rebinding in person.
+                    p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,sample.copy());
+                    l.setBlockAndUpdate(at.west(3),Blocks.BARREL.defaultBlockState());
+                    CrewOrders.bind(b.workOrder,"仓库",l,at.west(3),Direction.UP);
+                    b.workOrder.getCompound("仓库").putUUID("Issuer",b.commander);
+                    var mark=b.workOrder.getCompound("机器3").copy();
+                    b.workOrder.remove("机器3");
+                    b.workOrder.put("机器2",mark);
+                    var original=h.getPersistentData().getList(ObservedLine.KEY,10).getCompound(0).copy();
+                    t.assertTrue(!tell(p,b,"推演").startsWith("推演 "),"Automatic same-world transfer");
+                    circuit(spare,2);
+                    t.assertTrue(!tell(p,b,"迁移").startsWith("已迁移"),"Wrong replacement circuit");
+                    circuit(spare,1);
+                    mark.putInt("Face",Direction.DOWN.get3DDataValue());
+                    t.assertTrue(!tell(p,b,"迁移").startsWith("已迁移")
+                            && original.equals(h.getPersistentData().getList(ObservedLine.KEY,10).getCompound(0)),
+                            "Reversed inlet accepted or original lesson lost");
+                    mark.putInt("Face",Direction.UP.get3DDataValue());
+                    var moved=tell(p,b,"迁移");
+                    var local=tell(p,b,"推演");
+                    t.assertTrue(moved.startsWith("已迁移") && moved.contains("同维移址") && local.contains("copper_nugget=9")
+                            && stock.getItem(0).getCount()==2 && stock.getItem(1).getCount()==2
+                            && sink.countItem(sample.getItem())==20 && WitnessGT.warehouse(l,b).isEmpty(),moved+" / "+local);
+                    System.out.println("TEACH244_SAME_WORLD circuit=blocked inlet=blocked tier=MV "+moved+" "+local);
                 }).thenWaitUntil(()->t.assertTrue(destination.isPositionEntityTicking(site)
                         && destination.areEntitiesLoaded(chunk.toLong()),"Destination section not ticking, blocks="
                         +destination.hasChunkAt(site)+" entities="+destination.areEntitiesLoaded(chunk.toLong())))

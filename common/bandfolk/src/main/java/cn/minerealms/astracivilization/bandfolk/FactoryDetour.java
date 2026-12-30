@@ -25,6 +25,7 @@ final class FactoryDetour {
                 || job.contains("Trial") || job.hasUUID("BaseRule") || job.hasUUID("Rule") || job.contains("Freight")
                 || lot.contains("Ticket") || lot.contains("Redirected") || lot.contains("Reagent") || lot.contains("Inject")
                 || lot.contains("TankRead") || lot.contains("CarryMB") || lot.contains("Carrier") || lot.contains("Sent")
+                || lot.contains("Blend") || lot.contains("Roll") || lot.getBoolean("BalanceConflict")
                 || lot.contains("Checked") || lot.getInt("Debited")!=0 || lot.getLong("DebitedMB")!=0
                 || lot.getLong("EU")<=0 || lot.getInt("BaseTime")<=0 || lot.getString("Recipe").isEmpty()
                 || !lot.contains("At") || lot.getString("Key").isEmpty()) return false;

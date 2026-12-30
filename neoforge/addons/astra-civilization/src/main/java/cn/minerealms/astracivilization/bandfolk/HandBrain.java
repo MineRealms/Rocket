@@ -526,12 +526,21 @@ final class HandBrain {
     }
 
     boolean walk(BlockPos pos,double speed) {
+        return walk(pos,speed,false);
+    }
+
+    boolean walkToStorage(BlockPos pos,double speed) {
+        return walk(pos,speed,true);
+    }
+
+    private boolean walk(BlockPos pos,double speed,boolean storage) {
         if(pos==null || !hand.blockPosition().closerThan(pos,48.01) || !hand.level().hasChunkAt(pos)) return false;
         if (!hand.getNavigation().isDone() && pos.equals(destination)) return true;
         if (hand.tickCount<nextPath) return false;
         if (!hand.onGround() && !hand.isInWater() && !hand.isPassenger()) return false;
-        var path=hand.getNavigation().createPath(pos,1);
-        if (path == null || !path.canReach())
+        var path=storage ? HandStorage.workPath((ServerLevel) hand.level(),hand,pos)
+                : hand.getNavigation().createPath(pos,1);
+        if (!storage && (path == null || !path.canReach()))
             path=cn.minerealms.astracivilization.storage.NpcWayfinder.detour(hand,pos,1);
         nextPath=hand.tickCount+10;
         if (path==null || !path.canReach() || !hand.getNavigation().moveTo(path,speed)) {

@@ -130,6 +130,10 @@ final class NpcExpression {
             }
             var work = d == null ? null : ResidentPose.work(mob, now, interrupted);
             String reaction = work == null ? chapter(mob, d, important) : work.mood();
+            if (reaction==null && talk<0 && comfort<0 && aided<0) {
+                work=ResidentPose.detour(mob,now,interrupted);
+                if (work!=null) reaction=work.mood();
+            }
             // A recent loss colours the response even when a companion's
             // help takes precedence over its main gesture.
             if ("LOSS".equals(reaction)) cues |= ResidentPose.GRIEF;
@@ -146,6 +150,7 @@ final class NpcExpression {
                 mood = reaction;
                 onset = work == null ? important : work.at();
                 if (reaction.equals("LEARNED") || reaction.equals("DOUBT")) cues |= ResidentPose.THINK;
+                if (work!=null && reaction.equals("RELIEVED")) cues|=work.effort();
             } else if (health < .5f || tension >= 78) mood = "TIRED";
             else if (mob instanceof AbstractVillager trader && trader.isTrading()) mood = "FRIEND";
             else if (tension >= 60) mood = "DELAY";

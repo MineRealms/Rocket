@@ -172,7 +172,41 @@ public final class NpcSupplyLesson {
             }
         }
         data.remove(TRANSIT); // Pre-upgrade single-leg observation, not yet a confirmed delivery.
-        if (delta<0 && leg!=null && leg.contains("To")) {
+        if (leg!=null && leg.contains("To") && (leg.contains("PartialOverflow")
+                || delta>0 && leg.getLong("To")!=at.asLong())) {
+            // Only a balanced load is evidence. Once a second shelf is
+            // touched, the remainder must go to that same unchanged shelf.
+            if (delta<=0 || source(leg,at.asLong()) || leg.contains("PartialOverflow")
+                    && (leg.getLong("PartialOverflow")!=at.asLong()
+                    || !leg.getString("OverflowType").equals(shelfType(box))
+                    || event.before().getOrDefault(item,0)!=leg.getInt("Remainder"))) return;
+            int remainder=leg.getInt("Remainder")+delta;
+            if (held+remainder+leg.getInt("Given")!=leg.getInt("Qty")) return;
+            if (!leg.getBoolean("Filled") || corrected(leg,at.asLong())
+                    || event.before().getOrDefault(item,0)!=leg.getInt("Remainder")) leg.putBoolean("Exception",true);
+            leg.putString("OverflowType",shelfType(box));
+            if (held==0) {
+                // Another carrier may have emptied the first barrel in the
+                // meantime. Do not infer overflow from an obsolete count.
+                if (!leg.getBoolean("Exception")) {
+                    var first=BlockPos.of(leg.getLong("To"));
+                    var level=p.serverLevel();
+                    if (!level.hasChunkAt(first) || !level.mayInteract(p,first)
+                            || !(level.getBlockEntity(first) instanceof Container primary) || !primary.stillValid(p)
+                            || !leg.getString("PrimaryType").equals(shelfType(primary))
+                            || count(primary).getOrDefault(item,0)!=leg.getInt("StockBefore")+leg.getInt("Given")
+                            || room(primary,item.getDefaultInstance())!=0) return;
+                    leg.putLong("Overflow",at.asLong());
+                }
+                leg.remove("PartialOverflow");
+                leg.remove("Remainder");
+                leg.remove("BeforeDrop");
+                observeTransfer(m,leg,BlockPos.of(leg.getLong("To")),item,now);
+                return;
+            }
+            leg.putLong("PartialOverflow",at.asLong());
+            leg.putInt("Remainder",remainder);
+        } else if (delta<0 && leg!=null && leg.contains("To")) {
             // The player changed their mind midway. Only rewind a partial
             // delivery to an initially empty shelf when both counts return
             // exactly to their previous values. Never reset the trip clock.
@@ -212,19 +246,6 @@ public final class NpcSupplyLesson {
             leg.putInt("Qty",leg.getInt("Qty")-delta);
         } else {
             if (leg==null || source(leg,at.asLong())) return;
-            if (leg.contains("To") && leg.getLong("To")!=at.asLong()) {
-                // A change of shelf can mean overflow, a correction, or an
-                // unrelated split. Only a completed, balanced load is evidence.
-                if (held!=0 || delta+leg.getInt("Given")!=leg.getInt("Qty")) return;
-                if (leg.getBoolean("Filled") && !corrected(leg,at.asLong())
-                        && event.before().getOrDefault(item,0)==0) {
-                    leg.putLong("Overflow",at.asLong());
-                    leg.putString("OverflowType",shelfType(box));
-                } else leg.putBoolean("Exception",true);
-                leg.remove("BeforeDrop");
-                observeTransfer(m,leg,BlockPos.of(leg.getLong("To")),item,now);
-                return;
-            }
             int previous=leg.getInt("Given"),given=previous+delta;
             if (previous==0) {
                 leg.putInt("BeforeDrop",prior);
@@ -342,6 +363,15 @@ public final class NpcSupplyLesson {
                 || row.contains("Origin") && row.getLong("Origin")==pos;
     }
 
+    private static Set<BlockPos> rotations(BlockPos delta) {
+        var turns=new LinkedHashSet<BlockPos>();
+        for (int i=0;i<4;i++) {
+            turns.add(delta);
+            delta=new BlockPos(-delta.getZ(),delta.getY(),delta.getX());
+        }
+        return turns;
+    }
+
     // Match an ordered pair only inside the caller's current set of permitted
     // stores. A pre-existing stack identifies the first role. The second must
     // be the unique corresponding shelf, even after moving the whole layout.
@@ -354,9 +384,11 @@ public final class NpcSupplyLesson {
         String key=BuiltInRegistries.ITEM.getKey(item.getItem()).toString();
         String world=mob.level().dimension().location().toString();
         var rows=new ArrayList<CompoundTag>();
-        CompoundTag example=null;
-        boolean exact=false,paired=false;
-        var teachers=new HashSet<UUID>();
+        CompoundTag example=null,exact=null;
+        boolean paired=false;
+        var teachers=new HashMap<UUID,String>();
+        var pairs=new HashMap<BlockPos,BlockPos>();
+        Set<BlockPos> offsets=Set.of();
         for (var raw:data.getList(DEST,10)) {
             var row=(CompoundTag)raw;
             long age=mob.level().getGameTime()-row.getLong("At");
@@ -366,32 +398,42 @@ public final class NpcSupplyLesson {
             rows.add(row);
             if (key.equals(row.getString("Item"))) {
                 if (!row.contains("Overflow")) return null;
-                exact=true;
+                exact=row;
             }
             if (!row.contains("Overflow")) continue;
-            if (example==null) example=row;
-            else if (example.getLong("To")!=row.getLong("To")
-                    || example.getLong("Overflow")!=row.getLong("Overflow")
+            var first=BlockPos.of(row.getLong("To"));
+            var second=BlockPos.of(row.getLong("Overflow"));
+            var offset=second.subtract(first);
+            if (first.equals(second) || pairs.containsValue(first) || pairs.containsKey(second)) return null;
+            if (example==null) {
+                example=row;
+                offsets=rotations(offset);
+            } else if (!offsets.contains(offset)
                     || !example.getString("PrimaryType").equals(row.getString("PrimaryType"))
                     || !example.getString("OverflowType").equals(row.getString("OverflowType"))) return null;
-            // Each teacher has at most one retained record per item.
-            if (!teachers.add(row.getUUID("Who"))) paired=true;
+            if (pairs.containsKey(first)?!pairs.get(first).equals(second):pairs.containsValue(second)) return null;
+            pairs.put(first,second);
+            var prior=teachers.putIfAbsent(row.getUUID("Who"),row.getString("Item"));
+            if (prior!=null && !prior.equals(row.getString("Item"))) paired=true;
         }
-        if (example==null || !exact && !paired) return null;
-        var first=BlockPos.of(example.getLong("To"));
-        var second=BlockPos.of(example.getLong("Overflow"));
-        for (var row:rows) if (row.getLong("To")!=first.asLong()) return null;
-        var offset=second.subtract(first);
+        if (example==null || exact==null && !paired || teachers.size()>1 && pairs.size()>1) return null;
+        for (var row:rows) if (!pairs.containsKey(BlockPos.of(row.getLong("To")))) return null;
+        // Never rotate a single example, or reinterpret a known backup as
+        // a primary. Read at most the permitted candidates, once per site.
+        var checked=new HashMap<BlockPos,Container>();
         BlockPos choice=null;
-        for (var pos:sites) {
-            if (!paired && !pos.equals(first)) continue;
+        for (var pos:sites) for (var offset:offsets) {
             var backup=pos.offset(offset);
-            if (!sites.contains(backup)) continue;
+            if (!sites.contains(backup) || pairs.containsValue(pos) || pairs.containsKey(backup)
+                    || !paired && (exact.getLong("To")!=pos.asLong() || exact.getLong("Overflow")!=backup.asLong())) continue;
+            if (pairs.containsKey(pos)?!pairs.get(pos).equals(backup):pairs.containsValue(backup)) continue;
             if (rows.stream().anyMatch(row->avoided(row,pos.asLong()) || avoided(row,backup.asLong()))) continue;
-            var primary=available.apply(pos);
+            if (!checked.containsKey(pos)) checked.put(pos,available.apply(pos));
+            var primary=checked.get(pos);
             if (primary==null || !shelfType(primary).equals(example.getString("PrimaryType"))
                     || !primary.hasAnyMatching(stack->stack.is(item.getItem()) && plain(stack))) continue;
-            var overflow=available.apply(backup);
+            if (!checked.containsKey(backup)) checked.put(backup,available.apply(backup));
+            var overflow=checked.get(backup);
             if (overflow==null || overflow==primary || !shelfType(overflow).equals(example.getString("OverflowType"))) continue;
             int space=room(primary,item);
             if (space<item.getCount() && room(overflow,item)<item.getCount()-space) continue;

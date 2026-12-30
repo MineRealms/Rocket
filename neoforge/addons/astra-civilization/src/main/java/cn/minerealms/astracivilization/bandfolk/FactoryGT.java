@@ -30,9 +30,13 @@ public final class FactoryGT {
     private FactoryGT() {}
 
     public record Batch(Ingredient input,int amount,ItemStack output,String id,long voltage,int ticks) {}
-    record Formula(List<SizedIngredient> inputs,ItemStack product,String id,long voltage,int ticks,SizedFluidIngredient liquid) {
+    record Formula(List<SizedIngredient> inputs,ItemStack product,String id,long voltage,int ticks,SizedFluidIngredient liquid,
+                   List<SizedFluidIngredient> blend,int chance,int maximum,net.minecraft.nbt.ListTag extras) {
+        boolean uncertain() {return chance<maximum;}
+        boolean advanced() {return uncertain() || !blend.isEmpty();}
+        double expected() {return product.getCount()*(double)chance/maximum;}
         Batch single() {
-            if (inputs.size()!=1 || liquid!=null) return null;
+            if (inputs.size()!=1 || liquid!=null || advanced()) return null;
             var item=inputs.getFirst();
             return new Batch(item.ingredient(),item.count(),product.copy(),id,voltage,ticks);
         }
@@ -60,16 +64,26 @@ public final class FactoryGT {
         for (var holder:manager.getAllRecipesFor(type)) {
             var r=holder.value();
             var outputs=r.getOutputContents(ItemRecipeCapability.CAP);
-            if (outputs.size()!=1 || r.outputs.size()!=1 || !r.inputs.containsKey(ItemRecipeCapability.CAP)
+            if (outputs.isEmpty() || outputs.size()>6 || r.outputs.size()!=1 || !r.inputs.containsKey(ItemRecipeCapability.CAP)
                     || r.inputs.keySet().stream().anyMatch(k->k!=ItemRecipeCapability.CAP && k!=FluidRecipeCapability.CAP)
                     || !r.conditions.isEmpty()
                     || !r.tickOutputs.isEmpty() || r.tickInputs.size()!=1 || r.duration<1
                     || !r.getTickInputContents(ItemRecipeCapability.CAP).isEmpty() || r.getInputEUt().voltage()<=0) continue;
-            var out=outputs.getFirst();
-            if (out.chance<=0 || out.chance!=out.maxChance || !(out.content instanceof SizedIngredient product)) continue;
-            var values=product.getItems();
-            if (values.length!=1 || values[0].isEmpty() || product.count()>values[0].getMaxStackSize()) continue;
-            recipes.computeIfAbsent(values[0].getItem(),k->new ArrayList<>()).add(r);
+            // A probabilistic target may have distinct guaranteed co-products.
+            // Do not advertise recipes with multiple unknown rolls.
+            var seen=new HashSet<Item>();
+            Item target=null;
+            for (var out:outputs) {
+                if (out.chance<=0 || out.chance>out.maxChance || !(out.content instanceof SizedIngredient product)) break;
+                var values=product.getItems();
+                if (values.length!=1 || values[0].isEmpty() || product.count()<1 || product.count()>values[0].getMaxStackSize()) break;
+                if (out.chance<out.maxChance || outputs.size()==1) {
+                    if (target!=null) break;
+                    target=values[0].getItem();
+                }
+                seen.add(values[0].getItem());
+            }
+            if (target!=null && seen.size()==outputs.size()) recipes.computeIfAbsent(target,k->new ArrayList<>()).add(r);
         }
         return recipes;
     }
@@ -86,28 +100,44 @@ public final class FactoryGT {
 
     // Solid-only teaching must not infer a wet method from the visible item slots.
     static List<Formula> production(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons) {
-        var recipes=candidates(l,m.getRecipeType(),target);
+        return orders(l,m,target,reasons,false);
+    }
+
+    static List<Formula> orders(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons,boolean advanced) {
         var circuit=m.getCircuitInventory();
         var setting=circuit==null || circuit.getSlots()==0?ItemStack.EMPTY:circuit.getStackInSlot(0);
+        return orders(l,m.getRecipeType(),m.getOverclockVoltage(),m.exportItems.getSlots(),setting,target,reasons,advanced);
+    }
+
+    static List<Formula> orders(ServerLevel l,GTRecipeType type,long limit,int slots,ItemStack setting,
+                                ItemStack target,Set<String> reasons,boolean advanced) {
+        var recipes=candidates(l,type,target);
         var result=new ArrayList<Formula>();
         for (var recipe:recipes) {
             if (result.size()==24) break;
-            var out=(SizedIngredient)recipe.getOutputContents(ItemRecipeCapability.CAP).getFirst().content;
+            var outputs=recipe.getOutputContents(ItemRecipeCapability.CAP);
+            if (outputs.size()>slots) continue;
+            var roll=outputs.stream().filter(out->outputs.size()==1 || out.chance<out.maxChance).findFirst().orElseThrow();
+            if (!advanced && roll.chance!=roll.maxChance) continue;
+            var out=(SizedIngredient)roll.content;
             var product=out.getItems()[0].copyWithCount(out.count());
             if (!ItemStack.isSameItemSameComponents(product,target)) continue;
             var fluids=recipe.getInputContents(FluidRecipeCapability.CAP);
             SizedFluidIngredient liquid=null;
-            if (!fluids.isEmpty()) {
-                var entry=fluids.getFirst();
-                if (fluids.size()!=1 || entry.chance<=0 || entry.chance!=entry.maxChance
-                        || !(entry.content instanceof SizedFluidIngredient f) || f.amount()<=0) continue;
-                liquid=f;
+            if (fluids.size()>4 || !advanced && fluids.size()>1) continue;
+            var blend=new ArrayList<SizedFluidIngredient>();
+            for (var entry:fluids) {
+                if (entry.chance<=0 || entry.chance!=entry.maxChance
+                        || !(entry.content instanceof SizedFluidIngredient f) || f.amount()<=0) break;
+                blend.add(f);
             }
+            if (blend.size()!=fluids.size()) continue;
+            if (blend.size()==1) liquid=blend.removeFirst();
             long voltage=recipe.getInputEUt().voltage();
             long eu=recipe.getInputEUt().getTotalEU();
             if (eu<=0) continue;
             var raw=new ArrayList<SizedIngredient>();
-            boolean bad=voltage>m.getOverclockVoltage();
+            boolean bad=voltage>limit;
             if (bad && reasons!=null) reasons.add("电压不足 "+voltage+" EU/t");
             for (var entry:recipe.getInputContents(ItemRecipeCapability.CAP)) {
                 if (!(entry.content instanceof SizedIngredient ingredient)) {bad=true;break;}
@@ -121,7 +151,13 @@ public final class FactoryGT {
             }
             if (!bad && !raw.isEmpty() && raw.size()<=7) {
                 raw.sort(Comparator.comparingInt(i->i.getItems().length));
-                result.add(new Formula(List.copyOf(raw),product,recipe.id.toString(),eu,recipe.duration,liquid));
+                var extras=new net.minecraft.nbt.ListTag();
+                for (var entry:outputs) if (entry!=roll) {
+                    var other=(SizedIngredient)entry.content;
+                    extras.add(other.getItems()[0].copyWithCount(other.count()).save(l.registryAccess()));
+                }
+                result.add(new Formula(List.copyOf(raw),product,recipe.id.toString(),eu,recipe.duration,liquid,
+                        List.copyOf(blend),roll.chance,roll.maxChance,extras));
             }
         }
         return result;
@@ -136,7 +172,9 @@ public final class FactoryGT {
         var errors=new StringJoiner("、");
         if (!m.getRecipeLogic().isWorkingEnabled()) errors.add("手动停机");
         if (!idle(m)) errors.add("正在加工或等待");
-        if (m.isAutoOutputItems() || f.liquid()!=null && m.isAutoOutputFluids()) errors.add("关闭自动输出再接单");
+        if (m.isAutoOutputItems() || (f.liquid()!=null || !f.blend().isEmpty()) && m.isAutoOutputFluids()) errors.add("关闭自动输出再接单");
+        if (f.uncertain() && m.getVoidingMode()!=com.gregtechceu.gtceu.api.machine.feature.IVoidable.VoidingMode.VOID_NONE)
+            errors.add("概率批次需关闭销毁模式");
         if (input(l,m,side)==null || port(l,m.getPos(),m.getOutputFacingItems())==null) errors.add("检查登记面和输出面");
         if (m.energyContainer.getEnergyStored()<f.voltage) errors.add("储能不足 "+m.energyContainer.getEnergyStored()+"/"+f.voltage+" EU");
         for (int i=0;i<m.importItems.getSlots();i++) if (!m.importItems.getStackInSlot(i).isEmpty()) {errors.add("输入口仍有其他原料");break;}
@@ -176,7 +214,11 @@ public final class FactoryGT {
      * quantity must still be extracted via the authorised output side. */
     public static void cycle(Object logic,boolean done) {
         FieldTeaching.cycle(logic,done);
-        if (logic instanceof RecipeLogic watch) MachineWatch.observe(watch,done);
+        if (logic instanceof RecipeLogic watch) {
+            MachineWatch.observe(watch,done);
+            if (watch.machine instanceof com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine multi)
+                FactoryMulti.cycle(watch,multi,done);
+        }
         if (!(logic instanceof RecipeLogic running) || !(running.machine instanceof SimpleTieredMachine m)
                 || !(m.getLevel() instanceof ServerLevel l)) return;
         var tag=receipt(l,m.getPos());
@@ -186,9 +228,13 @@ public final class FactoryGT {
         // Identify the completed job at HEAD and only acknowledge that same callback at RETURN.
         if (done) {
             var expected=CrewOrders.stack(l,tag,"Output");
+            boolean miss=tag.contains("Roll") && FactoryYield.matches(l,m,tag,ItemStack.EMPTY);
             if (!tag.getBoolean("Started") || tag.getBoolean("Mismatch") || tag.getBoolean("Done")
-                    || expected.isEmpty() || !exact(m,expected)) tag.putBoolean("Mismatch",true);
-            else tag.putBoolean("Done",true);
+                    || expected.isEmpty() || !miss && !FactoryYield.matches(l,m,tag,expected)) tag.putBoolean("Mismatch",true);
+            else {
+                tag.putInt("Observed",miss?0:expected.getCount());
+                tag.putBoolean("Done",true);
+            }
         } else {
             var recipe=running.getLastOriginRecipe();
             if (recipe==null) recipe=running.getLastRecipe();

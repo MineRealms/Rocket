@@ -21,6 +21,12 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class Factory180Tests {
+    @GameTest(template="hand_meadow",batch="forge_factory248_decisions")
+    public static void compareRepairsAndRecheckMixedReceipts(GameTestHelper t) {
+        if (!Response.gt()) {t.succeed();return;}
+        Factory210Checks.decisions(t);
+    }
+
     @GameTest(template="hand_meadow",batch="forge_factory180_delay")
     public static void delayNeedsSameOrderAndReceipt(GameTestHelper t) {
         var job=new CompoundTag();
@@ -565,6 +571,10 @@ public final class Factory180Tests {
                     phase[0]=4;
                 }
                 if (phase[0]==4 && j.getCompound("StalledLot").hasUUID("Ticket")) {
+                    var stall=j.getCompound("StalledLot");
+                    t.assertTrue(stall.getString("Balance").contains("实投 4 件") && !stall.getBoolean("Conflict")
+                            && stall.getString("Response").contains("手动停机") && lot.getList("Rows",10).size()>=2,
+                            "Missing multi-input reconciliation "+stall);
                     stopped[0]=level.getGameTime();
                     phase[0]=5;
                     s.reload();

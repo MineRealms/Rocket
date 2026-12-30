@@ -207,6 +207,56 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     private record Retry(String topic,long stuck,long at) {}
     private static final WeakHashMap<UUID,Retry> retries=new WeakHashMap<>();
 
+    // A missed stop has its own clock even when the larger job continues.
+    // Inspect only the latest result in each ordered log. No searches, block
+    // access, or new flags in the save or on the wire. Never mime a routine
+    // delivery, a missing chunk, an old stop after revision, or urgent care.
+    static Work detour(PathfinderMob mob,long now,long interrupted) {
+        var root=mob.getPersistentData();
+        if (!root.contains("AstraStopHistory") && !root.contains("AstraFallbacks")) return null;
+        long missed=-1, solved=-1;
+        net.minecraft.nbt.CompoundTag stop=null;
+        if (root.contains("AstraStopHistory") && root.contains("AstraErrands")) {
+            var log=root.getList("AstraStopHistory",10);
+            if (!log.isEmpty()) {
+                stop=log.getCompound(log.size()-1);
+                if (stop.contains("When")) missed=stop.getLong("When");
+            }
+        }
+        if (root.contains("AstraFallbacks")) {
+            var log=root.getList("AstraFallbacks",10);
+            if (!log.isEmpty()) {
+                var last=log.getCompound(log.size()-1);
+                if (last.contains("At")) solved=last.getLong("At");
+                if (solved>=missed && solved>interrupted && solved<=now && now-solved<60
+                        && (NpcErrand.FETCH.equals(last.getString("Need")) || NpcErrand.STORE.equals(last.getString("Need")))
+                        && last.getInt("Trials")>0 && last.contains("Blocked") && last.contains("Use")
+                        && last.getLong("Blocked")!=last.getLong("Use")
+                        && mob.level().dimension().location().toString().equals(last.getString("World")))
+                    return new Work("RELIEVED",solved,TENSE);
+            }
+        }
+        if (stop==null || missed<=interrupted || missed<=solved || missed>now || now-missed>=55
+                || !stop.contains("At") || stop.getInt("Count")<1) return null;
+        String need=stop.getString("Need");
+        if (!NpcErrand.STORE.equals(need) && !NpcErrand.FETCH.equals(need)) return null;
+        var book=root.getCompound("AstraErrands");
+        if (!book.contains(need)) return null;
+        var job=book.getCompound(need);
+        String world=job.getString("World");
+        if (!world.equals(stop.getString("World")) || !world.equals(mob.level().dimension().location().toString())
+                || !job.contains("When") || job.getLong("When")>now || !job.contains("Failed")) return null;
+        var failed=job.getList("Failed",10);
+        if (failed.isEmpty()) return null;
+        var note=failed.getCompound(failed.size()-1);
+        boolean path=stop.getBoolean("Path");
+        if (!note.contains("At") || note.getLong("At")!=stop.getLong("At") || path!=note.getBoolean("Path")
+                || note.getLong("Retry")<=now) return null;
+        if (stop.getInt("Count")==1 || note.getInt("Misses")<2)
+            return now-missed<28 ? new Work("THINKING",missed,THINK) : null;
+        return path ? new Work("DOUBT",missed,THINK|TENSE) : new Work("EMBARRASSED",missed,SHY|TENSE);
+    }
+
     static Work work(PathfinderMob mob,long now,long interrupted) {
         var root=mob.getPersistentData();
         if (!root.contains("AstraLifeMap")) return null;
@@ -632,9 +682,13 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         int proposal=turn==0 && motion>=36 && (cues&(SCAN|GRIEF))==0 && !self.isSleeping()
                 && (mood.equals("CALM") || mood.equals("DOUBT") || mood.equals("THINKING")) ? proposalAge(self,now) : 255;
         if ((cues&SCAN)!=0 || self.isSleeping() || !self.isAlive()) {
-            if (self.getPersistentData().contains("AstraLifeMap")) interruptedWork.put(s,now);
+            var data=self.getPersistentData();
+            if (data.contains("AstraLifeMap") || data.contains("AstraStopHistory") || data.contains("AstraFallbacks"))
+                interruptedWork.put(s,now);
         } else if ((cues&GRIEF)==0 && proposal>=36) {
-            var work=work(self,now,interruptedWork.getOrDefault(s,-1L));
+            long interrupted=interruptedWork.getOrDefault(s,-1L);
+            var work=work(self,now,interrupted);
+            if (work==null && turn==0 && motion>=36) work=detour(self,now,interrupted);
             if (work!=null && (mood.equals("CALM") || mood.equals("JOY") || mood.equals("PRIDE")
                     || mood.equals("DOUBT") || mood.equals("THINKING") || mood.equals("RELIEVED")) && work.at>=onset) {
                 if (turn!=0 || motion<36 && s.voiced) cues|=work.social();

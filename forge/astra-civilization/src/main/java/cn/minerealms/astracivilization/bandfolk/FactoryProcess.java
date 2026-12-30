@@ -346,6 +346,13 @@ final class FactoryProcess {
                 if (w.job.contains("Trial") && !CommissionGT.isolated(lot,p)) {
                     issue(w,state,lot,"机内介质或输入输出变化，请隔离外部管路");return;
                 }
+                if (p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine machine) {
+                    if (machine.isAutoOutputItems() && !w.job.contains("Trial") && !lot.contains("Carrier")) {
+                        issue(w,state,lot,"自动输出会使本批实收无法核验");return;
+                    }
+                    String delay=FactoryAdvice.dispatch(w,false).waitFor(machine,lot.getLong("EU"),lot.getInt("BaseTime"));
+                    if (!delay.isEmpty()) {w.pause(delay);return;}
+                }
                 lot.putLong("Before",p.fluidOutput());
                 if (lot.contains("Carrier")) lot.putInt("PriorMB",FluidDelivery.output(p,FluidDelivery.outputKind(w,lot)));
                 lot.putLong("StartEU",p.energy);
@@ -377,9 +384,8 @@ final class FactoryProcess {
             }
             row.putBoolean("Done",true);
         }
-        if (p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine
-                && !w.job.contains("Trial") && !lot.contains("Carrier") && lot.getInt("YieldEach")>0) {
-            FactoryReconcile.sign(lot,CycleReceipt.read(p));
+        if (!w.job.contains("Trial") && !lot.contains("Carrier")) {
+            FactoryAccount.seal(p,lot,CycleReceipt.read(p));
             w.level.getBlockEntity(p.at).setChanged();
         }
         lot.putBoolean("Sent",true);
@@ -389,6 +395,13 @@ final class FactoryProcess {
     }
 
     private static boolean account(CrewOrder w,CompoundTag lot,IndustryPort p,CompoundTag receipt) {
+        if (!FactoryAccount.check(w,p,lot,receipt)) {
+            lot.putBoolean("BalanceConflict",true);
+            var stall=w.job.getCompound("StalledLot");
+            if (stall.hasUUID("Ticket") && stall.getUUID("Ticket").equals(receipt.getUUID("Ticket"))) stall.putBoolean("Conflict",true);
+            w.pause("原料、流体余量或完工实物与原票不符，锁定原批");
+            return false;
+        }
         if (!receipt.contains("Bill") || !(p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine m)
                 || !w.job.contains("StalledLot")) return true;
         boolean started=FactoryReconcile.started(m,receipt);
@@ -425,9 +438,17 @@ final class FactoryProcess {
                 var actual=out.getValue().extractItem(i,64,false);
                 if (actual.isEmpty()) { w.pause("复核输出仓时实物已变化"); return; }
                 w.bag.setItem(slot,actual);
+                if (CycleReceipt.read(p).getBoolean("Sealed")) {
+                    FactoryAccount.collected(lot,actual);
+                    if (!CrewOrder.same(stack,actual) || actual.getCount()!=stack.getCount()) {
+                        lot.putBoolean("BalanceConflict",true);
+                        w.pause("实际取货与预览不一致，保留实物复核");return;
+                    }
+                }
                 if (CrewOrder.same(actual,goal)) lot.putInt("Actual",lot.getInt("Actual")+actual.getCount());
             }
             if (p.outputOccupied()) { w.pause("输出仍有实物，请检查输出面或过滤器"); return; }
+            if (!account(w,lot,p,CycleReceipt.read(p))) return;
             long produced=Math.max(0,p.fluidOutput()-lot.getLong("Before"));
             if (w.job.contains("Trial") && !CommissionGT.reclaim(w,lot,p)) return;
             if (!FluidDelivery.harvest(w,lot,p)) return;

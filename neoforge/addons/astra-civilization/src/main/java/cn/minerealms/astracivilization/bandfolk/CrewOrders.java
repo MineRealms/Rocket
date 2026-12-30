@@ -198,7 +198,8 @@ final class CrewOrders {
                 || !at.closerToCenterThan(p.position(),7) || !l.mayInteract(p,at)) return CrewText.tr("orders.denied");
         boolean device=MACHINES.contains(key);
         if (device) {
-            if (!gt() || FactoryGT.machine(l,at,team.commander)==null) return CrewText.tr("orders.gt_machine");
+            if (!gt() || FactoryGT.machine(l,at,team.commander)==null
+                    && !FactoryMulti.register(p,at,team.commander)) return CrewText.tr("orders.gt_machine");
         } else if (store(l,team,at)==null) return CrewText.tr("orders.register_box");
         var pos=device?at:BandService.canonical(l,at).pos();
         for (var other:BandData.get(l).bands()) {

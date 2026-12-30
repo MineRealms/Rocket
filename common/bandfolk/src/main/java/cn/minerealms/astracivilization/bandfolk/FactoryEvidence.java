@@ -86,6 +86,7 @@ final class FactoryEvidence {
             root.putString("Stop",id);
             root.putLong("When",now);
             trace.put("CommonStop",root);
+            trace.put("Retest",root.copy());
             parts.add("共因候选 "+faults.get(id)+" → "+affected.size()+" 处启动储能不足，复查修复后各端入电");
         }
         for (var entry:fuelStops.entrySet()) {

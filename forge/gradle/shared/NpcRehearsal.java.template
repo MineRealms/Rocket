@@ -61,6 +61,7 @@ public final class NpcRehearsal {
         return false;
     }
     public boolean tracks(String key) { return stock.containsKey(key) || products.contains(key); }
+    public boolean produced(String key) { return products.contains(key); }
     public Map<String,Integer> left() {
         var visible=new LinkedHashMap<>(stock);
         visible.values().removeIf(n->n==0);

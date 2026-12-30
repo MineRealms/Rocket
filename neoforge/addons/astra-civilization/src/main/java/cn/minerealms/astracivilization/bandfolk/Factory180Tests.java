@@ -21,6 +21,12 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class Factory180Tests {
+    @GameTest(template="job_yard",batch="neo_factory248_decisions")
+    public static void compareRepairsAndRecheckMixedReceipts(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Factory210Checks.decisions(t);
+    }
+
     @GameTest(template="job_yard",batch="neo_factory180_delay")
     public static void delayNeedsSameOrderAndReceipt(GameTestHelper t) {
         var job=new CompoundTag();
@@ -115,7 +121,209 @@ public final class Factory180Tests {
         Machines.recovery(t);
     }
 
+    @GameTest(template="job_yard",batch="neo_factory248_wash",timeoutTicks=2200)
+    public static void washOneLotAfterPowerInterruption(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.wash(t);
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory248_freezer",timeoutTicks=2600)
+    public static void freezerRequiresBothBusesAndTheOriginalTicket(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.freezer(t);
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory248_blend")
+    public static void recheckEachPreloadedReagentAgainstItsBill(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.blend(t);
+    }
+
     private static final class Machines {
+        static void blend(GameTestHelper t) {
+            var level=t.getLevel();
+            var at=t.absolutePos(new BlockPos(4,1,4)).atY(285);
+            try {
+                level.setBlockAndUpdate(at,GTMachines.CHEMICAL_REACTOR[2].defaultBlockState());
+                var m=(SimpleTieredMachine)MetaMachine.getMachine(level,at);
+                var tanks=m.importFluids;
+                t.assertTrue(tanks.getTanks()>=2,"Chemical reactor requires two tanks");
+                var water=new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,200);
+                var lava=new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.LAVA,300);
+                tanks.setFluidInTank(0,water.copyWithAmount(500));
+                tanks.setFluidInTank(1,lava.copyWithAmount(800));
+                var needs=java.util.List.of(net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient.of(water),
+                        net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient.of(lava));
+                var bill=FactoryLiquid.blend(level,m,needs);
+                t.assertTrue(bill.size()==2 && FactoryLiquid.balance(level,m,bill,false)
+                        && !FactoryLiquid.balance(level,m,bill,true) && FactoryReconcile.liquid(m,true)==1300,
+                        "Unexpected debit before startup "+bill);
+                tanks.setFluidInTank(0,water.copyWithAmount(300));
+                tanks.setFluidInTank(1,lava.copyWithAmount(500));
+                t.assertTrue(FactoryLiquid.balance(level,m,bill.copy(),true),"Exact remaining quantities rejected");
+                tanks.setFluidInTank(0,water.copyWithAmount(500));
+                tanks.setFluidInTank(1,lava.copyWithAmount(300));
+                t.assertTrue(!FactoryLiquid.balance(level,m,bill,true) && FactoryReconcile.liquid(m,true)==800,
+                        "Equal total volume masked a wrong component");
+                com.mojang.logging.LogUtils.getLogger().info("BAND248_BLEND_OK tanks=2 before=1300 after=800 swap=denied");
+            } finally {level.removeBlock(at,false);}
+            t.succeed();
+        }
+
+        static void freezer(GameTestHelper t) {
+            var s=new Factory160Tests.Site(t,268);
+            var level=s.l;
+            var at=s.pad.east(3).above();
+            level.setBlockAndUpdate(at,com.gregtechceu.gtceu.data.machine.GTMultiMachines.VACUUM_FREEZER.defaultBlockState());
+            var controller=(com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine)
+                    MetaMachine.getMachine(level,at);
+            controller.setFrontFacing(Direction.WEST);
+            for (int x=0;x<=2;x++) for (int y=-1;y<=1;y++) for (int z=-1;z<=1;z++) {
+                if (x<2 && y==0 && z==0) continue;
+                level.setBlockAndUpdate(at.offset(x,y,z),
+                        com.gregtechceu.gtceu.data.block.GTBlocks.CASING_ALUMINIUM_FROSTPROOF.get().defaultBlockState());
+            }
+            level.setBlockAndUpdate(at.south(),GTMachines.ITEM_IMPORT_BUS[2].defaultBlockState());
+            level.setBlockAndUpdate(at.north(),GTMachines.ITEM_EXPORT_BUS[2].defaultBlockState());
+            level.setBlockAndUpdate(at.below(),GTMachines.ENERGY_INPUT_HATCH[2].defaultBlockState());
+            level.setBlockAndUpdate(at.above(),GTMachines.AUTO_MAINTENANCE_HATCH.defaultBlockState());
+            var input=MetaMachine.getMachine(level,at.south());
+            var output=MetaMachine.getMachine(level,at.north());
+            input.setFrontFacing(Direction.WEST);
+            output.setFrontFacing(Direction.WEST);
+            var supply=(com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine)
+                    MetaMachine.getMachine(level,at.below());
+            supply.energyContainer.setEnergyStored(supply.energyContainer.getEnergyCapacity());
+            var hot=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:hot_blue_steel_ingot"));
+            var cold=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:blue_steel_ingot"));
+            t.assertTrue(hot!=Items.AIR && cold!=Items.AIR,"Missing blue steel fixture");
+            s.box.setItem(0,new ItemStack(hot,2));
+            s.bind("机器",at);
+            int[] phase={0};
+            UUID[] ticket={null};
+            var logic=controller.getRecipeLogic();
+            t.onEachTick(()->{
+                supply.energyContainer.changeEnergy(128);
+                if (!controller.isFormed()) return;
+                if (phase[0]==0) {
+                    var line=FactoryMulti.open(level,at,s.team.commander);
+                    t.assertTrue(line!=null && !line.recipes(new ItemStack(cold),null).isEmpty(),"No isolated freezer route");
+                    var port=at.south();
+                    for (var side:java.util.List.of(Direction.WEST,Direction.SOUTH))
+                        for (int y=-1;y<=1;y++) level.setBlockAndUpdate(port.relative(side).above(y),
+                                net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+                    t.assertTrue(HandStorage.workPath(level,s.lead,port)==null,"No reaching through sealed face");
+                    for (var side:java.util.List.of(Direction.WEST,Direction.SOUTH))
+                        for (int y=-1;y<=1;y++) level.setBlockAndUpdate(port.relative(side).above(y),
+                                net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+                    var access=HandStorage.workPath(level,s.lead,port);
+                    t.assertTrue(access!=null && access.canReach(),"Open raised bus has no work position");
+                    output.setOwnerUUID(UUID.randomUUID());
+                    t.assertTrue(FactoryMulti.open(level,at,s.team.commander)==null,"Foreign output bus accepted");
+                    CrewOrders.submit(level,s.team,s.team.commander,new ItemStack(cold),1,0,1);
+                    phase[0]=1;
+                }
+                var j=s.job();
+                var stall=j.getCompound("StalledLot");
+                if (phase[0]==1 && j.contains("Retry")) {
+                    t.assertTrue(s.box.countItem(hot)==2 && !j.hasUUID("Ticket"),"Unauthorized debit");
+                    output.setOwnerUUID(s.team.commander);
+                    phase[0]=2;
+                }
+                if (phase[0]==2 && j.hasUUID("Ticket") && logic.getProgress()>=2) {
+                    ticket[0]=j.getUUID("Ticket");
+                    logic.setWorkingEnabled(false);
+                    phase[0]=3;
+                }
+                if (phase[0]==3 && stall.contains("Balance")) {
+                    t.assertTrue(stall.getString("Balance").contains("多方块实投 1 件") && !stall.getBoolean("Conflict")
+                            && s.box.countItem(hot)==1 && s.sink.isEmpty(),"Unexpected multi balance "+stall);
+                    s.reload();
+                    phase[0]=4;
+                }
+                if (phase[0]==4 && level.getGameTime()-stall.getLong("Since")>=45) {
+                    t.assertTrue(j.hasUUID("Ticket") && ticket[0].equals(j.getUUID("Ticket")) && j.getInt("Cycles")==0,
+                            "Reissued paid freezer ticket");
+                    logic.setWorkingEnabled(true);
+                    phase[0]=5;
+                }
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                t.assertTrue(phase[0]==5 && !j.getBoolean("Active") && j.getInt("Cycles")==1
+                        && j.getCompound("StalledLot").getInt("Actual")==1 && FactoryGT.receipt(level,at).isEmpty()
+                        && s.box.countItem(hot)==1 && s.sink.countItem(cold)==1 && !s.lead.getPersistentData().contains(CrewOrders.BAG),
+                        "Freezer phase="+phase[0]+" formed="+controller.isFormed()+" "+j);
+                com.mojang.logging.LogUtils.getLogger().info("BAND248_FREEZER_OK cycles=1 cold=1 hotLeft=1 denied=1 reload=1");
+                s.done();
+            });
+        }
+
+        static void wash(GameTestHelper t) {
+            var slots=new net.neoforged.neoforge.items.ItemStackHandler(2);
+            var one=new ItemStack(Items.COPPER_INGOT);
+            var expected=java.util.List.of(one,one);
+            slots.setStackInSlot(0,one.copy());
+            t.assertTrue(!FactoryYield.accounts(slots,expected),"Counted one stack twice");
+            slots.setStackInSlot(0,one.copyWithCount(2));
+            t.assertTrue(FactoryYield.accounts(slots,expected) && slots.getStackInSlot(0).getCount()==2
+                    && one.getCount()==1,"Merged physical stack was consumed or rejected");
+            slots.setStackInSlot(0,one.copy());
+            slots.setStackInSlot(1,one.copy());
+            t.assertTrue(FactoryYield.accounts(slots,java.util.List.of(one.copyWithCount(2))),"Split stack was rejected");
+            var s=new Factory160Tests.Site(t,281);
+            var at=s.pad.east(2);
+            s.l.setBlockAndUpdate(at,GTMachines.ORE_WASHER[1].defaultBlockState());
+            s.bind("机器",at);
+            var washer=(SimpleTieredMachine)MetaMachine.getMachine(s.l,at);
+            washer.getCircuitInventory().setStackInSlot(0,com.gregtechceu.gtceu.common.item.behavior.IntCircuitBehaviour.stack(1));
+            washer.energyContainer.setEnergyStored(washer.energyContainer.getEnergyCapacity());
+            var raw=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:crushed_tin_ore"));
+            var target=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:iron_dust"));
+            var purified=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:purified_tin_ore"));
+            var stone=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:stone_dust"));
+            s.box.setItem(0,new ItemStack(raw,2));
+            s.box.setItem(1,new ItemStack(Items.WATER_BUCKET));
+            CrewOrders.submit(s.l,s.team,s.team.commander,new ItemStack(target),1,0,1);
+            int[] step={0};
+            UUID[] ticket={null};
+            var logic=washer.getRecipeLogic();
+            // The LV buffer holds 2048 EU. A full wash requires 6400 EU.
+            // Simulate a real outage, followed by a finite 32 EU/t feeder.
+            long[] supply={8192};
+            t.onEachTick(()->{
+                var j=s.job();
+                if (step[0]==0 && logic.getProgress()>=2 && j.hasUUID("Ticket")) {
+                    ticket[0]=j.getUUID("Ticket");
+                    washer.energyContainer.setEnergyStored(0);
+                    step[0]=1;
+                }
+                var stall=j.getCompound("StalledLot");
+                if (step[0]==1 && stall.contains("Balance")) {
+                    t.assertTrue(stall.getString("Balance").contains("1000 mB") && !stall.getBoolean("Conflict")
+                            && j.getCompound("Lot").contains("Roll") && s.box.countItem(raw)==1,"Invalid wash balance "+j);
+                    s.reload();
+                    step[0]=2;
+                }
+                if (step[0]==2 && s.l.getGameTime()-stall.getLong("Since")>=30) {
+                    t.assertTrue(ticket[0].equals(j.getUUID("Ticket")) && j.getInt("Cycles")==0,"Spent twice");
+                    t.assertTrue(washer.energyContainer.getEnergyStored()==0,"Expected an empty washer buffer");
+                    step[0]=3;
+                }
+                if (step[0]==3 && supply[0]>0)
+                    supply[0]-=washer.energyContainer.changeEnergy(Math.min(32,supply[0]));
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                t.assertTrue(step[0]==3 && supply[0]<8192 && j.getInt("Cycles")==1 && !j.hasUUID("Ticket") && s.box.countItem(raw)==1
+                        && s.sink.countItem(target)+j.getInt("Misses")==1 && s.box.countItem(purified)==1
+                        && s.box.countItem(stone)==1 && s.box.countItem(Items.BUCKET)==1 && !s.lead.getPersistentData().contains(CrewOrders.BAG)
+                        && (!j.getBoolean("Active") || j.getString("Reason").contains("批次上限")),"Wash phase="+step[0]+" "+j);
+                com.mojang.logging.LogUtils.getLogger().info("BAND248_WASH_OK cycles=1 water=1000 iron={} unspent=1 suppliedEU={}",s.sink.countItem(target),8192-supply[0]);
+                s.done();
+            });
+        }
+
         static void recovery(GameTestHelper t) {
             var s=new Factory160Tests.Site(t,288);
             var level=s.l;
@@ -552,6 +760,10 @@ public final class Factory180Tests {
                     phase[0]=4;
                 }
                 if (phase[0]==4 && j.getCompound("StalledLot").hasUUID("Ticket")) {
+                    var stall=j.getCompound("StalledLot");
+                    t.assertTrue(stall.getString("Balance").contains("实投 4 件") && !stall.getBoolean("Conflict")
+                            && stall.getString("Response").contains("手动停机") && lot.getList("Rows",10).size()>=2,
+                            "Missing multi-input reconciliation "+stall);
                     stopped[0]=level.getGameTime();
                     phase[0]=5;
                     s.reload();

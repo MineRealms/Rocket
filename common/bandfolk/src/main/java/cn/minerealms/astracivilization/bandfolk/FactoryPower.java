@@ -46,6 +46,19 @@ final class FactoryPower implements FactoryEvidence.Grid {
     }
 
     private record Feed(BlockPos source,long voltage,boolean live,String detail) {}
+    private long ceiling=Long.MAX_VALUE;
+    record Supply(BlockPos source,long ceiling) {}
+
+    Supply supply() {
+        if (!checked) read();
+        if (partial || !stops.isEmpty() || feeds.size()!=1 || ceiling<=0 || ceiling==Long.MAX_VALUE) return null;
+        return new Supply(feeds.get(0).source,ceiling);
+    }
+
+    boolean retested(String id) {
+        return checked && !partial && cleared.contains(id) && !stops.containsKey(id);
+    }
+    boolean receiving() {return checked && recent>0;}
     // Voltage/current limits apply only to the contiguous cable span. Keep
     // the final consumer's voltage distinct from the transformer's input.
     private record Span(BlockPos at,long limit,long amps,long loss,long output,int wires,int stages,String path) {
@@ -135,6 +148,11 @@ final class FactoryPower implements FactoryEvidence.Grid {
                     obstruction("Loss/"+at.asLong()+"/"+span.at.asLong(),name+" 额定线损已达输出电压",true);
                     continue;
                 }
+                // An upper bound, never a promise of available power. Keep the
+                // bottleneck through transformations and never add parallel feeds.
+                ceiling=Math.min(ceiling,(long)Math.min(Long.MAX_VALUE,(double)volts*out.getOutputAmperage()));
+                cleared.add("Rating/"+at.asLong()+"/"+span.at.asLong());
+                cleared.add("Loss/"+at.asLong()+"/"+span.at.asLong());
                 long end=span.output==0?volts:span.output;
                 if (source instanceof TransformerMachine transformer) {
                     String path=name+"（"+transformer.energyContainer.getInputVoltage()+" → "+volts+" V）";

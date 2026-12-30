@@ -136,6 +136,8 @@ public final class NpcWayfinder {
         var map=data.getCompound(KEY);
         String world=level.dimension().location().toString();
         boolean home=world.equals(map.getString("World"));
+        if (data.contains("AstraPassage") && data.getCompound("AstraPassage").contains("ClosedGate"))
+            NpcPassage.recheck(mob,level);
         boolean unchanged=home && map.getLong("Last")==p.asLong();
         if (unchanged && (!data.contains("AstraPassage") || !data.getCompound("AstraPassage").contains("Trip"))) return;
         boolean stair=level.getBlockState(p.below()).is(BlockTags.STAIRS);

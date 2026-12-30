@@ -207,9 +207,13 @@ public final class HandJobs {
         long now = level.getGameTime();
         if (supplyStorage != null) {
             if (HandStorage.inReach(level, hand, supplyStorage)) {
-                if ((!followingLesson || supplyStorage.equals(lesson(level,hand,band,hand.valuables.getItem(supplySlot),null)))
+                var carried=hand.valuables.getItem(supplySlot);
+                // A newly assigned bin outranks a remembered pair, even if
+                // the player changed the assignment while we were walking.
+                var assigned=followingLesson && band!=null && !carried.isEmpty()?storageFor(level,hand,band,carried,1):null;
+                if ((!followingLesson || supplyStorage.equals(assigned!=null?assigned.pos():lesson(level,hand,band,carried,null)))
                         && storeAt(level, hand, band, supplySlot, supplyStorage, false)) return true;
-            } else if (canWalk && hand.getNavigation().getPath() == supplyPath) {
+            } else if (canWalk && supplyPath!=null && hand.getNavigation().getPath() == supplyPath) {
                 if (!supplyPath.isDone()) return true;
                 NpcErrand.fail(hand,supplyStorage,NpcErrand.STORE,true);
                 storageRetries.put(supplyStorage, now + 100);
@@ -247,10 +251,11 @@ public final class HandJobs {
             HandStorage.nearby(level,hand,NpcLoot.STORAGE_RADIUS,sites);
         }
         return NpcSupplyLesson.nextShelf(hand,sites,item,band==null?null:band.commander,
-                pos->supplies(level,band,pos,item));
+                pos->availableTo(level,pos,hand)?supplies(level,band,pos,item):null);
     }
 
     private Container supplies(ServerLevel level,Band band,BlockPos pos,ItemStack item) {
+        if (!level.hasChunkAt(pos)) return null;
         if (HandEntity.isStreetLitter(item) != HandStorage.streetBin(level, pos)) return null;
         if (band != null) {
             var key = BandService.canonical(level, pos);

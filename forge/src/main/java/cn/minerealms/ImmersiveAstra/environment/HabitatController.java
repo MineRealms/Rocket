@@ -54,6 +54,7 @@ public final class HabitatController extends BlockEntity implements cn.minerealm
     private static final ResourceLocation GT_WATER = ResourceLocation.parse("gtceu:distilled_water");
     private UUID id = UUID.randomUUID();
     private UUID owner;
+    private boolean pendingRoom;
     private boolean enabled = true, irrigation = true, shareReserve, electrolysis;
     boolean active;
     private boolean humid;
@@ -132,7 +133,16 @@ public final class HabitatController extends BlockEntity implements cn.minerealm
     }
 
     static void tick(ServerLevel level, HabitatController machine) {
-        if (machine.owner == null || machine.kind().needsSeal()) return;
+        if (machine.owner == null) return;
+        if (machine.kind().needsSeal()) {
+            // Structure/colony restores can supply Owner after onLoad. Rejoin
+            // the room once on the server thread, never during NBT decoding.
+            if (machine.pendingRoom) {
+                HabitatRooms.attach(level, machine);
+                machine.pendingRoom = false;
+            }
+            return;
+        }
         long now = level.getGameTime();
         if (machine.nextUpdate == 0) {
             machine.nextUpdate = now + Math.floorMod(machine.worldPosition.asLong() ^ (machine.worldPosition.asLong() >>> 32), 20);
@@ -350,6 +360,7 @@ public final class HabitatController extends BlockEntity implements cn.minerealm
         if (level instanceof ServerLevel server) {
             Habitats.attach(server, this);
             HabitatRooms.attach(server, this);
+            pendingRoom = false;
         }
     }
     @Override public void onChunkUnloaded() {
@@ -370,7 +381,11 @@ public final class HabitatController extends BlockEntity implements cn.minerealm
     @Override public void load(CompoundTag tag) {
         super.load(tag);
         if (tag.hasUUID("Region")) id = tag.getUUID("Region");
-        if (tag.hasUUID("Owner")) owner = tag.getUUID("Owner");
+        if (tag.hasUUID("Owner")) {
+            var restored = tag.getUUID("Owner");
+            pendingRoom |= !restored.equals(owner);
+            owner = restored;
+        }
         enabled = !tag.contains("Enabled") || tag.getBoolean("Enabled");
         irrigation = !tag.contains("Irrigation") || tag.getBoolean("Irrigation");
         shareReserve = tag.getBoolean("ShareReserve");

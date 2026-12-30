@@ -101,6 +101,15 @@ public final class ResidentErrand170Tests {
         // left in the first shelf. A shortcut based on quantities alone fails.
         var cargo=new ItemStack(Items.DARK_OAK_LOG,7);
         var layout=java.util.List.of(backup,first);
+        var rotated=first.east(2);
+        var end=rotated.east(2);
+        var turned=java.util.List.of(end,rotated);
+        var l=t.getLevel();
+        var moved=(Container)l.getBlockEntity(rotated);
+        var extra=(Container)l.getBlockEntity(end);
+        java.util.function.Function<BlockPos,Container> local=pos->(Container)l.getBlockEntity(pos);
+        moved.setItem(0,cargo.copyWithCount(60));
+        for (int i=1;i<moved.getContainerSize();i++) moved.setItem(i,new ItemStack(Items.STONE,64));
         java.util.function.Function<BlockPos,Container> available=pos->pos.equals(first)?primary:overflow;
         for (var sample:java.util.List.of(Items.OAK_LOG,Items.BIRCH_LOG,Items.ACACIA_LOG)) {
             source.clearContent();
@@ -114,18 +123,32 @@ public final class ResidentErrand170Tests {
             }
             transferLeg(p,source,false,0,5);
             transferLeg(p,primary,true,0,fill);
-            transferLeg(p,overflow,true,0,5-fill);
+            if (sample==Items.BIRCH_LOG) {
+                transferLeg(p,overflow,true,0,1);
+                t.assertTrue(NpcSupplyLesson.nextShelf(m,turned,cargo,p.getUUID(),local)==null,
+                        "Partial remainder counted as a complete lesson "+m.getType());
+                transferLeg(p,overflow,true,0,1);
+            } else transferLeg(p,overflow,true,0,5-fill);
             primary.setItem(0,cargo.copyWithCount(60));
             var next=NpcSupplyLesson.nextShelf(m,layout,cargo,p.getUUID(),available);
             if (sample==Items.BIRCH_LOG) {
                 t.assertTrue(first.equals(next),"Did not learn first shelf "+m.getType());
+                t.assertTrue(rotated.equals(NpcSupplyLesson.nextShelf(m,turned,cargo,null,local))
+                        && NpcSupplyLesson.nextShelf(m,turned,cargo,UUID.randomUUID(),local)==null
+                        && NpcSupplyLesson.nextShelf(m,turned,cargo,null,pos->pos.equals(end)?null:moved)==null,
+                        "Rotation or ownership failed "+m.getType());
+                moved.setItem(0,cargo.copyWithCount(64));
+                t.assertTrue(end.equals(NpcSupplyLesson.nextShelf(m,turned,cargo,null,local))
+                        && extra.isEmpty(),"Rotated spill failed or modified stock "+m.getType());
                 primary.setItem(0,cargo.copyWithCount(64));
                 t.assertTrue(backup.equals(NpcSupplyLesson.nextShelf(m,layout,cargo,p.getUUID(),available)),
                         "No overflow after filling the primary "+m.getType());
                 t.assertTrue(NpcSupplyLesson.nextShelf(m,layout,cargo,p.getUUID(),
                         pos->pos.equals(backup)?null:primary)==null,"Permission loss ignored "+m.getType());
-            } else t.assertTrue(next==null,"Unverified or contradicted rule "+m.getType());
+            } else t.assertTrue(next==null && NpcSupplyLesson.nextShelf(m,turned,cargo,null,local)==null,
+                    "Unverified or contradicted rule "+m.getType());
         }
+        moved.clearContent();
         source.clearContent();
         primary.clearContent();
         overflow.clearContent();
@@ -144,6 +167,7 @@ public final class ResidentErrand170Tests {
         var extra=site.north();
         l.setBlockAndUpdate(extra,Blocks.BARREL.defaultBlockState());
         var secondSource=(Container)l.getBlockEntity(extra);
+        for (var pos:java.util.List.of(dest.east(2),dest.east(4))) l.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
         int total=0;
         for (var type:BuiltInRegistries.ENTITY_TYPE) {
             var id=BuiltInRegistries.ENTITY_TYPE.getKey(type);
@@ -274,6 +298,7 @@ public final class ResidentErrand170Tests {
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT244 quarterTurn=true splitRemainder=true denied=true contradicted=true total="+total);
         System.out.println("RESIDENT235_236 overflow=true exception=true access=true total="+total);
         System.out.println("RESIDENT224_CORRECT restored=2 oldStock=blocked plankTypes=2 inferred=true total="+total);
         System.out.println("RESIDENT214_SUPPLY onward=true withdrew=true total="+total);

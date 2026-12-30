@@ -488,7 +488,22 @@ public final class NpcLifeMap {
     private static final class Clock {
         int tick, checkpoint=Integer.MIN_VALUE;
         long started;
-        int searches, surveys, visits;
+        int searches, surveys, visits, recovery;
+        int allowance=18;
+        void end(int current,long end) {
+            if (current!=tick || started==0) return;
+            long cost=end-started;
+            // A long tick may be caused by another mod or chunk streaming.
+            // Cut discretionary work immediately; recover gradually to avoid
+            // synchronising the entire queue again on the next light tick.
+            if (cost>=42_000_000L) {
+                allowance=Math.max(2,allowance/2);
+                recovery=0;
+            } else if (cost<=28_000_000L && allowance<18 && ++recovery>=3) {
+                allowance++;
+                recovery=0;
+            }
+        }
         // A busy frame sheds only speculative work. Renew once per actual tick.
         // Ramp back up after a save instead of releasing an entire queue at once.
         int limit() {
@@ -499,20 +514,48 @@ public final class NpcLifeMap {
             int regular=Math.floorMod(-tick,6000);
             if (ahead>0 && ahead<=5 || regular>0 && regular<=5) return 3;
             int elapsed=tick-checkpoint;
-            return elapsed>0 && elapsed<8 ? 4+elapsed*2 : 18;
+            return elapsed>0 && elapsed<8 ? Math.min(allowance,4+elapsed*2) : allowance;
         }
     }
     private static final ThreadLocal<Clock> CLOCK=ThreadLocal.withInitial(Clock::new);
 
     static void startFrame(int tick) {
         var clock=CLOCK.get();
-        if (tick<clock.tick) clock.checkpoint=Integer.MIN_VALUE;
+        if (tick<clock.tick) {
+            clock.checkpoint=Integer.MIN_VALUE;
+            clock.allowance=18;
+            clock.recovery=0;
+        }
         clock.tick=tick;
         clock.started=System.nanoTime();
         clock.searches=0;
         clock.surveys=0;
         clock.visits=0;
         if (tick%6000==0) clock.checkpoint=tick;
+    }
+
+    static void endFrame(int tick) {
+        CLOCK.get().end(tick,System.nanoTime());
+    }
+
+    // Call only for ambient work. Never gate dispatch, combat, law enforcement,
+    // active loans, hunger, oxygen, rescue or machine accounting on this.
+    public static boolean routine(Mob mob) {
+        if (!(mob.level() instanceof ServerLevel level)) return false;
+        int now=level.getServer().getTickCount();
+        if (mob.getTarget()!=null || mob.isOnFire() || mob.hurtTime>0 || mob.getHealth()<mob.getMaxHealth()) return true;
+        if (now<6+Math.floorMod(mob.getId()*13,24)) return false;
+        var c=CLOCK.get();
+        if (now!=c.tick) return true;
+        if (now==c.checkpoint || now+1==c.checkpoint) return false;
+        return c.allowance>=6 || Math.floorMod(mob.getId()+now/20,3)==0;
+    }
+
+    // Sample only an active trip between the normal one-second memories.
+    public static void moving(Mob mob) {
+        if (mob.onGround() && !mob.getNavigation().isDone()
+                && mob.getPersistentData().contains("AstraPassage")
+                && mob.getPersistentData().getCompound("AstraPassage").contains("Trip")) NpcWayfinder.observe(mob);
     }
 
     public static void reserveSave(int tick) { CLOCK.get().checkpoint=tick; }
@@ -526,7 +569,7 @@ public final class NpcLifeMap {
     static boolean searchSlot(ServerLevel level) {
         var clock=CLOCK.get();
         if (level.getServer().getTickCount()!=clock.tick) return true;
-        return clock.searches++<(busy(level)?1:clock.limit()<10?2:5);
+        return clock.searches++<(busy(level) || clock.limit()<=2?1:clock.limit()<10?2:5);
     }
 
     // Hundreds of actors can acquire the same entity age on world/chunk

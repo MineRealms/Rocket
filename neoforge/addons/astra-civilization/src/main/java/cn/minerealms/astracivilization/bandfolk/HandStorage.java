@@ -47,11 +47,41 @@ final class HandStorage {
 
     static boolean inReach(ServerLevel level, HandEntity hand, BlockPos pos) {
         if (!pos.closerToCenterThan(hand.position(), 2.75) || !level.hasChunkAt(pos)) return false;
-        var hit = level.clip(new ClipContext(hand.getEyePosition(), Vec3.atCenterOf(pos),
-                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, hand));
-        boolean visible = hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+        boolean visible = visibleFrom(level, hand, pos, hand.getEyePosition());
         if (visible) cn.minerealms.astracivilization.storage.NpcDiagnosis.arrived(hand,pos);
         return visible;
+    }
+
+    private static boolean visibleFrom(ServerLevel level, HandEntity hand, BlockPos pos, Vec3 eyes) {
+        var hit = level.clip(new ClipContext(eyes, Vec3.atCenterOf(pos),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, hand));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+    }
+
+    // A machine part can be above the floor, including on the side of a
+    // controller. Reaching a point near its nominal front may still leave
+    // the port out of reach. Only consider loaded, visible working positions.
+    static net.minecraft.world.level.pathfinder.Path workPath(ServerLevel level, HandEntity hand, BlockPos port) {
+        var goals = new java.util.LinkedHashSet<BlockPos>();
+        for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            for (int d = 1; d <= 2; d++) {
+                var column = port.relative(side, d);
+                if (!level.hasChunkAt(column) || d == 2 && !level.hasChunkAt(port.relative(side))) continue;
+                for (int y = -2; y <= 1; y++) {
+                    var feet = column.above(y);
+                    var center = Vec3.atBottomCenterOf(feet);
+                    if (!port.closerToCenterThan(center, 2.75) || !hand.isWithinRestriction(feet)
+                            || !level.getBlockState(feet.below()).isFaceSturdy(level,feet.below(),net.minecraft.core.Direction.UP)
+                            || !level.noCollision(hand,hand.getBoundingBox().move(center.subtract(hand.position())))
+                            || !visibleFrom(level,hand,port,center.add(0,hand.getEyeHeight(),0))) continue;
+                    goals.add(feet);
+                }
+            }
+        }
+        if (goals.isEmpty()) return null;
+        var path = hand.getNavigation().createPath(goals, 0);
+        return path != null && path.canReach() ? path :
+                cn.minerealms.astracivilization.storage.NpcWayfinder.approach(hand, goals);
     }
 
     static boolean locked(ServerLevel level, BlockPos pos) {

@@ -10,7 +10,12 @@ import net.minecraft.world.item.ItemStack;
 final class FactoryReconcile {
     private FactoryReconcile() {}
 
+    private static final java.util.List<String> TERMS=java.util.List.of("Blend","Roll","RollMax","Extras","Multi","TankRead","LiquidNeeds",
+            "Reagent","DemandMB","PriorMB","Inject","ExactOutput","YieldEach","Goal","Ports","Peers","Locks");
+
     static void sign(CompoundTag lot,CompoundTag receipt) {
+        receipt.putBoolean("Sealed",true);
+        for (String key:TERMS) if (lot.contains(key)) receipt.put(key,lot.get(key).copy());
         var rows=lot.getList("Rows",10).copy();
         long units=0,fill=0;
         for (int i=0;i<rows.size();i++) {
@@ -28,6 +33,10 @@ final class FactoryReconcile {
     }
 
     static boolean paid(CompoundTag lot,CompoundTag receipt) {
+        if (receipt.getBoolean("Sealed")) {
+            if (!receipt.contains("Bill")) return false;
+            for (String key:TERMS) if (!java.util.Objects.equals(lot.get(key),receipt.get(key))) return false;
+        }
         if (!receipt.contains("Bill")) return true; // Existing tickets retain their original checks.
         if (receipt.getLong("At")!=lot.getLong("At") || receipt.getLong("Units")!=lot.getInt("Debited")
                 || receipt.getLong("Fill")!=lot.getLong("DebitedMB")) return false;
@@ -66,6 +75,7 @@ final class FactoryReconcile {
 
     static boolean inspect(CompoundTag job,CompoundTag lot,CompoundTag receipt,SimpleTieredMachine machine,
                            boolean started,boolean validFluid) {
+        if (lot.getBoolean("BalanceConflict") || !receipt.hasUUID("Ticket")) return false;
         var stall=job.getCompound("StalledLot");
         if (!stall.hasUUID("Ticket") || !receipt.getUUID("Ticket").equals(stall.getUUID("Ticket"))
                 || stall.getLong("At")!=machine.getPos().asLong()) return true;
@@ -96,6 +106,10 @@ final class FactoryReconcile {
         return left>0 && job.getBoolean("Active") && !job.getBoolean("Cancel") && !job.contains("Trial")
                 && !job.hasUUID("BaseRule") && !job.hasUUID("Rule") && !job.contains("Freight")
                 && !job.contains("Tank") && !lot.getBoolean("Relieved") && !lot.contains("Carrier")
+                && !lot.contains("Blend") && !lot.contains("Roll") && !lot.contains("TankRead") && !lot.contains("Reagent")
+                && !lot.getBoolean("Multi") && !lot.getBoolean("OutputChanged")
+                && job.hasUUID("Id") && stalled.hasUUID("Order") && job.getUUID("Id").equals(stalled.getUUID("Order"))
+                && lot.getLong("At")==stalled.getLong("At") && lot.getString("Recipe").equals(stalled.getString("Recipe"))
                 && !lot.contains("PeerTrial") && !lot.contains("Practiced") && !lot.contains("SurplusFor")
                 && stalled.hasUUID("Ticket") && ticket.equals(stalled.getUUID("Ticket"))
                 && stalled.contains("Finished") && !stalled.getBoolean("Conflict") && !lot.getBoolean("BalanceConflict")

@@ -467,7 +467,8 @@ public final class NpcActing {
         float guard = .18f*n.wince() + .11f*n.gratitude();
         // Shift one shoulder with the caught breath, before the wrist
         // turns out. Use the blended roll so an interruption can unwind it.
-        float uneven=motion.roll()*effort*(f.attention.feeling().press()-.7f*f.attention.feeling().smile());
+        float uneven=effort*(motion.roll()*(f.attention.feeling().press()-.7f*f.attention.feeling().smile())
+                +side*.19f*f.attention.accent().breath());
         if (rightArm != null) {
             rightArm.zRot += spread;
             rightArm.z -= rightArm.x*turn;
@@ -662,7 +663,13 @@ public final class NpcActing {
             height-=.19f*feeling.swallow();
             // The lower lid rises independently of the upper lid, so a
             // restrained smile need not flatten the raised inner brow.
-            float lower = .39f*cheek + .2f*press;
+            float tighten=gaze.accent().squeeze();
+            float lower = .39f*cheek + .2f*press + Math.max(0,tighten)*(.16f+.09f*leading);
+            // The lower lid scoops upward on a suppressed reaction. Both
+            // eyes briefly widen on discovery, also behind spectacles.
+            height-=.28f*tighten;
+            inner+=.22f*tighten;
+            outer-=.18f*tighten*leading;
             inner -= .41f*press;
             outer += .37f*press - .23f*cheek;
             height -= .67f*lower;
@@ -787,7 +794,9 @@ public final class NpcActing {
                 width-=.63f*gaze.reaction().surprise()+.41f*f.sigh;
                 width+=1.46f*brace+.43f*feeling.smile()-.62f*feeling.swallow();
                 width = Mth.lerp(voiced,width+.42f*press,2.51f+1.76f*jaw-.99f*round);
-                float mid = 8 + .25f*gaze.curl();
+                float catchLip=gaze.accent().lip()*(1-voiced);
+                float mid = 8 + .25f*gaze.curl() + .26f*catchLip;
+                width-=.38f*Math.abs(catchLip);
                 float y = 13.65f + .14f*f.shy - .21f*smile + .24f*n.tremor() + .21f*n.wince();
                 y+=.22f*feeling.swallow()-.13f*feeling.press();
                 float h = .78f + (1.46f+.37f*voiced)*jaw + .25f*round - .27f*press*(1-voiced);
@@ -803,7 +812,7 @@ public final class NpcActing {
                 rect(jaw>.14f || brace>.2f ? OPEN : LIP,mid-width/2,y-h/2,width,h);
                 for (int s=-1;s<=1;s+=2) {
                     float corner = Mth.clamp(bend+.74f*gaze.corner(s)+twist*s,-.88f,.88f)*(1-.58f*voiced);
-                    float span = .93f-.46f*voiced;
+                    float span = .93f-.46f*voiced+.21f*s*catchLip;
                     float thickness = .79f+.36f*Math.abs(corner);
                     float limit=(h+thickness)*.5f-.07f;
                     corner=Mth.clamp(corner,-limit,limit);

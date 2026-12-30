@@ -97,6 +97,8 @@ public final class CycleReceipt {
         if (!data.contains(KEY)) return;
         var receipt=data.getCompound(KEY);
         if (receipt.contains("Owner") || receipt.contains("Done") || receipt.contains("Mismatch")) return;
+        FactoryAccount.observe(machine,receipt,finished);
+        if (receipt.getBoolean("Mismatch")) {be.setChanged();return;}
         if (!finished) {
             var recipe=logic.getLastOriginRecipe();
             if (recipe==null) recipe=logic.getLastRecipe();

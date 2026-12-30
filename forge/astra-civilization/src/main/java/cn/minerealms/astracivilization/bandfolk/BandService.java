@@ -413,6 +413,16 @@ public final class BandService {
         }
         return false;
     }
+    // The crew registry is needed both by joining entities and by the
+    // first equipment check. Resolve an existing save once on the server
+    // thread before loading the first active batch of residents.
+    @SubscribeEvent public static void prepareRoster(net.minecraftforge.event.server.ServerStartedEvent event) {
+        var server=event.getServer();
+        if (java.nio.file.Files.isRegularFile(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                .resolve("data").resolve("bandfolk_bands.dat")))
+            BandData.get(server.overworld());
+    }
+
     @SubscribeEvent public static void registerConsent(net.minecraftforge.event.RegisterCommandsEvent event) {
         var uuid=net.minecraft.commands.arguments.UuidArgument.uuid();
         event.getDispatcher().register(net.minecraft.commands.Commands.literal("ia")

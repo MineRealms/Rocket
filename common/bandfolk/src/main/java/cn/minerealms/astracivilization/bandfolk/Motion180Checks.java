@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcErrand;
 import cn.minerealms.astracivilization.storage.NpcGaze;
 import cn.minerealms.astracivilization.storage.NpcLifeMap;
 import cn.minerealms.astracivilization.storage.NpcNuance;
@@ -26,6 +27,100 @@ final class Motion180Checks {
 
     private static NpcGaze frame(ResidentPose pose,int age) {
         return frame(pose,age,1,1,0);
+    }
+
+    static void detour(GameTestHelper t) {
+        var courier=worker(t,3);
+        var walker=worker(t,5);
+        var first=courier.blockPosition().north();
+        var blocked=walker.blockPosition().north();
+        NpcErrand.fail(courier,first,NpcErrand.STORE,false);
+        NpcErrand.fail(walker,blocked,NpcErrand.FETCH,true);
+        var book=courier.getPersistentData();
+        var note=book.getList("AstraStopHistory",10).getCompound(0);
+        long now=t.getLevel().getGameTime();
+        t.assertTrue(ResidentPose.read(courier).mood().equals("THINKING")
+                        && ResidentPose.read(walker).thinking(),"Missed first inspection");
+        note.putLong("When",now+1);
+        t.assertTrue(!ResidentPose.read(courier).thinking(),"Anticipated a future stop");
+        note.putLong("When",now);
+        NpcErrand.fail(courier,first,NpcErrand.STORE,false);
+        t.assertTrue(note.getInt("Count")==1 && !ResidentPose.read(courier).embarrassed(),
+                "Repeated polling counted twice");
+        t.runAfterDelay(103,()->{
+            NpcErrand.fail(courier,first,NpcErrand.STORE,false);
+            NpcErrand.fail(walker,blocked,NpcErrand.FETCH,true);
+            var stock=ResidentPose.read(courier);
+            var path=ResidentPose.read(walker);
+            t.assertTrue(stock.embarrassed() && stock.shy() && stock.tense() && !stock.workingThrough()
+                            && path.doubtful() && path.tense() && path.thinking() && !path.workingThrough(),
+                    "A repeated inventory miss and a blocked route were indistinguishable "+stock+" "+path);
+            NpcErrand.revise(walker,blocked,true);
+            t.assertTrue(!ResidentPose.read(walker).doubtful(),"Revised obstacle remained active");
+            var alt=first.east();
+            NpcErrand.depart(courier,alt,NpcErrand.STORE);
+            t.assertTrue(!ResidentPose.read(courier).relieved(),"A new destination counted as an arrival");
+            NpcErrand.finish(courier,alt,NpcErrand.STORE);
+            var done=ResidentPose.read(courier);
+            t.assertTrue(done.relieved() && done.tense() && done.age()==0 && !done.sharingRelief(),
+                    "Verified detour failed to release the held breath "+done);
+            t.runAfterDelay(5,()->{
+                var copy=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+                copy.load(courier.saveWithoutId(new CompoundTag()));
+                var saved=copy.getPersistentData().getList("AstraFallbacks",10).copy();
+                var after=ResidentPose.read(copy);
+                t.assertTrue(after.relieved() && after.age()>=5
+                                && saved.equals(copy.getPersistentData().getList("AstraFallbacks",10)),
+                        "Tracking rewrote the stop or reset the event clock "+after);
+                copy.setHealth(1);
+                var danger=ResidentPose.read(copy);
+                copy.setHealth(copy.getMaxHealth());
+                var safe=ResidentPose.read(copy);
+                t.assertTrue(danger.scanning() && !danger.relieved() && !(safe.relieved() && safe.age()>=5),
+                        "An interrupted detour resumed after danger");
+                t.succeed();
+            });
+        });
+    }
+
+    static void accents(GameTestHelper t) {
+        var eyes=change("THINKING",8,16,null).accent();
+        var chin=change("THINKING",11,16,null).accent();
+        var worry=change("EMBARRASSED",17,64|4,null);
+        var calm=change("CALM",11,0,worry);
+        var next=change("FEAR",0,4|8,calm);
+        t.assertTrue(eyes.dart()<-.9f && eyes.tilt()==0 && chin.dart()==0 && chin.tilt()<-.9f
+                        && change("DOUBT",21,16,null).accent().dart()>.9f
+                        && worry.accent().lip()<-.9f && worry.accent().breath()>.9f
+                        && worry.accent().squeeze()>change("EMBARRASSED",17,64,null).accent().squeeze(),
+                "The glance, hesitation and caught breath arrived together");
+        t.assertTrue(calm.accent().squeeze()==0 && calm.accent().lip()<0 && calm.accent().breath()>.4f
+                        && next.accent().equals(calm.accent()) && next.corner(1)==calm.corner(1)
+                        && change("FEAR",4,4|8,calm).accent()==NpcGaze.Accent.STILL
+                        && change("CALM",22,0,worry).accent()==NpcGaze.Accent.STILL,
+                "A second interruption snapped the face or failed to cut off a social cue");
+        var proud=new ResidentPose("PRIDE",1,18,1,"NONE",255,false);
+        var loss=change("LOSS",29,1,null);
+        var comfort=change("COMFORT",12,1|2,loss);
+        t.assertTrue(frame(proud,19,0,1,0).accent().lip()<0 && frame(proud,19,2,1,0).accent().lip()>0
+                        && loss.accent().lip()<0 && change("LOSS",36,1,null).accent().lip()>0
+                        && comfort.accent().lip()<0 && comfort.feeling().concern()>0
+                        && change("LEARNED",13,16,null).accent().squeeze()<-.9f
+                        && change("TIRED",117,32,null).accent().squeeze()>.9f
+                        && change("ANGER",13,4|8,null).accent().lip()<-.9f
+                        && change("ANGER",13,4|8,null).x()==0 && change("CALM",39,4,null).accent().lip()<0,
+                "Lost a distinct or mixed reaction");
+        for (String mood:new String[]{"THINKING","DOUBT","EMBARRASSED","LOSS","LEARNED","TIRED","PRIDE","RELIEVED"}) {
+            var p=new ResidentPose(mood,1,0,1,"NONE",255,false,4,0,36);
+            for (int i=0;i<=140;i++) {
+                var g=frame(p,i,1,1,1);
+                var mirror=frame(p,i,1,0,1);
+                t.assertTrue(g.equals(frame(p,i+1)) && (mood.equals("TIRED") || g.accent().lip()==-mirror.accent().lip())
+                                && Float.isFinite(g.corner(1)) && Math.abs(g.eyeX(g.x(),1))<=1,
+                        "Partial tick, mirror or eye bound failed for "+mood+" at "+i);
+            }
+        }
+        t.succeed();
     }
 
     static void history(GameTestHelper t) {

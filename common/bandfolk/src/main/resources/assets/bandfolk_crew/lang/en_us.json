@@ -68,7 +68,7 @@
   "bandfolk.crew.orders.reserve_limit": "You can reserve up to 64 types of supplies.",
   "bandfolk.crew.orders.example": "Hold a sample of the target item, then enter 联产 16 32 or 常备 格雷 8 16.",
   "bandfolk.crew.orders.denied": "You lack permission to register this site.",
-  "bandfolk.crew.orders.gt_machine": "Register a single-block GT machine this crew can operate.",
+  "bandfolk.crew.orders.gt_machine": "Register an authorized GT machine or a formed electric controller with dedicated buses.",
   "bandfolk.crew.orders.register_box": "Register an unlocked regular chest or barrel you can access.",
   "bandfolk.crew.orders.registered": "A base is already registered here.",
   "bandfolk.crew.orders.busy_site": "While a task is running, you can only confirm the original workstation.",

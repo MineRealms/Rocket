@@ -96,6 +96,9 @@ final class FactoryOutlook {
                     +" mB，实余 "+(lot.getLong("PriorMB")+lot.getLong("DebitedMB")-lot.getLong("DemandMB"))+" mB":"")
                 +"，目标实收 "+actual+(lot.contains("CollectedMB")?" mB":" 件")
                 +"，本批基础耗电估计 "+lot.getLong("ExpectedEU")+" EU";
+        if (lot.contains("Roll")) note+="，基础概率 "+lot.getInt("Roll")+"/"+lot.getInt("RollMax")
+                +(actual==0?"，同票完工未命中，已计一批，复盘库存和批次余额后再决定补产":"，按实收结算");
+        if (lot.contains("Blend")) note+="，已核对 "+lot.getList("Blend",10).size()+" 种预装介质余量";
         if (lot.contains("Flow")) note+="；"+lot.getString("Flow");
         job.putString("BatchEvidence",note);
     }

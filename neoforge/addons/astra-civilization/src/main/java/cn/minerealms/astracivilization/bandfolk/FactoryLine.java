@@ -99,11 +99,14 @@ final class FactoryLine {
         if (j.hasUUID("Ticket")) {
             var lot=j.getCompound("Lot");
             var at=site(l,team,station(team,lot.getString("Key"),j));
-            if (!gt() || at==null || at.asLong()!=lot.getLong("At") || FactoryGT.machine(l,at,team.commander)==null) return false;
+            if (!gt() || at==null || at.asLong()!=lot.getLong("At")
+                    || (lot.getBoolean("Multi")?!FactoryMulti.valid(l,at,team.commander,lot):
+                        FactoryGT.machine(l,at,team.commander)==null)) return false;
             var receipt=FactoryGT.receipt(l,at);
             if (!receipt.hasUUID("Ticket") || !receipt.getUUID("Ticket").equals(j.getUUID("Ticket"))
                     || !receipt.hasUUID("Id") || !receipt.getUUID("Id").equals(j.getUUID("Id"))
                     || !receipt.getString("Recipe").equals(lot.getString("Recipe")) || receipt.getBoolean("Mismatch")
+                    || lot.getBoolean("BalanceConflict") || !FactoryReconcile.paid(lot,receipt)
                     || !receipt.getCompound("Reagent").equals(lot.getCompound("Reagent"))
                     || !receipt.getCompound("Output").equals(lot.getCompound("Output"))) return false;
         }
@@ -198,7 +201,7 @@ final class FactoryLine {
             var held=stack(l,row,"Item");
             var from=row.getString("From");
             if (held.isEmpty() || held.getCount()>held.getMaxStackSize() || !SOURCES.contains(from)) return false;
-            if ("交货".equals(job.getString("Stage")) && !same(held,goal) && !row.getBoolean("Shell")) return false;
+            if ("交货".equals(job.getString("Stage")) && !same(held,goal) && !row.getBoolean("Shell") && !row.getBoolean("Byproduct")) return false;
             if (!"退库".equals(job.getString("Stage")) && store(l,team,at(from))==null) return false;
             if (inputs && (i>=planned.size() || !from.equals(planned.getCompound(i).getString("From"))
                     || !same(held,stack(l,planned.getCompound(i),"Item"))
@@ -368,7 +371,7 @@ final class FactoryLine {
         }
         var row=rows.getCompound(rows.size()-1);
         var held=stack(l,row,"Item");
-        boolean delivering="交货".equals(job.getString("Stage")) && !row.getBoolean("Shell");
+        boolean delivering="交货".equals(job.getString("Stage")) && !row.getBoolean("Shell") && !row.getBoolean("Byproduct");
         String key=delivering?"交付箱":row.getString("From");
         if (!delivering && !row.getBoolean("Shell") && same(goal,held) && !mark("成品仓").isEmpty() && !job.getBoolean("Cancel")) key="成品仓";
         var dst=box(key);

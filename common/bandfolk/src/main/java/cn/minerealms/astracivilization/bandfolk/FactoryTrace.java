@@ -62,6 +62,7 @@ final class FactoryTrace {
         final List<String> chain=new ArrayList<>();
         final Map<String,String> faults=new LinkedHashMap<>();
         int runs,used;
+        long ticks,eu;
         boolean verifiedMix;
         String origin;
         boolean grounded() {
@@ -83,6 +84,8 @@ final class FactoryTrace {
             used+=child.used;
             score+=child.score;
             runs+=child.runs;
+            ticks=saturatedAdd(ticks,child.ticks);
+            eu=saturatedAdd(eu,child.eu);
         }
     }
 
@@ -215,6 +218,8 @@ final class FactoryTrace {
             int runs=1+(quantity-1)/r.yield;
             var route=new Route(source);
             route.runs=runs;
+            route.ticks=(long)runs*Math.max(1,r.ticks);
+            route.eu=(long)Math.min(Long.MAX_VALUE,(double)route.ticks*Math.max(0,r.rate));
             route.stages.add(site);
             route.score=Math.min(4,((double)r.ticks+r.rate/64.0)*runs/1200);
             for (var fault:site.faults.entrySet()) {
@@ -328,14 +333,42 @@ final class FactoryTrace {
 
     // Never propose a hypothetical purchase as a machine workaround. Keep a
     // second independent, stocked route only if it avoids a specific blocker.
-    private void contrast(CompoundTag trace,Route chosen,int left) {
-        if (chosen.runs<=left && chosen.faults.isEmpty()) return;
+    private static long saturatedAdd(long a,long b) {return Long.MAX_VALUE-a<b?Long.MAX_VALUE:a+b;}
+
+    private void contrast(CompoundTag trace,Route chosen,int left,boolean surveyed) {
         Route backup=null;
         for (var candidate:proposals) {
-            if (candidate==chosen || candidate.runs>left || !candidate.grounded()
+            if (!surveyed || candidate==chosen || candidate.runs>left || !candidate.grounded()
+                    || candidate.stages.get(0).name.equals(chosen.stages.get(0).name)
                     || candidate.faults.keySet().containsAll(chosen.faults.keySet()) && chosen.runs<=left) continue;
             if (backup==null || candidate.score<backup.score) backup=candidate;
         }
+        var previous=trace.getCompound("Response");
+        var verdict=new CompoundTag();
+        verdict.putString("Route",chosen.origin);
+        verdict.putLong("Measured",trace.getLong("ReadAt"));
+        boolean hold=!surveyed || chosen.runs>left || !chosen.grounded();
+        int waits=0;
+        for (var id:chosen.faults.keySet()) if (id.startsWith("Busy/")) waits++;
+        int fixes=chosen.faults.size()-waits;
+        boolean alternate=backup!=null && backup.faults.isEmpty();
+        String choice=!surveyed?"停单复核":alternate?"复查备线":hold?"停单补料或复核批次":fixes>0?"检修后复测":"等待复测";
+        verdict.putString("Choice",choice);
+        verdict.putInt("Checks",fixes);
+        verdict.putInt("Waiting",waits);
+        verdict.putLong("EU",chosen.eu);
+        verdict.putLong("Ticks",chosen.ticks);
+        String changed=previous.contains("Choice") && !previous.getString("Choice").equals(choice)
+                ?"上次建议"+previous.getString("Choice")+"，现场变化后改为":"";
+        String confidence=!surveyed?"仓储或设备未查全":limited?"候选未查全":chosen.verifiedMix?"多原料已分配试算":"仅按本轮清查";
+        String summary=changed+choice+"（"+confidence+"）。原线 "+chosen.runs+" 批、基础 "+chosen.ticks+" 刻 / "+chosen.eu
+                +" EU。检修需复查 "+fixes+" 项，等候占用 "+waits+" 处"
+                +(fixes>0?"，仅等待无法确认排障":"，释放后须重查输入")
+                +"。停单不再领料，交期未定。"
+                +(backup==null?"未核实可替代线":"备线 "+backup.runs+" 批、基础 "+backup.ticks+" 刻 / "+backup.eu
+                    +" EU，另有 "+backup.faults.size()+" 项待查，换线前复查授权、库存与仓口");
+        verdict.putString("Summary",shorten(summary,420));
+        trace.put("Response",verdict);
         if (backup==null) return;
         String condition=backup.faults.isEmpty()?"仍须核对输入面与机台占用":
                 "另需 "+String.join("、",backup.faults.values());
@@ -378,8 +411,9 @@ final class FactoryTrace {
                 trace.putLong("OutageAt",now);
             }
             if (!checks.isBlank()) trace.putString("Checks",shorten(checks,200));
+            trace.putLong("ReadAt",now);
+            contrast(trace,route,left,unknown.isEmpty());
             if (unknown.isEmpty()) {
-                contrast(trace,route,left);
                 trace.putInt("Compared",proposals.size());
             }
             investigate(trace,route,now);
@@ -390,6 +424,7 @@ final class FactoryTrace {
             trace.remove("Evidence");
             trace.remove("ObservedFaults");
             trace.remove("LastOption");
+            trace.remove("Response");
             trace.remove("Measured");
         }
         var causes=new CompoundTag();
@@ -546,6 +581,13 @@ final class FactoryTrace {
             if (!enabled) issues.add("工作开关关闭");
             if (low) issues.add("储能 "+energy+"/"+lot.getLong("EU")+" EU");
             if (!waiting.isBlank()) issues.add(shorten(waiting,100));
+            int blockers=(enabled?0:1)+(low?1:0)+(waiting.isBlank()?0:1);
+            long ticks=Math.max(0,lot.getInt("BaseTime")-progress);
+            rec.putString("Response","原机剩余基础约 "+ticks+" 刻 / "+(long)Math.min(Long.MAX_VALUE,(double)ticks*lot.getLong("EU"))
+                    +" EU，已等 "+Math.max(0,now-rec.getLong("Since"))+" 刻。"
+                    +(enabled?"":"手动停机须由玩家核对。")+(low?"复查供电和储能。":"")
+                    +(blockers>1?"仅消除一项还需复核其他条件。":"")
+                    +"换线需先取得本票实物，停单保留已投料");
             rec.putString("Issue",issues.toString());
             if (!rec.contains("First")) rec.putString("First",issues.toString());
             rec.putInt("Last",progress);
@@ -618,8 +660,17 @@ final class FactoryTrace {
                 text.add("逐项复查 "+trace.getString("Investigation"));
             if (!trace.contains("Resume") && job.getBoolean("Active") && !trace.getString("Findings").isBlank())
                 text.add("因果核验 "+trace.getString("Findings"));
+            if (!trace.contains("Resume") && job.getBoolean("Active") && trace.contains("Response"))
+                text.add("处置推演 "+trace.getCompound("Response").getString("Summary"));
             if (!trace.contains("Resume") && job.getBoolean("Active") && trace.contains("Fallback"))
                 text.add("备选（未领料） "+trace.getString("Fallback"));
+            var retest=trace.getCompound("Retest");
+            if (retest.contains("Stop")) {
+                int seen=(retest.contains("First")?1:0)+(retest.contains("Second")?1:0);
+                int receiving=(retest.getBoolean("First")?1:0)+(retest.getBoolean("Second")?1:0);
+                text.add("共因复查 "+(retest.contains("Verified")?"同处阻断已解除，两端均见入电，仍须核对各批产物":
+                        "原阻断解除证据 "+seen+"/2，已见入电 "+receiving+"/2，未核实两端恢复"));
+            }
             if (!trace.getList("Affected",10).isEmpty()) text.add("分工序签收 "+FactoryRecovery.describe(trace));
             else if (trace.contains("PowerPlan")) text.add("缺电工序 "+trace.getString("PowerPlan")
                     +(trace.contains("PowerReceived")?"，同票实收 "+trace.getInt("PowerReceived"):"，待核验实收"));
@@ -638,6 +689,8 @@ final class FactoryTrace {
                             +"，保留原批复查，勿重复投料";
             text.add(BlockPos.of(rec.getLong("At")).toShortString()+" 原批在 "+rec.getInt("Progress")+" 刻中断，"
                     +rec.getString("First")+" → "+result);
+            if (!rec.contains("Finished") && !rec.contains("Moved") && rec.contains("Response"))
+                text.add("停线推演 "+rec.getString("Response"));
             if (rec.contains("Balance")) text.add("在机核账 "+rec.getString("Balance"));
             if (rec.contains("Onward")) text.add(rec.getString("Onward"));
         }

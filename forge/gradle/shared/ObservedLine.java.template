@@ -2,6 +2,7 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcLifeMap;
 import cn.minerealms.astracivilization.storage.NpcRehearsal;
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIContainer;
@@ -77,14 +78,26 @@ final class ObservedLine {
     private void reconcile(ServerPlayer p,AbstractContainerMenu screen) {
         if (!(screen instanceof ChestMenu chest) || !screen.getCarried().isEmpty()
                 || !chest.getContainer().stillValid(p) || !"交付箱".equals(chestKey(p,chest.getContainer()))
-                || !counts(chest.getContainer()).equals(box) || !counts(p.getInventory()).equals(bag)
                 || p.level().getGameTime()<undo.at || p.level().getGameTime()-undo.at>600) {
             problem("纠错时未还原交付箱和背包，未采纳本次示范");
             return;
         }
-        undo=null;
-        corrections++;
-        between=bag;
+        // Undo in smaller withdrawals. Both inventories have to move
+        // towards their original totals, without resetting the deadline.
+        var after=counts(chest.getContainer());
+        var held=counts(p.getInventory());
+        var back=change(undo.atSink,after);
+        var left=change(after,box);
+        if (!back.equals(change(held,undo.carried)) || !left.equals(change(bag,held))
+                || back.entrySet().stream().anyMatch(e->e.getValue()<1 || e.getValue()>undo.misplaced.getOrDefault(e.getKey(),0))) {
+            problem("纠错时取回物料与误放记录不符");
+            return;
+        }
+        if (left.isEmpty()) {
+            undo=null;
+            corrections++;
+            between=held;
+        } else undo=new Undo(after,held,left,undo.at);
         p.sendSystemMessage(CrewText.tr("life.demonstration").append(CrewText.report(preview())));
     }
 
@@ -269,7 +282,7 @@ final class ObservedLine {
     }
 
     private boolean deliveredIntact(ServerPlayer p) {
-        return sink!=null && sink.stillValid(p) && chestKey(p,sink).equals("交付箱")
+        return sink!=null && p.serverLevel().hasChunkAt(at("交付箱")) && sink.stillValid(p) && chestKey(p,sink).equals("交付箱")
                 && counts(sink).getOrDefault(target,0)==sinkTotal;
     }
 
@@ -287,7 +300,7 @@ final class ObservedLine {
         if (proof!=null) return "已核对 "+proof.getList("Operations",10).size()+" 道工序，"+goal(proof)+"。输入 教学 确认";
         if (!graph.taken()) return "从登记仓库分次或一次取料，余料可另行退库。可在同一机器连做多批，取净再换工位，交齐 "+target+"。主办须在六格内看得见";
         String done="已核对 "+graph.size()+" 道工序，取料 "+graph.trips()+" 次，";
-        if (delivered>0) return done+"已交 "+delivered+"，还差 "+(graph.left().get(target)-delivered)+" 个 "+target+"，只需补到原交付箱";
+        if (delivered>0) done+="已交 "+delivered+"，";
         var mill=active==null?null:active.get();
         if (mill!=null) {
             var out=slots(mill,true);
@@ -297,8 +310,15 @@ final class ObservedLine {
             return done+station+" "+state+(out==null || out.isEmpty()?"":"，待取 "+out)
                     +(paused==null?"":"。重新打开原机续看，别换工位");
         }
+        var pending=new TreeMap<>(graph.left());
+        if (delivered>0) {
+            int remaining=pending.getOrDefault(target,0)-delivered;
+            if (pending.size()==1 && remaining>0) return done+"还差 "+remaining+" 个 "+target+"，只需补到原交付箱";
+            if (remaining==0) pending.remove(target);
+            else pending.put(target,remaining);
+        }
         int left=graph.remainingRuns();
-        return done+"待加工或交付 "+graph.left()+(left>0?"，按上批用量还可做 "+left+" 批":"");
+        return done+"待加工、退库或交付 "+pending+(left>0?"，按上批用量还可做 "+left+" 批":"");
     }
 
     private static String goal(CompoundTag note) {
@@ -382,8 +402,7 @@ final class ObservedLine {
                 return;
             }
             if (!custody(p)) {problem("离开工位后示范物料发生变化");return;}
-            if (delivered>0 && (!(screen instanceof ChestMenu chest) || !chestKey(p,chest.getContainer()).equals("交付箱")
-                    || !deliveredIntact(p))) {problem("补交期间原交付箱或已有成品发生变化");return;}
+            if (delivered>0 && !deliveredIntact(p)) {problem("补交期间原交付箱或已有成品发生变化");return;}
             if (screen instanceof ChestMenu chest) {
                 var storage=chest.getContainer();
                 String key=chestKey(p,storage);
@@ -452,10 +471,10 @@ final class ObservedLine {
             } else {
                 var transfer=change(after,box);
                 int delta=transfer.getOrDefault(target,0);
-                int required=graph.left().getOrDefault(target,0);
                 // Only a witnessed deposit of tracked *non-target* goods can
                 // be reversed. Wrong counts, extra samples and withdrawals fail closed.
                 var left=graph.left();
+                int required=left.getOrDefault(target,0);
                 if (delivered==0 && corrections<4 && !transfer.containsKey(target)
                         && screen.getCarried().isEmpty() && transfer.entrySet().stream().allMatch(e->
                         e.getValue()>0 && e.getValue()<=left.getOrDefault(e.getKey(),0))) {
@@ -463,22 +482,14 @@ final class ObservedLine {
                     p.sendSystemMessage(CrewText.report(preview()));
                     return;
                 }
-                var result=graph.snapshot(target,required);
-                if (transfer.size()!=1 || delta<1 || delta>required-delivered || result.isEmpty()) {
-                    problem("目标未做齐、仍有未退原料或交付量不符");return;
+                if (transfer.size()!=1 || delta<1 || delta>required-delivered
+                        || !graph.produced(target) || delivered>0 && box.getOrDefault(target,0)!=sinkTotal) {
+                    problem("交付物与本次实收成品或剩余数量不符");return;
                 }
                 sink=storage;
                 sinkTotal=after.getOrDefault(target,0);
                 delivered+=delta;
                 deliveries++;
-                if (delivered==required) {
-                    proof=result;
-                    proof.putInt("Inspections",inspections);
-                    proof.putInt("Resumed",interruptions);
-                    proof.putInt("Deliveries",deliveries);
-                    proof.putInt("Corrections",corrections);
-                    proof.putInt("Exchanges",exchanges);
-                }
             }
         } else if (screen instanceof ModularUIContainer ui && ui.getModularUI().holder instanceof SimpleTieredMachine mill) {
             if (active==null || active.get()!=mill || !recipe.isEmpty()
@@ -512,6 +523,21 @@ final class ObservedLine {
             if (graph.size()==sessionStart) inspections++;
         }
         between=counts(p.getInventory());
+        // Early hand-ins are receipts, never new stock. Allow the remaining
+        // material to be processed or returned before closing the lesson.
+        if (delivered>0) {
+            if (!deliveredIntact(p)) {problem("补交期间原交付箱或已有成品发生变化");return;}
+            var left=graph.left();
+            if (left.size()==1 && left.getOrDefault(target,0)==delivered) {
+                proof=graph.snapshot(target,delivered);
+                if (proof.isEmpty()) {problem("交付与实际投入无法逐批核对");return;}
+                proof.putInt("Inspections",inspections);
+                proof.putInt("Resumed",interruptions);
+                proof.putInt("Deliveries",deliveries);
+                proof.putInt("Corrections",corrections);
+                proof.putInt("Exchanges",exchanges);
+            }
+        }
         p.sendSystemMessage(CrewText.report(preview()));
     }
 
@@ -547,7 +573,8 @@ final class ObservedLine {
             recipe=live.id.toString();
             beforeOutput=slots(mill,true);
             spent=consumed(p,mill,beforeOutput);
-            if (spent==null || spent.isEmpty()) problem("本批投料未见证或来源不明");
+            if (spent==null || spent.isEmpty() || delivered>0 && (spent.containsKey(target) || !deliveredIntact(p)))
+                problem("本批投料未见证、来源不明或重复使用已交付的产物");
             return;
         }
         var after=slots(mill,true);
@@ -668,8 +695,9 @@ final class ObservedLine {
             var before=old.getCompound("Stations");
             if (before.size()>NpcRehearsal.LIMIT+2) return "异地示范工位记录超限";
             String source=before.getCompound("仓库").getString("World");
-            if (source.equals(l.dimension().location().toString())) continue;
             var local=new CompoundTag();
+            var settings=new CompoundTag();
+            var moved=new TreeSet<String>();
             var occupied=new HashSet<BlockPos>();
             for (String key:before.getAllKeys()) {
                 var mark=b.workOrder.getCompound(key);
@@ -678,12 +706,22 @@ final class ObservedLine {
                         || !l.mayInteract(p,at) || !occupied.add(BandService.canonical(l,at).pos()))
                     return "请在本地重新登记独立且已授权的 "+key;
                 local.put(key,mark.copy());
+                if (!mark.equals(before.getCompound(key))) moved.add(key);
+                if (!key.equals("仓库") && !key.equals("交付箱")) settings.putString(key,WitnessGT.setup(l,b,key));
             }
+            if (moved.isEmpty()) continue;
             var copy=old.copy();
             if (!copy.contains("Origin")) copy.put("Origin",before.copy());
+            // Pre-upgrade migrations required identical configurations.
+            // Retain the *first* demonstration even after several moves.
+            if (!copy.contains("OriginSettings")) copy.put("OriginSettings",old.getCompound("Settings").copy());
             copy.put("Stations",local);
-            if (local.equals(copy.getCompound("Origin"))) copy.remove("Origin");
-            if (!valid(l,b,h,copy)) return "请核对原工厂已加载且仍有授权，本地环境、配方、工位朝向、等级和电路须匹配";
+            if (local.equals(copy.getCompound("Origin"))) {
+                copy.put("Settings",copy.getCompound("OriginSettings").copy());
+                copy.remove("Origin");
+                copy.remove("OriginSettings");
+            } else copy.put("Settings",settings);
+            if (!valid(l,b,h,copy)) return "请核对原工厂已加载且仍有授权，新机须满足原配方、电压、相对接口和电路，现场须适宜";
             var tested=new HashSet<String>();
             for (var raw:copy.getList("Operations",10)) {
                 var op=(CompoundTag)raw;
@@ -694,21 +732,28 @@ final class ObservedLine {
                         || !WitnessGT.accepts(l,b,key,debit(op))) return "请核对 "+key+" 空闲、供电、输入面和输出空间";
             }
             book.set(i,copy);
-            return "已迁移 "+goal+"，"+source+" → "+l.dimension().location()+"。本地重新清点，未调货或派工";
+            String where=source.equals(l.dimension().location().toString())?"同维移址":source+" → "+l.dimension().location();
+            return "已迁移 "+goal+"，"+where+" "+String.join("、",moved)+"。已核对配方、电压、相对接口和电路。本地重新清点，未调货或派工";
         }
-        return "未找到原示范者为这名主办确认的异地成品示范";
+        return "请重新登记移址的工位，并由原示范者手持这名主办学过的成品";
     }
 
     private static boolean originValid(ServerLevel l,Band b,HandEntity h,CompoundTag proof) {
         var origin=proof.getCompound("Origin");
         if (!origin.getAllKeys().equals(proof.getCompound("Stations").getAllKeys())) return false;
         var world=ResourceLocation.tryParse(origin.getCompound("仓库").getString("World"));
-        if (world==null || world.equals(l.dimension().location())) return false;
+        if (world==null) return false;
         var source=l.getServer().getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,world));
         if (source==null || h.level()!=l || !WitnessGT.habitable(l,b,BlockPos.containing(h.getEyePosition()))) return false;
+        var layout=proof.getCompound(proof.contains("OriginSettings")?"OriginSettings":"Settings");
         for (String key:origin.getAllKeys()) {
-            if (!WitnessGT.origin(source,b,key,origin.getCompound(key),proof.getCompound("Settings").getString(key))
-                    || !WitnessGT.habitable(l,b,BlockPos.of(b.workOrder.getCompound(key).getLong("At")))) return false;
+            var mark=origin.getCompound(key);
+            var current=b.workOrder.getCompound(key);
+            if (!WitnessGT.origin(source,b,key,mark,layout.getString(key))
+                    || !WitnessGT.habitable(l,b,BlockPos.of(current.getLong("At")))) return false;
+            if (key.equals("仓库") || key.equals("交付箱")) continue;
+            if (!(MetaMachine.getMachine(source,BlockPos.of(mark.getLong("At"))) instanceof SimpleTieredMachine original)
+                    || !samePorts(original,mark.getInt("Face"),WitnessGT.machine(l,b,key),current.getInt("Face"))) return false;
         }
         return true;
     }
@@ -871,15 +916,22 @@ final class ObservedLine {
     // The new machine's voltage is checked against the actual candidate below.
     private static boolean transferable(ServerLevel l,Band b,String source,String key,SimpleTieredMachine dest) {
         var from=WitnessGT.machine(l,b,source);
-        if (from==null || from==dest || from.getRecipeType()!=dest.getRecipeType()
+        return from!=dest && samePorts(from,b.workOrder.getCompound(source).getInt("Face"),
+                dest,b.workOrder.getCompound(key).getInt("Face"));
+    }
+
+    private static boolean samePorts(SimpleTieredMachine from,int originalFace,SimpleTieredMachine dest,int nextFace) {
+        if (from==null || dest==null || from.getRecipeType()!=dest.getRecipeType()
                 || from.isAllowInputFromOutputSideItems()!=dest.isAllowInputFromOutputSideItems()
+                || from.isAllowInputFromOutputSideFluids()!=dest.isAllowInputFromOutputSideFluids()
                 || !WitnessGT.sameCircuit(circuit(from),circuit(dest))) return false;
         var a=from.getFrontFacing();
         var z=dest.getFrontFacing();
         if (a==null || z==null || a.getAxis().isVertical() || z.getAxis().isVertical()) return false;
-        var inlet=Direction.from3DDataValue(b.workOrder.getCompound(source).getInt("Face"));
-        var next=Direction.from3DDataValue(b.workOrder.getCompound(key).getInt("Face"));
+        var inlet=Direction.from3DDataValue(originalFace);
+        var next=Direction.from3DDataValue(nextFace);
         return relative(a,inlet)==relative(z,next)
+                && relative(a,from.getOutputFacingFluids())==relative(z,dest.getOutputFacingFluids())
                 && relative(a,from.getOutputFacingItems())==relative(z,dest.getOutputFacingItems());
     }
 

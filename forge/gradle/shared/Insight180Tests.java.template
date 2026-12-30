@@ -772,4 +772,145 @@ public final class Insight180Tests {
             t.succeed();
         });
     }
+
+    @GameTest(template="hand_meadow",batch="capacity248")
+    public static void combineGridAndFluidDraw(GameTestHelper t) {
+        var state=new CompoundTag();
+        var book=new CompoundTag();
+        for (var k:java.util.List.of("Known","Active","Enabled","Breathable")) state.putBoolean(k,true);
+        state.putInt("MinPower",10);
+        state.putInt("Power",220);
+        state.putInt("WaterPerCycle",10);
+        state.putInt("Water",1200);
+        LifeSupportPlan.forecast(book,state,20,0);
+        state.putInt("Water",800);
+        t.assertTrue(!LifeSupportPlan.forecast(book,state,40,0).prepareFluid(),"one spike is insufficient");
+        state.putInt("Water",400);
+        var urgent=LifeSupportPlan.forecast(book,state,60,0);
+        t.assertTrue(urgent.fluidCycles()==1 && urgent.imminent() && urgent.deadline(500000,false,0)
+                <urgent.deadline(500000,true,0),"lost accelerated water demand");
+        state.putInt("Water",1200);
+        t.assertTrue(!LifeSupportPlan.forecast(book,state,61,0).prepareFluid(),"refill retained drain");
+        state.putInt("WaterPerCycle",0);
+        state.putInt("OxygenPerCycle",10);
+        state.putBoolean("Electrolysis",true);
+        state.putInt("Oxygen",120);
+        state.putInt("IrrigationPerCycle",2);
+        state.putInt("Water",46);
+        var switched=LifeSupportPlan.forecast(book.copy(),state,81,3);
+        t.assertTrue(switched.fluidCycles()==13 && switched.powerCycles()==15
+                && switched.prepareFluid() && switched.fluid().equals("水"),"double counted water or grid");
+        state.putBoolean("Enabled",false);
+        LifeSupportPlan.forecast(book,state,82,1);
+        t.assertTrue(!book.contains("FluidTrend"),"retained after disable");
+        System.out.println("AIR248 water=1 refill=true fallback=13 power=15");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="queue247")
+    public static void compareQueueWithDetourBeforeFailure(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(3,1,3)).atY(228);
+        var a=at(t,p);
+        var b=at(t,p.east());
+        var busy=p.south(3);
+        var spare=p.east(2);
+        String need=NpcErrand.STORE;
+        for (var who:java.util.List.of(a,b)) for (var stop:java.util.List.of(busy,spare)) {
+            NpcErrand.depart(who,stop,need);
+            NpcErrand.finish(who,stop,need);
+        }
+        NpcErrand.depart(a,busy,need);
+        NpcErrand.depart(b,busy,need);
+        t.assertTrue(NpcLifeMap.consult(b,a) && NpcErrand.cost(b,spare,need)<-2.5
+                && NpcErrand.cost(b,spare,NpcErrand.FETCH)==0,"missed a cheap alternative");
+        t.assertTrue(!NpcErrand.defer(a,busy,need) && NpcErrand.defer(b,busy,need)
+                && NpcErrand.explain(b).contains("排队"),"stole claim or failed to report");
+        NpcErrand.finish(a,busy,need);
+        t.assertTrue(NpcErrand.cost(b,spare,need)==0 && !NpcErrand.defer(b,busy,need),"stale queue");
+        System.out.println("QUEUE247 volunteered=true priorFailures=0 released=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="pace246")
+    public static void timeExperienceNeedsRepeatAndMatchingFloor(GameTestHelper t) {
+        var start=t.absolutePos(new BlockPos(2,1,2)).atY(241);
+        var mob=at(t,start);
+        var stop=start.south(5);
+        var need=NpcErrand.FETCH;
+        var level=t.getLevel();
+        for(int n=0;n<2;n++) {
+            mob.setPos(Vec3.atBottomCenterOf(start));
+            NpcErrand.depart(mob,stop,need);
+            mob.getPersistentData().getCompound("AstraErrands").getCompound(need).putLong("SetOut",level.getGameTime()-90);
+            mob.setPos(Vec3.atBottomCenterOf(stop.north()));
+            NpcErrand.finish(mob,stop,need);
+            mob.setPos(Vec3.atBottomCenterOf(start));
+            if(n==0) {
+                t.assertTrue(NpcErrand.experience(mob,stop,need)==0,"overlearned from one trip");
+                mob.getPersistentData().getList("AstraJourneyTimes",10).getCompound(0).putLong("When",level.getGameTime()-120);
+            }
+        }
+        t.assertTrue(NpcErrand.experience(mob,stop,need)>3 && NpcErrand.experience(mob,stop.above(),need)==0
+                && NpcErrand.experience(mob,stop,NpcErrand.CARE)==0,"travel delay leaked across floor or urgent purpose");
+        System.out.println("PACE246 observations=2 otherFloor=false urgent=false");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="gateway245")
+    public static void twoJobsShareOneBlockedDoor(GameTestHelper t) {
+        var level=t.getLevel();
+        var base=t.absolutePos(new BlockPos(2,1,2));
+        var start=new BlockPos((base.getX()&~15)+4,244,(base.getZ()&~15)+3);
+        var door=start.south(2);
+        var a=start.south(7);
+        var b=a.east();
+        var mob=at(t,start);
+        mob.setYRot(0);
+        mob.setXRot(0);
+        var need=NpcErrand.FETCH;
+        var original=level.getBlockState(door);
+        var support=level.getBlockState(door.below());
+        var top=level.getBlockState(door.above());
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        try {
+            level.setBlock(door.below(),stone,2);
+            level.setBlock(door,net.minecraft.world.level.block.Blocks.OAK_DOOR.defaultBlockState(),2);
+            for (var dst:java.util.List.of(a,b)) {
+                mob.setPos(Vec3.atBottomCenterOf(start));
+                NpcErrand.depart(mob,dst,need);
+                for (int n:new int[]{2,4,6}) {
+                    mob.setPos(Vec3.atBottomCenterOf(start.south(n)));
+                    mob.setOnGround(true);
+                    NpcLifeMap.tick(mob);
+                }
+                NpcErrand.finish(mob,dst,need);
+            }
+            mob.setPos(Vec3.atBottomCenterOf(start));
+            // A long previous journey must not become cheaper when blocked.
+            for (var raw:mob.getPersistentData().getCompound("AstraPassage").getList("Trips",10)) {
+                var route=(net.minecraft.nbt.CompoundTag)raw;
+                if (route.getLong("To")==b.asLong()) route.putDouble("Cost",8);
+            }
+            double open=NpcPassage.estimate(mob,b);
+            t.assertTrue(open==7,"long stair travel sample missing");
+            NpcErrand.depart(mob,a,need);
+            level.setBlock(door,stone,2);
+            level.setBlock(door.above(),stone,2);
+            NpcErrand.fail(mob,a,need,true);
+            t.assertTrue(NpcPassage.estimate(mob,b)==open+6 && NpcPassage.estimate(mob,b.above(3))<5,
+                    "shared threshold not related or wrong floor");
+            NpcErrand.fail(mob,b,need,false);
+            level.setBlock(door,original,2);
+            level.setBlock(door.above(),top,2);
+            NpcLifeMap.tick(mob);
+            t.assertTrue(NpcPassage.estimate(mob,b)==open && NpcErrand.cost(mob,a,need)<3
+                    && NpcErrand.cost(mob,b,need)>4,"opening door must not refill inventory");
+            System.out.println("GATE245 linked=2 cost=7/13/7 otherFloor=false restored=true stockStillEmpty=true");
+        } finally {
+            level.setBlock(door,original,2);
+            level.setBlock(door.above(),top,2);
+            level.setBlock(door.below(),support,2);
+        }
+        t.succeed();
+    }
 }

@@ -108,6 +108,23 @@ final class FactoryAdvice {
         return result;
     }
 
+    static FactoryDispatch dispatch(CrewOrder w,boolean review) {
+        var grid=new FactoryDispatch(w.level,w.band.commander,at->at.closerToCenterThan(w.hand.position(),48)
+                && CrewSpace.mayUse(w.level,at,w.band.commander));
+        for (var key:FactoryFleet.machines(w.book)) {
+            if (!ProductionChain.permitted(w,key)) continue;
+            var at=w.site(key);
+            if (at==null || !at.closerToCenterThan(w.hand.position(),48) || !w.level.hasChunkAt(at)
+                    || !CrewSpace.mayUse(w.level,at,w.band.commander) || !FactoryGT.allowed(w.level,at,w.band.commander)) continue;
+            if (com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(w.level,at) instanceof
+                    com.gregtechceu.gtceu.api.machine.SimpleTieredMachine m) {
+                grid.register(m);
+                if (review) grid.retest(w.job,m);
+            }
+        }
+        return grid;
+    }
+
     static void diagnose(CrewOrder w,List<ProcessPlanner.Stock> stock,List<IndustryPort> ports,int left,String unknown) {
         var stations=new ArrayList<FactoryGuide.Station<GTRecipeType>>();
         for (var p:ports) {

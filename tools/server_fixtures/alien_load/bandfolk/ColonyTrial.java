@@ -120,6 +120,13 @@ final class ColonyTrial {
             reserve.setItem(0,first);
             reserve.setItem(1,new ItemStack(Items.WATER_BUCKET));
         }
+        if (tick>940 && !repaired && tick%200==0) {
+            var reading=CrewSpace.call("read",moon,b.east(5),null,band.commander);
+            LogUtils.getLogger().info("COLONY16_RECHECK tick={} known={} enabled={} active={} power={} water={} pressure={} breach={}",
+                    tick,reading.getBoolean("Known"),reading.getBoolean("Enabled"),reading.getBoolean("Active"),
+                    reading.getInt("Power"),reading.getInt("Water"),reading.getInt("Pressure"),
+                    reading.contains("Breach")?BlockPos.of(reading.getLong("Breach")):"none");
+        }
         if (tick>940 && !repaired && !ColonyCare.hold(moon,band)) {
             var stats=band.workOrder.getCompound("ResponseLog");
             var state=CrewSpace.call("read",moon,b.east(5),null,band.commander);

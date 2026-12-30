@@ -258,14 +258,15 @@ final class Watch {
                 }
             }
         }
+        int cellDue=crisis?deadline:plan.deadline(deadline,true,travel);
         if (record.getBoolean("ChargingStation"))
-            brain.propose(crisis || soon || plan.preparePower()?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",pos,()->power(name,pos,"供氧抢电"));
+            brain.propose(crisis || soon || plan.preparePower()?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,cellDue,"Cell",pos,()->power(name,pos,"供氧抢电"));
         if (!need.isEmpty() && !job.contains("BaseRun")) {
             airNeedsSupply=true;
             brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Supply",pos,()->fluid(name,pos,need));
         } else if (!crisis && plan.prepareFluid() && !job.contains("BaseRun")) {
             // Keep a healthy room in operation. A real outage preempts the trip.
-            brain.propose(plan.imminent()?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,plan.fluidCycles()*20*1024,"Supply",pos,
+            brain.propose(plan.fluidCycles()<=3+travel?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,plan.deadline(deadline,false,travel),"Supply",pos,
                     ()->fluid(name,pos,plan.fluid()));
         }
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;

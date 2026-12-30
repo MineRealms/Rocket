@@ -355,7 +355,12 @@ public final class ResidentBehavior {
     @SubscribeEvent
     public static void tick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob.level() instanceof ServerLevel level)
-                || mob.isNoAi() || !mob.isAlive() || mob.tickCount % 20 != (mob.getId() & 15)) return;
+                || mob.isNoAi() || !mob.isAlive()) return;
+        if (mob.tickCount % 20 != (mob.getId() & 15)) {
+            if ((mob.tickCount&1)==0 && (mob instanceof Resident || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant))
+                NpcLifeMap.moving(mob);
+            return;
+        }
         var mind = of(mob);
         if (mind!=null || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)
             NpcLifeMap.tick(mob);
@@ -372,7 +377,7 @@ public final class ResidentBehavior {
         }
         if (mind != null && mind.active()) {
             ColonyLeadership.tick(level, mob, mind);
-            mind.tickSupplies(level);
+            if (mind.aid.assigned() || NpcLifeMap.routine(mob)) mind.tickSupplies(level);
         }
         if (mob.tickCount >= 80 && NpcLifeMap.leisure(mob,4)) {
             var memory = social(mob);

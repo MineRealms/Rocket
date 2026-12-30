@@ -69,6 +69,12 @@ public final class HandJobs {
         return null;
     }
 
+    private static boolean availableTo(ServerLevel level,BlockPos pos,HandEntity hand) {
+        var locks=LOCKS.get(level);
+        var lock=locks==null?null:locks.get(pos);
+        return lock==null || lock.end<=level.getGameTime() || lock.holder.equals(hand.getUUID());
+    }
+
     private static boolean lease(ServerLevel level, GlobalPos pos, HandEntity hand) {
         Map<BlockPos,Lease> locks = LOCKS.computeIfAbsent(level, x -> new HashMap<>());
         long now = level.getGameTime();
@@ -105,9 +111,13 @@ public final class HandJobs {
         }
         if (supplyStorage != null) {
             if (HandStorage.inReach(level, hand, supplyStorage)) {
-                if ((!followingLesson || supplyStorage.equals(lesson(level,hand,band,hand.valuables.getItem(supplySlot),null)))
+                var carried=hand.valuables.getItem(supplySlot);
+                // A newly assigned bin outranks a remembered pair, even if
+                // the player changed the assignment while we were walking.
+                var assigned=followingLesson && band!=null && !carried.isEmpty()?storageFor(level,hand,band,carried,1):null;
+                if ((!followingLesson || supplyStorage.equals(assigned!=null?assigned.pos():lesson(level,hand,band,carried,null)))
                         && storeAt(level, hand, band, supplySlot, supplyStorage, false)) return true;
-            } else if (canWalk && hand.getNavigation().getPath() == supplyPath && !supplyPath.isDone()) {
+            } else if (canWalk && supplyPath!=null && hand.getNavigation().getPath() == supplyPath && !supplyPath.isDone()) {
                 return true;
             } else if (canWalk && hand.getNavigation().getPath()==supplyPath && supplyPath!=null && supplyPath.isDone()) {
                 NpcErrand.fail(hand,supplyStorage,NpcErrand.STORE,true);
@@ -144,10 +154,11 @@ public final class HandJobs {
             HandStorage.nearby(level,hand,8,sites);
         }
         return NpcSupplyLesson.nextShelf(hand,sites,item,band==null?null:band.commander,
-                pos->supplies(level,band,pos,item));
+                pos->availableTo(level,pos,hand)?supplies(level,band,pos,item):null);
     }
 
     private Container supplies(ServerLevel level,Band band,BlockPos pos,ItemStack item) {
+        if (!level.hasChunkAt(pos)) return null;
         if (band != null) {
             var key = BandService.canonical(level, pos);
             var mark = band.marks.get(key);
@@ -175,7 +186,7 @@ public final class HandJobs {
             supplyPath = hand.getNavigation().getPath();
             return true;
         }
-        if (!EventHooks.canEntityGrief(level, hand)) return false;
+        if (!EventHooks.canEntityGrief(level, hand) || !availableTo(level,pos,hand)) return false;
         NpcStorageLids.open(level, pos, hand);
         int before=item.getCount();
         insert(storage, item);

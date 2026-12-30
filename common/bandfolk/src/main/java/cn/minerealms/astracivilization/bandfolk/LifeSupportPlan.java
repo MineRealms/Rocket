@@ -48,6 +48,7 @@ record LifeSupportPlan(int powerCycles,int fluidCycles,String fluid,boolean prep
         if (base==OFF || !state.getBoolean("Active") || !state.getBoolean("Breathable")
                 || !state.getString("Need").isEmpty()) {
             history.remove("Runway");
+            history.remove("FluidTrend");
             return base;
         }
         var prior=history.getCompound("Runway");
@@ -73,8 +74,74 @@ record LifeSupportPlan(int powerCycles,int fluidCycles,String fluid,boolean prep
         }
         int seconds=rate>min?Math.min(base.powerCycles,Math.max(0,power)/rate):base.powerCycles;
         int travel=Math.max(0,Math.min(18,approachSeconds));
-        return new LifeSupportPlan(seconds,base.fluidCycles,base.fluid,
-                seconds<=7+travel,base.fluidCycles<=12+travel);
+        // A depot can draw water or oxygen independently of power (irrigation,
+        // visitors, a second machine). A refill invalidates only that resource.
+        int fluid=base.fluidCycles;
+        String kind=base.fluid;
+        int water=Math.max(0,state.getInt("WaterPerCycle"));
+        int oxygen=Math.max(0,state.getInt("OxygenPerCycle"));
+        if (water==0 && oxygen==0) history.remove("FluidTrend");
+        else {
+            var trend=history.getCompound("FluidTrend");
+            boolean electrolysis=state.getBoolean("Electrolysis");
+            int irrigation=Math.max(0,state.getInt("IrrigationPerCycle"));
+            if (trend.getInt("W")!=water || trend.getInt("O")!=oxygen || trend.getInt("I")!=irrigation
+                    || trend.getBoolean("Auto")!=electrolysis) {
+                trend=new CompoundTag();
+                trend.putInt("W",water);
+                trend.putInt("O",oxygen);
+                trend.putInt("I",irrigation);
+                trend.putBoolean("Auto",electrolysis);
+                history.put("FluidTrend",trend);
+            }
+            int storedWater=Math.max(0,state.getInt("Water"));
+            int waterDrain=rate(trend,"Water",storedWater,now);
+            if (water>0) fluid=storedWater/Math.max(water,waterDrain);
+            else {
+                int storedOxygen=Math.max(0,state.getInt("Oxygen"));
+                int gas=storedOxygen/Math.max(oxygen,rate(trend,"Oxygen",storedOxygen,now));
+                fluid=gas;
+                if (electrolysis && gas<=12+travel) {
+                    // Price the compulsory switch using the stock that will
+                    // actually be left at switch-over, including external loads.
+                    kind="水";
+                    long side=Math.max(irrigation,waterDrain);
+                    long left=Math.max(0,storedWater-side*gas);
+                    fluid=gas+(int)(left/(2L*oxygen+side));
+                    int before=Math.max(min,rate);
+                    int stored=Math.max(0,power);
+                    long residual=Math.max(0,stored-(long)before*gas);
+                    seconds=Math.min(seconds,gas+(int)(residual/(before+2L*min)));
+                }
+            }
+        }
+        return new LifeSupportPlan(seconds,fluid,kind,
+                seconds<=7+travel,fluid<=12+travel);
+    }
+
+    private static int rate(CompoundTag trend,String key,int units,long now) {
+        var old=trend.getCompound(key);
+        long gap=now-old.getLong("At");
+        boolean stable=old.contains("At") && gap>=0 && gap<=60 && units<=old.getInt("Units");
+        if (stable && gap<20) return old.getInt("Rate");
+        var sample=new CompoundTag();
+        sample.putInt("Units",units);
+        sample.putLong("At",now);
+        if (stable) {
+            int drop=(int)Math.min(Integer.MAX_VALUE,(old.getInt("Units")-units)*20L/gap);
+            sample.putInt("Drop",drop);
+            sample.putInt("Rate",Math.min(old.getInt("Drop"),drop));
+        }
+        trend.put(key,sample);
+        return sample.getInt("Rate");
+    }
+
+    // CrewBrain orders deadlines in ticks * 1024. Preserve the existing
+    // pressure deadline for outages, and compare service slack for forecasts.
+    int deadline(int original,boolean cell,int travel) {
+        long seconds=cell?powerCycles:fluidCycles;
+        long slack=Math.max(0,seconds-Math.max(0,travel));
+        return (int)Math.min(original,slack*20*1024+Math.min(1023,seconds));
     }
 
     boolean imminent() {

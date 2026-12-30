@@ -11,8 +11,9 @@ import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 
-/** One deterministic reagent, one isolated input tank type, at most one
- * full container. No execution on a preview or a deserialised stock sample. */
+/** A single reagent can be delivered in one sealed container. Blends must
+ * already be in isolated tanks. Their exact components and debits are bound
+ * to the receipt before GT is allowed to see the first solid ingredient. */
 final class FactoryLiquid {
     private FactoryLiquid() {}
 
@@ -49,7 +50,63 @@ final class FactoryLiquid {
         return liquid;
     }
 
+    static ListTag blend(ServerLevel level,SimpleTieredMachine machine,java.util.List<SizedFluidIngredient> needs) {
+        var rows=new ListTag();
+        if (needs.size()<2 || needs.size()>4 || machine.isAutoOutputFluids() || !machine.exportFluids.isEmpty()) return rows;
+        var kinds=new java.util.ArrayList<FluidStack>();
+        for (var need:needs) {
+            var variants=need.getFluids();
+            if (variants.length!=1 || variants[0].isEmpty() || need.amount()<=0) return new ListTag();
+            var fluid=variants[0].copyWithAmount(need.amount());
+            if (!need.test(fluid) || kinds.stream().anyMatch(k->FluidStack.isSameFluidSameComponents(k,fluid))) return new ListTag();
+            kinds.add(fluid);
+            var entry=new CompoundTag();
+            entry.put("Need",fluid.save(level.registryAccess()));
+            int before=0;
+            for (int i=0;i<machine.importFluids.getTanks();i++) {
+                var contents=machine.importFluids.getFluidInTank(i);
+                if (FluidStack.isSameFluidSameComponents(contents,fluid)) {
+                    if (Integer.MAX_VALUE-before<contents.getAmount()) return new ListTag();
+                    before+=contents.getAmount();
+                }
+            }
+            if (before<need.amount()) return new ListTag();
+            entry.putInt("Before",before);
+            rows.add(entry);
+        }
+        return balance(level,machine,rows,false)?rows:new ListTag();
+    }
+
+    static boolean balance(ServerLevel level,SimpleTieredMachine machine,ListTag blend,boolean started) {
+        if (blend.size()<2 || blend.size()>4 || machine.isAutoOutputFluids() || !machine.exportFluids.isEmpty()) return false;
+        long total=0;
+        var kinds=new java.util.ArrayList<FluidStack>();
+        for (var raw:blend) {
+            var row=(CompoundTag)raw;
+            var demand=FluidStack.parseOptional(level.registryAccess(),row.getCompound("Need"));
+            if (demand.isEmpty() || row.getInt("Before")<demand.getAmount()
+                    || kinds.stream().anyMatch(k->FluidStack.isSameFluidSameComponents(k,demand))) return false;
+            kinds.add(demand);
+            long left=row.getInt("Before")-(started?demand.getAmount():0);
+            for (int i=0;i<machine.importFluids.getTanks();i++) {
+                var content=machine.importFluids.getFluidInTank(i);
+                if (FluidStack.isSameFluidSameComponents(content,demand)) {
+                    left-=content.getAmount();
+                    total+=content.getAmount();
+                }
+            }
+            if (left!=0) return false;
+        }
+        return total==FactoryReconcile.liquid(machine,true);
+    }
+
     static boolean validate(FactoryLine w,SimpleTieredMachine m,FactoryGT.Formula f,CompoundTag lot,Direction side) {
+        if (f.uncertain()!=lot.contains("Roll") || f.uncertain() && (f.chance()!=lot.getInt("Roll")
+                || f.maximum()!=lot.getInt("RollMax"))) return false;
+        if (!f.blend().isEmpty()) return !lot.contains("Reagent") && !lot.contains("Inject")
+                && lot.contains("Blend") && !lot.getList("Blend",10).isEmpty()
+                && blend(w.l,m,f.blend()).equals(lot.getList("Blend",10));
+        if (lot.contains("Blend")) return false;
         if (f.liquid()==null) return !lot.contains("Reagent");
         var material=FluidStack.parseOptional(w.l.registryAccess(),lot.getCompound("Reagent"));
         int qty=lot.getInt("Inject");
@@ -68,6 +125,7 @@ final class FactoryLiquid {
     }
 
     static boolean verified(ServerLevel l,SimpleTieredMachine m,CompoundTag receipt) {
+        if (receipt.contains("Blend")) return balance(l,m,receipt.getList("Blend",10),true);
         if (!receipt.contains("Reagent")) return true;
         var fluid=FluidStack.parseOptional(l.registryAccess(),receipt.getCompound("Reagent"));
         return !fluid.isEmpty() && !m.isAutoOutputFluids() && m.exportFluids.isEmpty() && receipt.getInt("AfterMB")>=0

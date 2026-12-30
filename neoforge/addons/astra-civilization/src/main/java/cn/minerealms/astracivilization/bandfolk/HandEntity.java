@@ -156,6 +156,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     @Override protected void customServerAiStep() {
         if ((tickCount + getId()) % 20 == 0) NpcLifeMap.tick(this);
+        else if ((tickCount&1)==0) NpcLifeMap.moving(this);
         if (NpcLifeMap.visitDue(this,120) && (commander!=null || homeVillage!=null)
                 && !isTrading() && !isSleeping() && getTarget()==null) {
             var peers=level().getEntitiesOfClass(HandEntity.class,getBoundingBox().inflate(3),

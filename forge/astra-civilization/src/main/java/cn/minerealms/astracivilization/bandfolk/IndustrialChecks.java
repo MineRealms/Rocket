@@ -46,6 +46,9 @@ public final class IndustrialChecks {
     private FluidHatchPartMachine coolant,exhaust;
     private int used,produced;
     private boolean cut,reloaded;
+    private int stopped;
+    private UUID held;
+    private long since;
     private SimpleTieredMachine failed;
 
     private static ItemStack item(String name) {
@@ -149,6 +152,28 @@ public final class IndustrialChecks {
         if (phase>=2) feed.energyContainer.changeEnergy(128);
         var j=book.getCompound("Job");
         var lot=j.getCompound("Industrial").getCompound("Lot");
+        if (phase==1 || phase==3) {
+            var control=phase==1?washer.getRecipeLogic():freezer.getRecipeLogic();
+            if (stopped==phase-1 && lot.hasUUID("Ticket") && lot.getBoolean("Sent") && control.getProgress()>=2) {
+                held=lot.getUUID("Ticket");
+                control.setWorkingEnabled(false);
+                since=level.getGameTime();
+                stopped=phase;
+            }
+            if (stopped==phase) {
+                var stall=j.getCompound("StalledLot");
+                if (!lot.hasUUID("Ticket") || !held.equals(lot.getUUID("Ticket")) || stall.getBoolean("Conflict")
+                        || j.getInt("Cycles")!=0 || j.getLong("LiquidIn")!=1000) throw new IllegalStateException(status());
+                if (stall.contains("Balance") && level.getGameTime()-since>=25) {
+                    if (!held.equals(stall.getUUID("Ticket")) || !stall.getString("Balance").contains("1000 mB")
+                            || phase==3 && !stall.getString("Balance").contains("多方块")) throw new IllegalStateException(status());
+                    control.setWorkingEnabled(true);
+                    stopped++;
+                    com.mojang.logging.LogUtils.getLogger().info("BAND248_RESTART_OK phase={} {}",phase,stall.getString("Balance"));
+                }
+                return false;
+            }
+        }
         if (phase==0) {
             if (!cut && lot.getString("Recipe").contains("into_bronze") && !lot.hasUUID("Ticket")) {
                 failed=lot.getString("Key").equals("机器")?first:other;
@@ -183,7 +208,7 @@ public final class IndustrialChecks {
             int iron=CrewOrder.count(dest,item("iron_dust"));
             long supplied=book.getCompound("ResponseLog").getLong("EU");
             var cell=ItemStack.of(donor.getPersistentData().getCompound(Response.KEY).getCompound("Cell"));
-            if (supplied<=0 || GridPower.available(cell)+supplied!=40000
+            if (stopped!=2 || supplied<=0 || GridPower.available(cell)+supplied!=40000
                     || j.getInt("Cycles")!=1 || j.getLong("LiquidIn")!=1000 || iron+j.getInt("Misses")!=1
                     || CrewOrder.count(warehouse,item("purified_tin_ore"))!=1 || CrewOrder.count(warehouse,item("stone_dust"))!=1
                     || CrewOrder.count(warehouse,new ItemStack(Items.BUCKET))!=1 || !lead.jobs.freight.isEmpty())
@@ -216,7 +241,7 @@ public final class IndustrialChecks {
             if (j.getBoolean("Active")) return false;
             int left=coolant.tank.getFluidInTank(0).getAmount();
             int recovered=exhaust.tank.getFluidInTank(0).getAmount();
-            if (!freezer.isFormed() || j.getInt("Cycles")!=1 || CrewOrder.count(dest,item("hastelloy_n_ingot"))!=1
+            if (stopped!=4 || !freezer.isFormed() || j.getInt("Cycles")!=1 || CrewOrder.count(dest,item("hastelloy_n_ingot"))!=1
                     || j.getLong("LiquidIn")!=1000 || j.getLong("LiquidOut")!=produced || used+left!=1000
                     || recovered!=produced || !lead.jobs.freight.isEmpty())
                 throw new IllegalStateException("coolant="+left+" exhaust="+recovered+" "+status());

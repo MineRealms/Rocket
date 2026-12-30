@@ -9,6 +9,8 @@ def foodSources = tasks.register('generateNpcFood', Copy) {
         if (addon) include 'Errand170Tests.java.template', 'Insight180Tests.java.template'
         if (addon) include 'NpcFoodGameTests.java.template', 'ObservedLine.java.template', 'Life160Tests.java.template'
         filter { line -> line.replace('net.minecraftforge.event.OnDatapackSyncEvent', 'net.neoforged.neoforge.event.OnDatapackSyncEvent')
+                .replace('closeBudget(net.minecraftforge.event.TickEvent.ServerTickEvent event)', 'closeBudget(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event)')
+                .replace('if (event.phase==net.minecraftforge.event.TickEvent.Phase.END)', '')
                 .replace('net.minecraftforge.event.TickEvent.ServerTickEvent event', 'net.neoforged.neoforge.event.tick.ServerTickEvent.Pre event')
                 .replace('NpcLifeMap.startFrame(event.getServer().getTickCount()+1);', 'NpcLifeMap.startFrame(event.getServer().getTickCount());')
                 .replace('if (event.phase!=net.minecraftforge.event.TickEvent.Phase.START) return;', '')

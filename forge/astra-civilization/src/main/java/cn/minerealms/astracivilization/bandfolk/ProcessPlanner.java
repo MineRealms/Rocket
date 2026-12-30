@@ -21,6 +21,7 @@ final class ProcessPlanner {
     private static final ItemRecipeCapability ITEM=ItemRecipeCapability.CAP;
     private static final FluidRecipeCapability FLUID=FluidRecipeCapability.CAP;
     private final CrewOrder w;
+    private final FactoryDispatch dispatch;
     private final List<IndustryPort> ports=new ArrayList<>();
     private final List<IndustryPort> surveyed=new ArrayList<>();
     private String unavailable="";
@@ -79,6 +80,7 @@ final class ProcessPlanner {
 
     ProcessPlanner(CrewOrder w,ListTag observed) {
         this.w=w;
+        dispatch=FactoryAdvice.dispatch(w,true);
         unknown=w.job.getCompound("Industrial").getString("Unknown");
         recipes=INDEX.computeIfAbsent(w.level.getRecipeManager(),key->new HashMap<>());
         liquid=FluidDelivery.target(w);
@@ -339,6 +341,15 @@ final class ProcessPlanner {
             faults.add(p.key+" 缺电 "+p.energy+"/"+threshold+" EU");
             return null;
         }
+        if (p.machine instanceof SimpleTieredMachine m) {
+            if (!fluid && !w.job.contains("Trial") && m.isAutoOutputItems()) {
+                faults.add(p.key+" 需先关闭自动输出才能按票核验");
+                return null;
+            }
+            String delay=dispatch.waitFor(m,eu,r.duration);
+            FactoryScenario.inspect(w.job,p.at.asLong(),"共享负载 "+r.id,delay,w.now);
+            if (!delay.isEmpty()) {faults.add(p.key+" "+delay);return null;}
+        }
         // Constrained inputs first so that a broad tag doesn't take a unique material.
         ingredients.sort(Comparator.comparingInt(i->i.getItems().length));
         var free=pool.clone();
@@ -533,6 +544,14 @@ final class ProcessPlanner {
             var output=r.getOutputContents(ITEM);
             if (output.size()==1 && output.get(0).chance==output.get(0).maxChance && r.outputs.size()==1)
                 lot.putBoolean("ExactOutput",true);
+        }
+        if (!fluid) for (var out:r.getOutputContents(ITEM)) {
+            if (out.chance<=0 || out.chance>=out.maxChance || !(out.content instanceof Ingredient product)
+                    || product.getItems().length!=1 || !CrewOrder.same(product.getItems()[0],target)) continue;
+            lot.putInt("Roll",out.chance);
+            lot.putInt("RollMax",out.maxChance);
+            name+="（基础概率 "+out.chance+"/"+out.maxChance+"，按实收清点）";
+            break;
         }
         if (overhead>0) name+="（同线类似工序预计多等 "+overhead+" 刻）";
         lot.putLong("EU",eu);

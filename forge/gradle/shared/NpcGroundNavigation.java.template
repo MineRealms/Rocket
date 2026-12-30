@@ -399,6 +399,11 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                 nextSurvey=level.getGameTime()+80;
                 NpcRooms.survey(actor,null,false);
             }
+            if (!contact.equals(lastFooting) && mob.getPersistentData().contains("AstraPassage")
+                    && mob.getPersistentData().getCompound("AstraPassage").contains("Trip")
+                    && level.hasChunkAt(contact))
+                NpcPassage.observe(mob,contact,level.getBlockState(contact).is(net.minecraft.tags.BlockTags.DOORS)
+                        || level.getBlockState(contact.below()).is(net.minecraft.tags.BlockTags.STAIRS));
             spatial.walked(level, contact);
             itinerary.walked(mob, contact);
         }

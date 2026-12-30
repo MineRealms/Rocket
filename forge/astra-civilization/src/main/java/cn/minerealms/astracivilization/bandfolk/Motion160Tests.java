@@ -15,6 +15,16 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 public final class Motion160Tests {
     private static final int GRIEF=1, WARM=2, TENSE=4, SCAN=8, TALK=256, ANSWER=512;
 
+    @GameTest(template="hand_meadow",batch="motion249_detour",timeoutTicks=170)
+    public static void failedStopAndVerifiedDetour(GameTestHelper t) {
+        Motion180Checks.detour(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion249_expression")
+    public static void independentEyeJawAndShoulderRecovery(GameTestHelper t) {
+        Motion180Checks.accents(t);
+    }
+
     @GameTest(template="hand_meadow",batch="motion239_recovery",timeoutTicks=150)
     public static void thanksFollowVerifiedAdvice(GameTestHelper t) {
         Motion180Checks.sharedRecovery(t);

@@ -184,6 +184,14 @@ public final class NpcPassage {
         if (trip.contains("Via") && trip.getLong("Via")==p.asLong() && !trip.contains("Followed"))
             trip.putBoolean("Followed",true);
         noteFloor(trip,p,doorway);
+        if (doorway && !trip.getBoolean("Disjoint")) {
+            long[] gates=trip.getLongArray("Gates");
+            if (gates.length<6 && !contains(gates,p.asLong())) {
+                var next=java.util.Arrays.copyOf(gates,gates.length+1);
+                next[gates.length]=p.asLong();
+                trip.putLongArray("Gates",next);
+            }
+        }
         if (!doorway && Math.abs(p.getY()-from.getY())<1) return;
         var points=trip.getLongArray("Steps");
         if (points.length>0 && points[points.length-1]==p.asLong()) return;
@@ -225,6 +233,12 @@ public final class NpcPassage {
             break;
         }
         if (row==null) row=new CompoundTag();
+        if (reached && !trip.getBoolean("Disjoint")) {
+            var journey=trip.getLongArray("Walk");
+            if (journey.length>=2 && neighbour(BlockPos.of(journey[journey.length-1]),m.blockPosition()))
+                rememberAlternative(row,trip,now);
+        }
+        if (!reached) inspectObstruction(m,l,map,row,now);
         row.putLong("At",now);
         row.putLong("From",from.asLong());
         row.putLong("To",dest.asLong());
@@ -250,6 +264,8 @@ public final class NpcPassage {
                     && neighbour(BlockPos.of(track[track.length-1]),m.blockPosition()))
                 row.putLongArray("Walk",track);
             else row.remove("Walk");
+            if (row.contains("Walk")) row.putLongArray("Gates",trip.getLongArray("Gates"));
+            else row.remove("Gates");
             row.putLong("Landing",m.blockPosition().asLong());
             row.putInt("Good",Math.min(20,row.getInt("Good")+1));
             double effort=Math.min(8,Math.max(0,elapsed/6d-Math.sqrt(from.distSqr(dest))));
@@ -268,6 +284,92 @@ public final class NpcPassage {
         while (rows.size()>=CAP) rows.remove(0);
         rows.add(row);
         map.put("Trips",rows);
+    }
+
+    // Retain at most one distinct, personally travelled approach per trip.
+    // A missed observation or a change of destination is not an alternate door.
+    private static boolean contains(long[] steps,long point) {
+        for (long step:steps) if (step==point) return true;
+        return false;
+    }
+
+    private static void rememberAlternative(CompoundTag old,CompoundTag trip,long now) {
+        if (!old.contains("Walk") || !old.contains("Landing") || old.getInt("Good")<=0) return;
+        long[] a=old.getLongArray("Gates"), b=trip.getLongArray("Gates");
+        if (a.length==0 || b.length==0 || !fresh(now,old,"At",DAY)) return;
+        // Approaches that have different samples along one flight are not
+        // independent. Require spatially separate observed crossings.
+        for (long x:a) for (long y:b) if (BlockPos.of(x).distSqr(BlockPos.of(y))<9) return;
+        var spare=new CompoundTag();
+        for (String key:java.util.List.of("At","From","To","Landing"))
+            spare.putLong(key,old.getLong(key));
+        spare.putLongArray("Walk",old.getLongArray("Walk"));
+        spare.putLongArray("Gates",a);
+        spare.putInt("Good",1);
+        old.put("Alternate",spare);
+    }
+
+    private static boolean visible(Mob actor,ServerLevel level,BlockPos at) {
+        if (actor.isSleeping() || actor.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                || !at.closerToCenterThan(actor.position(),4) || !level.hasChunkAt(at)) return false;
+        var eye=actor.getEyePosition();
+        var end=at.getCenter().add(0,.45,0);
+        if (actor.getViewVector(1).dot(end.subtract(eye))<0) return false;
+        int ax=actor.getBlockX()>>4,az=actor.getBlockZ()>>4;
+        if (!level.hasChunk(ax,at.getZ()>>4) || !level.hasChunk(at.getX()>>4,az)) return false;
+        var hit=level.clip(new net.minecraft.world.level.ClipContext(eye,end,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,actor));
+        return hit.getType()==net.minecraft.world.phys.HitResult.Type.MISS || hit.getBlockPos().equals(at)
+                || hit.getBlockPos().equals(at.above());
+    }
+
+    private static boolean sealed(ServerLevel level,BlockPos at) {
+        return level.getBlockState(at).isCollisionShapeFullBlock(level,at)
+                || level.getBlockState(at.above()).isCollisionShapeFullBlock(level,at.above());
+    }
+
+    private static void inspectObstruction(Mob m,ServerLevel level,CompoundTag map,CompoundTag row,long now) {
+        if (!row.contains("Walk") || row.getInt("Good")==0) return;
+        for (long g:row.getLongArray("Gates")) {
+            var at=BlockPos.of(g);
+            if (contains(row.getLongArray("Walk"),g) && visible(m,level,at) && sealed(level,at)) {
+                map.putLong("ClosedGate",g);
+                map.putLong("SeenClosed",now);
+                return;
+            }
+        }
+    }
+
+    private static boolean affected(CompoundTag trip,long gate) {
+        return contains(trip.getLongArray("Gates"),gate) && contains(trip.getLongArray("Walk"),gate);
+    }
+
+    // Reopen the affected approaches only. Empty shelves, other failed
+    // journeys and the original job must survive a change to the doorway.
+    static void recheck(Mob actor,ServerLevel level) {
+        var book=map(actor,false);
+        if (book==null || !book.contains("ClosedGate")) return;
+        long now=level.getGameTime();
+        boolean current=fresh(now,book,"SeenClosed",600);
+        long gate=book.getLong("ClosedGate");
+        var at=BlockPos.of(gate);
+        if (current) {
+            if (!visible(actor,level,at) || sealed(level,at)) return;
+            for (var raw:book.getList("Trips",10)) {
+                var trip=(CompoundTag)raw;
+                if (affected(trip,gate) && trip.getLong("Failure")==book.getLong("SeenClosed")) {
+                    trip.remove("Failure");
+                    NpcErrand.revise(actor,BlockPos.of(trip.getLong("To")),true);
+                }
+            }
+        }
+        book.remove("ClosedGate");
+        book.remove("SeenClosed");
+    }
+
+    private static boolean independent(CompoundTag row,long gate,long now) {
+        var alt=row.getCompound("Alternate");
+        return fresh(now,alt,"At",DAY) && !affected(alt,gate);
     }
 
     // A short, directed sketch of a real walk. A sample is not a traversable
@@ -317,10 +419,17 @@ public final class NpcPassage {
         var known=new java.util.HashMap<Long,Boolean>();
         NpcWayfinder.returnLandings(actor,start,goals,rows,now,usable,distances);
         int inspected=0;
+        var trails=new java.util.ArrayList<CompoundTag>(CAP*2);
+        boolean closed=data.contains("ClosedGate") && fresh(now,data,"SeenClosed",600);
+        for (int i=rows.size()-1;i>=Math.max(0,rows.size()-CAP);i--) {
+            var row=rows.getCompound(i);
+            if (!closed || !affected(row,data.getLong("ClosedGate"))) trails.add(row);
+            if (row.contains("Alternate") && (!closed || independent(row,data.getLong("ClosedGate"),now)))
+                trails.add(row.getCompound("Alternate"));
+        }
         for (int pass=0;pass<3;pass++) {
             boolean change=false;
-            for (int i=rows.size()-1;i>=Math.max(0,rows.size()-CAP);i--) {
-                var r=rows.getCompound(i);
+            for (var r:trails) {
                 if (!r.contains("Walk") || !r.contains("Landing") || !fresh(now,r,"At",DAY)
                         || r.contains("Failure") || r.getInt("Good")<=0) continue;
                 var path=r.getLongArray("Walk");
@@ -538,8 +647,14 @@ public final class NpcPassage {
             var r=list.getCompound(i);
             if (!fresh(now,r,"At",DAY) || !room(m.blockPosition(),BlockPos.of(r.getLong("From")))) continue;
             if (r.getLong("To")==dest.asLong()) {
+                // A fixed penalty alone can make blocking a slow staircase
+                // cheaper than walking it. Keep the observed journey cost.
+                double elapsed=r.getInt("Good")>0?Math.max(0,r.getDouble("Cost")-1):0;
+                if (book.contains("ClosedGate") && fresh(now,book,"SeenClosed",600)
+                        && affected(r,book.getLong("ClosedGate")))
+                    return elapsed+(independent(r,book.getLong("ClosedGate"),now)?1:6);
                 if (fresh(now,r,"Tip",400)) return -.8;
-                if (r.contains("Failure")) return fresh(now,r,"Failure",240)?2:0;
+                if (r.contains("Failure")) return elapsed+(fresh(now,r,"Failure",240)?2:0);
                 return r.getDouble("Cost")-1;
             }
             if (r.getInt("Good")>0 && !r.contains("Failure") && room(BlockPos.of(r.getLong("To")),dest)) {
@@ -565,6 +680,10 @@ public final class NpcPassage {
                 "亲自走通过 "+r.getInt("Good")+" 次，记住了 "+r.getLongArray("Steps").length+" 处转折";
         if (fresh(now,r,"Checked",DAY) && r.hasUUID("LastGuide"))
             how+=r.getBoolean("Helped")?"。上次照同伴指路走通了":"。上次按建议绕行仍受阻";
+        if (book.contains("ClosedGate") && fresh(now,book,"SeenClosed",600)) {
+            long gate=book.getLong("ClosedGate");
+            how+="。亲眼见到 "+BlockPos.of(gate).toShortString()+" 被堵住，先查其他入口";
+        }
         return "\n通行经验　"+BlockPos.of(r.getLong("To")).toShortString()+"　"+how;
     }
 }

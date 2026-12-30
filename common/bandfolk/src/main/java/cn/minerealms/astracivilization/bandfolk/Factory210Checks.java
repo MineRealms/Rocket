@@ -91,6 +91,73 @@ final class Factory210Checks {
         t.succeed();
     }
 
+    static void decisions(GameTestHelper t) {
+        var job=new CompoundTag();
+        job.putUUID("Id",UUID.randomUUID());
+        job.putBoolean("Active",true);
+        var copper=new ItemStack(Items.COPPER_INGOT,3);
+        var iron=new ItemStack(Items.IRON_INGOT);
+        var target=new ItemStack(Items.BUCKET);
+        var recipe=new FactoryTrace.Rule("fixture",1,70,16,16,List.of(
+                new FactoryTrace.Input(3,new ItemStack[]{copper},s->s.is(Items.COPPER_INGOT)),
+                new FactoryTrace.Input(1,new ItemStack[]{iron},s->s.is(Items.IRON_INGOT))),List.of());
+        var stock=List.of(new FactoryTrace.Stock(copper,3),new FactoryTrace.Stock(iron,1));
+        var faults=new LinkedHashMap<String,String>();
+        faults.put("Switch","手动停机");
+        faults.put("Power","缺电");
+        var original=new FactoryTrace.Site("合金炉",recipe,faults,null,s->true);
+        var spare=new FactoryTrace.Site("备用炉",recipe,Map.of("Busy","占用中","Input","仓口失效","Output","堵塞"));
+        var survey=new FactoryTrace(stock,s->List.of(original,spare));
+        survey.diagnose(job,target,1,1,1,"");
+        var action=job.getCompound("FactoryTrace").getCompound("Response");
+        t.assertTrue(action.getInt("Checks")==2 && action.getLong("EU")==1120
+                && action.getString("Summary").contains("备线") && !job.contains("Lot"),"Unpriced repairs "+action);
+        var saved=job.copy();
+        faults.clear();
+        faults.put("Busy","原批未收");
+        survey.diagnose(saved,target,1,1,45,"");
+        var trace=saved.getCompound("FactoryTrace");
+        t.assertTrue(trace.getCompound("Response").getInt("Waiting")==1
+                && trace.getCompound("Response").getString("Summary").contains("现场变化")
+                && trace.getString("Findings").contains("已排除") && !trace.contains("Verified"),"Stale diagnosis "+trace);
+        survey.diagnose(saved,target,1,1,60,"仓库未加载");
+        t.assertTrue(trace.getCompound("Response").getString("Choice").equals("停单复核")
+                && !trace.contains("Fallback") && copper.getCount()==3 && iron.getCount()==1,"Unverified transfer");
+        var supply=new FactoryPower.Supply(BlockPos.ZERO,32);
+        var separate=new FactoryPower.Supply(BlockPos.ZERO.above(),32);
+        t.assertTrue(FactoryDispatch.defer(supply,supply,24,16,64,70) && !FactoryDispatch.defer(supply,supply,16,16,64,70)
+                && !FactoryDispatch.defer(supply,separate,24,16,64,70) && !FactoryDispatch.defer(supply,null,24,16,64,70)
+                && !FactoryDispatch.defer(supply,supply,24,16,1120,70),"Incorrect power priority");
+        var lot=new CompoundTag();
+        lot.putInt("Debited",4);
+        var rows=new net.minecraft.nbt.ListTag();
+        for (int qty:List.of(3,1)) {
+            var row=new CompoundTag();
+            row.putInt("Qty",qty);
+            rows.add(row);
+        }
+        lot.put("Rows",rows);
+        lot.putInt("Roll",1000);
+        var blend=new net.minecraft.nbt.ListTag();
+        for (int amount:List.of(100,900)) {
+            var row=new CompoundTag();
+            row.putInt("Before",amount);
+            blend.add(row);
+        }
+        lot.put("Blend",blend);
+        var tag=new CompoundTag();
+        FactoryReconcile.sign(lot,tag);
+        t.assertTrue(FactoryReconcile.paid(lot.copy(),tag.copy()),"Clean bill rejected");
+        var wrong=lot.copy();
+        wrong.getList("Rows",10).getCompound(0).putInt("Qty",1);
+        wrong.getList("Rows",10).getCompound(1).putInt("Qty",3);
+        blend.getCompound(0).putInt("Before",900);
+        blend.getCompound(1).putInt("Before",100);
+        t.assertTrue(!FactoryReconcile.paid(wrong,tag) && !FactoryReconcile.paid(lot,tag),"Equal totals masked swapped input");
+        com.mojang.logging.LogUtils.getLogger().info("BAND248_DECISIONS_OK faults=2 wait=1 unseen=hold grid=32 mixedSwaps=locked");
+        t.succeed();
+    }
+
     private static void shared(GameTestHelper t,UUID owner,BlockPos alloy,BlockPos press,BlockPos gen,FluidPipeBlockEntity valve) {
         var level=t.getLevel();
         var a=(SimpleTieredMachine)MetaMachine.getMachine(level,alloy);

@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
+import cn.minerealms.ImmersiveAstra.storage.NpcErrand;
 import cn.minerealms.ImmersiveAstra.storage.NpcGaze;
 import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
 import cn.minerealms.ImmersiveAstra.storage.ResidentPose;
@@ -26,6 +27,22 @@ final class ResidentMotionChecks {
             if (!id.getNamespace().equals("immersiveastra") || !DefaultAttributes.hasSupplier(type)
                     || !(type.create(level) instanceof PathfinderMob mob) || ResidentBehavior.social(mob)==null) continue;
             mob.setNoAi(true);
+            // The banker shares posture and event clocks. Its skin remains
+            // excluded in AlienFace, even for a replacement resource pack.
+            var stop=test.absolutePos(new net.minecraft.core.BlockPos(3,1,3));
+            mob.setPos(stop.getX()+.5,stop.getY(),stop.getZ()+.5);
+            NpcErrand.fail(mob,stop,NpcErrand.STORE,false);
+            var thinking=ResidentPose.read(mob);
+            test.assertTrue(thinking.thinking() && thinking.mood().equals("THINKING")
+                            && sample(thinking,8).accent().dart()<0 && sample(thinking,12).accent().tilt()<0,
+                    "No first look at the missed stop for "+id+" "+thinking);
+            var alt=stop.east();
+            NpcErrand.depart(mob,alt,NpcErrand.STORE);
+            NpcErrand.finish(mob,alt,NpcErrand.STORE);
+            var recovered=ResidentPose.read(mob);
+            test.assertTrue(recovered.relieved() && recovered.tense() && sample(recovered,24).accent().breath()<-.75f
+                            && sample(recovered,30).accent().tilt()>.7f && sample(recovered,50).accent()==NpcGaze.Accent.STILL,
+                    "No release and last look for "+id+" "+recovered);
             NpcLifeMap.learn(mob,"HAUL",false,24);
             var setback=ResidentPose.read(mob);
             test.assertTrue(setback.workingThrough() && setback.doubtful()

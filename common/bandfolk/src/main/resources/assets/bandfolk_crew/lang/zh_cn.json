@@ -68,7 +68,7 @@
   "bandfolk.crew.orders.reserve_limit": "最多保留 64 种物资",
   "bandfolk.crew.orders.example": "手持目标样品，输入 联产 16 32 或 常备 格雷 8 16",
   "bandfolk.crew.orders.denied": "未获登记授权",
-  "bandfolk.crew.orders.gt_machine": "请登记本队获准操作的格雷单方块机器",
+  "bandfolk.crew.orders.gt_machine": "请登记有权操作的格雷单机或独占仓口的已成型电力多方块控制器",
   "bandfolk.crew.orders.register_box": "请登记未锁且获准操作的普通箱子或木桶",
   "bandfolk.crew.orders.registered": "同一位置已有基地登记",
   "bandfolk.crew.orders.busy_site": "任务运行中只能重新确认原工位",

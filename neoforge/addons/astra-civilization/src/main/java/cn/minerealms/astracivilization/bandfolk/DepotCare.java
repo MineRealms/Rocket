@@ -90,6 +90,7 @@ final class DepotCare {
         var forecast=LifeSupportPlan.forecast(base,state,now,base.getInt("ApproachSeconds"));
         base.putString("Supplies",forecast.warning());
         base.putBoolean("FuelWatch",forecast.preparePower());
+        base.putBoolean("LiquidFirst",forecast.prepareFluid() && forecast.fluidCycles()<forecast.powerCycles());
         base.putString("FluidWatch",forecast.prepareFluid()?forecast.fluid():"");
         if (forecast.imminent()) {
             base.putBoolean("Suspended",true);
@@ -139,7 +140,12 @@ final class DepotCare {
                 boolean power=live.getInt("Power")<live.getInt("MinPower") || plan.preparePower() || base.getBoolean("FuelWatch");
                 String liquid=live.getString("Need").isEmpty()?(plan.prepareFluid()?plan.fluid():base.getString("FluidWatch")):live.getString("Need");
                 if (!emergency) base.putLong("NextService",level.getGameTime()+20);
-                if (supply(level,station,box,!live.getBoolean("Known") || power,
+                // Do not let the lower slot number decide which shortage to
+                // treat. A genuine outage still overrides a prior forecast.
+                boolean first=live.getBoolean("Known") && power && live.getInt("Power")>=live.getInt("MinPower")
+                        && !liquid.isEmpty() && (!live.getString("Need").isEmpty() || base.getBoolean("LiquidFirst"));
+                if (first && supply(level,station,box,false,liquid)
+                        || supply(level,station,box,!live.getBoolean("Known") || power,
                         live.getBoolean("Known")?liquid:null)) {
                     base.remove("Checked");
                     return true;

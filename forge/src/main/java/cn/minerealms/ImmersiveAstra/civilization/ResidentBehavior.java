@@ -737,7 +737,7 @@ public final class ResidentBehavior {
         boolean defending = target != null && target.isAlive() && !mob.isSleeping();
         if (mob.isAggressive() != defending) mob.setAggressive(defending);
         if (mob.tickCount % 20 != (mob.getId() & 15)) return;
-        if (NpcLifeMap.leisure(mob,4)) mind.learning.social.life.surroundings(level);
+        if (NpcLifeMap.routine(mob) && NpcLifeMap.leisure(mob,4)) mind.learning.social.life.surroundings(level);
         if (mind.lastInjury != mob.getLastHurtByMobTimestamp()) {
             mind.learning.injury();
             mind.recoveredAfter = 0;
@@ -750,7 +750,7 @@ public final class ResidentBehavior {
             AlienSettlementLaw.get(level).tickResident(district, mob);
             AlienFarming.census(level, district);
         } else AlienSettlementLaw.updateTitle(mob, false);
-        if (mind.active()) mind.tickSupplies(level);
+        if (mind.active() && (mind.aid.assigned() || NpcLifeMap.routine(mob))) mind.tickSupplies(level);
     }
 
     private void tickSupplies(ServerLevel level) {

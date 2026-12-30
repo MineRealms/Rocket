@@ -13,7 +13,14 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                       float rightLid, float leftLid, float brow, float arch,
                       float lift, float curl, float jaw, float tension, float warmth,
                       NpcNuance.Motion motion, Voice voice, Response response, Regulation regulation,
-                      Reaction reaction, Feeling feeling, NpcNuance nuance) {
+                      Reaction reaction, Feeling feeling, NpcNuance nuance, Accent accent) {
+    public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
+                   float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
+                   NpcNuance.Motion motion,Voice voice,Response response,Regulation regulation,Reaction reaction,
+                   Feeling feeling,NpcNuance nuance) {
+        this(x,y,follow,convergence,rightLid,leftLid,brow,arch,lift,curl,jaw,tension,warmth,
+                motion,voice,response,regulation,reaction,feeling,nuance,Accent.STILL);
+    }
     public NpcGaze(float x,float y,float follow,float convergence,float rightLid,float leftLid,
                    float brow,float arch,float lift,float curl,float jaw,float tension,float warmth,
                    NpcNuance.Motion motion,Voice voice,Response response,Regulation regulation,Reaction reaction) {
@@ -51,7 +58,136 @@ public record NpcGaze(float x, float y, float follow, float convergence,
 
     public float lid(int side) { return side < 0 ? rightLid : side > 0 ? leftLid : (leftLid+rightLid)*.5f; }
     public float brow(int side) { return brow + side*arch; }
-    public float corner(int side) { return lift + side*curl; }
+    public float corner(int side) { return lift + side*(curl+.32f*accent.lip); }
+
+    /**
+     * A small involuntary movement underneath the deliberate gesture. Dart,
+     * tilt and lip are signed in model space. Positive squeeze narrows the
+     * leading lid, negative squeeze opens it. Breath is signed shoulder lift.
+     * The same small effort is visible in an iris shutter or a pair of fins.
+     */
+    public record Accent(float dart,float tilt,float squeeze,float lip,float breath) {
+        public static final Accent STILL=new Accent(0,0,0,0,0);
+
+        private static Accent at(ResidentPose p,int seed,float phase,float partial,float clock) {
+            if (p.proposing() || (!p.scanning() && (p.inConversation() || p.speaking()))) return STILL;
+            boolean quiet=p.style()==0, bold=p.style()==2;
+            int side=(seed&1)==0?-1:1;
+            float lag=((seed>>>22)&7)*.24f+(quiet?2:bold?0:1);
+            float t=phase-lag;
+            float dart=0, tilt=0, squeeze=0, lip=0, breath=0;
+            if (p.scanning()) {
+                // The jaw stiffens twice but the defender never looks off target.
+                if (!p.mood().equals("ANGER")) return STILL;
+                float lock=pulse(t,3,7,15,22);
+                float strain=(p.fatigued()?.79f:.43f)*pulse(t,19,23,25,34);
+                squeeze=.72f*lock+strain;
+                lip=-lock+.63f*strain;
+                breath=(bold?.86f:.54f)*pulse(t,6,11,16,25)-.54f*strain;
+            } else if (p.workingThrough()) {
+                // Do not claim a success until the check. An offered hand
+                // eases the jaw even when the obstacle is still there.
+                float hold=pulse(t,3,7,10,18)*(p.cautious()?1:p.decisive()?.45f:.7f);
+                squeeze=hold;
+                lip=-hold;
+                if (!p.doubtful() || p.acceptingSupport()) {
+                    float smile=pulse(t,p.reconsidering()?23:18,27,33,44);
+                    lip+=(quiet?.32f:.76f)*smile;
+                    squeeze+=.37f*smile;
+                }
+            } else switch (p.mood()) {
+                case "THINKING" -> {
+                    // Eyes revisit a detail before the chin completes its nod.
+                    dart=-pulse(t,5,6.5f,7,10);
+                    tilt=-pulse(t,7,10,11,16);
+                    squeeze=.67f*pulse(t,6,9,12,17);
+                    lip=-.53f*pulse(t,8,12,14,21);
+                }
+                case "DOUBT" -> {
+                    dart=pulse(t,18,20,21,24);
+                    tilt=pulse(t,21,24,25,31);
+                    squeeze=pulse(t,13,17,25,35);
+                    lip=-pulse(t,16,22,24,34);
+                    breath=.67f*pulse(t,17,23,26,36);
+                }
+                case "EMBARRASSED" -> {
+                    // A caught corner and shallow inhale, then a risky peek.
+                    // After a repeated mistake even a bold smile can falter.
+                    float guarded=p.tense()?1:quiet?.77f:.48f;
+                    dart=-guarded*pulse(t,16,18,20,24);
+                    tilt=-guarded*pulse(t,20,23,25,31);
+                    squeeze=guarded*pulse(t,8,12,16,24);
+                    lip=-guarded*pulse(t,5,9,17,25)+(quiet?.32f:.68f)*pulse(t,24,30,32,41);
+                    breath=guarded*pulse(t,12,16,19,25)-.63f*pulse(t,25,32,36,46);
+                }
+                case "LOSS","DELAY" -> {
+                    if (p.questioning()) return STILL;
+                    float grief=p.grieving()?1:.47f;
+                    float tremble=pulse(t,25,28,29,33)-.69f*pulse(t,32,35,36,42);
+                    lip=-grief*tremble;
+                    squeeze=grief*pulse(t,26,31,35,44);
+                    breath=grief*(.6f*tremble-.48f*pulse(t,37,43,46,56));
+                }
+                case "RELIEVED","COMFORT","AMENDS","RESCUE","KEPT" -> {
+                    float free=pulse(t,16,23,29,45);
+                    squeeze=.45f*free;
+                    lip=(p.grieving()?.44f:bold?.96f:.73f)*free;
+                    // A formerly blocked route gets one last look, eyes first.
+                    if (p.relieved() && p.tense()) {
+                        dart=pulse(t,21,23,26,31);
+                        tilt=pulse(t,24,29,31,39);
+                        breath=-.94f*pulse(t,12,20,24,36);
+                    }
+                }
+                case "PRIDE" -> {
+                    float proud=pulse(t,9,15,21,35);
+                    dart=(quiet?-1:1)*pulse(t,10,12,13,17);
+                    tilt=(quiet?-1:1)*pulse(t,13,17,19,26);
+                    lip=(quiet?-.58f:.87f)*proud;
+                    squeeze=(quiet?.72f:.37f)*proud;
+                    breath=(bold?1:.47f)*pulse(t,14,19,24,36);
+                }
+                case "LEARNED" -> {
+                    squeeze=-pulse(t,8,11,14,20);
+                    lip=.71f*pulse(t,18,24,27,37);
+                    breath=pulse(t,11,15,17,24)-.49f*pulse(t,23,27,29,36);
+                }
+                case "TIRED" -> {
+                    // The trailing eye opens only after the chin catches itself.
+                    t=NpcNuance.fatigueBeat(p,seed,partial)-lag;
+                    squeeze=pulse(t,19,24,26,33);
+                    lip=-.67f*pulse(t,20,24,27,35);
+                    breath=-.72f*pulse(t,11,18,21,28)+.59f*pulse(t,28,33,34,40);
+                }
+                case "CALM" -> {
+                    if (!p.tense() || p.thinking() || p.fatigued()) return STILL;
+                    t=NpcNuance.uneasyBeat(seed,clock)-lag;
+                    float guard=p.grateful()?.43f:1;
+                    dart=guard*pulse(t,21,22.5f,24,27);
+                    tilt=guard*pulse(t,24,28,29,34);
+                    squeeze=guard*pulse(t,24,27,29,36);
+                    lip=-guard*pulse(t,27,30,32,39);
+                    breath=guard*pulse(t,26,31,34,40);
+                }
+                default -> { return STILL; }
+            }
+            if (dart==0 && tilt==0 && squeeze==0 && lip==0 && breath==0) return STILL;
+            return new Accent(side*dart,side*tilt,squeeze,side*lip,breath);
+        }
+
+        private Accent blend(Accent old,float dt,boolean alarm) {
+            if (this==old || dt>=(alarm?4:22)) return this;
+            if (dt==0) return old;
+            // Let the eyelid relax before the crooked lip and held shoulder.
+            // A new contraction and a fresh alarm take priority immediately.
+            float eye=ease(dt,0,alarm?1:3), head=ease(dt,0,alarm?2:6);
+            float lid=ease(dt,0,alarm?2:10-6*Math.abs(squeeze));
+            float jaw=ease(dt,0,alarm?3:16-11*Math.abs(lip));
+            float body=ease(dt,0,alarm?4:22-15*Math.abs(breath));
+            return new Accent(Mth.lerp(eye,old.dart,dart),Mth.lerp(head,old.tilt,tilt),
+                    Mth.lerp(lid,old.squeeze,squeeze),Mth.lerp(jaw,old.lip,lip),Mth.lerp(body,old.breath,breath));
+        }
+    }
 
     /** Both eyes share a target. Ease their excursion as the head catches up,
      * preserving the full lead on a reversal. Limit near focus by the space
@@ -904,7 +1040,22 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             second=Math.max(second,.28f*catchBreath);
             tension=Math.max(tension*(1-.82f*recovery.settle()),.86f*catchBreath);
         }
-        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt,reaction,feeling,glanceBack,recovery);
+        var accent=Accent.at(p,seed,phase,partial,clock);
+        if (accent!=Accent.STILL) {
+            // An eye already close to its socket limit has room to move
+            // back inwards. Never pull a locked gaze away from an attacker.
+            float flick=accent.dart;
+            x+=.34f*flick*(flick*x>0?1-Math.min(1,Math.abs(x)):1);
+            follow+=.24f*accent.tilt;
+            arch+=.24f*side*accent.squeeze+.15f*flick;
+            brow-=.28f*accent.squeeze;
+            if (accent.squeeze>0) {
+                // One lower lid stays raised when the opposite one relaxes.
+                first=Math.max(first,.34f*accent.squeeze);
+                second=Math.max(second,.12f*accent.squeeze);
+            }
+        }
+        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt,reaction,feeling,glanceBack,recovery,accent);
         if (motion.exhale()>0 && !alarm && !talking) {
             first = Math.max(first,.86f*motion.exhale());
             second = Math.max(second,.73f*motion.exhale());
@@ -945,6 +1096,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             curl = Mth.lerp(lips,last.curl,curl);
         }
         if (last!=null && dt<36) {
+            accent=accent.blend(last.accent,dt,alarm);
             feeling = feeling.blend(last.feeling,dt,alarm);
             response = response.blend(last.response,dt,alarm);
             regulation = regulation.blend(last.regulation,dt,alarm);
@@ -954,6 +1106,6 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             warmth = Mth.lerp(ease(dt,0,alarm?3:warmth<last.warmth?28:9),last.warmth,warmth);
         }
         return new NpcGaze(x,y,follow,depth,right,left,brow,arch,lift,curl,jaw,tension,warmth,
-                motion,voice,response,regulation,reaction,feeling,NpcNuance.sample(p,seed,partial));
+                motion,voice,response,regulation,reaction,feeling,NpcNuance.sample(p,seed,partial),accent);
     }
 }
