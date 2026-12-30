@@ -87,6 +87,9 @@ public final class RecoveryAudit {
     private static final BlockPos HOLD = BERTH.east(32);
     private static final BlockPos KIT = BERTH.south(32);
     private static final BlockPos BREAK = HOLD.south(32);
+    private static final BlockPos FIELD_A = BERTH.south(64);
+    private static final BlockPos FIELD_B = HOLD.south(64);
+    private static final BlockPos FIELD_C = FIELD_A.east(64);
     private static final BlockPos CARGO = new BlockPos(3, 0, 0);
     private static ServerPlayer pilot;
     private static void atPort(ServerPlayer p, BlockPos port) {
@@ -165,7 +168,82 @@ public final class RecoveryAudit {
         System.out.println("RECOVERY_AUDIT RESCUE PASS distress, rejoin, confirmation, blocked berth, retirement, reserve, diamonds=30");
     }
 
-    private static void commission(ServerPlayer p,Ship ship){
+    private static int field(ServerPlayer p,String args) throws Exception {
+        return p.server.getCommands().getDispatcher().execute("ia vessel hull field"+args,
+                p.createCommandSourceStack().withPermission(0));
+    }
+
+    private static Ship receiver(ServerLevel outside,Ship wreck,ServerPlayer captain,BlockPos port,int offset){
+        var inner=Vessels.interior(outside.getServer());
+        var book=Vessels.log(outside.getServer());
+        captain.setGameMode(GameType.CREATIVE);
+        atPort(captain,port);
+        check(VesselDocks.initialize(captain,port,1),"rescue port "+port);
+        var ship=book.ships.values().stream().filter(s->port.equals(s.portPos)).findFirst().orElseThrow();
+        var flight=ship.nav.write();
+        flight.putString("Stage","FREE");
+        ship.nav.read(flight);
+        ship.origin=wreck.origin.add(offset,0,0);
+        outside.getChunkAt(BlockPos.containing(ship.origin));
+        check(inner.setBlockAndUpdate(ship.plot.offset(CARGO),Blocks.BARREL.defaultBlockState()),"rescue hold");
+        check(Vessels.show(outside,ship,Vessels.read(inner,ship)),"rescue projection");
+        ship.systems.refresh(inner,ship,1);
+        check(ship.connected&&ship.systems.ready&&book.write(ship),"rescue flight");
+        check(Vessels.move(captain,inner,net.minecraft.world.phys.Vec3.atBottomCenterOf(ship.plot.offset(0,0,1))),
+                "rescue boarding");
+        return ship;
+    }
+
+    private static void fieldRecovery(ServerPlayer owner,Ship wreck) throws Exception {
+        var outside=owner.serverLevel();
+        var inner=Vessels.interior(owner.server);
+        var book=Vessels.log(owner.server);
+        var a=SalvageAudit.make(outside,"FieldCaptainA");
+        var b=SalvageAudit.make(outside,"FieldCaptainB");
+        var first=receiver(outside,wreck,a,FIELD_A,24);
+        var second=receiver(outside,wreck,b,FIELD_B,-24);
+        var source=(BarrelBlockEntity)inner.getBlockEntity(wreck.plot.offset(CARGO));
+        var target=(BarrelBlockEntity)inner.getBlockEntity(first.plot.offset(CARGO));
+        source.setItem(0,new ItemStack(Items.DIAMOND,12));
+        source.setItem(1,new ItemStack(Items.DIAMOND,7));
+        for(int i=0;i<target.getContainerSize();i++)target.setItem(i,new ItemStack(Items.STICK));
+        var args=" "+wreck.id;
+        var confirm=args+" confirm";
+        check(field(a,"")==0&&field(a,args)==0,"unauthorized beacon");
+        wreck.crew.add(a.getUUID());
+        wreck.crew.add(b.getUUID());
+        check(book.write(wreck)&&field(a,"")==1&&field(a,args)==0,"full rescue hold");
+        target.setItem(0,ItemStack.EMPTY);
+        check(field(a,confirm)==0&&field(a,args)==1,"preview required");
+        inner.removePlayerImmediately(a,net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_WITH_PLAYER);
+        a=SalvageAudit.make(inner,"FieldCaptainA");
+        a.setGameMode(GameType.CREATIVE);
+        a.setPos(first.plot.getX()+.5,first.plot.getY(),first.plot.getZ()+1.5);
+        check(field(a,confirm)==0&&field(a,args)==1,"fresh session requires a new preview");
+        wreck.crew.remove(a.getUUID());
+        check(field(a,confirm)==0,"revoked crew");
+        wreck.crew.add(a.getUUID());
+        check(field(a,args)==1,"preview before movement");
+        first.origin=first.origin.add(1,0,0);
+        check(field(a,confirm)==0&&field(a,args)==0,"out of range");
+        first.origin=first.origin.add(-1,0,0);
+        check(field(a,args)==1,"preview before hold change");
+        target.setItem(0,new ItemStack(Items.STICK));
+        check(field(a,confirm)==0&&source.getItem(0).getCount()==12,"stale inventory");
+        target.setItem(0,ItemStack.EMPTY);
+        check(field(a,args)==1&&field(b,args)==1&&VesselRescue.salvage(owner,false,true)==1,
+                "concurrent field and port previews");
+        check(field(a,confirm)==1&&field(b,confirm)==0&&field(a,confirm)==0&&field(b,"")==0,"single field claim");
+        check(wreck.fieldRecovered&&source.getItem(0).isEmpty()&&source.getItem(1).getCount()==7
+                &&count(inner,first.plot.offset(CARGO))==12&&count(inner,second.plot.offset(CARGO))==0,
+                "field cargo conservation");
+        check(VesselRescue.salvage(owner,true,true)==1&&wreck.phase==Phase.RETIRED,"port receives remainder");
+        for(var captain:new ServerPlayer[]{a,b})
+            inner.removePlayerImmediately(captain,net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_WITH_PLAYER);
+        System.out.println("RECOVERY_AUDIT FIELD PASS permission, range, full hold, stale preview, two captains, port remainder");
+    }
+
+    private static void commission(ServerPlayer p,Ship ship) throws Exception {
         var book=Vessels.log(p.server);
         var inner=Vessels.interior(p.server);
         var outside=p.serverLevel();
@@ -194,7 +272,7 @@ public final class RecoveryAudit {
         outside.setBlockAndUpdate(ship.source.offset(CARGO),Blocks.OBSIDIAN.defaultBlockState());
         check(VesselRescue.salvage(p,true,true)==0&&ship.patches==4&&ship.phase==Phase.WRECK,"blocked commission");
         outside.setBlockAndUpdate(ship.source.offset(CARGO),Blocks.AIR.defaultBlockState());
-        check(VesselRescue.salvage(p,false,true)==1&&VesselRescue.salvage(p,true,true)==1,"commission");
+        fieldRecovery(p,ship);
         check(VesselRescue.salvage(p,true,true)==0&&ship.patches==0&&ship.phase==Phase.RETIRED,"one settlement");
     }
 
@@ -258,16 +336,29 @@ public final class RecoveryAudit {
         var book = Vessels.log(server);
         var outside = Objects.requireNonNull(server.getLevel(Expeditions.BELT));
         var inside = Vessels.interior(server);
-        check(!book.offline && book.plots.size() == 11, "missing reservations");
+        check(!book.offline && book.plots.size() == 14, "missing reservations");
         verifyKit(server,world);
         verifyRescue(book,outside,inside);
         var commission=book.plots.values().stream().filter(ship->BREAK.equals(ship.portPos)).findFirst().orElseThrow();
         outside.getChunkAt(commission.source);
         inside.getChunkAt(commission.plot);
-        check(commission.phase==Phase.RETIRED&&commission.patches==0&&VesselNavigation.reserve(commission)==0
-                &&count(outside,commission.source.offset(CARGO))==19&&count(inside,commission.plot.offset(CARGO))==0,
+        check(commission.phase==Phase.RETIRED&&commission.fieldRecovered&&commission.patches==0&&VesselNavigation.reserve(commission)==0
+                &&count(outside,commission.source.offset(CARGO))==0&&count(inside,commission.plot.offset(CARGO))==0,
                 "commission after restart");
-        System.out.println("RECOVERY_AUDIT COMMISSION PASS evacuated crew, blocked berth, fee=4, diamonds=19");
+        var remainder=(BarrelBlockEntity)outside.getBlockEntity(commission.source.offset(CARGO));
+        check(remainder.getItem(1).is(Items.DIAMOND)&&remainder.getItem(1).getCount()==7,"port remainder");
+        for(var port:new BlockPos[]{FIELD_A,FIELD_B}){
+            var ship=book.ships.values().stream().filter(s->port.equals(s.portPos)).findFirst().orElseThrow();
+            inside.getChunkAt(ship.plot);
+            check(ship.phase==(port.equals(FIELD_A)?Phase.LIVE:Phase.CONFLICT)&&book.clearForRecovery(ship)
+                    &&count(inside,ship.plot.offset(CARGO))==(port.equals(FIELD_A)?12:0),"field receiver after restart");
+        }
+        var interrupted=book.ships.values().stream().filter(s->FIELD_C.equals(s.portPos)).findFirst().orElseThrow();
+        inside.getChunkAt(interrupted.plot);
+        check(interrupted.phase==Phase.CONFLICT&&book.at(interrupted.plot)==null
+                &&count(inside,interrupted.plot.offset(CARGO))==5,"interrupted field transfer");
+        System.out.println("RECOVERY_AUDIT FIELD RESTART PASS one-sided intent quarantined both ships");
+        System.out.println("RECOVERY_AUDIT COMMISSION PASS evacuated crew, blocked berth, fee=4, diamonds=19 (field=12, port=7)");
         for (int i = 0; i < 8; i++) {
             int stage = i % 4;
             boolean live = (i < 4) == (stage >= 2);
@@ -316,16 +407,25 @@ public final class RecoveryAudit {
                     pilot=SalvageAudit.make(belt,"RecoveryPilot");
                     pilot.setGameMode(GameType.CREATIVE);
                     atPort(pilot,BERTH);
-                    for(int x=-1;x<=3;x++)for(int z=1;z<=6;z++)belt.getChunk(x,z);
-                    for(var port:new BlockPos[]{BERTH,HOLD,KIT,BREAK})DockRig.build(belt,port,1,Direction.SOUTH);
+                    for(int x=-1;x<=5;x++)for(int z=1;z<=8;z++)belt.getChunk(x,z);
+                    for(var port:new BlockPos[]{BERTH,HOLD,KIT,BREAK,FIELD_A,FIELD_B,FIELD_C})DockRig.build(belt,port,1,Direction.SOUTH);
                     return;
                 }
                 check(server.getTickCount()<220,"GT berth formation timeout");
                 if(!DockMachines.ready(belt,BERTH,1)||!DockMachines.ready(belt,HOLD,1)||!DockMachines.ready(belt,KIT,1)
-                        ||!DockMachines.ready(belt,BREAK,1))return;
+                        ||!DockMachines.ready(belt,BREAK,1)||!DockMachines.ready(belt,FIELD_A,1)
+                        ||!DockMachines.ready(belt,FIELD_B,1)||!DockMachines.ready(belt,FIELD_C,1))return;
                 var tow=wreck(pilot,BERTH,13);
                 wreck(pilot,HOLD,17);
                 commission(pilot,wreck(pilot,BREAK,19));
+                var interrupted=wreck(pilot,FIELD_C,5);
+                var book=Vessels.log(server);
+                var peer=book.ships.values().stream().filter(s->FIELD_B.equals(s.portPos)).findFirst().orElseThrow();
+                interrupted.breakup=true;
+                VesselRescue.breakup(belt,interrupted,book,java.util.List.of());
+                // Simulate a stop after writing the source intent and before the second write.
+                check(book.intent(interrupted,VesselFieldRecovery.journal(interrupted,peer,id(90),new ListTag())),
+                        "one-sided field intent");
                 FreightCrashAudit.prepare(server);
                 for (int i : new int[]{0, 1, 2, 4, 5, 6}) handoff(pilot, i);
                 check(server.saveEverything(false, true, true), "checkpoint flush");

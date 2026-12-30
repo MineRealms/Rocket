@@ -16,6 +16,7 @@ final class VesselGeometry implements BlockGetter {
     static final int MAX_CELLS = 16384;
     final Map<BlockPos,BlockState> cells;
     final List<AABB> solid;
+    final Set<BlockPos> lids;
     final AABB bounds;
     record Cluster(AABB bounds,List<AABB> pieces) {}
     final List<Cluster> clusters;
@@ -29,6 +30,17 @@ final class VesselGeometry implements BlockGetter {
             if (!entry.getValue().isAir()) copy.put(pos.immutable(),entry.getValue());
         }
         cells=Collections.unmodifiableMap(copy);
+        // Only public, built-in moving parts. Bound per-frame model work on large freighters.
+        var animated=new LinkedHashSet<BlockPos>();
+        for(var entry:cells.entrySet()){
+            var state=entry.getValue();
+            if(state.is(Blocks.CHEST)||state.is(Blocks.TRAPPED_CHEST)
+                    ||state.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock) {
+                animated.add(entry.getKey());
+                if(animated.size()==256)break;
+            }
+        }
+        lids=Collections.unmodifiableSet(animated);
         var boxes=new ArrayList<AABB>();
         var full=new HashSet<BlockPos>();
         AABB extent=null;

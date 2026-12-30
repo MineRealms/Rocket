@@ -1,0 +1,36 @@
+{
+  "minecraft": "1.21.1",
+  "neoforge": "21.1.262",
+  "artifacts": [
+    {
+      "modId": "gcyr",
+      "file": "gcyr-1.21.1-neoforge-0.2.9.jar",
+      "sha256": "c61a75bcca81020833048aa4ddd23381ad259ee02f5332ab6b5ee2598d59b06c"
+    },
+    {
+      "modId": "gtceu",
+      "file": "gtceu-1.21.1-7.5.2-20260226.183513-2.jar",
+      "sha256": "1fed0493cf97733019f99a9fad8dfe4f4165354923ab8defabd06643cce8ea6f"
+    },
+    {
+      "modId": "curios",
+      "file": "curios-neoforge-9.5.1+1.21.1.jar",
+      "sha256": "a45df2125c26219974aba7507ffc9afe7b83acc941a386af3faacb1cc0056fde"
+    },
+    {
+      "modId": "kubejs",
+      "file": "kubejs-neoforge-2101.7.2-build.382.jar",
+      "sha256": "3bb05bf311eb42bbb6866585e61a6d1ce3544e037b703da35e0dc55c38b7640c"
+    },
+    {
+      "modId": "rhino",
+      "file": "rhino-2101.2.7-build.85.jar",
+      "sha256": "26b388fc1fd89d3512215a2dac99397f34b9a37faa140812e571a94080fc04d0"
+    },
+    {
+      "modId": "modularui",
+      "file": "modularui-mc1.21.1-3.3.1-20261125.110835-9.jar",
+      "sha256": "25e456dc664f128e302c670912a54d0812d35c82fe1eb2d0e88b2c6bb7dddcb2"
+    }
+  ]
+}

@@ -19,12 +19,13 @@ final class VesselLedger {
         String world,homeWorld;
         UUID portId,coreId,stationId;
         boolean sandbox;
-        boolean breakup;
+        boolean breakup,fieldRecovered;
         int patches;
         String display="";
         net.minecraft.core.BlockPos homePos(){return portPos;}
         int tier;
         long energy;
+        long shiftUntil; // absolute server game tick, never wall time
         long nextModuleWork; // transient shared cooldown for external maintenance modules
         BlockPos portPos;
         net.minecraft.core.Direction forward=net.minecraft.core.Direction.SOUTH;
@@ -72,7 +73,9 @@ final class VesselLedger {
                 t.putLong("Dock",portPos.asLong());t.putInt("Tier",tier);
                 t.putString("Home",homeWorld);t.putString("Forward",forward.getName());
                 t.putLong("EU",energy);t.put("Flight",nav.write());t.putIntArray("Weather",weather.save());
+                if(shiftUntil>0 && phase==Phase.LIVE)t.putLong("ShiftUntil",shiftUntil);
                 t.putBoolean("Breakup",breakup);t.putInt("SparePatches",patches);
+                if(fieldRecovered)t.putBoolean("FieldRecovered",true);
             }
             if(landing!=null)t.putLong("Landing",landing.asLong());
             if(drive!=null)t.putUUID("Drive",drive);
@@ -95,7 +98,12 @@ final class VesselLedger {
                 s.forward=Objects.requireNonNull(net.minecraft.core.Direction.byName(t.getString("Forward")));
                 if(s.tier<1||s.tier>5||s.forward.getStepY()!=0)throw new IllegalArgumentException("bad dock record");
                 s.energy=Math.max(0,Math.min(s.capacity(),t.getLong("EU")));s.nav.read(t.getCompound("Flight"));s.weather.load(t.getIntArray("Weather"));
+                if(s.phase==Phase.LIVE)s.shiftUntil=t.getLong("ShiftUntil");
                 s.breakup=t.getBoolean("Breakup");s.patches=t.getInt("SparePatches");
+                s.fieldRecovered=t.getBoolean("FieldRecovered");
+                if(t.contains("FieldRecovered")&&(!t.contains("FieldRecovered",Tag.TAG_BYTE)
+                        ||!s.breakup||!s.weather.distress()||s.phase==Phase.LIVE))
+                    throw new IllegalArgumentException("Invalid field recovery record");
                 if(s.patches<0||s.patches>VesselStores.CAPACITY||t.contains("SparePatches")&&!t.contains("SparePatches",Tag.TAG_INT))
                     throw new IllegalArgumentException("Invalid spare locker");
             }
@@ -147,6 +155,18 @@ final class VesselLedger {
                     if(!Files.isRegularFile(dir.resolve(name.replace(".transfer",".dat")),LinkOption.NOFOLLOW_LINKS))
                         throw new IOException("Transfer journal without vessel record "+name);
                 }
+            }
+            // A crash between the two intent writes or deletions can leave just one
+            // journal. Either half must quarantine the other plot before exposure.
+            var byId=new HashMap<UUID,Ship>();
+            for(var ship:plots.values())byId.put(ship.id,ship);
+            for(var ship:plots.values())if(!noIntent(ship)){
+                var journal=journal(ship);
+                if(!journal.contains("FieldTransfer")&&!journal.contains("FieldPeer"))continue;
+                var peer=byId.get(journal.getUUID("FieldPeer"));
+                if(peer==null||peer==ship||!journal.hasUUID("FieldTransfer")||!ship.id.equals(journal.getUUID("Ship")))
+                    throw new IOException("Bad field transfer journal "+ship.id);
+                peer.phase=Phase.CONFLICT;
             }
             for(var ship:plots.values())if(ship.phase!=Phase.RETIRED)ships.put(ship.id,ship);
         }catch(Exception e){offline=true;LogUtils.getLogger().error("Vessel index unavailable, leaving plots untouched",e);}

@@ -11,6 +11,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
 import org.joml.Quaternionf;
@@ -44,9 +46,58 @@ public abstract class VesselView extends Entity {
         var next=positions.stream().limit(64).mapToLong(BlockPos::asLong).toArray();
         if(Arrays.equals(next,lastWork))return;
         lastWork=next;
-        var data=new CompoundTag();data.putLongArray("cells",next);entityData.set(WORKING,data);
+        var data=entityData.get(WORKING).copy();data.putLongArray("cells",next);entityData.set(WORKING,data);
     }
     long[] activeCells(){return entityData.get(WORKING).getLongArray("cells");}
+
+    // Only open/closed bits and local coordinates cross the boundary. Never forward an
+    // update tag: some containers include private inventories even in their client data.
+    void sampleLids(net.minecraft.server.level.ServerLevel inner,BlockPos plot) {
+        if(geometry.lids.isEmpty()&&!entityData.get(WORKING).contains("open"))return;
+        var open=new ArrayList<Long>();
+        for(var local:geometry.lids){
+            var at=plot.offset(local);
+            if(!inner.hasChunkAt(at))continue;
+            var be=inner.getBlockEntity(at);
+            if(openCargo.containsKey(at)||be instanceof ChestBlockEntity&&ChestBlockEntity.getOpenCount(inner,at)>0
+                    ||be instanceof ShulkerBoxBlockEntity box&&switch(box.getAnimationStatus()){
+                        case OPENED,OPENING->true;
+                        default->false;
+                    })open.add(local.asLong());
+        }
+        var data=entityData.get(WORKING);
+        if(open.isEmpty()&&!data.contains("open"))return;
+        var next=data.copy();
+        if(open.isEmpty())next.remove("open");
+        else next.putLongArray("open",open);
+        entityData.set(WORKING,next);
+    }
+
+    void mirrorEquipment(VesselView source) {
+        if(mechanism()!=source.mechanism())entityData.set(EQUIPMENT,source.mechanism());
+        var info=source.entityData.get(WORKING);
+        if(!info.equals(entityData.get(WORKING)))entityData.set(WORKING,info.copy());
+    }
+
+    private record Lid(float before,float now){}
+    private final Map<BlockPos,Lid> hinges=new HashMap<>();
+    private void animateLids(){
+        if(geometry==null||geometry.lids.isEmpty()){hinges.clear();return;}
+        var active=entityData.get(WORKING).getLongArray("open");
+        if(active.length==0&&hinges.isEmpty())return;
+        var open=new HashSet<BlockPos>();
+        for(long key:active){
+            var pos=BlockPos.of(key);
+            if(geometry.lids.contains(pos))open.add(pos);
+        }
+        for(var pos:open)hinges.putIfAbsent(pos,new Lid(0,0));
+        hinges.replaceAll((pos,lid)->new Lid(lid.now,open.contains(pos)?Math.min(1,lid.now+.1f):Math.max(0,lid.now-.1f)));
+        hinges.values().removeIf(lid->lid.before==0&&lid.now==0);
+    }
+    float lid(BlockPos pos,float partial){
+        var lid=hinges.get(pos);
+        return lid==null?0:net.minecraft.util.Mth.lerp(partial,lid.before,lid.now);
+    }
     // Meteor projections use the same network palette as ships but have their own
     // continuous collision test. They cannot be boarded or pin the ship in place.
     void meteor(){entityData.set(EQUIPMENT,8192);noPhysics=true;}
@@ -91,6 +142,10 @@ public abstract class VesselView extends Entity {
     private boolean indexed,receivedPose;
     private long revision;
     VesselGeometry geometry;
+    final Map<BlockPos,CabinCargo> openCargo=new HashMap<>();
+    Vec3 localPoint(Vec3 point){return frame.local(point.subtract(position()));}
+    Vec3 localVector(Vec3 vector){return frame.local(vector);}
+    Vec3 worldVector(Vec3 vector){return frame.world(vector);}
     private final Quaternionf attitude=new Quaternionf(),previous=new Quaternionf();
     private VesselFrame frame=new VesselFrame(attitude);
     private Vec3 destination;
@@ -183,6 +238,7 @@ public abstract class VesselView extends Entity {
                 noCulling=true;before=now;now=entityData.get(VISTA);
             }
             receiveGeometry();
+            animateLids();
             previousCoupling=stroke;
             stroke=((mechanism()>>3)&127)/100f;
             if(tickCount<2)previousCoupling=stroke;
@@ -221,8 +277,15 @@ public abstract class VesselView extends Entity {
 
     @Override public InteractionResult interact(Player player,InteractionHand hand) {
         if (hand!=InteractionHand.MAIN_HAND||level().dimension().equals(Vessels.WORLD)) return InteractionResult.PASS;
-        if (player instanceof ServerPlayer p)
+        if (player instanceof ServerPlayer p) {
+            if(p.isShiftKeyDown()){
+                var ship=Vessels.log(p.server).ships.get(getUUID());
+                if(ship!=null&&ship.view==this&&CabinCargo.open(p,ship,null))return InteractionResult.CONSUME;
+                Vessels.tell(p,"denied");
+                return InteractionResult.FAIL;
+            }
             return reachable(p)&&Vessels.enter(p,getUUID()) ? InteractionResult.CONSUME : InteractionResult.FAIL;
+        }
         return InteractionResult.SUCCESS;
     }
 

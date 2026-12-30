@@ -63,13 +63,13 @@ final class HandFollow {
         return null;
     }
 
-    private boolean safeLanding(ServerLevel level, BlockPos pos) {
+    boolean safeLanding(ServerLevel level, BlockPos pos) {
         if (!level.isInWorldBounds(pos.above()) || !level.getWorldBorder().isWithinBounds(pos)
                 || !level.hasChunksAt(pos.offset(-1, -1, -1), pos.offset(1, 2, 1))) return false;
         var floor = level.getBlockState(pos.below());
         if (floor.is(BlockTags.LEAVES) || !floor.getFluidState().isEmpty()
                 || !floor.isFaceSturdy(level, pos.below(), Direction.UP)
-                || WalkNodeEvaluator.getPathTypeStatic(hand, pos) != PathType.WALKABLE) return false;
+                || WalkNodeEvaluator.getPathTypeStatic(new net.minecraft.world.level.pathfinder.PathfindingContext(level, hand), pos.mutable()) != PathType.WALKABLE) return false;
         var box = hand.getBoundingBox().move(Vec3.atBottomCenterOf(pos).subtract(hand.position()));
         return level.noCollision(hand, box) && !level.containsAnyLiquid(box);
     }

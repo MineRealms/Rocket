@@ -481,6 +481,14 @@ public final class HandConductTests {
     @GameTest(template = "hand_meadow", batch = "bandfolk_legacy_equipment", timeoutTicks = 80)
     public static void villagersEquipOutsideVillagesAndOnlyUnhiredCiviliansRetreat(GameTestHelper test) {
         var level = test.getLevel();
+        // Keep the escape lane independent of the surrounding test world.
+        for (int x = 1; x <= 10; x++) {
+            for (int z = 3; z <= 5; z++) {
+                test.setBlock(x, 1, z, Blocks.STONE);
+                test.setBlock(x, 2, z, Blocks.AIR);
+                test.setBlock(x, 3, z, Blocks.AIR);
+            }
+        }
         var civilian = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(5, 2, 4));
         var warden = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 5));
         var hired = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 3));

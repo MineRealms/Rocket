@@ -24,8 +24,14 @@ public final class VesselHooks {
             if(event.getEntity() instanceof ServerPlayer p)VesselDocks.logout(p);
         });
         events.addListener((PlayerInteractEvent.RightClickBlock e)->{
-            if(e.getHand()!=InteractionHand.MAIN_HAND||e.getEntity().isShiftKeyDown())return;
-            if(e.getEntity() instanceof ServerPlayer p&&VesselDocks.interact(p,e.getPos())){
+            if(e.getHand()!=InteractionHand.MAIN_HAND||!(e.getEntity() instanceof ServerPlayer p))return;
+            if(p.isShiftKeyDown()){
+                if(!p.getMainHandItem().isEmpty()||!p.level().dimension().equals(Vessels.WORLD)
+                        ||!CabinCargo.glass(p.level().getBlockState(e.getPos())))return;
+                if(!CabinCargo.open(p,Vessels.aboard(p),e.getPos()))Vessels.tell(p,"denied");
+                e.setCanceled(true);
+                e.setCancellationResult(InteractionResult.SUCCESS);
+            }else if(VesselDocks.interact(p,e.getPos())){
                 e.setCanceled(true);
                 e.setCancellationResult(InteractionResult.SUCCESS);
             }
@@ -37,6 +43,12 @@ public final class VesselHooks {
     static cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment.Sample beltLight(){
         return cn.minerealms.ImmersiveAstra.platform.neo.CelestialService.environment(
                 cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT.location());
+    }
+    // Distinct, unprivileged machine identity. Never put an offline owner's
+    // profile in the protection event or insert the actor into the player list.
+    static ServerPlayer shiftOperator(ServerLevel outside,UUID shipId){
+        UUID id=UUID.nameUUIDFromBytes(("ia:drill:"+shipId).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return new net.neoforged.neoforge.common.util.FakePlayer(outside,new com.mojang.authlib.GameProfile(id,"[IA-Drill]"));
     }
     static UUID station(ServerLevel l,BlockPos at,UUID actor,boolean build,boolean cargo){
         if(!cn.minerealms.ImmersiveAstra.space.SpaceRuntime.inSpace(l)||l.dimension().equals(Expeditions.BELT))return null;

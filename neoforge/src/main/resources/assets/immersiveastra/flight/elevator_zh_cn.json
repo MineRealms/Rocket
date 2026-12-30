@@ -56,5 +56,10 @@
   "astra.lift.relay.select": "请先选择能源输入仓。",
   "astra.lift.relay.wrong": "请选择同一电梯的另一端。",
   "astra.lift.relay.voltage": "请核对两端仓的电压、成型和启用状态。",
-  "astra.lift.relay.limit": "每条线路最多可连接 32 路能源中继。"
+  "astra.lift.relay.limit": "每条线路最多可连接 32 路能源中继。",
+  "astra.flight.construction": "发运建材",
+  "astra.launch.construction_unavailable": "施工目标或发射条件不可用，请检查货舱中的%s",
+  "astra.lift.delivery": "轨道机壳 %s / %s · 潜行施工可取回余料",
+  "astra.lift.deck_progress": "轨道施工 %s%%",
+  "astra.lift.obstruction": "施工受阻 %s"
 }

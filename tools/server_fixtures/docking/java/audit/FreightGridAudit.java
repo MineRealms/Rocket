@@ -17,6 +17,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import java.util.UUID;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
@@ -29,6 +30,7 @@ public final class FreightGridAudit {
     private static final FreightFilter WATER = FreightFilter.parse("fluid:minecraft:water");
     private static final AEItemKey ITEM = AEItemKey.of(FreightCrashAudit.named(1));
     private static final AEFluidKey FLUID = AEFluidKey.of(Fluids.WATER);
+    private static final UUID ORDER=UUID.nameUUIDFromBytes("powered-grid-order".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     private static int step, next;
     private static boolean forced, done;
     private static ServerPlayer user;
@@ -75,14 +77,18 @@ public final class FreightGridAudit {
         }
     }
 
-    private static void contents(ServerLevel level, int items, int water) {
+    private static void contents(ServerLevel level, int items, int water) throws Exception {
         var drive = (DriveBlockEntity)level.getBlockEntity(DRIVE);
         var a = drive.getCellInventory(0).extract(ITEM,100,Actionable.SIMULATE,IActionSource.empty());
         var b = drive.getCellInventory(1).extract(FLUID,10000,Actionable.SIMULATE,IActionSource.empty());
         check(a == items && b == water, "drive expected " + items + "/" + water + ", found " + a + "/" + b);
         var source = port(level,Direction.WEST);
-        var target = port(level,Direction.EAST);
-        check(a + source.count(IRON) + target.count(IRON) == 17, "item conservation");
+        var data=FreightData.get(level.getServer());
+        var receipt=data.shipment(ORDER,user.getUUID());
+        int inTransit=receipt!=null&&!receipt.closed()?receipt.amount()-receipt.signedAmount():0;
+        var target=inTransit>0?FreightCrashAudit.gridDestination(data,ORDER):port(level,Direction.EAST);
+        int filler=inTransit>0?61:0;
+        check(a + source.count(IRON) + target.count(IRON) + inTransit == 17+filler, "item conservation");
         check(b + source.count(WATER) + target.count(WATER) == 5000, "fluid conservation");
     }
 
@@ -94,7 +100,48 @@ public final class FreightGridAudit {
                 && FreightIntegration.sameNetwork(server,source,target);
     }
 
-    private static boolean test(MinecraftServer server, ServerLevel level, boolean resume) {
+    private static void verifyOrder(MinecraftServer server,FreightPort source,FreightPort target,boolean resume)
+            throws Exception {
+        var data=FreightData.get(server);
+        var route=data.route(target.id);
+        var pending=FreightCrashAudit.order(data,route);
+        var receipt=data.shipment(ORDER,user.getUUID());
+        check(receipt!=null&&!receipt.closed()&&!receipt.received()&&receipt.amount()==11
+                &&receipt.signedAmount()==3&&FreightCrashAudit.amount(pending)==8
+                &&route.delivered==3&&route.trips==0,"grid partial receipt");
+        check(!target.present&&source.count(IRON)==0&&target.count(IRON)==64
+                &&FreightData.sameCargo(ITEM.toStack(1),target.stock.getStackInSlot(0)),"grid partial custody");
+        var tile=(FreightPortBlockEntity)server.overworld().getBlockEntity(target.address.pos());
+        var replacement=data.port(target.address);
+        check(tile.port()==null&&replacement!=null&&replacement.present&&replacement.empty()
+                &&!replacement.owner.equals(target.owner)&&!FreightData.online(server,replacement)
+                &&data.shipment(ORDER,replacement.owner)==null,"mismatched tile leaked receipt or stock");
+        check(!(boolean)FreightCrashAudit.invoke(data,"liftAuthorized",route,pending)
+                &&FreightIntegration.unload(server,target)==0,"revoked receiving port");
+        if(!resume)return;
+        FreightCrashAudit.invoke(data,"completeLiftReturn",route,pending);
+        check(source.count(IRON)==8&&FreightCrashAudit.amount(pending)==0
+                &&FreightData.sameCargo(ITEM.toStack(1),source.stock.getStackInSlot(0))
+                &&target.count(IRON)==64&&FreightCrashAudit.order(data,route)==null,"grid refund");
+        var closed=data.shipment(ORDER,user.getUUID());
+        check(closed.closed()&&!closed.received()&&closed.signedAmount()==3
+                &&closed.status().equals("elevator_partial_return"),"closed partial receipt");
+        check(data.requestShipment(server,target.id,user.getUUID(),ORDER,11,1200)
+                &&!data.requestShipment(server,target.id,user.getUUID(),ORDER,12,1200)
+                &&!data.requestShipment(server,target.id,UUID.randomUUID(),ORDER,11,1200)
+                &&closed.equals(data.shipment(ORDER,user.getUUID()))&&FreightCrashAudit.order(data,route)==null
+                &&route.delivered==3&&route.trips==0,"grid receipt replay");
+        // Remove only the fixture's original inventory, leaving the three signed items.
+        target.stock.extractItem(0,61,false);
+        for(int i=1;i<FreightPort.SLOTS;i++)target.stock.setStackInSlot(i,ItemStack.EMPTY);
+        check(data.place(target.address,target.owner,false)==target&&tile.port()==target
+                &&!replacement.present&&replacement.empty(),"reclaim signed goods");
+        data.setDirty();
+        check(target.count(IRON)==3,"signed stack after removing backpressure");
+        System.out.println("AE2_GRID ORDER PASS debit=11 signed=3 revoked=true refund=8 replay=1");
+    }
+
+    private static boolean test(MinecraftServer server, ServerLevel level, boolean resume) throws Exception {
         int tick = server.getTickCount();
         if (tick < 10 || tick < next) return false;
         check(tick < 480, "timeout step " + step);
@@ -110,7 +157,8 @@ public final class FreightGridAudit {
             return false;
         }
         var source = port(level,Direction.WEST);
-        var target = port(level,Direction.EAST);
+        var target = resume&&step==2?FreightCrashAudit.gridDestination(FreightData.get(server),ORDER)
+                :port(level,Direction.EAST);
         if (step == 1) {
             check(!FreightIntegration.available(server,source), "unpowered bridge marked ready");
             FreightIntegration.supply(server,source,IRON,11);
@@ -120,7 +168,7 @@ public final class FreightGridAudit {
             step=2;
             return false;
         }
-        if (!online(server,level,source,target)) return false;
+        if (!online(server,level,source,resume&&step==2?source:target)) return false;
         if (step == 2) {
             int expectedItems=resume ? 6 : 17;
             int expectedWater=resume ? 2000 : 5000;
@@ -150,10 +198,10 @@ public final class FreightGridAudit {
                 source.present = true;
                 contents(level,6,3000);
             } else {
-                check(target.empty() && source.count(IRON)==11 && source.count(WATER)==3000, "bus restart balance");
-                check(FreightData.sameCargo(ITEM.toStack(1),source.stock.getStackInSlot(0)), "lost component on restart");
-                // Move only the local payload between buses. Both AE2 operations run through the game connector.
-                var shipment=source.select(IRON,11);
+                check(source.count(WATER)==3000, "bus restart balance");
+                verifyOrder(server,source,target,true);
+                // Return the refunded portion and the signed portion to the test network.
+                var shipment=source.select(IRON,8);
                 source.take(shipment);
                 target.receive(shipment);
                 check(target.tank.fill(source.tank.drain(3000,FluidAction.EXECUTE),FluidAction.EXECUTE)==3000, "local fluid transfer");
@@ -171,9 +219,19 @@ public final class FreightGridAudit {
             FreightIntegration.supply(server,source,WATER,3000);
             contents(level,6,2000);
             check(source.count(WATER)==3000 && target.empty(), "source staging");
+            FreightCrashAudit.stageGridOrder(server,source,target,ORDER);
+            verifyOrder(server,port(level,Direction.WEST),FreightCrashAudit.gridDestination(FreightData.get(server),ORDER),false);
+            contents(level,6,2000);
             System.out.println("AE2_GRID CHECKPOINT channel=active unpowered=blocked named=11 water=3000");
         } else {
-            check(FreightIntegration.unload(server,target)==1000 && FreightIntegration.unload(server,target)==0, "repeat insertion");
+            // A bound route drains its receiver on the server's periodic pass.
+            // Account for the last bucket there or in this explicit retry, never both.
+            int remaining=target.count(WATER);
+            check(remaining==0 || remaining==1000, "unexpected remainder "+remaining);
+            contents(level,17,5000-remaining);
+            check(FreightIntegration.unload(server,target)==remaining && FreightIntegration.unload(server,target)==0,
+                    "repeat insertion");
+            System.out.println("AE2_GRID LAST_BUCKET automatic="+(1000-remaining)+" retried="+remaining);
             contents(level,17,5000);
             check(source.empty() && target.empty(), "leftover local cargo");
             System.out.println("AE2_GRID PASS powered extraction, restart, powered insertion, named=17 water=5000");

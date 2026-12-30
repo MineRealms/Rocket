@@ -840,7 +840,17 @@ final class HandBrain {
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, hand));
             if (cover.getType() == HitResult.Type.BLOCK && escapeTo(pos, danger)) return;
         }
-        if (!escapeTo(fallback, danger)) fightWhenCornered(danger);
+        if (escapeTo(fallback, danger)) return;
+        // Random positions can all fall outside a narrow strip of walkable ground.
+        // Try a short path away from the threat before treating the hand as trapped.
+        var origin = hand.blockPosition();
+        var away = hand.position().subtract(danger.position());
+        int dx = Math.abs(away.x) >= Math.abs(away.z) ? (int)Math.signum(away.x) : 0;
+        int dz = dx == 0 ? (int)Math.signum(away.z) : 0;
+        for (int distance = 3; distance >= 2; distance--) {
+            if (escapeTo(origin.offset(dx * distance, 0, dz * distance), danger)) return;
+        }
+        fightWhenCornered(danger);
     }
 
     private boolean escapeTo(BlockPos pos, LivingEntity danger) {

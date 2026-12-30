@@ -23,7 +23,7 @@ public final class VesselWork {
     private VesselWork() {}
     private static final int ROUTE=1, AREA=2, GUARD=4;
     private static final int OFF=0, IDLE=1, BUSY=2, POWER=3, PAUSED=4, CLEARED=5, DEFENDED=6, BLOCKED=8;
-    private static final long RESERVE=500_000L;
+    static final long RESERVE=500_000L;
     private static final int RANGE=32;
 
     static boolean isModule(net.minecraft.world.level.block.state.BlockState state) {
@@ -63,7 +63,17 @@ public final class VesselWork {
         if (!inner.dimension().equals(Vessels.WORLD) || !inner.getServer().isSameThread()) return new int[]{PAUSED,0};
         var book=Vessels.log(inner.getServer());
         var ship=book.at(mount);
-        if (book.offline || ship==null || !ship.owner.equals(ownerId)) return new int[]{PAUSED,0};
+        if (book.offline || ship==null || !ship.owner.equals(ownerId) || !ship.contains(mount)
+                || !inner.hasChunkAt(mount)) return new int[]{PAUSED,0};
+        var module=inner.getBlockEntity(mount);
+        if (module==null || !isModule(module.getBlockState())) return new int[]{PAUSED,0};
+        int[] result=operate(inner,mount,ownerId,modes,effect,display,book,ship);
+        VesselLasers.record(inner,ship,module,modes,result[0]);
+        return result;
+    }
+
+    private static int[] operate(ServerLevel inner,BlockPos mount,UUID ownerId,int modes,
+            BiPredicate<ServerPlayer,Mob> effect,BiConsumer<ServerLevel,Vec3[]> display,VesselLedger book,Ship ship) {
         if (modes==0) return result(ship,OFF);
         var outside=Vessels.exterior(inner.getServer(),ship);
         var user=inner.getPlayerByUUID(ownerId);
@@ -117,10 +127,14 @@ public final class VesselWork {
 
     // Opt-in, one outward-facing head per service interval. Redstone never starts an unattended ship.
     static boolean drill(ServerLevel inner, ServerLevel outside, Ship ship) {
+        return inner.getPlayerByUUID(ship.owner) instanceof ServerPlayer owner
+                && drill(inner,outside,ship,owner,false);
+    }
+
+    static boolean drill(ServerLevel inner, ServerLevel outside, Ship ship, ServerPlayer owner, boolean automatic) {
         var heads=ship.systems.drills;
         long tick=outside.getGameTime();
-        if (heads.isEmpty() || !outside.dimension().equals(Expeditions.BELT)
-                || !(inner.getPlayerByUUID(ship.owner) instanceof ServerPlayer owner)) return false;
+        if (heads.isEmpty() || !outside.dimension().equals(Expeditions.BELT)) return false;
         var local=heads.get(Math.floorMod(tick/20,heads.size()));
         var mount=ship.plot.offset(local);
         if (!inner.hasChunkAt(mount) || !(inner.getBlockEntity(mount) instanceof BarrelBlockEntity barrel)
@@ -137,8 +151,9 @@ public final class VesselWork {
                 && ship.view.level()==outside && ship.view.geometry!=null && ship.nextModuleWork<=tick
                 && VesselNavigation.status(ship).stage()==VesselNavigation.Stage.FREE
                 && ship.energy-VesselNavigation.reserve(ship)>=RESERVE+cost
-                && owner.isAlive() && !owner.isSpectator() && owner.mayBuild() && owner.level()==inner
-                && ship.owner.equals(owner.getUUID()) && ship.contains(owner.blockPosition())
+                && owner.isAlive() && !owner.isSpectator() && owner.mayBuild()
+                && (automatic ? owner.level()==outside && ship.shiftUntil>tick && VesselShift.authorized(inner,outside,ship)
+                        : owner.level()==inner && ship.owner.equals(owner.getUUID()) && ship.contains(owner.blockPosition()))
                 && ship.contains(mount) && ship.contains(back) && inner.hasChunkAt(back)
                 && inner.getBlockEntity(mount)==barrel && !barrel.isRemoved()
                 && barrel.getBlockState().getValue(BarrelBlock.FACING)==facing

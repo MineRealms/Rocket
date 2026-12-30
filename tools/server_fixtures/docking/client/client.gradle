@@ -1,0 +1,40 @@
+// Only for an isolated :runClient. No debug classes or assets belong in release builds.
+def fixture = { p, String loader ->
+    def home = p.file(p.providers.gradleProperty('iaCabinHome').get())
+    def game = new File(home, 'game')
+    def marker = new File(game, 'ia-cabin-qa.flag')
+    if (!marker.isFile() || marker.text.trim() != loader || !new File(game, 'saves/IA-Cabin/level.dat').isFile()
+            || new File(game, 'screenshots/outside.png').exists()) {
+        throw new GradleException('Prepare a new IA-Cabin fixture for this loader.')
+    }
+    if (!gradle.startParameter.taskNames.every { it.tokenize(':').last() == 'runClient' }) {
+        throw new GradleException('This test init script only supports runClient.')
+    }
+    p.tasks.withType(Jar).configureEach { exclude '**/CabinProbe*' }
+    p.tasks.named('compileJava') { source new File(home, 'src/CabinProbe.java') }
+    game
+}
+
+gradle.afterProject { p ->
+    if (p == p.rootProject && p.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        def game = fixture(p,'forge')
+        p.minecraft.runs.named('client') {
+            workingDir.set(p.layout.dir(p.provider { game }))
+            args '--width','1536','--height','864','--quickPlaySingleplayer','IA-Cabin'
+        }
+    }
+}
+
+allprojects { p ->
+    p.afterEvaluate {
+        if (p.name != '1.21.1-neoforge') return
+        def game = fixture(p,'neo')
+        def ia = p.file(p.providers.gradleProperty('iaCabinJar').get())
+        p.dependencies.add('compileOnly',p.files(ia))
+        p.dependencies.add('localRuntime',p.files(ia))
+        p.neoForge.runs.named('client') {
+            gameDirectory.set(game)
+            programArguments.addAll('--width','1280','--height','720','--quickPlaySingleplayer','IA-Cabin')
+        }
+    }
+}

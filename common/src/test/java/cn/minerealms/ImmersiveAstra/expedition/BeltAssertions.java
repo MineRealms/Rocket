@@ -43,7 +43,7 @@ public final class BeltAssertions {
         check(total>=400 && total<=880 && shapes.size()==4 && materials.size()==5 && sites.size()>=5,"diversity");
     }
     static void coverage() {
-        int tested=0, fragments=0;
+        int tested=0, fragments=0, workshops=0;
         for(long seed=0;seed<256;seed++) {
             for(var r : BeltField.nearby(seed, 4096, -4096, 2048)) {
                 var chips = BeltField.arc(r);
@@ -61,6 +61,11 @@ public final class BeltAssertions {
                     check((x-2>>4)==(x+2>>4) && (z-2>>4)==(z+2>>4),"pallet split across chunks");
                     check(Math.abs(x-r.x())>=15 && z-r.z()>=r.range()+11,"pallet obstructs approach");
                     check(BeltField.nearby(seed,(x&~15)+8,(z&~15)+8,8).contains(r),"pallet outside generator search");
+                    if (workshop(r, sign)) {
+                        check((x-3>>4)==(x+3>>4) && (z-3>>4)==(z+3>>4),"workshop split across chunks");
+                        check(z-3>r.z()+r.range()+8,"workshop attached to pier");
+                        workshops++;
+                    }
                     tested++;
                 }
             }
@@ -80,6 +85,8 @@ public final class BeltAssertions {
             for(int radius:new int[]{40,96}) walk(new Rock(0,124,0,radius,CARBON,0,site,23,1,0,1,1));
         }
         check(tested>50 && fragments>5000,"insufficient belt sample");
+        check(workshops>0,"no salvage workshops");
+        System.out.println("Salvage workshops: "+workshops);
         System.out.println("Ruin reachability: 10 plans; checked "+tested+" pallet placements and "+fragments+" debris centers");
     }
 

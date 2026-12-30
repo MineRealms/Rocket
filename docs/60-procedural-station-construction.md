@@ -6,7 +6,7 @@
 
 在地面决定一节舱长什么样，在轨道决定它接在哪里。玩家把设计写进一枚实体核心，随船送上去，等货物备齐，再让舱外机械臂把它一格格建出来。站内没有固定地板。进入圆舱后，沿着轴线可以一直看到对侧端盖。
 
-以下是拟议玩法和工程方案。配方、臂展、容量均为首轮试算。交互页可脱机运行，地面页按方块计算单入口服务舱，轨道页用等距模型演示接驳，不读写游戏。此次不设计已建舱回收、拆卸、合并、拉伸或迁移。
+「目前可以在游戏里试什么」记录两版现行操作。第 1～9 节保留原设计、试算和扩展方案。交互页可脱机运行，地面页按方块计算单入口服务舱，轨道页用等距模型演示接驳，不读写游戏。
 
 ## 目前可以在游戏里试什么
 
@@ -14,20 +14,20 @@
 
 | 步骤 | 操作 |
 | --- | --- |
-| 定型 | 靠近已成型、通电、有权限的遥测控制器。打开「舱段设计」，点用途切换服务、贯通或加工舱，拖两个滑杆改变半径与长度。可以旋转模型和切换端盖。控制器等级限制可选结构等级，最高 LuV |
+| 定型 | 靠近已成型、通电、有权限的遥测控制器。打开「舱段设计」，点用途切换服务、贯通或加工舱，拖两个滑杆改变半径与长度。可以旋转模型，独立选择尾口贯通或封闭。控制器等级限制可选结构等级，最高 LuV |
 | 制芯 | 背包留一个空位，消耗一套六向节点套件和一个同级 GT 传感器。成品不可堆叠，参数锁定，物品名末尾是独立序列号的前八位。首版没有独立制芯器 |
 | 发运 | 蹲下在空中右键成品，点击聊天里的过滤器文本复制指定一枚的 `core:UUID` 或同规格通用的 `spec:五位十六进制码`，填入货运的物品过滤器。核心与散件可以分开运。收货后把核心取到背包，散件可留在普通收货总线 |
 | 排布 | 在已授权的分阶段空间站，手持核心右键空气，或手持空间站诊断仪蹲下右键。点击核心切换样件，拖到青色接口，或点接口按钮轮选。拖动视图旋转。预览不占用端口 |
-| 接入 | 主舱两侧各有一个可改接的舷窗位，局部坐标为 (-1, 2, 15) 和 (5, 2, 15)。也可使用现有节点或贯通舱的空闲口。舷窗改接多收一块接驳隔板，施工结束前保留原窗 |
+| 接入 | 主舱两侧各有一个可改接的舷窗位，局部坐标为 (-1, 2, 15) 和 (5, 2, 15)。也可使用现有节点或带贯通尾口的舱段。第四代核心改接舷窗多收九块接驳隔板，旧核心收一块，施工结束前保留原窗 |
 | 施工 | 选择滚转角与 1～3 个同级 GT 机械臂。「提交并投入材料」消耗这枚核心，按缺口从背包转入材料，允许分次补料。齐料后逐格施工、消耗站电 |
 | 就地补料 | 当前施工员可绑定脚下本人的普通收货总线。施工员须在线且位于本站。缺料时每 20 游戏刻尝试从已绑定的总线补料。封存的总线和工业接口不可用 |
 | 交接 | 站主可接管，也可先暂停，再指派站内有建造权的在线玩家。保留已投材料和施工进度，清除原供料绑定。新施工员需重新确认供料 |
 | 撤单 | 站主暂停后确认撤单。已建方块保留，只退账上剩余材料。尚未施工第一格时另补发一枚同设计的新核心 |
-| 使用 | 服务舱含四枚 HV 锂电池与 18 块光伏板，可按组或逐槽升级。贯通舱在远端保留一个接口。加工舱尾部有独立的 GT 组装机，需要接入电源、原料和输出。多台机器各自运行 |
+| 使用 | 服务舱含四枚 HV 锂电池与 18 块光伏板，可按组或逐槽升级。贯通尾口保留一个接口。加工舱尾部有独立的 GT 组装机，尾口贯通时机台移到侧面，需要接入电源、原料和输出。多台机器各自运行 |
 
-**读懂报价**　屏幕的结构总数仅涵盖主筒和两端盖，含一个或两个接驳位。加强圈分别使用稳定钛、坚固钨钢或 HSSE 机壳。检修窗、接口、组装机等替换对应的格子。垂直连接颈再加 24 格钢机壳，水平加 30 格。机械臂、光伏板、灯具和电池单列。每放一格消耗 128 / 512 / 2,048 EU，保留 5,000 EU。原来使用旧模板的主舱、甲板和船坞不做批量拆改，无地板规则用于新定型的舱体。
+**读懂报价**　屏幕的结构总数涵盖主筒和两端盖。实际用料由核心版本、接口和安装件决定。第四代核心沿用第三代的环向承力肋板、入口后第一圈隔热板，以及 IV 和 LuV 尾端的间隔防护板。接颈用三组八格门框，入口和贯通尾口各有门框及隔板。机械臂、光伏板、灯具和电池单列。每放一格消耗 128 / 512 / 2,048 EU，保留 5,000 EU。原有主舱、甲板和船坞保留原模板。 [舱体生成](../common/src/main/java/cn/minerealms/ImmersiveAstra/station/CabinDesign.java) · [施工单](../common/src/main/java/cn/minerealms/ImmersiveAstra/station/CabinYard.java)
 
-**连续观察窗**　第二版核心在第一、第二加强圈之间安排连续舷窗。Ø7 圆舱用三格窄窗，Ø9 及以上圆舱和方舱用九格窗。窗框只沿整组的外露边缘生成。原来的第一版核心仍然按单窗结算。三档机壳分别保留钛、钨钢和 HSSE 的原料要求，外面统一包覆银灰隔热层。材料贴图和建模源文件见[轨道船队美术说明](../art/shipyard/README.md)。
+**连续观察窗**　第二版及后续核心在第一、第二加强圈之间安排连续舷窗。Ø7 圆舱用三格窄窗，Ø9 及以上圆舱和方舱用九格窗。窗框只沿整组的外露边缘生成。原来的第一版核心仍然按单窗结算。第二版加强圈分别使用钛、钨钢和 HSSE 机壳。旧核心按封存版本结算。材料贴图和建模源文件见[轨道船队美术说明](../art/shipyard/README.md)。
 
 **现场限制**　水平 ±64 格、竖直 ±45 格，最多 32 个附舱，一站同时施工一单。工作区必须加载。长舱的第一台机械臂沿已完工的支撑面移位再返回接颈。沿途有障碍、缺臂、重复臂或支撑损坏时暂停。只支持预先计算的工位路径，未实现自由关节避障。NeoForge 进出舱沿用原舱口转移方式。
 
@@ -35,14 +35,14 @@
 
 - 先用 `/ia yard` 查看施工单和服务舱编号。站在本人已启用、未连多方块的普通 GT 物品总线上执行 `/ia yard gt`，可代替本地收货总线。机器卸载或重启后需重新绑定。
 - 使用本人的普通收货总线时，可配置一条停用定时调度的手动航线，指定精确物品和运载器，再用 `/ia yard order` 启用缺货订购。每 200 游戏刻最多请求一批，不超过当前缺口、批量上限和运力。签收后若缺口没有相应减少则暂停订购。暂停施工、换人或离站后须重新启用。用 `/ia yard stop` 解绑，已装载的在途货物仍按原站结算，等待旧批次结清后再订。空载货船到远端时会再次检查施工权。
-- 节点和数字白板可读取 `yard_active`、`yard_done`、`yard_total` 和 `yard_missing`。最后一项按缺少的物品件数统计。
+- 节点和数字白板可读取当前工单。`yard_active` 在未暂停时为 1，`yard_done` 为已完成工位数，`yard_total` 为总工位数，`yard_missing` 为缺少的物品件数。无工单时四项均为 0。施工员仍需现场设置供料和订购。
 - `/ia yard upgrade 1 3` 升级第一个服务舱的第三槽，消耗 1 枚 HV 锂电池和 1 枚目标等级传感器。每舱四槽，整组升级只提升当前最低等级的槽，按实际槽数扣电池，另收一枚传感器。旧档按原整组等级初始化四槽。
 
-**开发测试**　在 `forge` 下运行 `gradlew.bat -I gradle/cabin-test.gradle :runGameTestServer`。该入口使用单独的测试源集与全新测试目录，模板范围外的站点也不会复用上一轮方块。测试覆盖尺寸和旋转、货运精确选货、核心防重放、受阻保护、投料、存档恢复、完工耗电、光伏和首发舷窗改接。
+**开发测试**　在 `forge` 下运行 `gradlew.bat -I gradle/cabin-test.gradle :runGameTestServer`。该入口使用单独的测试源集与全新测试目录，模板范围外的站点也不会复用上一轮方块。测试覆盖尺寸和旋转、货运精确选货、核心防重放、受阻保护、投料、存档恢复、完工耗电、光伏和首发舷窗改接。后续回归记录了双端 1,296 条机械臂路径、混合电池存档和 Forge 施工交接、离站与重载。 [后续回归](audit/p0-p2-ecb88c6e.md#服务器与存档)
 
 ## 1　玩家第一次造一节服务舱
 
-> 以下各节保留设计流程和试算。当前操作看[目前可以在游戏里试什么](#目前可以在游戏里试什么)。例如第 6 步的自动补货仍需玩家先安排航线。
+> 以下各节保留设计流程和试算。当前操作看[目前可以在游戏里试什么](#目前可以在游戏里试什么)。现行自动补货须先绑定普通收货总线、配置手动航线并启用 `/ia yard order`。
 
 1. 打开地面遥测控制中心的「轨道工程 → 舱段设计」。选择服务舱、EV、圆形。拖动截面外缘，把外半径设成 4 格，再拖尾端把总长设成 13 格。看到 **9 × 9 × 13、空腔 407 格、基础结构 490 格**。剖开一角确认内壁和通道。
 2. 选择电池组、母线和一对折叠太阳翼。面板列出制芯材料、要发射的散件、每批占用的货位、预计施工用电。把长度改成 17 格，材料和工时立即更新，尺寸改回去不产生费用。
@@ -163,11 +163,11 @@
 
 | 入口 | 处理方式 |
 | --- | --- |
-| 手动投料 | 站内建造输入总线接核心和物品，流体进专用仓。拆分多批，已签收部分保留 |
-| 货运中心 | 缺口生成请求，沿有权限的现有线路发货。上行运力按原来的载荷、舱位、航线和燃料计算 |
-| 站内物流 | 只从玩家绑定的库存提取。先模拟匹配和容量，再把实际材料转入本单独立库存 |
-| 节点编辑器 | 可订阅缺料、待机、受阻和完工事件。自动补货受数量、频率、线路和权限约束 |
-| 数字白板 | 展示施工百分比、下批到货、缺料和机械臂状态，不发出建造或物流指令 |
+| 手动投料 | 施工员提交核心，从背包分次投入材料。已投入的物品计入当前工单 |
+| 货运中心 | 绑定收货总线后按缺口下单。每次请求受运力、线路和权限限制，见[补料与换件](#补料与换件) |
+| 站内物流 | 从施工员指定的普通收货总线或空闲 GT 物品总线提取缺少的物品 |
+| 节点编辑器 | 现有四项读数可用于条件判断。缺料、待机、受阻和完工的独立事件属于设计扩展 |
+| 数字白板 | 只读显示工单状态、进度和缺料数。下批到货与机械臂状态属于设计扩展 |
 
 补货量 = 订单所需 − 已安装 − 本单在库 − 有效在途，最小为零。站内库存和在途分开显示。只有实际签收且分配给本工单的材料才算开工条件。首版整单齐料再开工，避免悬挂半个舱体数小时。后续如改为按阶段施工，每阶段必须能独立封闭。
 
@@ -190,12 +190,12 @@
 2. **预留**　服务端在同一次提交中锁定目标接口、核心、空间和物料。两名工程师抢同一端口时，后一位收到更新后的局部布局。一个人的私有草稿不长期占口。
 3. **备料**　接单后显示到货百分比、臂展缺口、预计工时和电网余量。供电优先级为生命维持、关键安全设备、在途飞行保障、施工、普通生产。电量不足时自动等待。
 4. **架设**　保留母站临时盲盖。先做接驳颈、承力环和外骨架，再封侧板。施工从远端向近端收口，端盖最后封闭，避免机械臂把自己挡在壳外。需要机械臂移位的阶段先确认新基座可用。
-5. **安装**　布置壁内母线、窗口、灯带和控制器，将太阳翼等部件保持折叠。每个施工动作只写入已批准的坐标。遇到新障碍、保护模组拒绝或玩家闯入扫掠区，暂停相关工位并重新规划。
+5. **安装**　布置壁内母线、窗口、灯带和控制器，将太阳翼等部件保持折叠。每个施工动作只写入已批准的坐标。遇到新障碍、保护模组拒绝或玩家闯入扫掠区，暂停相关工位。现行机械臂须清除障碍后沿既定路径续建，自由绕障需要重新规划。
 6. **验收**　核对外壳和 GT 设备，检测泄漏，验证供电与内外连通。分段充压，压差合格再收起两端隔离件。最后展开太阳翼、注册生产能力、释放工位，记录当天施工历史。
 
 每个工位预先计算少量可达姿态，检查基座、关节限位、工具头、抓取路径和整条臂的扫掠包络。调度器按任务依赖、可达工位、搬运距离和电力余量分配。优先让彼此分开的工位并行。已被封住的工位必须在开工前报错。
 
-**掉线和重启**　施工任务归空间站所有。服务器持久化每批施工动作、预留物料和进度，重新加载时按已登记动作与世界逐格核对，已完成动作不能再次扣料。遇到未知方块或记录不一致时冻结该批等待处理。开工前可撤单解锁，开工后只允许暂停和续建。本期没有拆除返料。
+**掉线和重启**　施工任务归空间站所有。服务器持久化每批施工动作、预留物料和进度，重新加载时按已登记动作与世界逐格核对，已完成动作不能再次扣料。遇到未知方块或记录不一致时冻结该批等待处理。当前站主可暂停后确认撤单，保留已建方块，只退剩余材料。
 
 ## 6　重复舱段和储能升级
 
@@ -215,7 +215,7 @@
 
 **两座加工舱**　每座舱独立持有配方进度、输入输出和供电请求。两套原料、两份供电、两份必要工艺服务都到位时，同时跑两条线。只有一个可用真空工位时，第二条需要真空的任务排队。某一舱断电或输出堵塞，另一舱继续。大舱允许安装更多设备，尺寸本身不直接乘产量。
 
-**五座服务舱**　以新站主舱基础容量 8 MEU、每舱四个电池位为例，单个 HV / EV / IV / LuV 位先按 1 / 4 / 16 / 64 MEU 试算。五舱装满 HV 电池，总量为 28 MEU。只把其中一舱的四块 HV 换成两块 EV，容量变成 32 MEU，另有两格留给散热或配电。交互稿为了简化操作只演示整组替换。1 MEU = 1,000,000 EU。
+**五座服务舱**　以新站主舱基础容量 8 MEU、每舱四个电池位为例，单个 HV / EV / IV / LuV 位先按 1 / 4 / 16 / 64 MEU 试算。五舱装满 HV 电池，总量为 28 MEU。只把其中一舱的四块 HV 换成两块 EV，容量变成 32 MEU，另有两格留给散热或配电。交互稿只演示整组替换，实际游戏支持逐槽升级。1 MEU = 1,000,000 EU。
 
 ### 主舱外圈
 
@@ -230,16 +230,16 @@ GT 方块承担结构、碰撞、供电和机器功能。Blender 优先做机械
 
 ## 7　现有代码能接在哪里
 
-下表记录本次调查时的实现。新规则只给新制核心和新站使用。已有存档继续用原模板成型，保留玩家搭建的地面、设备、物资、已有电量和原有升级条件。
+下表区分固定站体和程序化附舱。已有站体保留原布局，程序化附舱由共用的 `CabinDesign` 与 `CabinYard` 处理。
 
 | 范围 | 现状和改动位置 |
 | --- | --- |
-| 地面遥测 | [Forge 控制器](../forge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryCenterMachine.java) 和 [NeoForge 控制器](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryCenterMachine.java) 提供入口。[Forge 面板](../forge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryDashboard.java) 和 [NeoForge 面板](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/client/TelemetryDashboard.java) 增加工程页。服务端制芯操作独立校验距离、权限、设备、电压、库存和输出空间 |
-| 舱体地板 | [Forge 模板](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationTemplate.java) 会生成地板。[GT 成型与支撑检查](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationModules.java) 也引用 FLOOR、甲板条件和水平旋转限制。新舱必须同时替换模板、机位支撑判据和姿态映射。外部船坞承载平台、玩家气密门的边框仍按各自结构验证 |
-| 舱段实例 | [Forge 定位](../common/src/main/java/cn/minerealms/ImmersiveAstra/station/StationModule.java) 和 [拓扑](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationTopology.java) 依赖既定位置与甲板。[NeoForge 规划](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationPlan.java) 按类型索引，[扩建](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationWing.java) 用安装位掩码。两个同类加工舱需要两个实例、两套坐标和独立工位 |
-| 扩展与施工 | [Forge 附舱](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationAnnex.java) 和 [NeoForge 附舱](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationAnnex.java) 主要处理节点和货舱，货舱有垂直方向限制。Forge 附舱局部范围为水平 ±64、垂直 ±45，不能用它代替整个站区。可参考 [Forge 扩建](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationExpansion.java) 按批次放块的做法，将进度细分到工单和工位 |
-| 运送核心 | [Forge 货单](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java) 和 [NeoForge 货单](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java) 能保留栈数据。[Forge 过滤器](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightFilter.java) 和 [NeoForge 过滤器](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightFilter.java) 要补核心精确匹配。可参考 [NeoForge 绑定器](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightLinkItem.java) 的自定义数据读写 |
-| 电网 | [Forge 服务](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java) 的储能口径为 8 MEU，[NeoForge 服务](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java) 为 16 MEU，太阳能都有 480 EU/t 上限。新站改用已连接设备的实际能力，充放电、物流、能源仓中继、菜单和遥测读取同一份统计。旧站不能因新站采用 8 MEU 起始值丢掉电量 |
+| 地面遥测 | [Forge 控制器](../forge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryCenterMachine.java) 和 [NeoForge 控制器](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryCenterMachine.java) 提供入口。[Forge 面板](../forge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryDashboard.java) 和 [NeoForge 面板](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/client/TelemetryDashboard.java) 提供舱段设计入口。服务端制芯操作独立校验距离、权限、设备、电压、库存和输出空间 |
+| 舱体地板 | [Forge 模板](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationTemplate.java) 会生成地板。[GT 成型与支撑检查](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationModules.java) 也引用 FLOOR、甲板条件和水平旋转限制。程序化舱体按独立壳体和安装位施工。外部船坞承载平台、玩家气密门的边框仍按各自结构验证 |
+| 舱段实例 | [Forge 定位](../common/src/main/java/cn/minerealms/ImmersiveAstra/station/StationModule.java) 和 [拓扑](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationTopology.java) 依赖既定位置与甲板。[NeoForge 规划](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationPlan.java) 按类型索引，[扩建](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationWing.java) 用安装位掩码。两套固定布局之外，程序化加工舱分别保留实例、锚点和独立机台 |
+| 扩展与施工 | [Forge 附舱](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationAnnex.java) 和 [NeoForge 附舱](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationAnnex.java) 分别保存舱段设计和电池槽位。共用工单按工位记录进度、供料及机械臂位置。 [Forge 扩建](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationExpansion.java) 另处理固定舱段 |
+| 运送核心 | [Forge 货单](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java) 和 [NeoForge 货单](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java) 能保留栈数据。[Forge 过滤器](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightFilter.java) 和 [NeoForge 过滤器](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightFilter.java) 已支持核心精确匹配。参见 [NeoForge 绑定器](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightLinkItem.java) 的自定义数据读写 |
+| 电网 | [Forge 服务](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java) 的储能口径为 8 MEU，[NeoForge 服务](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java) 为 16 MEU，两版均按有效服务舱电池分槽累加容量。光伏上限在基础 480 EU/t 上按有效舱段光伏板增加，每块增加 30 EU/t |
 
 ### 同一套尺寸数据，三种用途
 
@@ -260,11 +260,13 @@ GT 方块承担结构、碰撞、供电和机器功能。Blender 优先做机械
 
 ## 9　建议开发顺序
 
+原阶段顺序用于组织回归。下表中的多工单并行、自由绕障和无人整站建造属于扩展方案。现行供料、升级和读数按[补料与换件](#补料与换件)验证。
+
 | 阶段 | 玩家能做的事 | 重点验证 |
 | --- | --- | --- |
 | P0 地面定型 | 在遥测中心拖出圆形或方形服务舱，查看内部和精确货单，制芯、装船、签收 | 两版分别测试 300 种尺寸形状组合 × 24 姿态。验证截面对称、无地板、材料随长宽严格递增、旋转后数量相同。混装同 ID 不同尺寸的核心，存读档后精确提货 |
 | P1 首舱合拢 | 用首发短臂、辅助臂座和六向节点，在任一方向造好一节可进入的服务舱 | 缺料、缺电、被挡、越界、区块卸载、两人抢口、撤销权限、重启恢复。检查不吞料、不重复扣款、不覆盖玩家建筑、未验压不开口 |
 | P2 重复与换件 | 两个加工舱并行，五个服务舱叠加，升级外圈电池和机械位 | 挡住一个输出、切断一支母线、尝试满电降容、在舱内装修，确认影响范围正确。旧站升级前后比对实物和电量 |
-| P3 多臂和联动 | 多臂分段建造，跨基座移动，货运自动补缺，节点与白板显示进度 | 同一工位互斥、航道避让、多玩家重连、重复消息、光影开关和简化渲染。验证大量空闲舱不会持续加载整站 |
+| P3 多臂和联动 | 1～3 台机械臂分段施工，沿支撑面移动，按缺口订货，节点与白板显示进度 | 同一工位互斥、航道避让、多玩家重连、重复消息、光影开关和简化渲染。验证大量空闲舱不会持续加载整站 |
 
-第一轮建议用一枚 **EV 圆形服务舱核心 Ø9 × 13** 跑通地面、运输、安装、供电全流程。让一名玩家在地面制芯，另一名玩家在轨道验货，最后两人在同一节无地板的舱内核对尺寸、设备和剩余材料。
+双端回归可用一枚 **EV 圆形服务舱核心 Ø9 × 13**。让一名玩家在地面制芯，另一名玩家在轨道验货。中途切断供电、阻挡机械臂并重启，恢复后核对工位、余料和电量。完工后分别检查两版舱口通行和逐槽升级。

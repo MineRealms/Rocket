@@ -200,6 +200,8 @@ public final class FreightData extends SavedData {
         boolean enabled, replenishing, requireSignal;
         String status = "paused";
         UUID lastOrder;
+        UUID automatic, lastLanded;
+        long signedLimit, dispatchUntil;
 
         Route(UUID destination, UUID owner) {
             this.destination = destination;
@@ -243,6 +245,12 @@ public final class FreightData extends SavedData {
             n.putBoolean("RequireSignal", requireSignal);
             n.putString("Status", status);
             if (lastOrder != null) n.putUUID("LastOrder", lastOrder);
+            if (automatic != null) {
+                n.putUUID("Automatic", automatic);
+                n.putLong("SignedLimit", signedLimit);
+                n.putLong("DispatchUntil", dispatchUntil);
+            }
+            if (lastLanded != null) n.putUUID("LastLanded", lastLanded);
             return n;
         }
     }
@@ -329,6 +337,210 @@ public final class FreightData extends SavedData {
                 "immersiveastra_freight");
         data.server = server;
         return data;
+    }
+
+    /** Opt-in team network. Only bind cargo to an idle, commissioned freighter.
+     * A human route, a changed binding, a queued request and an active flight always take precedence. */
+    public static CompoundTag factoryNetwork(ServerLevel level, BlockPos at, UUID actor, ItemStack sample, CompoundTag request) {
+        var reply=new CompoundTag();
+        if (sample.isEmpty() || !sample.getComponentsPatch().isEmpty() || !level.hasChunkAt(at)
+                || !(level.getBlockEntity(at) instanceof FreightPortBlockEntity tile)) return reply;
+        var port=tile.port();
+        if (port==null || !port.publicAccess() || !actor.equals(port.owner)
+                || port.filter!=null && (port.filter.tag() || port.filter.fluid() || !port.filter.matches(sample))) return reply;
+        if (request.hasUUID("Port") && !port.id.equals(request.getUUID("Port"))) return reply;
+        var server=level.getServer();
+        var data=get(server);
+        var route=data.routes.get(port.id);
+        var filter=FreightFilter.parse(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(sample.getItem()).toString());
+        if (filter==null) return reply;
+        reply.putUUID("Port",port.id);
+        reply.putBoolean("Sending",port.sending);
+        reply.putInt("Available",Math.max(0,port.count(filter)-port.keep));
+        reply.putInt("BufferGap",Math.max(0,port.keep-port.count(filter)));
+        if (port.sending) {
+            for (var other:data.routes.values()) if (other.sources.contains(port.id)) {
+                if (other.automatic==null || !request.hasUUID("Id") || !other.automatic.equals(request.getUUID("Id")))
+                    reply.putBoolean("Occupied",true);
+            }
+            return reply;
+        }
+        if (!request.hasUUID("Id")) return reply;
+        UUID id=request.getUUID("Id");
+        if (route!=null) {
+            boolean idle=route.automatic!=null && route.freighter==null && route.sources.isEmpty()
+                    && route.carrier==null && !route.enabled;
+            if (!actor.equals(route.owner) || !idle && (!id.equals(route.automatic) || route.freighter==null) || route.freighter!=null && (
+                    !route.enabled || route.filter==null || !route.filter.equals(filter) || route.sources.size()!=1
+                    || !request.hasUUID("Sender") || !route.sources.contains(request.getUUID("Sender"))
+                    || !request.hasUUID("Ship") || !route.freighter.ship().equals(request.getUUID("Ship"))
+                    || route.low!=(route.signedLimit>0?request.getInt("Low"):1) || route.target!=request.getInt("Target"))) {
+                reply.putBoolean("Occupied",true);
+                return reply;
+            }
+            reply.putLong("Signed",route.delivered);
+            reply.putString("Status",route.status);
+            if (!idle && route.freighter!=null && request.getBoolean("StopNew")) {
+                // Editing a recurring order must not cancel or relaunch the cargo in flight.
+                route.signedLimit=Math.max(1,route.delivered);
+                route.dispatchUntil=server.overworld().getGameTime();
+                data.setDirty();
+            }
+            if (!idle && route.freighter!=null && request.getBoolean("Renew") && route.signedLimit==0) {
+                route.dispatchUntil=server.overworld().getGameTime()+400;
+                data.setDirty();
+            }
+            // Export evidence only after validating the matching automatic route, ship and source.
+            if (!idle && route.freighter!=null) {
+                var sender=data.port(request.getUUID("Sender"));
+                reply.putBoolean("Authorized",sender!=null && sender.publicAccess()
+                        && data.freighterAuthorized(server,route,sender,port)
+                        && (sender.filter==null || sender.filter.equals(filter)));
+                if (route.lastLanded!=null) reply.putUUID("Landed",route.lastLanded);
+                var order=data.orders.get(port.id);
+                if (order!=null && order.freighter!=null && sender!=null && order.source.equals(sender.id)) {
+                    reply.putUUID("Flight",order.id);
+                    var stage=order.freighter.stage;
+                    var vessel = cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.find(server.overworld(), route.freighter.ship());
+                    boolean sourceAtHome = vessel != null && route.freighter.startsAtHome(vessel.body());
+                    reply.putBoolean("Boarding",stage==InterplanetaryFreight.Stage.LOADING && sourceAtHome
+                            || stage==InterplanetaryFreight.Stage.LOADING_REMOTE);
+                }
+            }
+            if (data.orders.containsKey(port.id) || data.requestedRoute.containsKey(port.id)) {
+                reply.putBoolean("Busy",true); return reply;
+            }
+            if (request.getBoolean("Release")) {
+                if (data.unbindFreighter(port.id,actor)) {
+                    route.automatic=id;
+                    reply.putBoolean("Released",true);
+                }
+                return reply;
+            }
+        }
+        if (!request.hasUUID("Pick") || request.getInt("Amount")<1) return reply;
+        var source=data.port(request.getUUID("Pick"));
+        if (source==null || !actor.equals(source.owner) || !source.publicAccess() || !source.sending
+                || !online(server,source) || !online(server,port) || source.filter!=null && !source.filter.equals(filter)) return reply;
+        for (var other:data.routes.values()) if (other!=route && other.sources.contains(source.id)) return reply;
+        var from=InterplanetaryFreight.endpoint(server,source.address,actor);
+        var to=InterplanetaryFreight.endpoint(server,port.address,actor);
+        if (from==null || to==null || from.body().equals(to.body())) return reply;
+        var ships=cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.inService(server.overworld()).stream()
+                .filter(v->InterplanetaryFreight.eligible(v,actor)
+                        && InterplanetaryFreight.homeBodyMatches(v.body(), from, to))
+                .sorted(java.util.Comparator.comparingInt(v->-cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.bank(server.overworld(),v.id())))
+                .toList();
+        for (var v:ships) {
+            if (request.hasUUID("Avoid") && request.getUUID("Avoid").equals(v.id())) continue;
+            if (!data.linkFreighter(server,source,port,actor,v.id())) continue;
+            var linked=data.route(port.id);
+            linked.filter=filter;
+            linked.automatic=id;
+            linked.lastLanded=null;
+            linked.signedLimit=request.getBoolean("BoundLot")
+                    ? linked.delivered+Math.min(128,request.getInt("Amount")) : 0;
+            linked.dispatchUntil=request.getBoolean("BoundLot")?request.getLong("DispatchUntil"):server.overworld().getGameTime()+400;
+            reply.putLong("Signed",linked.delivered);
+            linked.low=1;
+            linked.target=Math.min(128,request.getInt("Amount"))+Math.max(0,port.keep);
+            if (linked.signedLimit>0) {
+                linked.target=(int)Math.min(Integer.MAX_VALUE,(long)port.count(filter)+Math.min(128,request.getInt("Amount")));
+                linked.low=linked.target;
+            }
+            linked.minimum=Math.min(linked.target,linked.maxBatch);
+            linked.waitSeconds=90;
+            linked.enabled=true;
+            data.setDirty();
+            reply.putUUID("Ship",v.id());
+            reply.putUUID("Sender",source.id);
+            reply.putUUID("Route",port.id);
+            reply.putInt("Target",linked.target);
+            reply.putInt("Low",linked.low);
+            return reply;
+        }
+        return reply;
+    }
+
+    /** Read-only Bandfolk quote. Loading is through the public sender capability.
+     * The original route remains solely responsible for permissions, launch costs and signed receipts. */
+    public static CompoundTag factoryRoute(ServerLevel level,BlockPos at,UUID actor,ItemStack sample,CompoundTag bound) {
+        var reply=new CompoundTag();
+        reply.putString("Status","发货口、航线或授权已变");
+        if (!level.hasChunkAt(at) || !(level.getBlockEntity(at) instanceof FreightPortBlockEntity tile)) return reply;
+        var source=tile.port();
+        if (source==null || !source.publicAccess() || !source.sending || !source.owner.equals(actor)
+                || sample.isEmpty() || !sample.getComponentsPatch().isEmpty()) return reply;
+        var server=level.getServer();
+        var data=get(server);
+        Route route=null;
+        for (var r:data.routes.values()) {
+            if (!r.enabled || !r.sources.contains(source.id)) continue;
+            // An ambiguous sender could divert stock to a second destination.
+            if (route!=null || r.sources.size()!=1 || !r.owner.equals(actor) || r.carrier==null
+                    || r.filter==null || r.filter.tag() || r.filter.fluid() || !r.filter.matches(sample)) return reply;
+            route=r;
+        }
+        if (route==null || route.low<1 || route.target<route.low) return reply;
+        var destination=data.port(route.destination);
+        if (destination==null || !destination.present || !destination.owner.equals(actor)
+                || destination.address.dimension().equals(level.dimension())) return reply;
+        if (!bound.isEmpty() && (!source.id.equals(bound.getUUID("Sender")) || !route.destination.equals(bound.getUUID("Route"))
+                || bound.getInt("Low")!=route.low || bound.getInt("Target")!=route.target)) return reply;
+        reply.putUUID("Route",route.destination);
+        reply.putUUID("Sender",source.id);
+        reply.putString("World",level.dimension().location().toString());
+        reply.putLong("At",at.asLong());
+        reply.putInt("Low",route.low);
+        reply.putInt("Target",route.target);
+        reply.putLong("Signed",route.delivered);
+        reply.putLong("Trips",route.trips);
+        reply.putString("Remote",destination.address.dimension().location().toString());
+        reply.putString("Status",destination.address.dimension().location()+" "+route.status+" 累计签收 "+route.delivered);
+        if (data.orders.containsKey(route.destination) || data.requestedRoute.containsKey(route.destination)) {
+            reply.putBoolean("Valid",true);
+            return reply;
+        }
+        var remote=destination.address.level(server);
+        if (remote==null || !remote.hasChunkAt(destination.address.pos()) || !online(server,destination)
+                || route.transport!=Transport.SHUTTLE && (!FreightIntegration.available(server,destination) || !FreightIntegration.available(server,source))) {
+            reply.putString("Status","等待两端货运网络上线");
+            return reply;
+        }
+        reply.putBoolean("Valid",true);
+        boolean network=route.transport!=Transport.SHUTTLE;
+        long stock=(long)destination.count(route.filter)+(network?FreightIntegration.stock(server,destination,route.filter):0);
+        long staged=(long)source.count(route.filter)+(network?FreightIntegration.stock(server,source,route.filter):0);
+        int need=(int)Math.min(Integer.MAX_VALUE,Math.max(0,route.target-stock-staged+source.keep));
+        reply.putInt("Stock",(int)Math.min(Integer.MAX_VALUE,stock));
+        reply.putInt("Need",need);
+        reply.putBoolean("Ready",need>0 && (stock<route.low || route.replenishing));
+        return reply;
+    }
+
+    /** Only on-site stock is withdrawable. Never turn a flight manifest or a network estimate into items. */
+    public static CompoundTag factoryReceipt(ServerLevel level, BlockPos at, UUID actor, ItemStack sample, CompoundTag bound) {
+        var reply=new CompoundTag();
+        if (!level.hasChunkAt(at) || !(level.getBlockEntity(at) instanceof FreightPortBlockEntity tile)) return reply;
+        var destination=tile.port();
+        if (destination==null || !destination.publicAccess() || destination.sending || !destination.owner.equals(actor)
+                || sample.isEmpty() || !sample.getComponentsPatch().isEmpty()) return reply;
+        var data=get(level.getServer());
+        var route=data.routes.get(destination.id);
+        if (route==null || !route.enabled || !route.owner.equals(actor) || route.sources.size()!=1 || route.filter==null
+                || route.filter.tag() || route.filter.fluid() || !route.filter.matches(sample)) return reply;
+        var source=data.port(route.sources.iterator().next());
+        if (source==null || !source.present || !source.owner.equals(actor) || source.address.dimension().equals(level.dimension())
+                || !source.publicAccess() || !routePortsMatch(source,destination)) return reply;
+        if (!bound.isEmpty() && (!bound.hasUUID("Route") || !destination.id.equals(bound.getUUID("Route"))
+                || !bound.hasUUID("Sender") || !source.id.equals(bound.getUUID("Sender")))) return reply;
+        reply.putUUID("Route",destination.id);
+        reply.putUUID("Sender",source.id);
+        reply.putLong("Signed",route.delivered);
+        reply.putLong("Trips",route.trips);
+        reply.putInt("Available",Math.max(0,destination.count(route.filter)-Math.max(0,destination.keep)));
+        reply.putString("Status",route.status+" 累计签收 "+route.delivered);
+        return reply;
     }
 
     FreightPort port(FreightAddress address) {
@@ -596,6 +808,8 @@ public final class FreightData extends SavedData {
         if (!route.owner.equals(owner) || (route.transport == Transport.SHUTTLE || route.transport == Transport.FREIGHTER) && backup
                 || route.transport == Transport.FREIGHTER && requestedRoute.containsKey(destination.id)) return false;
         if (route.transport == Transport.SHUTTLE || route.transport == Transport.FREIGHTER) {
+            route.automatic = null;
+            route.lastLanded = null;
             route.freighter = null;
             route.sources.clear();
             route.filter = null;
@@ -666,6 +880,8 @@ public final class FreightData extends SavedData {
         route.enabled = false;
         route.replenishing = false;
         route.shortageSince = -1;
+        route.automatic = null;
+        route.lastLanded = null;
         route.lastOrder = null;
         state(route, "paused");
         setDirty();
@@ -676,6 +892,7 @@ public final class FreightData extends SavedData {
         var route = routes.get(receiver);
         if (route == null || route.transport != Transport.FREIGHTER || !route.owner.equals(owner)
                 || orders.containsKey(receiver) || requestedRoute.containsKey(receiver)) return false;
+        route.automatic = null;
         route.freighter = null;
         route.replaceCarriers(List.of());
         route.sources.clear();
@@ -755,6 +972,8 @@ public final class FreightData extends SavedData {
         route.filter = permit.filter();
         route.enabled = false;
         route.replenishing = false;
+        route.automatic = null;
+        route.lastLanded = null;
         route.lastOrder = null;
         state(route, "paused");
         setDirty();
@@ -978,6 +1197,7 @@ public final class FreightData extends SavedData {
         if (settledCabinRequests.contains(operation)) return false;
         var route = routes.get(receiver);
         var destination = ports.get(receiver);
+        if (route != null && route.automatic != null) return false;
         if (route != null && route.transport == Transport.FREIGHTER && route.sources.stream().map(ports::get)
                 .noneMatch(source -> freighterAuthorized(server, route, source, destination))) return false;
         if (route != null && route.transport == Transport.SHUTTLE && route.sources.stream()
@@ -1307,6 +1527,8 @@ public final class FreightData extends SavedData {
             state(route, "destination_offline");
             return;
         }
+        if (route.automatic != null && (route.signedLimit > 0 && route.delivered >= route.signedLimit
+                || now >= route.dispatchUntil || request != null)) return;
         if (unloaded > 0) return;
         if (route.transport != Transport.SHUTTLE && !FreightIntegration.available(server, destination)) {
             state(route, "me_offline");
@@ -1399,6 +1621,8 @@ public final class FreightData extends SavedData {
             if (!freighter && station == null && lift == null && shuttleTarget == null) continue;
             int wanted = request == null
                     ? (int) Math.min(capacity(server, route, candidates), Math.min(route.maxBatch, route.target - count)) : request.amount;
+            if (route.automatic != null && route.signedLimit > 0)
+                wanted = (int)Math.min(wanted, route.signedLimit - route.delivered);
             if (permit == null) FreightIntegration.supply(server, source, route.filter, wanted);
             long countAvailable = FreightIntegration.dispatchable(server, source, route.filter, permit == null);
             int limit = (int) Math.min(wanted, countAvailable);
@@ -1422,7 +1646,7 @@ public final class FreightData extends SavedData {
             }
             int amount = liquid.isEmpty() ? cargo.stream().mapToInt(ItemStack::getCount).sum() : liquid.getAmount();
             if (request != null ? amount != request.amount : amount == 0 || amount < Math.min(route.minimum, wanted)
-                    && now - route.shortageSince < route.waitSeconds * 20L) continue;
+                    && (route.automatic != null && route.signedLimit > 0 || now - route.shortageSince < route.waitSeconds * 20L)) continue;
             FreightAddress selectedPad = candidates.get(0);
             FlightRocket assignedShip = null;
             if (route.transport == Transport.ROCKET) {
@@ -1637,6 +1861,7 @@ public final class FreightData extends SavedData {
                     setDirty();
                 }
                 if (order.amount() != 0) return;
+                if (flight.signed > 0 && flight.signed == flight.loaded) route.lastLanded = order.id;
                 route.trips++;
                 if (sourceIsHome) {
                     order.phase = Phase.DELIVERED;
@@ -2053,7 +2278,7 @@ public final class FreightData extends SavedData {
         var bus=constructionPort(player,at);
         if(bus==null || !bus.id.equals(expected))return null;
         var route=routes.get(bus.id);
-        if(route==null || route.enabled || route.filter==null
+        if(route==null || route.enabled || route.automatic!=null || route.filter==null
                 || route.filter.tag() || route.filter.fluid() || route.carrier==null
                 || !route.owner.equals(player.getUUID()) || requestedRoute.containsKey(bus.id)
                 || orders.containsKey(bus.id))return null;
@@ -2682,6 +2907,12 @@ public final class FreightData extends SavedData {
             route.enabled = node.getBoolean("Enabled");
             route.status = node.getString("Status");
             if (node.hasUUID("LastOrder")) route.lastOrder = node.getUUID("LastOrder");
+            if (node.hasUUID("Automatic")) {
+                route.automatic = node.getUUID("Automatic");
+                route.signedLimit = node.getLong("SignedLimit");
+                route.dispatchUntil = node.getLong("DispatchUntil");
+            }
+            if (node.hasUUID("LastLanded")) route.lastLanded = node.getUUID("LastLanded");
             data.routes.put(route.destination, route);
         }
         for (Tag entry : tag.getList("Orders", Tag.TAG_COMPOUND)) {

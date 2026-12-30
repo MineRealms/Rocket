@@ -112,12 +112,29 @@ final class VesselConsole extends Screen {
     private void telemetry(GuiGraphics g,String s,int y,int color){
         g.fill(22,y+2,25,y+6,color);text(g,s,31,y,color,225);
     }
+    private void laser(GuiGraphics g,boolean flight){
+        var r=data.getIntArray("laser");
+        if(r.length!=8)return; // Older hosts only provide the module selector.
+        String modes=r[0]+", "+r[1]+", "+r[2];
+        if(r[4]>=0)modes+="   "+tr("laser.modes",r[3]&1,r[3]>>1&1,r[3]>>2&1);
+        int tint=r[4]<0||r[4]==3||r[4]==4||r[4]==8?GOLD:MINT;
+        String info=r[4]<0?tr("laser.unavailable"):tr("laser.summary",VesselLasers.stateName(r[4]),num(r[5]));
+        if(r[6]>0)info+="   "+tr("laser.last",VesselLasers.stateName(r[6]),r[7]);
+        if(flight){
+            g.fill(8,27,W-8,43,0xc007131e);
+            text(g,info,15,31,tint,425);
+        }else{
+            telemetry(g,modes,220,ICE);
+            text(g,info,16,240,tint,426);
+        }
+    }
     private void hud(GuiGraphics g){
         // Only the edge strips are painted in flight. Keep the window clear.
         g.fill(8,6,W-8,27,0xc007131e);g.fill(8,26,W-8,27,RIM);
         text(g,"IA   /   "+tr("console.flight"),15,13,MINT,119);
         text(g,decimal("speed")+" m/s   "+decimal("spin")+" °/s",141,13,TEXT,142);
         text(g,num(data.getLong("energy"))+" EU",306,13,ICE,132);
+        laser(g,true);
         int cx=W/2,cy=H/2;
         for(int side:new int[]{-1,1}){
             int x=cx+side*22;
@@ -172,7 +189,8 @@ final class VesselConsole extends Screen {
             telemetry(g,tr("button.pressure_and_gt",tr(yes("sealed")?"state.sealed":"state.depressurized"),
                     tr(yes("ready")?"state.gt_ready":"state.gt_unformed")),170,yes("sealed")&&yes("ready")?MINT:GOLD);
             telemetry(g,tr("button.cargo",i("cargo"),tr(yes("linked")?"state.connected":"state.disconnected")),187,TEXT);
-            telemetry(g,decimal("speed")+" m/s     "+decimal("spin")+" °/s",209,ICE);
+            telemetry(g,decimal("speed")+" m/s     "+decimal("spin")+" °/s",204,ICE);
+            laser(g,false);
             boolean owner=yes("owner"),locked=str("stage").equals("locked"),free=str("stage").equals("free");
             boolean auto=!locked&&!free;
             if(yes("port")){
@@ -198,8 +216,9 @@ final class VesselConsole extends Screen {
             if(i("confirm")>110)reason=tr("console.wait");
             if(reason.isEmpty()&&!owner)reason=tr("console.crew");
             if(reason.isEmpty()&&!yes("port")&&free&&!yes("canFly"))reason=tr("error.check_helm_propulsion_docking");
-            g.fill(13,244,443,245,RIM);
-            text(g,reason.isEmpty()?tr("console.help"):reason,16,253,reason.isEmpty()?DIM:GOLD,426);
+            int divider=data.contains("laser")?251:244;
+            g.fill(13,divider,443,divider+1,RIM);
+            text(g,reason.isEmpty()?tr("console.help"):reason,16,divider+7,reason.isEmpty()?DIM:GOLD,426);
         }finally{g.pose().popPose();}
     }
     private void kit(GuiGraphics g){

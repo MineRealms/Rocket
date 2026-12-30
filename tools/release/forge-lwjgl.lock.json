@@ -1,0 +1,14 @@
+{
+  "forge": "1.20.1-47.4.29",
+  "version": "3.3.1",
+  "sha256": {
+    "lwjgl-3.3.1.jar": "cf83f90e32fb973ff5edfca4ef35f55ca51bb70a579b6a1f290744f552e8e484",
+    "lwjgl-3.3.1-natives-windows.jar": "093d13d62a6434bc656bf10a3b37e2530fd9af3b0bc20f8e9545be58659d1443",
+    "lwjgl-3.3.1-natives-windows-x86.jar": "e90c1f9cf5701aeef2982ebf0905a2b991f4622b8a7f8250eaf0873b5a0a0223",
+    "lwjgl-3.3.1-natives-windows-arm64.jar": "ce3def195e9174f7df0039bbd555d83ae2a5e2358ee6fa02a27232f5d100f0de",
+    "lwjgl-3.3.1-natives-linux.jar": "22ef2afa31a1740a337ec9c6806c6b8d97e931a63e2c43270cbaf14fb3f6fc4e",
+    "lwjgl-3.3.1-natives-linux-arm64.jar": "4fd96af78f9c293b1700011c7db1a0ec0237c4d1883e37fabe08f74e8d2e0224",
+    "lwjgl-3.3.1-natives-macos.jar": "f48e610a981dca515b9bbe7345cc76e3450c13404b052d8ac357ef0af8e90abf",
+    "lwjgl-3.3.1-natives-macos-arm64.jar": "7197e89ab80a2a2183b4ee925ccb44e572f0cb757a92776adf8265269200a36a"
+  }
+}

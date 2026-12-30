@@ -114,7 +114,8 @@ foreach ($phase in $phases) {
     if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE). See $log." }
     if ($phase -in 'ae2','ae2Resume') {
         $marker = if ($phase -eq 'ae2') { 'AE2_GRID CHECKPOINT' } else { 'AE2_GRID PASS' }
-        if (!$result.Contains("AE2_GRID COMPLETE $phase") -or !$result.Contains($marker) -or $result.Contains('AE2_GRID FAIL')) {
+        if (!$result.Contains("AE2_GRID COMPLETE $phase") -or !$result.Contains($marker) -or $result.Contains('AE2_GRID FAIL') -or
+                ($phase -eq 'ae2Resume' -and !$result.Contains('AE2_GRID ORDER PASS'))) {
             throw "Incomplete AE2 grid test: $phase. See $log."
         }
         if ($phase -eq 'ae2') { Set-Content -LiteralPath "$fixture/checkpoint.ok" -Value $Run }

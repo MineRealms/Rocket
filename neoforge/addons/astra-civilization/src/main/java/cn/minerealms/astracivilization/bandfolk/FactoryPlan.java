@@ -75,11 +75,11 @@ final class FactoryPlan {
         int feasible=0;
         for (String key:MACHINES) {
             if (probes--<=0) break;
-            var pos=site(w.l,w.team,key);
+            var pos=w.at(key);
             if (pos==null || !pos.closerToCenterThan(w.actor.position(),48)) continue;
             var m=FactoryGT.machine(w.l,pos,w.team.commander);
             if (m==null) continue;
-            var f=face(w.team,key);
+            var f=w.side(key);
             var reasons=new LinkedHashSet<String>();
             var options=FactoryGT.production(w.l,m,target,reasons);
             if (!options.isEmpty() || !reasons.isEmpty()) {
@@ -174,6 +174,7 @@ final class FactoryPlan {
                         if (part!=null && (first==null || part.cost<first.cost)) first=part;
                     }
                     if (first==null) {
+                        if (w.job.hasUUID("BaseRule")) DepotIndustry.request(w,variants);
                         if (variants.length>0) fault(key+" 缺 "+variants[0].getHoverName().getString()+" ×"+shortage.amount);
                         possible=false;
                         break;
@@ -190,16 +191,16 @@ final class FactoryPlan {
                 }
                 var estimate=FactoryOutlook.estimate(rows,amount,recipe.product().getCount(),recipe.voltage(),
                         recipe.ticks(),m.energyContainer.getEnergyStored());
-                double learned=FieldTeaching.score(w.actor,w.team,key,recipe);
-                learned=Math.min(learned,SignedProcess.cost(w,key,m,recipe,rows,liquid));
+                double learned=w.job.hasUUID("BaseRule")?0:FieldTeaching.score(w.actor,w.team,key,recipe);
+                if (!w.job.hasUUID("BaseRule")) learned=Math.min(learned,SignedProcess.cost(w,key,m,recipe,rows,liquid));
                 double cost=extra+estimate.effort()+Math.max(1,recipe.ticks()*estimate.runs()+Math.min(60,Math.max(-60,learned)))
                         +Math.sqrt(pos.distToCenterSqr(w.actor.position()))+NpcLifeMap.cost(w.actor,"格雷/"+key);
                 var scenario=new FactoryScenario(estimate,pos.asLong(),m.energyContainer.getEnergyStored(),recipe.ticks(),pool,free);
                 if (!liquid.isEmpty()) scenario.singleReagent(liquid.getAmount(),FactoryLiquid.stored(m,liquid),container,inject);
                 int wait=FactoryDelays.risk(w.team.workOrder,w.l.dimension().location().toString(),pos.asLong(),recipe.id(),w.l.getGameTime());
-                var destination=site(w.l,w.team,path.size()==1?"交付箱":"仓库");
+                var destination=w.at(path.size()==1?"交付箱":"仓库");
                 double logistics=scenario.transport(key+" "+target.getHoverName().getString(),w.actor.blockPosition(),rows,
-                        src->site(w.l,w.team,src),upstream!=null,pos,destination,wait,w.actor);
+                        src->w.at(src),upstream!=null,pos,destination,wait,w.actor);
                 // Price the whole repeated run. The real GT cycle may overclock.
                 cost+=logistics*estimate.runs()+estimate.eu()/64.0+extra*(estimate.runs()-1);
                 children.forEach(scenario::include);
@@ -259,7 +260,7 @@ final class FactoryPlan {
         if (w.job.hasUUID("Ticket")) {collect(w,lot,m,goal);return;}
         var recipe=FactoryGT.production(w.l,m,goal,null).stream().filter(f->f.id().equals(lot.getString("Recipe"))
                 && f.product().getCount()==goal.getCount()).findFirst().orElse(null);
-        var side=face(w.team,key);
+        var side=w.side(key);
         String why=recipe==null?"电路、配方或电压已变":FactoryGT.check(w.l,m,side,recipe);
         var input=FactoryGT.input(w.l,m,side);
         if (!why.isBlank() || !matches(w,lot,recipe)) {
@@ -354,7 +355,7 @@ final class FactoryPlan {
                 var stack=stack(w.l,held.getCompound(index),"Item");
                 if (!same(stack,stack(w.l,row,"Item")) || stack.getCount()!=row.getInt("Qty")
                         || !in.ingredient().test(stack) || !row.getString("From").equals(held.getCompound(index).getString("From"))
-                        || site(w.l,w.team,row.getString("From"))==null) return false;
+                        || w.at(row.getString("From"))==null) return false;
                 left-=stack.getCount();
                 index++;
             }
@@ -431,7 +432,7 @@ final class FactoryPlan {
             var key=lot.getString("Key");
             if (!lot.contains("Reagent") && !lot.getBoolean("Relieved") && !lot.getBoolean("OutputChanged") && !w.job.getBoolean("Cancel")) {
                 NpcLifeMap.learn(w.actor,"格雷/"+key,true,(int)Math.max(1,Math.min(24000,w.l.getGameTime()-lot.getLong("Start"))));
-                FieldTeaching.result(w.actor,w.team,key,lot.getString("Recipe"),actual.copy(),true);
+                if (!w.job.hasUUID("BaseRule")) FieldTeaching.result(w.actor,w.team,key,lot.getString("Recipe"),actual.copy(),true);
             }
             return;
         }

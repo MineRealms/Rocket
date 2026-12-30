@@ -500,6 +500,14 @@ public final class BandService {
         ServerLevel world=event.getServer().overworld();
         if (world.getGameTime() % 20 != 0) return;
         var data = BandData.get(world);
+        for (Band band : data.bands()) {
+            var office=band.workOrder.getCompound("Office");
+            if (!office.isEmpty()) {
+                PlanetNetwork.tick(world,band,office,world.getGameTime());
+                DepotVolunteers.tick(world,band,office);
+                data.setDirty();
+            }
+        }
         if (data.beginPayrollDay(day(world))) {
             for (Band band : data.bands()) payroll(world, band, false);
         }

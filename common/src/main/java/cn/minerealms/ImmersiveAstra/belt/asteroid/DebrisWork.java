@@ -25,7 +25,7 @@ public final class DebrisWork {
     }
 
     public static List<BlockPos> originalOffsets(int radius) {
-        if (radius != 1 && radius != 2) throw new IllegalArgumentException("Invalid natural fragment radius");
+        if (radius < 1 || radius > 4) throw new IllegalArgumentException("Invalid natural fragment radius");
         var cells = new ArrayList<BlockPos>();
         for (int x = -radius; x <= radius; x++) for (int y = -radius; y <= radius; y++)
             for (int z = -radius; z <= radius; z++)
@@ -41,7 +41,7 @@ public final class DebrisWork {
         public int radius() { return piece.radius(); }
         public Vec3 point() { return Vec3.atCenterOf(center); }
         public AABB bounds() { return new AABB(center).inflate(radius()); }
-        public int volume() { return switch (radius()) { case 1 -> 5; case 2 -> 31; default -> 81; }; }
+        public int volume() { return switch (radius()) { case 1 -> 5; case 2 -> 31; case 3 -> 81; case 4 -> 189; default -> throw new IllegalArgumentException(); }; }
 
         boolean inside(int x,int y,int z) { return DebrisWork.inside(x, y, z, radius()); }
 
@@ -88,13 +88,21 @@ public final class DebrisWork {
     }
 
     public static List<Chip> nearby(ServerLevel level, Vec3 from, int range) {
+        return nearby(level,from,range,3);
+    }
+
+    public static List<Chip> towable(ServerLevel level, Vec3 from, int range) {
+        return nearby(level,from,range,4);
+    }
+
+    private static List<Chip> nearby(ServerLevel level, Vec3 from, int range, int maxRadius) {
         var out=new ArrayList<Chip>();
         if (!level.dimension().equals(Expeditions.BELT) || range<1 || range>32) return out;
         Asteroids.bodies(level,new AABB(from,from).inflate(range),body->{
             var rock=body.rock();
             if (rock.site()!=BeltField.NONE || rock.type()>BeltField.STONE) return false;
             for (var piece:body.fragments()) {
-                if (piece.radius()>3 || piece.material()>2 || body.material(piece.x(),piece.y(),piece.z())==0) continue;
+                if (piece.radius()>maxRadius || piece.material()>2 || body.material(piece.x(),piece.y(),piece.z())==0) continue;
                 var pos=new BlockPos(rock.x()+piece.x(),rock.y()+piece.y(),rock.z()+piece.z());
                 if (pos.distToCenterSqr(from)<=range*range && level.hasChunkAt(pos)
                         && (long)pos.getX()*pos.getX()+(long)pos.getZ()*pos.getZ()>=360L*360)
@@ -109,7 +117,7 @@ public final class DebrisWork {
     public static boolean detach(ServerPlayer actor, BlockPos hit, BooleanSupplier authorized,
                                  Predicate<Detachment> reserve) {
         var level = actor.serverLevel();
-        for (var chip : nearby(level, Vec3.atCenterOf(hit), 2)) {
+        for (var chip : towable(level, Vec3.atCenterOf(hit), 4)) {
             var delta = hit.subtract(chip.center());
             if (detachable(chip.body().rock(), chip.piece())
                     && chip.inside(delta.getX(), delta.getY(), delta.getZ()))
@@ -120,7 +128,7 @@ public final class DebrisWork {
 
     private static boolean detachable(BeltField.Rock rock, AsteroidShape.Piece piece) {
         return rock.r() < BeltField.LARGE && rock.site() == BeltField.NONE
-                && piece.radius() >= 1 && piece.radius() <= 2 && piece.material() >= 1 && piece.material() <= 2;
+                && piece.radius() >= 1 && piece.radius() <= 4 && piece.material() >= 1 && piece.material() <= 2;
     }
 
     public static boolean clear(ServerLevel level,ServerPlayer actor,Chip chip,BooleanSupplier authorized) {
@@ -137,7 +145,7 @@ public final class DebrisWork {
         var piece=chip.piece();
         if (!chip.center().equals(new BlockPos(rock.x()+piece.x(),rock.y()+piece.y(),rock.z()+piece.z()))
                 || (long)chip.center().getX()*chip.center().getX()+(long)chip.center().getZ()*chip.center().getZ()<360L*360
-                || rock.site()!=BeltField.NONE || rock.type()>BeltField.STONE || chip.radius()<1 || chip.radius()>3
+                || rock.site()!=BeltField.NONE || rock.type()>BeltField.STONE || chip.radius()<1 || chip.radius()>(reserve==null ? 3 : 4)
                 || !body.fragments().contains(chip.piece()) || !BeltRegions.virtual(level,rock)
                 || world.shape(rock)!=body || !chip.untouched(level,world)) return false;
         var cells=chip.intact();

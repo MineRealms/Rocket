@@ -18,6 +18,7 @@ final class VesselEquipment {
     int engines,cargo,nozzles,frame;
     long revision=-1;
     final List<BlockPos> modules=new ArrayList<>(), drills=new ArrayList<>();
+    final Map<BlockPos,VesselLasers.Sample> laserSamples=new LinkedHashMap<>();
     private final List<BlockPos> helms=new ArrayList<>(),fixtures=new ArrayList<>(),containers=new ArrayList<>();
     private final double[] axes=new double[12];
     private final Map<BlockPos,Double> loads=new HashMap<>();
@@ -108,6 +109,7 @@ final class VesselEquipment {
             }
             cargo=Math.min(cargo,1<<(s.tier-1));
             modules.sort(null);drills.sort(null);
+            laserSamples.keySet().removeIf(p -> !s.cells.containsKey(p) || !VesselWork.isModule(s.cells.get(p)));
             sealed=enclosed(s);
         }
         if(changed||tick%20==0){

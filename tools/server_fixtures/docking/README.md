@@ -41,6 +41,8 @@ $belt = Join-Path $env:TEMP ia-belt-test
 
 ## 活动船体与运行中的机器
 
+服务端模式 `vesselMotion` 增加隔窗货权、双箱独占、遮挡和移出范围断开测试。检查 `VESSEL WINDOW PASS`。模式 `vesselDock` 在靠港测试后临时切到自由飞行，验证倾斜姿态下穿门往返的位置、视线和速度。检查 `DOCK_PASSAGE PASS free roll`。两版的客户端画面与真实菜单另用[船舱客户端实测](client/README.md)检查。
+
 Forge 从上面的 `$init` 继续，准备两个新测试目录。第一组跑两次，第二次读取第一次保存的焦炉配方。碰撞测试另用全新世界。
 
 ```powershell
@@ -114,6 +116,8 @@ NeoForge 请按 [NeoForge 夹具说明](neo/README.md) 向 `neo/run.ps1` 传入�
 
 同一次强停覆盖七笔货运订单和两个交接方向各四个阶段。六条未提交船籍在检查点前构造，另两条完成提交后不再额外保存世界。重启后核对未提交记录的隔离、两侧库存合计 36 颗钻石及货物归属、旧签收单、部分投递和退款权限。另模拟同一地址的方块和总账归属错位，检查旧货不会被别人拆走，两名货主都能重新接回自己的库存。另有两艘 GT 配对船各装 13 和 17 颗钻石。一艘保留求救信标，另一艘通过母港预览和再次确认回收。夹具验证未确认、船员仍在舱内、非船主和泊位受阻时无法回收，再验证模拟船员的登录撤离。重启后核对两侧库存、配对件掉落、返程预留和同一波次去重。
 
+现场打捞通过普通玩家命令执行。首轮检查 `RECOVERY_AUDIT FIELD PASS`，包括未授权、撤权、越距、满仓、重登和两船争抢。第二轮检查 `RECOVERY_AUDIT FIELD RESTART PASS` 与 `RECOVERY_AUDIT COMMISSION PASS`，核对救援船独得 12 颗钻石、母港回收 7 颗、另一船未获得货物。另构造只写入一侧日志的中断，重启后核对两船均被隔离，另外 5 颗钻石仍在原舱。
+
 生存扣料使用 GT 总线中的 1 个启动器和玩家背包中的 468 件材料。先模拟日志写入被拒，再实际扣料。重启后核对 GT 总线、玩家存档、建船收据以及背包内的 3 根无关木棍。房主分支只用隔离的 `Data.Player` 样本测试读取。测试在专用服构造船损和离线登录位置，不模拟写盘途中断电、外部 AE2 网络持续运行或真实多人客户端。
 
 ## 通电的 AE2 货运桥
@@ -141,3 +145,13 @@ Forge 月面检查使用两个全新的 GCYR 测试世界，指定相同的 `lev
 
 - `asteroidsUpgrade` 只用于保留旧中继投影、含 `asteroid-audit.dat` 且早于船载采掘测试的主带测试副本。检查旧矿坑、遗迹货桶、原短艇与船员，并对照远处新区域的混合生成规则。当前版本常规重启仍走 `asteroidsResume`，需要核对模块测试记录。
 - `beltLoad` 在全新 Forge 世界中测试 1、4、16 个观察位置，同场与分散两组。每条航线前进八个区块，每 10 刻一次。服务端读取真实完整区块并编码原版带光照的区块包，同场同区块只生成一次，按接收人数累计编码字节。查看六行 `BELT_LOAD users=` 及 `BELT_LOAD PASS`。P95 单位为微秒，堆占用为字节，GC 为 JVM 全进程收集次数和毫秒数。区块首次生成包含邻域工作，采样也可能命中缓存。此场景没有建立网络连接、运行玩家视距内的全部区块或启动 GPU。
+
+### 可选的舰炮回归
+
+在全新的 `asteroids` 隔离服运行之前，将本次开发环境对应的格雷武库加入运行时。Forge 开发服使用相同映射的 `mrarmory-*-unobfuscated.jar`，放入该测试服的 `mods/`。NeoForge 使用 `run.ps1 -Mode asteroidsBoth` 时传入 `-ArmoryJar` 指向 NeoForge 武库。重启阶段保留同一个附属和世界。仅看到主带测试完成不能证明武库已加载。
+
+首轮检查 `MODULE_AUDIT READINGS PASS`、`MODULE_AUDIT GUARD PASS` 与 `MODULE_AUDIT PASS`，重启检查 `MODULE_AUDIT RESTORED`。读数用例检查设备与挂点身份、工作模式、当前状态、可用能源、最近结果、撤权、超时和更换模块。具体指标见[舰炮状态](../../../docs/68-belt-laser-study.md#首版实现)。
+
+### 无人班次返航
+
+`vesselDock` 依次检查主带本地归港、到期出发和完整跨维返程。确认输出 `VESSEL SHIFT PASS local belt berth`、`VESSEL SHIFT PASS automatic dispatch`、`VESSEL SHIFT PASS unattended expiry` 和 `VESSEL_AUDIT COMPLETE vesselDock`。使用全新测试世界。跨维用例把班次剩余时间缩为 25 刻，正常航行、对接和岸电切换仍逐刻运行。

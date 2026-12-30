@@ -98,6 +98,33 @@ public final class VesselWorkAudit {
                     && box.getItem(0).getDamageValue()==1 && ship.energy==991808,"debit and inventory");
             check(!VesselWork.drill(inner,belt,ship) && ship.energy==991808,"same tick replay");
             checkpoint.putLong("DrillCut",surface.asLong());
+            ship.sandbox=true;
+            ship.stationId=UUID.randomUUID();
+            ship.coreId=UUID.randomUUID();
+            ship.homeWorld=belt.getServer().overworld().dimension().location().toString();
+            ship.portPos=new BlockPos(1000000,110,1000000);
+            ship.shiftUntil=belt.getGameTime()+1200;
+            check(VesselLedger.Ship.from(ship.data()).shiftUntil==ship.shiftUntil,"shift deadline survives reload");
+            check(!VesselShift.authorized(inner,belt,ship),"crew blocks remote operation");
+            owner.setPos(Vec3.atCenterOf(plot).add(0,0,50));
+            check(VesselShift.authorized(inner,belt,ship),"empty ship shift");
+            ship.sandbox=false;
+            check(!VesselShift.authorized(inner,belt,ship),"revoked home access stops work");
+            ship.sandbox=true;
+            ship.nextModuleWork=0;
+            box.setItem(2,ItemStack.EMPTY);
+            var operator=VesselHooks.shiftOperator(belt,ship.id);
+            operator.setPos(ship.origin);
+            check(!operator.getUUID().equals(ship.owner),"machine identity");
+            ship.shiftUntil=belt.getGameTime();
+            check(!VesselWork.drill(inner,belt,ship,operator,true),"expired shift");
+            ship.shiftUntil=belt.getGameTime()+1200;
+            VesselShift.service(inner,belt,ship);
+            check(ship.energy==983616 && box.getItem(0).getDamageValue()==2
+                    && box.getItem(1).getCount()+box.getItem(2).getCount()==2,"uncrewed cut, wear and energy");
+            VesselShift.service(inner,belt,ship);
+            check(ship.energy==983616,"no duplicate automated work");
+            System.out.println("ASTEROID_AUDIT PASS unattended shift, deadline, occupancy, ACL, identity, debit");
             System.out.println("ASTEROID_AUDIT PASS ship drill power, brake, occlusion, full, debit, wear, dedup");
         } finally {
             book.plots.remove(plot.asLong());ship.view.discard();
@@ -149,6 +176,10 @@ public final class VesselWorkAudit {
         ship.cells=Map.of(mount.subtract(plot),state);
         ship.view=VesselViews.create(belt);
         ship.view.project(ship.origin,ship.body.attitude,ship.cells,1);
+        var local=mount.subtract(plot);
+        ship.pinned=true;
+        ship.systems.modules.add(local);
+        book.ships.put(ship.id,ship);
         book.plots.put(plot.asLong(),ship);
         try {
             BlockEntity tile=Objects.requireNonNull(inner.getBlockEntity(mount));
@@ -160,6 +191,10 @@ public final class VesselWorkAudit {
             ship.body.velocity=new Vec3(0,-.1,0);
             work.run();
             check(ship.energy==500000 && Asteroids.material(belt,center)>0,"reserve");
+            var low=VesselLasers.read(inner,ship,local,owner.getUUID());
+            check(low!=null && low.state()==3 && low.available()==0 && low.age()==-1,"low power snapshot");
+            check(!low.id().equals(VesselLasers.identity(UUID.randomUUID(),local))
+                    && !low.id().equals(VesselLasers.identity(ship.id,local.above())),"distinct ship/mount identities");
             ship.energy=900000;
             ship.body.velocity=Vec3.ZERO;
             work.run();
@@ -169,6 +204,7 @@ public final class VesselWorkAudit {
             belt.setBlockAndUpdate(obstacle,Blocks.STONE.defaultBlockState());
             work.run();
             check(ship.energy==900000 && belt.getBlockState(obstacle).is(Blocks.STONE),"construction");
+            check(VesselLasers.read(inner,ship,local,owner.getUUID()).state()==8,"obstruction snapshot");
             belt.removeBlock(obstacle,false);
             work.run();
             if (ship.energy==900000) {
@@ -178,6 +214,12 @@ public final class VesselWorkAudit {
                         " active="+(inner.getPlayerByUUID(owner.getUUID())!=null));
             }
             check(ship.energy==900000-81*512 && Asteroids.material(belt,center)==0,"live tick and EU balance "+ship.energy);
+            var cleared=VesselLasers.read(inner,ship,local,owner.getUUID());
+            check(cleared.id().equals(low.id()) && cleared.status().equals("cleared")
+                    && cleared.metric("laser_state")==5 && cleared.metric("laser_eu")==400000-81*512
+                    && cleared.metric("laser_route")==1 && cleared.metric("laser_area")==0
+                    && cleared.metric("laser_guard")==0 && cleared.metric("laser_last")==5
+                    && cleared.metric("laser_age")==0 && cleared.metric("energy")==null,"laser channels");
             check(!DebrisWork.clear(belt,owner,chip,()->true),"duplicate blocked");
             check(!Asteroids.intersects(belt,chip.bounds()) && Asteroids.material(belt,core)!=0,"parent and collision");
             // Exercise the IA side of the optional PvE callback without a compile dependency on the addon.
@@ -193,6 +235,12 @@ public final class VesselWorkAudit {
                 java.util.function.IntSupplier defend=()->VesselWork.serviceV1(inner,at,owner.getUUID(),4,
                         (source,target)->source==owner && target==mob,(world,points)->{})[0];
                 check(defend.getAsInt()==2 && ship.energy==before,"shared work queue");
+                var busy=VesselLasers.read(inner,ship,local,owner.getUUID());
+                check(busy.last()==5 && busy.state()==2 && busy.metric("laser_guard")==1,"last success retained");
+                java.util.function.BiPredicate<UUID,UUID> visible=(author,reader)->VesselLasers.readings(
+                        belt.getServer(),owner.getUUID()::equals,author,reader).stream().anyMatch(r->r.id().equals(low.id()));
+                check(!visible.test(owner.getUUID(),crew.getUUID()) && !visible.test(crew.getUUID(),owner.getUUID()),
+                        "author and viewer ACL");
                 ship.nextModuleWork=0;
                 ship.body.velocity=Vec3.ZERO;
                 check(defend.getAsInt()==1 && ship.energy==before,"outsider");
@@ -204,6 +252,20 @@ public final class VesselWorkAudit {
                 check(defend.getAsInt()==1 && ship.energy==before,"controlled attacker");
                 mob.getPersistentData().remove("immersiveastra:mind_control_until");
                 check(defend.getAsInt()==6 && ship.energy==before-4096,"stationary crew assistance");
+                check(visible.test(owner.getUUID(),crew.getUUID()) && ship.energy==before-4096,"read-only crew sample");
+                check(VesselLasers.readings(belt.getServer(),id->false,owner.getUUID(),crew.getUUID()).isEmpty(),
+                        "center must share ship");
+                ship.crew.remove(crew.getUUID());
+                check(!visible.test(owner.getUUID(),crew.getUUID()),"crew revocation");
+                var sample=ship.systems.laserSamples.get(local);
+                ship.systems.laserSamples.put(local,new VesselLasers.Sample(sample.id(),sample.source(),
+                        inner.getGameTime()-41,sample.modes(),sample.state(),sample.last(),sample.lastTick()));
+                check(!visible.test(owner.getUUID(),owner.getUUID()),"expired sample");
+                ship.systems.laserSamples.put(local,sample);
+                inner.removeBlock(at,false);
+                inner.setBlockAndUpdate(at,state);
+                check(!visible.test(owner.getUUID(),owner.getUUID()),"replacement must not inherit last operation");
+                System.out.println("MODULE_AUDIT READINGS PASS identity, modes, status, EU, history, ACL, expiry, replacement");
                 System.out.println("MODULE_AUDIT GUARD PASS shared queue, unauthorized crew, idle, controlled, stationary hostile callback");
             } finally {
                 mob.discard();
@@ -213,6 +275,7 @@ public final class VesselWorkAudit {
             checkpoint.putLong("ModuleParent",core.asLong());
             System.out.println("MODULE_AUDIT PASS real addon ticker, interior owner, reserve, stationary, construction, 81 cells, debit, duplicate, parent");
         } finally {
+            book.ships.remove(ship.id,ship);
             book.plots.remove(plot.asLong());
             ship.view.discard();
             inner.removeBlock(mount,false);

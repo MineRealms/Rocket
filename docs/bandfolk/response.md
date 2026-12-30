@@ -1,6 +1,6 @@
 # 第九阶段　工厂调度与基地抢险
 
-适用 Minecraft 1.20.1 Forge。需要 [Astra 文明的订单系统](industry.md)。格雷部分使用 GTCEu，基地和外星居民使用 Immersive Astra。旧档不自动登记人员、机器或耗材。
+本篇的抢险物资、维修和协产流程适用 Minecraft 1.20.1 Forge。NeoForge 1.21.1 的居民互助用于[基地收货和开拓](colony-founding.md)，空手对准空闲的友善居民输入 `/ia crew 互助`，对准同一居民输入 `/ia crew 互助 关` 退出。需要 [Astra 文明的订单系统](industry.md)。格雷部分使用 GTCEu，基地和外星居民使用 Immersive Astra。旧档不自动登记人员、机器或耗材。
 
 ## 用两台拉丝机补铜线
 

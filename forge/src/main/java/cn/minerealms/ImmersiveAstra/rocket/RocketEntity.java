@@ -964,6 +964,8 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         if(t.contains("MissionCargo"))cargo.deserializeNBT(t.getCompound("MissionCargo"));
         if (stationSupply && level() instanceof ServerLevel server && phase != MissionPhase.ORBIT)
             S50Supply.reconcile(server, this, freightOwner);
+        if (!stationSupply && freightOwner != null && level() instanceof ServerLevel server)
+            cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.reconcile(server, this, freightStation, freightOwner);
         ResourceLocation mission=ResourceLocation.tryParse(t.getString("MissionDestination"));if(mission!=null)missionDestination=ResourceKey.create(Registries.DIMENSION,mission);
         CompoundTag s=t.getCompound("Mission"); phase=MissionPhase.values()[Math.max(0,Math.min(MissionPhase.values().length-1,s.getInt("Phase")))]; parts=s.contains("Parts")?s.getInt("Parts"):RocketParts.STACK;
         phaseTicks=s.getInt("PhaseTicks"); missionTicks=s.getInt("MissionTicks"); cabinFree=s.getBoolean("CabinFree"); attitudeHold=s.getBoolean("Hold"); lights=s.getBoolean("Lights");

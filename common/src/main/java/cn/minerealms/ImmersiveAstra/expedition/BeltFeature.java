@@ -115,8 +115,10 @@ public final class BeltFeature extends Feature<NoneFeatureConfiguration> {
         void pallet(Rock r,int side) {
             int px=r.x()+RuinLayout.palletX(r,side), pz=r.z()+RuinLayout.palletZ(r);
             if ((px & ~15)!=x0 || (pz & ~15)!=z0) return;
-            for(int dx=-2;dx<=2;dx++) for(int dz=-2;dz<=2;dz++) for(int dy=0;dy<4;dy++) {
-                var state=Salvage.pallet(dx,dy,dz);
+            boolean workshop=RuinLayout.workshop(r,side);
+            int d=workshop?3:2;
+            for(int dx=-d;dx<=d;dx++) for(int dz=-d;dz<=d;dz++) for(int dy=0;dy<=d+1;dy++) {
+                var state=workshop?Salvage.workshop(dx,dy,dz):Salvage.pallet(dx,dy,dz);
                 if(state!=null) world.setBlock(pos.set(px+dx,r.y()+RuinLayout.PALLET_Y+dy,pz+dz),state,2);
             }
             changed=true;

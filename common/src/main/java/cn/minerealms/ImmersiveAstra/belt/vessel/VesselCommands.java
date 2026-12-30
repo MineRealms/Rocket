@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.UuidArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -98,6 +99,12 @@ final class VesselCommands {
                 var v=new Vec3(FloatArgumentType.getFloat(c,"x"),FloatArgumentType.getFloat(c,"y"),FloatArgumentType.getFloat(c,"z"));
                 return result(p,s!=null&&Vessels.control(p,s.id,op.equals("spin")?Vec3.ZERO:v,op.equals("spin")?v:Vec3.ZERO,false));
             })))));
+        root.then(literal("shift")
+                .executes(c->VesselShift.command(c.getSource().getPlayerOrException(),-1))
+                .then(literal("stop").executes(c->VesselShift.command(c.getSource().getPlayerOrException(),0)))
+                .then(literal("start").then(argument("minutes",IntegerArgumentType.integer(1,15))
+                        .executes(c->VesselShift.command(c.getSource().getPlayerOrException(),
+                                IntegerArgumentType.getInteger(c,"minutes"))))));
         var hull=literal("hull").executes(c->{
             var p=c.getSource().getPlayerOrException();
             return BeltWeather.command(p,current(p),"status");
@@ -113,6 +120,13 @@ final class VesselCommands {
         hull.then(literal("commission")
                 .executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),false,true))
                 .then(literal("confirm").executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),true,true))));
+        hull.then(literal("field")
+                .executes(c->VesselFieldRecovery.list(c.getSource().getPlayerOrException()))
+                .then(argument("wreck",UuidArgument.uuid())
+                        .executes(c->VesselFieldRecovery.transfer(c.getSource().getPlayerOrException(),
+                                UuidArgument.getUuid(c,"wreck"),false))
+                        .then(literal("confirm").executes(c->VesselFieldRecovery.transfer(c.getSource().getPlayerOrException(),
+                                UuidArgument.getUuid(c,"wreck"),true)))));
         hull.then(literal("breakup")
                 .executes(c->VesselRescue.arm(c.getSource().getPlayerOrException(),false,false))
                 .then(literal("confirm").executes(c->VesselRescue.arm(c.getSource().getPlayerOrException(),true,false)))

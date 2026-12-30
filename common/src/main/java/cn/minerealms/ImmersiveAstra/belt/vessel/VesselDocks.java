@@ -196,7 +196,7 @@ public final class VesselDocks {
             }finally{s.systems.transferring=false;}
         }
         if(s.view!=null)s.view.mechanism(s.tier,0,s.systems.working,false);
-        if(locked)s.passage.tick(inner,outside,s,tick);
+        if(locked||!VesselNavigation.engaged(s)&&!s.weather.disabled())s.passage.tick(inner,outside,s,tick);
         else s.passage.clear();
     }
     static boolean disembark(ServerPlayer p,Ship s){
@@ -211,7 +211,7 @@ public final class VesselDocks {
     }
     static boolean vacant(ServerLevel inner,Ship s){
         var cabin=new AABB(Vec3.atLowerCornerOf(s.min()),Vec3.atLowerCornerOf(s.max().offset(1,1,1))).inflate(1);
-        return inner.players().stream().noneMatch(q->cabin.intersects(q.getBoundingBox()))
+        return !CabinCargo.occupied(s)&&inner.players().stream().noneMatch(q->cabin.intersects(q.getBoundingBox()))
                 &&inner.getEntities((Entity)null,cabin,e->!(e instanceof VesselView)&&e.isAlive()).isEmpty();
     }
     static boolean retire(ServerPlayer p,Ship s,boolean salvage){
@@ -279,6 +279,7 @@ public final class VesselDocks {
     }
 
     static void logout(ServerPlayer p){
+        CabinCargo.disconnect(p);
         var panel=PANELS.remove(p);
         if(panel!=null)panel.stop();
     }
@@ -398,10 +399,16 @@ public final class VesselDocks {
                 tag.putInt("grade",s.systems.grade(s));tag.putInt("cargo",s.systems.cargo);
                 tag.putBoolean("sealed",s.systems.sealed);tag.putBoolean("ready",s.systems.ready);
                 tag.putBoolean("linked",s.connected);
-                if(!port && !s.systems.modules.isEmpty() && s.owner.equals(p.getUUID())){
+                if(!port && !s.systems.modules.isEmpty() && s.member(p.getUUID())){
                     moduleIndex%=s.systems.modules.size();
                     tag.putInt("modules",s.systems.modules.size());
                     tag.putInt("moduleIndex",moduleIndex+1);
+                    var local=s.systems.modules.get(moduleIndex);
+                    var laser=VesselLasers.read(p.serverLevel(),s,local,p.getUUID());
+                    // All eight cells fit in an int (maximum ship capacity is 200M EU).
+                    tag.putIntArray("laser",new int[]{local.getX(),local.getY(),local.getZ(),
+                            laser==null?0:laser.modes(),laser==null?-1:laser.state(),
+                            laser==null?0:(int)laser.available(),laser==null?0:laser.last(),laser==null?-1:laser.age()});
                 }
                 tag.putInt("confirm",Math.max(0,confirmUntil-p.server.getTickCount()));
             }
@@ -422,11 +429,11 @@ public final class VesselDocks {
             }
             if(slot==22&&port){close(p);Vessels.enter(p,s.id);return;}
             if(!port&&slot==25){close(p);Vessels.exit(p);return;}
+            if(!port && !piloting && slot==27 && !s.systems.modules.isEmpty()){
+                moduleIndex=(moduleIndex+1)%s.systems.modules.size();send(p,false);return;
+            }
             if(!p.getUUID().equals(s.owner))return;
-            if(!port && !piloting && (slot==26 || slot==27) && !s.systems.modules.isEmpty()){
-                int count=s.systems.modules.size();
-                if(slot==27){moduleIndex=(moduleIndex+1)%count;send(p,false);return;}
-                if(moduleIndex>=count)return;
+            if(!port && !piloting && slot==26 && moduleIndex<s.systems.modules.size()){
                 var mount=s.plot.offset(s.systems.modules.get(moduleIndex));
                 if(VesselWork.manageV1(p,mount) && p.level().getBlockEntity(mount) instanceof net.minecraft.world.MenuProvider menu){
                     close(p);

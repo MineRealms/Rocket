@@ -64,7 +64,7 @@ public final class Vessels {
     static void tell(ServerPlayer p,String key,Object... args){
         p.displayClientMessage(Component.translatable("ia.vessel."+key,args),true);
     }
-    private static boolean canUse(ServerPlayer p,Ship s){
+    static boolean canUse(ServerPlayer p,Ship s){
         return s!=null&&s.phase==Phase.LIVE&&!log(p.server).offline&&s.member(p.getUUID())&&p.isAlive()&&!p.isSpectator();
     }
     static Ship aboard(ServerPlayer p){
@@ -75,7 +75,7 @@ public final class Vessels {
     public static boolean allowed(ServerPlayer p,BlockPos pos,boolean edit){
         if(!p.level().dimension().equals(WORLD))return true;
         var s=aboard(p);
-        if(s==null||!s.contains(pos))return false;
+        if(s==null||!s.contains(pos)||CabinCargo.busy(s,pos))return false;
         if(!edit)return true;
         if(!p.getUUID().equals(s.owner)||VesselDocks.protectedAt(s,pos))return false;
         s.editDelay=1;
@@ -224,10 +224,10 @@ public final class Vessels {
         show(l,s,job.cells);
         return s.id;
     }
-    private static boolean stopped(Ship s){return s.body.velocity.lengthSqr()<1e-8&&s.body.spin.lengthSquared()<1e-8;}
+    static boolean stopped(Ship s){return s.body.velocity.lengthSqr()<1e-8&&s.body.spin.lengthSquared()<1e-8;}
     public static boolean restore(ServerPlayer p,UUID id){
         var book=log(p.server);var s=book.ships.get(id);var l=p.serverLevel();var inner=interior(p.server);
-        if(book.offline||!canUse(p,s)||s.paired()||!s.owner.equals(p.getUUID())||l!=exterior(p.server,s)||p.distanceToSqr(s.origin)>24*24
+        if(book.offline||!canUse(p,s)||s.paired()||CabinCargo.occupied(s)||!s.owner.equals(p.getUUID())||l!=exterior(p.server,s)||p.distanceToSqr(s.origin)>24*24
                 ||!stopped(s)||Math.abs(s.body.attitude.w)<.999999||s.view==null||s.checkSource||!build(p,BlockPos.containing(s.origin)))return false;
         var cabin=new AABB(s.plot).inflate(8);
         if(inner.players().stream().anyMatch(other->!other.isSpectator()&&cabin.intersects(other.getBoundingBox()))
@@ -260,10 +260,13 @@ public final class Vessels {
         return move(p,l,feet,p.getYRot(),Vec3.ZERO);
     }
     static boolean move(ServerPlayer p,ServerLevel l,Vec3 feet,float yaw,Vec3 velocity){
+        return move(p,l,feet,yaw,p.getXRot(),velocity);
+    }
+    static boolean move(ServerPlayer p,ServerLevel l,Vec3 feet,float yaw,float pitch,Vec3 velocity){
         p.closeContainer();
         boolean crossing=p.level()!=l&&(l.dimension().equals(WORLD)||p.level().dimension().equals(WORLD));
         if(crossing)PassageScene.begin(p,l,feet);
-        p.teleportTo(l,feet.x,feet.y,feet.z,yaw,p.getXRot());
+        p.teleportTo(l,feet.x,feet.y,feet.z,yaw,pitch);
         if(p.level()!=l)return false;
         p.fallDistance=0;p.setDeltaMovement(velocity);p.hurtMarked=true;
         if(crossing)PassageScene.arrive(p,l,feet);
@@ -378,8 +381,9 @@ public final class Vessels {
             VesselDocks.updateGantry(inner.getServer(),s,tick);
         }
         boolean autopilot=s.paired()&&VesselNavigation.engaged(s);
-        follow(outside,s,crew||autopilot||s.paired()&&s.wake>0);
-        boolean active=crew||autopilot||s.wake>0||outside.players().stream().anyMatch(p->p.distanceToSqr(s.origin)<144*144);
+        boolean shift=VesselShift.awake(inner,outside,s);
+        follow(outside,s,crew||autopilot||shift||s.paired()&&s.wake>0);
+        boolean active=crew||autopilot||shift||s.wake>0||outside.players().stream().anyMatch(p->p.distanceToSqr(s.origin)<144*144);
         if(s.wake>0)s.wake--;
         if(!active&&!s.pinned)return;
         if(!active){
@@ -399,13 +403,17 @@ public final class Vessels {
             if(!VesselDocks.hasCore(inner,s)||next.size()>s.limit())throw new IllegalStateException("Interior outside hull limits");
             if(!show(outside,s,next))return;
         }
+        if(Math.floorMod(s.id.hashCode(),3)==tick%3)s.view.sampleLids(inner,s.plot);
         if(s.paired()){
             VesselDocks.service(inner,outside,s,tick);
             if(s.meteor!=null)BeltWeather.fly(inner,outside,s,book);
             if(tick%20==0)BeltWeather.tick(inner,outside,s,book);
             if(s.phase!=Phase.LIVE||book.offline)return;
-            if(crew && !s.systems.drills.isEmpty() && Math.floorMod(s.id.hashCode(),20)==tick%20)
-                VesselWork.drill(inner,outside,s);
+            if(Math.floorMod(s.id.hashCode(),20)==tick%20) {
+                if(shift && !crew) VesselShift.service(inner,outside,s);
+                else if(crew && !s.systems.drills.isEmpty()) VesselWork.drill(inner,outside,s);
+                if(book.offline)return;
+            }
             if(VesselNavigation.tick(inner,outside,s,book,tick)){
                 if(s.dirty&&tick%40==0)book.write(s);
                 if(crew&&s.view!=null&&s.view.level() instanceof ServerLevel current)updateWindows(current,inner,s,book,tick);

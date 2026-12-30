@@ -1,6 +1,8 @@
 package cn.minerealms.ImmersiveAstra.rocket;
 
 import cn.minerealms.ImmersiveAstra.crew.CrewSystems;
+import cn.minerealms.ImmersiveAstra.elevator.ElevatorConstruction;
+import cn.minerealms.ImmersiveAstra.launch.LaunchCargo;
 import cn.minerealms.ImmersiveAstra.hv.*;
 import cn.minerealms.ImmersiveAstra.launch.LaunchSystems;
 import cn.minerealms.ImmersiveAstra.launch.LaunchComplexMachine;
@@ -41,7 +43,7 @@ public final class RocketEntity extends FlightRocket {
     private UUID owner;
     private BlockPos deck, supplyBerth;
     private UUID supplyStation;
-    private boolean checkedSupplyReceipt;
+    private boolean checkedSupplyReceipt, construction;
     private boolean crew, docked, free, lights = true, hold = true;
     private Vec3 seat = SEAT, velocity = Vec3.ZERO, spin = Vec3.ZERO, angle = Vec3.ZERO;
     private int control, lastControl = -100, crossings;
@@ -72,6 +74,7 @@ public final class RocketEntity extends FlightRocket {
             S50FreightLeases.end(world, getUUID());
             supplyStation = null;
             supplyBerth = null;
+            construction = false;
         }
         update();
         return true;
@@ -126,10 +129,25 @@ public final class RocketEntity extends FlightRocket {
     }
 
     public boolean startSupply(ServerLevel world, UUID actor, UUID station, BlockPos controller) {
-        var berth = S50Supply.destination(world, station, actor);
-        if (level() != world || !actor.equals(owner) || !staged() || !loaded() || isRemoved()
-                || isVehicle() || berth == null || cn.minerealms.ImmersiveAstra.launch.LaunchCargo.contents(this)
-                .stream().allMatch(ItemStack::isEmpty)) return false;
+        return startSupply(world, actor, station, controller, false);
+    }
+
+    public boolean delivering() { return supplyStation != null && !landed(); }
+
+    public boolean constructionFor(UUID route, UUID actor) {
+        return construction && flight.phase == ORBIT && !crew && !isVehicle()
+                && owner != null && owner.equals(actor) && supplyStation != null && supplyStation.equals(route);
+    }
+
+    public boolean startSupply(ServerLevel world, UUID actor, UUID station, BlockPos controller, boolean elevator) {
+        if (level() != world || actor == null || !actor.equals(owner) || !staged() || !loaded() || isRemoved()
+                || isVehicle() || crew || hasLuggage() || station == null || controller == null) return false;
+        var berth = elevator ? ElevatorConstruction.destination(world.getServer(), station, actor)
+                : S50Supply.destination(world, station, actor);
+        if (berth == null || LaunchCargo.contents(this).stream().noneMatch(stack ->
+                elevator ? stack.is(ElevatorConstruction.casing()) : !stack.isEmpty())) return false;
+        construction = elevator;
+        checkedSupplyReceipt = false;
         supplyStation = station;
         supplyBerth = berth;
         S50FreightLeases.begin(world, getUUID(), controller, deck, supplyBerth);
@@ -285,11 +303,14 @@ public final class RocketEntity extends FlightRocket {
         if (!(level() instanceof ServerLevel world) || deck == null) return;
         if (supplyStation != null && !checkedSupplyReceipt) {
             checkedSupplyReceipt = true;
-            S50Supply.reconcile(world, this, owner);
+            if (construction) ElevatorConstruction.reconcile(world, this, supplyStation, owner);
+            else S50Supply.reconcile(world, this, owner);
         }
         if (flight.phase == PAD || landed()) return;
         if (supplyStation != null && flight.phase == COUNTDOWN && flight.ticks % 10 == 0
-                && (!LaunchComplexMachine.permitsSupplyDeparture(this) || S50Supply.destination(world, supplyStation, owner) == null)) {
+                && (!LaunchComplexMachine.permitsSupplyDeparture(this) || !(construction
+                ? supplyBerth.equals(ElevatorConstruction.destination(world.getServer(), supplyStation, owner))
+                : supplyBerth.equals(S50Supply.destination(world, supplyStation, owner))))) {
             holdCountdown();
             return;
         }
@@ -300,7 +321,8 @@ public final class RocketEntity extends FlightRocket {
                 setPos(position().add(delta.normalize().scale(.3)));
                 return;
             }
-            S50Supply.receive(world, this, supplyStation, owner);
+            if (construction) ElevatorConstruction.receive(world, this, supplyStation, owner);
+            else S50Supply.receive(world, this, supplyStation, owner);
             flight.enter(SPS_SETTLE);
             update();
         }
@@ -401,7 +423,8 @@ public final class RocketEntity extends FlightRocket {
                 (crossings < 2 && flight.phase != REENTRY ? 121.1 + height * 100 :
                         flight.phase == CHUTES || flight.phase == LANDED ? 2.9 + Math.sqrt(height * 350000 / 3000) * 60
                                 : 62.9 + 158.2 * (height * 350000 - 3000) / 347000);
-        return new Vec3(deck.getX() + .5, y, deck.getZ() + .5);
+        var column = space && supplyBerth != null ? supplyBerth : deck;
+        return new Vec3(column.getX() + .5, y, column.getZ() + .5);
     }
 
     private static Vec3 vector(CompoundTag tag, String id) {
@@ -441,6 +464,7 @@ public final class RocketEntity extends FlightRocket {
         tag.putLong("LoadedEnergy", loadedEnergy);
         if (supplyStation != null) {
             tag.putUUID("SupplyStation", supplyStation);
+            tag.putBoolean("ElevatorConstruction", construction);
             tag.putLong("SupplyBerth", supplyBerth.asLong());
         }
         tag.putLong("Deck", deck.asLong());
@@ -465,6 +489,7 @@ public final class RocketEntity extends FlightRocket {
         loadedEnergy = tag.contains("LoadedEnergy") ? Math.clamp(tag.getLong("LoadedEnergy"), 0, GROUND_ENERGY) : GROUND_ENERGY;
         if (tag.hasUUID("SupplyStation") && tag.contains("SupplyBerth")) {
             supplyStation = tag.getUUID("SupplyStation");
+            construction = tag.getBoolean("ElevatorConstruction");
             supplyBerth = BlockPos.of(tag.getLong("SupplyBerth"));
         }
         deck = BlockPos.of(tag.getLong("Deck"));

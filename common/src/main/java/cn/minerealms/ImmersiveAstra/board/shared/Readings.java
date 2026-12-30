@@ -64,6 +64,12 @@ public final class Readings {
         WhiteboardProbe.collect(out,player,ledger,machine,allowed);
         EnvironmentTelemetry.collect(out,player.server,ledger,machine,id,player.getUUID());
         cn.minerealms.ImmersiveAstra.belt.salvage.Salvage.readings(out,player.server,allowed);
+        for (var laser : cn.minerealms.ImmersiveAstra.belt.vessel.VesselLasers.readings(
+                player.server,allowed,owner,player.getUUID())) {
+            if (!out.wantsSource(laser.id())) continue;
+            for (String key : cn.minerealms.ImmersiveAstra.workflow.WorkflowNodes.LASER_METRICS)
+                out.add(key+":"+laser.id(),laser.label(),laser.metric(key));
+        }
         for (var route : FreightData.get(player.server).displayViews(player.server,allowed,player.getUUID())) {
             out.add("pending:"+route.id(),route.name(),route.pending());
             out.add("delivered:"+route.id(),route.name(),route.delivered());

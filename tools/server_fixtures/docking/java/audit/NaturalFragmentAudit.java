@@ -47,14 +47,33 @@ final class NaturalFragmentAudit {
         require(row.active() && !row.towing && row.pos.equals(start.add(0, 6, 0)), "new parked pose persisted");
         noPlacedBlocks(level, row);
         spinAndSplit(level, owner, guest, row);
+        for (int radius : new int[]{3, 4}) largeFragment(level, owner, radius);
         ruin(level, owner, guest);
+        workshop(level, owner);
         System.out.println("NATURAL_FRAGMENT CHECKPOINT " + row.id);
     }
 
     static void resume(ServerLevel level, ServerPlayer owner) {
         var rows = of(level).rows.values().stream().filter(r -> r.hull.natural && owner.getUUID().equals(r.owner)).toList();
-        require(rows.size() == 2, "two parts after restart");
-        var row = rows.stream().filter(r -> r.parent == null).findFirst().orElseThrow();
+        require(rows.size() == 4, "two split pieces and two larger bodies after restart");
+        for (int radius : new int[]{3, 4}) {
+            var large = rows.stream().filter(r -> r.naturalRadius == radius).findFirst().orElseThrow();
+            warm(level, large.anchor(), 1);
+            sourceIsEmpty(level, large);
+            require(large.spinPhase == 17 && !large.spinning && !large.towing
+                    && large.hull.cells.size() == large.detachment().offsets().size() + 1
+                    && large.hull.cells.stream().filter(c -> Salvage.frameMaterial(c.state())).count() == 1,
+                    "frame, angle and source are independent after restart");
+            require(large.naturalReady && (large.view != null || Salvage.spawn(level, large))
+                    && large.view.pose.phase == 17, "resume tilted hull and collisions");
+            owner.setPos(large.pos.add(8, radius, 0));
+            require(Salvage.setSpin(owner, large, true, true), "resume to next grid alignment");
+            for (int i = 17; i < 60; ++i) SalvageMotion.tick(level, large);
+            require(large.aligned() && !large.spinning && !large.aligning, "automatic stop at grid alignment");
+            NaturalFragmentReplayAudit.run(level, large.detachment());
+            noPlacedBlocks(level, large);
+        }
+        var row = rows.stream().filter(r -> r.subfragment != null).findFirst().orElseThrow();
         var part = row.subfragment;
         require(part != null && rows.contains(part) && part.journal() == row
                 && !java.nio.file.Files.exists(of(level).path(part.id)), "both parts share one disk manifest");
@@ -74,10 +93,16 @@ final class NaturalFragmentAudit {
         NaturalFragmentReplayAudit.run(level, row.detachment());
         noPlacedBlocks(level, row);
         noPlacedBlocks(level, part);
-        var wreck = of(level).rows.values().stream().filter(r -> r.ruinOrigin != null && owner.getUUID().equals(r.owner))
+        var wreck = of(level).rows.values().stream().filter(r -> r.ruinOrigin != null && r.hull.cells.size()==52 && owner.getUUID().equals(r.owner))
                 .findFirst().orElseThrow();
         require(wreck.active() && !wreck.towing && wreck.hull.cells.size() == 52
                 && !wreck.anchor().equals(wreck.ruinOrigin), "only the authorized ruin module moved");
+        var bays=of(level).rows.values().stream().filter(r -> r.ruinOrigin!=null && r.hull.cells.size()>100).toList();
+        require(bays.size()==1 && bays.get(0).active() && !bays.get(0).towing,"single parked workshop on disk");
+        var bay=bays.get(0);
+        warm(level,bay.ruinOrigin,1);
+        require(level.getBlockState(bay.ruinOrigin.above()).isAir() && !bay.anchor().equals(bay.ruinOrigin),
+                "cargo bay was not regenerated at source");
         System.out.println("NATURAL_FRAGMENT RESTORED " + row.id);
     }
 
@@ -87,16 +112,36 @@ final class NaturalFragmentAudit {
         require(level.setBlockAndUpdate(blocker, Blocks.OBSIDIAN.defaultBlockState()), "place rotation obstruction");
         require(!Salvage.turnNatural(owner,row) && row.hull==original, "sweep rejects a block outside the original geometry");
         level.removeBlock(blocker,false);
+        row.view.tick();
+        double top = row.hull.bounds.maxY;
+        var start = row.pos.add(0,top,0);
+        guest.setPos(start);
+        require(row.view.supports(guest, row.pos), "guest resting on the original upper face");
         require(!Salvage.setSpin(guest,row,true) && Salvage.setSpin(owner,row,true), "only owner can start spin");
-        row.view.tickCount = 60;
-        SalvageMotion.tick(level,row);
-        require(row.spinning && !row.hull.cells.equals(original.cells) && !row.hull.boxes.equals(original.boxes),
-                "one timed quarter-turn updates the authoritative geometry");
+        for (int i = 1; i <= 10; i++) {
+            SalvageMotion.tick(level,row);
+            require(row.spinPhase == i && row.view.pose.phase == i && row.view.supports(guest, row.pos),
+                    "rider stays on the tilted upper face during a continuous turn");
+        }
+        require(guest.position().distanceToSqr(start) > .001, "contact point carries the rider");
+        var down = new Vec3(0,-.5,0);
+        var actual = Entity.collideBoundingBox(guest, down, guest.getBoundingBox().move(0,.25,0), level, List.of());
+        require(Math.abs(actual.y + .25) < 1e-4, "tilted SAT contact matches standing height");
+        guest.setPos(row.pos.add(5, 0, 0));
+        require(Salvage.setSpin(owner,row,false) && !row.aligned(), "hold freezes partial rotation");
+        var copy = new Row(row.snapshot());
+        require(copy.spinPhase == 10 && !copy.spinning && copy.detachment().equals(row.detachment()),
+                "partial rotation round-trip leaves the original source unchanged");
+        require(Salvage.setSpin(owner,row,true), "resume partial turn");
+        for (int i = 10; i < 60; i++) SalvageMotion.tick(level,row);
+        require(row.spinning && row.aligned() && !row.hull.cells.equals(original.cells) && !row.hull.boxes.equals(original.boxes),
+                "one continuous quarter-turn updates the authoritative geometry");
         require(row.view.hull == row.hull && row.view.publicCells().keySet().equals(
                 row.hull.cells.stream().map(Hull.Cell::pos).collect(java.util.stream.Collectors.toSet())),
                 "collision and projected cells use one geometry");
+        require(Salvage.setSpin(owner,row,false), "hold at quarter turn");
         assertTurnedCollision(level,guest,row,original);
-        require(Salvage.setSpin(owner,row,false) && !Salvage.splitNatural(guest,row)
+        require(!Salvage.splitNatural(guest,row)
                 && Salvage.splitNatural(owner,row), "only owner can split the parked fragment");
         var part=row.subfragment;
         require(part != null && part.view != null && !Salvage.splitNatural(owner,row) && !Salvage.splitNatural(owner,part),
@@ -160,11 +205,84 @@ final class NaturalFragmentAudit {
                 && level.getBlockState(right.above()).is(Blocks.BARREL), "hold one ruin module and leave the occupied one");
     }
 
+    private static void workshop(ServerLevel level, ServerPlayer owner) {
+        for(int x=6;x<520;x++) for(int z=-256;z<256;z++) {
+            var rock=BeltField.rock(level.getSeed(),x,z);
+            if (rock==null || !RuinLayout.workshop(rock,-1)) continue;
+            var base=new BlockPos(rock.x()+RuinLayout.palletX(rock,-1),rock.y()+RuinLayout.PALLET_Y,
+                    rock.z()+RuinLayout.palletZ(rock));
+            warm(level,base,1);
+            require(level.getBlockState(base.above(4)).equals(Salvage.workshop(0,4,0)), "workshop roof generated");
+            aimAtBarrel(owner,base);
+            require(Salvage.act(owner,"ruin"), "recover complete workshop");
+            var bay=of(level).tow(owner.getUUID());
+            require(bay!=null && bay.hull.cells.size()>100 && bay.hull.crate.equals(BlockPos.ZERO.above())
+                    && bay.ruinOrigin.equals(base),"one workshop hold");
+            owner.setPos(bay.pos.add(0,0,8));
+            for(int i=0;i<12;i++) require(SalvageMotion.move(level,bay,new Vec3(0,.5,0)),"lift workshop");
+            require(Salvage.act(owner,"hold") && level.getBlockState(base.above()).isAir(),"empty source");
+            System.out.println("WORKSHOP RECOVERED cells="+bay.hull.cells.size()+" id="+bay.id);
+            return;
+        }
+        throw new AssertionError("No salvage workshop for seed");
+    }
+
     private static void aimAtBarrel(ServerPlayer player, BlockPos anchor) {
         player.setPos(Vec3.atBottomCenterOf(anchor).add(0,0,4.5));
         player.setYRot(180);
         player.setXRot((float)Math.toDegrees(Math.atan2(player.getEyeY()-anchor.getY()-1.5,4.5)));
         player.setOldPosAndRot();
+    }
+
+    private static void largeFragment(ServerLevel level, ServerPlayer owner, int radius) {
+        Row row = null;
+        int generated = 0, found = 0, attempted = 0;
+        search:
+        for (var rock : BeltRegions.nearby(level, 16000 + radius * 6000, 13000, 4200)) {
+            if (rock.r() >= BeltField.LARGE || rock.site() != BeltField.NONE || rock.type() > BeltField.STONE
+                    || !BeltRegions.virtual(level, rock)) continue;
+            for (var center : NaturalFragmentReplayAudit.centers(rock, radius)) {
+                generated++;
+                warm(level, center, 1);
+                var point = Vec3.atCenterOf(center);
+                for (var chip : DebrisWork.towable(level, point, 1)) {
+                    if (!chip.center().equals(center) || chip.radius() != radius) continue;
+                    found++;
+                    var above = chip.bounds().inflate(1).move(0, 2 * radius + 2, 0).expandTowards(0,14,0);
+                    if (Asteroids.intersects(level, above)) continue;
+                    owner.setPos(point.add(0, radius + 2, 0));
+                    owner.setXRot(90);
+                    owner.setOldPosAndRot();
+                    attempted++;
+                    if (Salvage.act(owner,"fracture")) {
+                        row = of(level).tow(owner.getUUID());
+                        break search;
+                    }
+                }
+            }
+        }
+        require(row != null, "whole detached body r=" + radius + ", generated=" + generated + ", found=" + found + ", attempted=" + attempted);
+        require(row.view != null && row.naturalRadius == radius
+                && row.hull.cells.size() == DebrisWork.originalOffsets(radius).size(), "spawned full geometry r=" + radius);
+        sourceIsEmpty(level, row);
+        owner.setPos(row.pos.add(9, radius, 0));
+        for (int i=0; i<24; ++i) require(SalvageMotion.move(level,row,new Vec3(0,.5,0)), "lift body clear of its source");
+        require(Salvage.act(owner, "hold"), "release natural body");
+        owner.setPos(row.pos.add(0, row.hull.bounds.maxY + 2, 0));
+        owner.setXRot(90);
+        owner.setOldPosAndRot();
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        var saved = owner.getMainHandItem();
+        owner.setItemInHand(hand, new net.minecraft.world.item.ItemStack(Salvage.panel(0).getBlock(), 2));
+        require(Salvage.act(owner, "frame") && (owner.isCreative() || owner.getMainHandItem().getCount() == 1),
+                "riveting consumes a real deck panel");
+        owner.setItemInHand(hand, saved);
+        owner.setPos(row.pos.add(8, radius, 0));
+        require(!Salvage.splitNatural(owner, row) && Salvage.setSpin(owner, row, true), "attached panel locks split only");
+        for (int i = 0; i < 17; ++i) SalvageMotion.tick(level, row);
+        require(row.spinPhase == 17 && Salvage.setSpin(owner,row,false), "hold large body between grid rotations");
+        require(!row.aligned() && !Salvage.land(owner, row, false), "never snap tilted parts through the terrain");
+        System.out.println("NATURAL_BODY CHECKPOINT radius=" + radius + " phase=" + row.spinPhase + " id=" + row.id);
     }
 
     private static Row cutFragment(ServerLevel level, ServerPlayer owner) {

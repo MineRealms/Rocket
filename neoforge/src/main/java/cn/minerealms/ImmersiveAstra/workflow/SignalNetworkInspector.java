@@ -128,6 +128,8 @@ public final class SignalNetworkInspector extends Item {
                     : new Marker("endpoint", data.getBoolean("Missing") ? "missing" : "unloaded", -1);
             if (marker != null) lines.add(signalLine(pos, marker));
         }
+        if (centerOnline) for (var laser : cn.minerealms.ImmersiveAstra.belt.vessel.VesselLasers.dashboard(
+                player.server, center.id(), player.getUUID())) lines.add(laser.line());
         return List.copyOf(lines);
     }
 

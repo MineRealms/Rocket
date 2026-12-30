@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.workflow;
 
+import cn.minerealms.ImmersiveAstra.belt.vessel.VesselLasers;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes;
 import cn.minerealms.ImmersiveAstra.freight.FreightData;
@@ -113,6 +115,9 @@ final class WorkflowEnvironment {
                 owner -> ledger.shares(center, owner))) {
             add("satellite", satellite.label(), satellite.id(), satellite);
         }
+        if (online) for (var laser : VesselLasers.dashboard(server, center, actor))
+            add("laser", net.minecraft.network.chat.Component.translatable("immersiveastra.telemetry.laser")
+                    .getString()+" "+laser.label(), laser.id(), laser);
         for (var route : freight.displayViews(server, owner -> ledger.shares(center, owner), actor)) {
             if (freight.workflowRouteAccess(center, route.id())) add("route", route.name(), route.id(), route);
         }
@@ -275,12 +280,27 @@ final class WorkflowEnvironment {
         return WorkflowFlights.get(server).latest(ref);
     }
 
+    Object lp2Reading(String id, String pin) {
+        var asset = asset(id);
+        if (!online || asset == null || !(asset.value instanceof TelemetryAssets.Registered ref)
+                || !actor.equals(ref.owner()) || !(machine(id) instanceof LaunchComplexMachine pad) || pad.superHeavy() || pad.vehicle() != cn.minerealms.ImmersiveAstra.hv.HvVehicle.C20) return null;
+        return pad.lp2Reading(actor, pin);
+    }
+
+    Object bridgeReading(String id, String pin) {
+        var asset = asset(id);
+        if (!online || asset == null || !(asset.value instanceof FreightData.BusView bus)) return null;
+        var bridge = FreightIntegration.bridgeView(server, center, actor, bus.id());
+        return bridge == null ? null : bridge.reading(pin);
+    }
+
     String status(String id) {
         var ship = current(id);
         if (ship != null && !ship.staged()) return ship.phase().name().toLowerCase(Locale.ROOT);
         if (machine(id) instanceof LaunchComplexMachine pad) return pad.status();
         if (ship != null) return "pad";
         var asset = asset(id);
+        if (asset != null && asset.value instanceof VesselLasers.Reading laser) return laser.status();
         if (asset != null && asset.value instanceof FreightData.View route) return route.status();
         if (asset != null && asset.value instanceof StationService station) return station.ready() ? "ready" : "offline";
         if (asset != null && asset.value instanceof cn.minerealms.ImmersiveAstra.telemetry.TelemetrySatellites.Reading satellite) return satellite.status();
@@ -506,6 +526,7 @@ final class WorkflowEnvironment {
     Long metric(String id, String metric) {
         var asset = asset(id);
         if (asset == null) return null;
+        if (asset.value instanceof VesselLasers.Reading laser) return laser.metric(metric);
         if (metric.startsWith("env_")) return environmentMetric(asset, metric);
         if (asset.value instanceof StationService station) {
             return switch (metric) {
@@ -585,10 +606,22 @@ final class WorkflowEnvironment {
             return new Result(false, "unsupported_flight", null);
         }
         var destination = asset(target);
+        if (destination != null && destination.kind.equals("elevator") && destination.value instanceof ElevatorRoutes.FreightSite site) {
+            if (!pad.superHeavy() || !type.equals("launch") || !site.independent() || !site.heavy() || !actor.equals(site.owner()))
+                return new Result(false, "asset_unavailable", null);
+            var rocket = pad.craft();
+            boolean accepted = rocket != null && pad.requestElevatorCargo(actor, site.id());
+            return new Result(accepted, accepted ? "accepted" : "target_or_crew", rocket == null ? null : rocket.missionId());
+        }
         StationService station = destination != null && destination.value instanceof StationService found ? found : null;
         if (target != null && !target.isBlank() && (station == null || !station.canAccessCargo(actor)))
             return new Result(false, "asset_unavailable", null);
         var ship = pad.craft();
+        if (type.startsWith("lp2_")) {
+            if (destination != null && !destination.kind.equals("station")) return new Result(false, "target_unavailable", null);
+            UUID receipt = pad.assembleService(type, actor, station == null ? null : station.id, request);
+            return new Result(receipt != null, receipt != null ? "accepted" : pad.status(), receipt);
+        }
         if (pad.superHeavy()) {
             boolean accepted = type.equals("launch") ? station != null && destination.kind.equals("station")
                     && pad.requestStationSupply(actor, station.id)

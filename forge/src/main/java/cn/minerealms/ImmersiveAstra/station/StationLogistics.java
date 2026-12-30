@@ -180,19 +180,25 @@ public final class StationLogistics extends SavedData {
                     || !StationBerths.get(level.getServer()).transferFuel(station.id, cargo.ship, null)) return false;
             clearTanker(cargo);
         }
+        boolean accepted = cargo.purpose == HvMissionPurpose.REPAIR && cargo.failure.isEmpty();
         if(cargo.purpose==HvMissionPurpose.SUPPLY){
             for(int i=0;i<cargo.cargo.getSlots();i++){
                 ItemStack stack=cargo.cargo.getStackInSlot(i);
                 while(stack.is(LunarContent.SUPPLY_CARTRIDGE.get())&&!stack.isEmpty()&&(station.oxygen<18000||station.absorber<18000)){
+                    accepted = true;
                     stack.shrink(1);station.oxygen=Math.min(18000,station.oxygen+1800);station.absorber=Math.min(18000,station.absorber+1800);
                 }
             }
             int fuel=(int)Math.min(cargo.fuel,Math.max(0,200000-station.fuel));
             int oxidizer=(int)Math.min(cargo.oxidizer,Math.max(0,360000-station.oxidizer));
+            accepted |= fuel > 0 || oxidizer > 0;
             station.fuel+=fuel;station.oxidizer+=oxidizer;cargo.fuel-=fuel;cargo.oxidizer-=oxidizer;
         }
         long energy=(long)Math.min(cargo.energy,Math.max(0,station.capacity()-station.energy));
         station.energy+=energy;cargo.energy-=energy;
+        // A return with the entire manifest still aboard is not a successful supply receipt.
+        if (accepted || cargo.purpose == HvMissionPurpose.SUPPLY && energy > 0)
+            HvProgramData.get(level.getServer()).signCargo(cargo.mission);
         station.failure=cargo.failure;station.revision++;cargo.phase=Phase.DELIVERED;
         incomingByStation.remove(cargo.station,cargo);
         setDirty();StationData.get(level.getServer()).setDirty();return true;

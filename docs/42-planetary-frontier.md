@@ -1,6 +1,6 @@
 # 行星文明与生态路线图
 
-原始生态审计日期为 2026-12-12。两颗卫星的可达性、天气和生态按 2026-12-20 的源码复核。飞行入口见[远征航图](53-planet-expeditions.md)。
+原始生态审计日期为 2026-12-12。下表按两版源码和生成资源列出当前入口，实测范围见文末。飞行入口见[远征航图](53-planet-expeditions.md)。
 
 ## 内容与进度
 
@@ -12,29 +12,31 @@
 | P1 | 月球 | 大型远古都市、神秘地下城、外星研究所 | [弦月古都、月髓鸣廊、月面异星研究所](lunar-resonance.md)分别提供街区复联、联动音叉谜题、月面植物分析。三座遗址有独立定位 ID，共用一个分布网格 |
 | P1 | 金星 | 地下宗教城市、文明派系、更多邪术生物 | [琉璃圣城](venus-glaze-city.md)含两派誓殿、双誓圣坛和地热釉窑。烬眼谕灵和鸣骸爬兽也出现在天然洞穴。深井探针接入[原有井室](venus-wells.md) |
 | P1 | 太空 | 废弃空间站、漂流残骸、失控机器人、异常生命体 | [漂流维修站](orbital-salvage.md)由站主主动接驳。断翼与破损货舱接驳后为固定方块。失控巡防机和失联维修机复用原有实体，日冕水母为新实体 |
-| P2 | 木卫二 | 冰层下海洋、深海生物、水下文明 | 两版均可经 ZPM 航图进入，有冰震及地质采样。Forge 另有冰下海洋、两种常规水生怪物和玻璃聚落。NeoForge 使用原有地表配置，未接入 Forge 的专属生态及聚落。 [环境与版本差异](planet-weather.md) |
-| P2 | 土卫六 | 甲烷湖泊、有机生命、异星化工文明 | 两版均可经 UV 航图进入，有甲烷天气、喷口和采样。现场样品可进入行星材料路线。土卫六专属生态与化工文明仍在规划。 [采样与天气](planet-weather.md) · [行星工业](57-planet-industries.md) |
+| P2 | 木卫二 | 冰层下海洋、深海生物、水下文明 | 两版均可经 ZPM 航图进入，有冰震、地质采样、冰下海洋、海底装饰和玻璃聚落。 [环境与存档](planet-weather.md) · [NeoForge 注册入口](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/frontier/europa/Europa.java) · [聚落结构集](../neoforge/src/main/resources/data/immersiveastra/worldgen/structure_set/europa_glass_colony.json) |
+| P2 | 土卫六 | 甲烷湖泊、有机生命、异星化工文明 | 两版均可经 UV 航图进入，有甲烷天气、喷口和采样。低温化工师在甲烷洼地交易并接待使团。 [采样与天气](planet-weather.md) · [行星工业](57-planet-industries.md) · [使团与贸易](npc-ecology-and-envoys.md) |
 
 存档升级后，月球和金星的四处新遗址只在新生成区块中放置。已完工且静止的普通轨道站可使用寻迹仪。每站接驳一次，启动前请留出甲板南侧空间。站主须在核心八格内，主手持仪器，潜行对空右击。两侧中继器分别需要一块铜板和一支红石火把。废站无法供氧。
 
 ## 野外生态缺口
 
-最初 25 种地外生物与 NPC 中，只有比邻星 b 的三种和金星硫翼掠兽接入常规自然刷怪表。P0 新增四种自然生成生物。P1 又接入五种，其中三种沿用以前只在事件或设施中见到的实体。原审计在下表所列的传统地外世界和轨道中统计到 41 种自制生物及 NPC，其中 13 种接入常规自然刷怪表。Forge 木卫二三个群系另有 2 个去重的常规刷怪 ID，表中单列。历史表加木卫二合计 15 个已核 ID，覆盖范围限下列场景。刷怪蛋、结构居民、事件生成、掘进机状态和独立文明子模组职业皮肤均不计入常规刷怪。
+原审计的 41 种地外生物及 NPC 中，13 种接入常规自然刷怪表。下表按两版群系和刷怪配置列出 27 个去重 ID，含火星晶体虫、比邻星 b 两种洞穴居民、木卫二两种水生怪物和外圈九种生物。刷怪蛋、结构居民、事件生成、掘进机状态和独立文明子模组职业皮肤均不计入。完整包统计见[星际使团和外星生态](npc-ecology-and-envoys.md#双版本测试)。
 
 | 世界 | 常规自然生成 | 数量 | 其他出现方式示例 |
 | --- | --- | ---: | --- |
 | 月球 | 补缝机 | 1 | 古都、研究所和地下城放置已有守卫与检修机 |
-| 火星 | 盐壳虫、冰原驮兽 | 2 | 泵站仍有惊动事件，地窖仍有亲幼群体，行会职员和巡守机随城市生成 |
+| 火星 | 盐壳虫、晶体虫、冰原驮兽 | 3 | 泵站仍有惊动事件，地窖仍有亲幼群体，行会职员和巡守机随城市生成 |
 | 金星 | 硫翼掠兽、烬眼谕灵、鸣骸爬兽 | 3 | 圣城安排誓殿见证者和四只驻守异兽，深井有独立遭遇 |
 | 水星 | 碎岩甲虫、裂隙岩蛛 | 2 | 书记机与掘进机随设施生成 |
-| 比邻星 b | 红光掠虫、苔背兽、冰膜伏兽、夜帷鹿、日冠蜥 | 5 | 两种聚落安排育种师或引路人 |
-| 木卫二（Forge） | 巨型磷虾、超级水母 | 2 | 水母居民和领袖随玻璃聚落出现。 [刷怪规则](../forge/src/main/resources/data/immersiveastra/worldgen/biome/europa.json) · [生成用例](../forge/src/main/java/cn/minerealms/ImmersiveAstra/frontier/europa/EuropaGameTests.java) |
-| 木卫二（NeoForge）、土卫六（两端） | 此次未找到专属自然刷怪条目 | 0 | 天气和采样使用各自群系。 |
+| 比邻星 b | 红光掠虫、苔背兽、冰膜伏兽、夜帷鹿、日冠蜥、蚁人斥候、蕈人卫士 | 7 | 两种聚落安排育种师或引路人 |
+| 木卫二 | 巨型磷虾、超级水母 | 2 | 水母居民和领袖随玻璃聚落出现。 [Forge 群系](../forge/src/main/resources/data/immersiveastra/worldgen/biome/europa.json) · [生成用例](../forge/src/main/java/cn/minerealms/ImmersiveAstra/frontier/europa/EuropaGameTests.java) · [NeoForge 群系](../neoforge/src/main/resources/data/immersiveastra/worldgen/biome/europa.json) · [生成用例](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/frontier/europa/EuropaGameTests.java) |
+| 土卫六 | 甲烷食苔兽、低温化工师 | 2 | 食苔兽出现于洼地和砂丘，化工师限洼地。 [Forge 配置](../forge/src/main/resources/data/immersiveastra/forge/biome_modifier/outer_artisan.json) · [NeoForge 配置](../neoforge/src/main/resources/data/immersiveastra/neoforge/biome_modifier/outer_artisan.json) |
+| 木卫一、木卫三、土卫二 | 硫壳虫、冰隙寄生蛭、遗弃采冰机、喷泉滤食虫 | 4 | 木卫三有两种，另两颗卫星各一种 |
+| 冥王星、巴纳德 C、谷神星 | 休眠探测器、渗液孢体、盐滩拾荒虫 | 3 | 各地交互见[野外遭遇](npc-ecology-and-envoys.md#新的野外遭遇) |
 | 轨道 | 无 | 0 | 完成接驳后生成维修机、巡防机和日冕水母。玩家站内不随机刷出这些遭遇 |
 
 月球的补缝机需要露天月岩、月海风化层或月沙。火星盐壳虫出现在露天峡谷和荒地的火星岩上，和平难度不生成。冰原驮兽只在极冠的雪块或火星岩上形成小群。金星两种新异兽限制在有顶、亮度不超过 7 的当地地下群系。刷怪还受服务器规则、原版种群上限、附近同类数量及玩家位置影响。结构中已有生物继续使用各自的驻地逻辑。
 
-目前月面和火星的野外种类仍偏少，尤其缺少独立的月尘环境生物及火星极冠食物链。矿场的自动化终点为分选。轨道残骸没有自由漂移动力学。土卫六化工文明仍待独立验证。
+月面和火星仍缺独立的月尘环境生物及火星极冠食物链。矿场的自动化终点为分选。轨道残骸没有自由漂移动力学。木卫二待对照两版新区块的冰层、海底植被、自然刷怪和聚落居民交互。
 
 ## 32× 生物图鉴与 Blender 对照
 

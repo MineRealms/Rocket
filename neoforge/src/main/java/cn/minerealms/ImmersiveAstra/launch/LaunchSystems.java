@@ -147,12 +147,16 @@ public final class LaunchSystems {
     }
 
     public static boolean execute(ServerPlayer player, BlockPos pos, int entity, int mode) {
+        return execute(player, pos, entity, mode, null);
+    }
+
+    public static boolean execute(ServerPlayer player, BlockPos pos, int entity, int mode, java.util.UUID route) {
         var level = player.serverLevel();
         if (level.dimension() != Level.OVERWORLD || !player.isAlive() || player.isSpectator() || !player.mayBuild()
                 || player.distanceToSqr(pos.getCenter()) > 36 || !level.mayInteract(player, pos)
                 || !isController(level, pos) || !(MetaMachine.getMachine(level, pos) instanceof LaunchComplexMachine machine)
                 || !machine.isFormed()) return false;
-        return machine.action(player, entity, mode);
+        return machine.action(player, entity, mode, route);
     }
 
     public static boolean routeProof(FlightRocket ship, ItemStack proof) {

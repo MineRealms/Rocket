@@ -38,6 +38,9 @@ public final class Salvage {
         for(String key:MATERIALS)if(state.is(ExpeditionPlatform.block(key)))return true;
         return false;
     }
+    static boolean frameMaterial(BlockState state) {
+        return state.equals(panel(0)) || state.equals(panel(1)) || state.equals(panel(2)) || state.equals(panel(3));
+    }
     static boolean naturalMaterial(BlockState state) {
         return state.equals(panel(5)) || state.equals(panel(6));
     }
@@ -68,6 +71,28 @@ public final class Salvage {
         if(y==1&&Math.abs(x)==2&&z==0)return panel(2);
         return null;
     }
+    /** Open cargo bay with an accessible clamp, a single sealed manifest and a ribbed roof. */
+    public static BlockState workshop(int x,int y,int z) {
+        int a=Math.abs(x), b=Math.abs(z);
+        if (a>3 || b>3 || y<0 || y>4) return null;
+        if (a==0 && b==0 && y<2) return pallet(x,y,z);
+        if (y==0) return panel(a==3 || b==3?1:0);
+        if (y==4) return panel(a==3 || b==3?1:a==2?3:2);
+        if (a==3 && (b==3 || b==0)) return panel(1);
+        if (a==3) return y==2?null:panel(y==3?3:2);
+        if (b==3 && a>=2) return panel(2);
+        return null;
+    }
+
+    private static Hull workshopTemplate(){
+        var cells=new ArrayList<Hull.Cell>();
+        for(int y=0;y<=4;y++)for(int z=-3;z<=3;z++)for(int x=-3;x<=3;x++){
+            var state=workshop(x,y,z);
+            if(state!=null)cells.add(new Hull.Cell(new BlockPos(x,y,z),state));
+        }
+        return new Hull(cells);
+    }
+
     private static Hull template(boolean pirate){
         var cells=new ArrayList<Hull.Cell>();
         for(int y=0;y<=3;y++)for(int z=-2;z<=2;z++)for(int x=-2;x<=2;x++){
@@ -159,10 +184,10 @@ public final class Salvage {
         return false;
     }
     static boolean spawn(ServerLevel l,Row r){
-        var bounds=r.hull.bounds.move(r.pos);
+        var bounds=RockPose.of(r).bounds.move(r.pos);
         if(!r.active()||!dim(l).equals(r.dimension)||r.view!=null||!loaded(l,bounds)||!sourceClear(l,r))return false;
-        if(ExternalHulls.blocked(l,bounds)||asteroidOverlap(l,r.hull,r.pos)
-                ||r.hull.natural&&!fits(l,r.hull,r.pos,null))return false;
+        if (r.hull.natural ? !fits(l,r,r.pos,null)
+                : ExternalHulls.blocked(l,bounds)||asteroidOverlap(l,r.hull,r.pos))return false;
         var view=new MovingHull(SalvagePlatform.TYPE.get(),l);
         view.setUUID(r.id);
         view.attach(r);
@@ -183,7 +208,7 @@ public final class Salvage {
         r.hide();return true;
     }
     private static boolean occupied(ServerLevel l,Row r){
-        return !l.getEntities(r.view,r.hull.bounds.move(r.pos).inflate(.01,.25,.01),SalvageMotion::solid).isEmpty();
+        return !l.getEntities(r.view,RockPose.of(r).bounds.move(r.pos).inflate(.01,.25,.01),SalvageMotion::solid).isEmpty();
     }
     public static void unloadTow(ServerPlayer p){
         var l=p.serverLevel();var book=of(l);var r=book.tow(p.getUUID());
@@ -252,8 +277,8 @@ public final class Salvage {
         var b=BOOKS.get(l.getServer());
         if(b==null||b.rows.isEmpty())return false;
         var area=new AABB(pos).deflate(.00001);
-        for(var entity:l.getEntitiesOfClass(MovingHull.class,area.inflate(4)))
-            if(entity.row!=null&&entity.row.active()&&entity.hull.intersects(entity.position(),area))return true;
+        for(var entity:l.getEntitiesOfClass(MovingHull.class,area.inflate(7, 11, 7)))
+            if(entity.row!=null&&entity.row.active()&&entity.pose.intersects(entity.position(),area))return true;
         return false;
     }
     static boolean mechanicalConflict(ServerLevel l,BlockPos pos){
@@ -322,7 +347,9 @@ public final class Salvage {
                 var anchor = new BlockPos(rock.x() + RuinLayout.palletX(rock, side),
                         rock.y() + RuinLayout.PALLET_Y, rock.z() + RuinLayout.palletZ(rock));
                 var local = pos.subtract(anchor);
-                if (Math.abs(local.getX()) <= 2 && Math.abs(local.getZ()) <= 2 && local.getY() >= 0 && local.getY() < 4)
+                int radius = RuinLayout.workshop(rock,side) ? 3 : 2;
+                if (Math.abs(local.getX()) <= radius && Math.abs(local.getZ()) <= radius
+                        && local.getY() >= 0 && local.getY() <= radius+1)
                     return anchor;
             }
         }
@@ -349,7 +376,10 @@ public final class Salvage {
         boolean generatedRuin = prior == null && anchor.equals(ruinPalletAt(l,anchor));
         if (generatedRuin && book.rows.values().stream().anyMatch(row -> anchor.equals(row.ruinOrigin)
                 || anchor.equals(row.source) && dim(l).equals(row.sourceWorld))) return false;
-        var expected=prior==null?template(false):prior.hull;
+        // Inspect the existing floor, not the current generator. Legacy saves may
+        // have a small pallet at a location where a fresh seed builds a workshop.
+        boolean workshop=generatedRuin && l.getBlockState(anchor.east(2).south(2)).equals(panel(0));
+        var expected=prior!=null?prior.hull:workshop?workshopTemplate():template(false);
         var actual=new ArrayList<Hull.Cell>();
         for(var cell:expected.cells){
             var pos=anchor.offset(cell.pos());
@@ -425,7 +455,7 @@ public final class Salvage {
     static boolean land(ServerPlayer p,Row r,boolean preview){
         var l=p.serverLevel();var b=of(l);var start=r.pos;
         var at=BlockPos.containing(start.x,Math.floor(start.y+.5),start.z);
-        if(!b.writable()||!r.active()||r.view==null||!sameOwner(p,r)||r.editor!=null||occupied(l,r)
+        if(!b.writable()||!r.active()||!r.aligned()||r.view==null||!sameOwner(p,r)||r.editor!=null||occupied(l,r)
                 ||!validTarget(p,r.hull,at,true)||!fits(l,r.hull,Vec3.atBottomCenterOf(at),r.view))return false;
         if(preview){
             for(var c:r.hull.cells){
@@ -502,8 +532,8 @@ public final class Salvage {
         out.add("salvage_landed","EVA",landed);
         out.add("salvage_conflict","EVA",damaged);
     }
-    private static final List<String> ACTIONS = List.of("cut", "ruin", "fracture", "split", "spin", "tow", "hold", "turn",
-            "preview", "place", "cargo", "strip", "unload", "dispatch", "status");
+    private static final List<String> ACTIONS = List.of("cut", "ruin", "fracture", "split", "spin", "align", "tow", "hold", "turn",
+            "preview", "place", "cargo", "strip", "frame", "unload", "dispatch", "status");
 
     public static void commands(CommandDispatcher<CommandSourceStack> dispatcher){
         var root=Commands.literal("salvage").executes(ctx->help(ctx.getSource().getPlayerOrException()));
@@ -521,7 +551,7 @@ public final class Salvage {
         var line=Component.empty();
         for(String s:ACTIONS){
             var label = switch (s) {
-                case "ruin", "fracture", "split", "spin" -> Component.literal(s);
+                case "ruin", "frame", "fracture", "split", "spin", "align" -> Component.literal(s);
                 default -> Component.translatable("immersiveastra.salvage.cmd."+s);
             };
             line.append(label.withStyle(style->style
@@ -542,14 +572,10 @@ public final class Salvage {
             dist=Math.min(dist,hit.map(eye::distanceToSqr).orElse(0.0));
         }
         Row best=null;
-        for(var view:l.getEntitiesOfClass(MovingHull.class,p.getBoundingBox().inflate(16))){
+        for(var view:l.getEntitiesOfClass(MovingHull.class,new AABB(eye,end).inflate(7, 11, 7))){
             if(view.row==null||!view.row.active())continue;
-            for(var box:view.hull.boxes){
-                var hit=box.move(view.position()).clip(eye,end);
-                if(hit.isPresent()&&eye.distanceToSqr(hit.get())<dist){
-                    best=view.row;dist=eye.distanceToSqr(hit.get());
-                }
-            }
+            double hit = view.pose.rayDistance(view.position(), eye, end);
+            if (hit < dist) { best=view.row; dist=hit; }
         }
         return best;
     }
@@ -601,7 +627,7 @@ public final class Salvage {
         if(action.equals("tow")){
             if(carried!=null&&carried!=r||r.target!=null&&!r.towing||occupied(l,r)
                     ||r.owner!=null&&!p.getUUID().equals(r.owner))return false;
-            r.owner=p.getUUID();r.towing=true;r.spinning=false;tell(p,"attached");
+            r.owner=p.getUUID();r.towing=true;r.spinning=r.aligning=false;tell(p,"attached");
             return b.commit(r);
         }
         if(!sameOwner(p,r))return false;
@@ -609,7 +635,9 @@ public final class Salvage {
             switch (action) {
                 case "turn": return turnNatural(p, r);
                 case "spin": return setSpin(p, r, !r.spinning);
+                case "align": return setSpin(p, r, !r.aligned(), true);
                 case "hold": return setSpin(p, r, false);
+                case "frame": return RockFrame.attach(p,r);
                 case "split": return splitNatural(p, r);
                 case "cargo", "strip": return false;
             }
@@ -665,14 +693,21 @@ public final class Salvage {
     }
 
     static boolean setSpin(ServerPlayer player, Row row, boolean spinning) {
+        return setSpin(player, row, spinning, false);
+    }
+
+    static boolean setSpin(ServerPlayer player, Row row, boolean spinning, boolean align) {
         var book = of(player.serverLevel());
         if (!book.writable() || !row.hull.natural || !row.active() || row.view == null || !sameOwner(player, row)
                 || row.towing || row.target != null) return false;
-        if (spinning && safeTumble(player.serverLevel(), row) == null) return false;
+        if (spinning && !rotate(player.serverLevel(), row, false)) return false;
         var previous = row.spinning;
+        var aligning = row.aligning;
         row.spinning = spinning;
+        row.aligning = spinning && align;
         if (book.commit(row)) return true;
         row.spinning = previous;
+        row.aligning = aligning;
         return false;
     }
 
@@ -682,8 +717,9 @@ public final class Salvage {
         if (!book.writable() || !row.hull.natural || !row.readyNatural() || !row.active() || row.view == null
                 || !sameOwner(player, row) || row.parent != null || row.subfragment != null
                 || row.towing || row.target != null || row.spinning || occupied(level, row)
-                || !fits(level, row.hull, row.pos, row.view)) return false;
+                || !fits(level, row, row.pos, row.view)) return false;
         var old = row.hull;
+        if(old.cells.stream().anyMatch(cell->frameMaterial(cell.state())))return false;
         var first = old.cells.stream().filter(cell -> cell.pos().getX() < 0).toList();
         var second = old.cells.stream().filter(cell -> cell.pos().getX() >= 0).toList();
         if (first.isEmpty() || second.isEmpty()) return false;
@@ -750,7 +786,7 @@ public final class Salvage {
                 r.view=null;
             }
             for(var level:server.getAllLevels()){
-                if(!r.dimension.equals(dim(level))||!loaded(level,r.hull.bounds.move(r.pos)))continue;
+                if(!r.dimension.equals(dim(level))||!loaded(level,RockPose.of(r).bounds.move(r.pos)))continue;
                 if(r.state==State.CUT||r.state==State.PLACE)recover(book,level,r);
                 if(r.active()&&(level.players().stream().anyMatch(p->p.position().distanceToSqr(r.pos)<128*128)
                         ||crew.computeIfAbsent(level,Asteroids::crewPositions).stream().anyMatch(p->p.distanceToSqr(r.pos)<128*128)))

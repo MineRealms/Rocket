@@ -66,6 +66,13 @@ public final class RuinLayout {
     public static int palletX(Rock r, int sign) { return sign * positiveOffset(sign*r.x(), 15); }
     public static int palletZ(Rock r) { return positiveOffset(r.z(), r.range() + 11); }
     public static final int PALLET_Y = 1;
+    // Single-chunk outboard workshop. Leave one full block clear between the
+    // pier and front bulkhead, and keep both training pallets unchanged.
+    public static boolean workshop(Rock r, int sign) {
+        if (sign != -1 || !dock(r.site()) || r.z()==0 && Math.abs(r.x())<=CELL) return false;
+        int x = (r.x()+palletX(r, sign)) & 15;
+        return x >= 3 && x <= 12 && palletZ(r) >= r.range()+12;
+    }
 
     @FunctionalInterface public interface Column {
         void set(int y, String block);

@@ -1,0 +1,168 @@
+package test;
+import cn.minerealms.ImmersiveAstra.belt.vessel.Vessels;
+import cn.minerealms.ImmersiveAstra.belt.vessel.VesselView;
+import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.core.*;
+import net.minecraft.server.level.*;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.entity.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import java.util.*;
+import java.nio.file.Files;
+%imports%
+/** Disposable integrated-client test. Only runs on the marked IA-Cabin copy. */
+public final class CabinProbe {
+    static int stage, consecutive;
+    static volatile int ack;
+    static volatile UUID ship;
+    static long started,after;
+    static final BlockPos origin=new BlockPos(86,224,92);
+    static final String MARK="CABIN_CLIENT";
+    static void must(boolean ok,String name){if(!ok)throw new IllegalStateException(name);}
+    static void place(ServerLevel l,BlockPos p,BlockState state){
+        must(l.getBlockState(p).isAir(),"nonempty QA site "+p);
+        must(l.setBlock(p,state,Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE),"place "+p);
+    }
+    static void setup(ServerPlayer p,ServerLevel l){
+        p.setGameMode(GameType.CREATIVE);
+        l.setDayTime(5800);
+        l.getChunkAt(origin);
+        p.teleportTo(l,origin.getX()+1.75,origin.getY()+3.27,origin.getZ()+6.07,168f,15f);
+        p.getAbilities().flying=true;p.onUpdateAbilities();p.setDeltaMovement(Vec3.ZERO);
+        p.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
+        for(int z=-3;z<=2;z++)for(int x=-4;x<=4;x++){
+            if(Math.abs(x)+Math.abs(z)>5)continue;
+            Block block=x==0&&z==0?Blocks.LODESTONE:Math.abs(x)>=3?Blocks.BLUE_CONCRETE:
+                 z==2?Blocks.POLISHED_DEEPSLATE:(Math.abs(x)==2?Blocks.CUT_COPPER:Blocks.SMOOTH_QUARTZ);
+            place(l,origin.offset(x,0,z),block.defaultBlockState());
+        }
+        for(int side:new int[]{-1,1}){
+            for(int y=1;y<=3;y++)for(int z=-2;z<=1;z++){
+                Block block=z==-2||z==1?(y==2?Blocks.SEA_LANTERN:Blocks.BLUE_CONCRETE):
+                     y==2?Blocks.LIGHT_BLUE_STAINED_GLASS:Blocks.IRON_BLOCK;
+                place(l,origin.offset(side*3,y,z),block.defaultBlockState());
+            }
+            for(int z:new int[]{-2,1}){
+                place(l,origin.offset(side*2,3,z),Blocks.IRON_BLOCK.defaultBlockState());
+                place(l,origin.offset(side,3,z),Blocks.ORANGE_CONCRETE.defaultBlockState());
+            }
+            place(l,origin.offset(side*2,1,0),Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING,Direction.SOUTH));
+            place(l,origin.offset(side,1,0),(side<0?Blocks.CYAN_SHULKER_BOX:Blocks.ORANGE_SHULKER_BOX).defaultBlockState());
+            place(l,origin.offset(side*2,2,0),Blocks.SEA_LANTERN.defaultBlockState());
+            place(l,origin.offset(side,2,0),Blocks.BLAST_FURNACE.defaultBlockState().setValue(BlastFurnaceBlock.FACING,Direction.SOUTH));
+        }
+        place(l,origin.offset(0,3,-2),Blocks.SEA_LANTERN.defaultBlockState());
+        place(l,origin.offset(0,3,1),Blocks.SEA_LANTERN.defaultBlockState());
+        place(l,origin.above(),Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH));
+        place(l,origin.above().south(),Blocks.GLASS.defaultBlockState());
+        var inventory=(ChestBlockEntity)l.getBlockEntity(origin.above());
+        inventory.setItem(10,new ItemStack(Items.EMERALD,7));
+        inventory.setItem(12,new ItemStack(Items.COPPER_INGOT,24));
+        inventory.setItem(14,new ItemStack(Items.REDSTONE,16));
+        inventory.setItem(16,new ItemStack(Items.AMETHYST_SHARD,3));
+        ship=Vessels.assemble(p,origin,origin.offset(-4,0,-3),origin.offset(4,3,2));
+        // NeoForge registers new entities after the current level tick. The
+        // client waits for the matching projection before requesting step 2.
+        must(ship!=null,"assembly");
+        System.out.println(MARK+" SHIP "+ship+" "+origin+" "+l.dimension().location());
+    }
+    static void execute(Minecraft mc,MinecraftServer s,int step){
+        try {
+            var level=s.getLevel(Expeditions.BELT);
+            must(level!=null,"belt");
+            must(s.getPlayerList().getPlayers().size()==1,"isolated integrated server");
+            var p=s.getPlayerList().getPlayers().get(0);
+            switch(step){
+                case 1->setup(p,level);
+                case 2->{
+                    must(level.getEntity(ship) instanceof VesselView,"tracked ship after assembly");
+                    p.teleportTo(level,origin.getX()+.5,origin.getY()+1.5-p.getEyeHeight(),origin.getZ()+4.5,180f,0f);
+                    p.setDeltaMovement(Vec3.ZERO);
+                    p.setOldPosAndRot();
+                    p.setShiftKeyDown(true);
+                    try{((VesselView)level.getEntity(ship)).interact(p,InteractionHand.MAIN_HAND);}
+                    finally{p.setShiftKeyDown(false);}
+                    must(p.containerMenu instanceof ChestMenu&&p.containerMenu.stillValid(p)&&
+                       p.containerMenu.getSlot(10).getItem().getCount()==7,"live window");
+                    System.out.println(MARK+" WINDOW PASS count=7");
+                }
+                case 3->{
+                    must(p.containerMenu instanceof ChestMenu&&p.containerMenu.stillValid(p),"window lost before screenshot");
+                    p.closeContainer();
+                    must(Vessels.enter(p,ship),"board after window");
+                    var plot=Vessels.plot(s,ship);
+                    p.teleportTo(Vessels.interior(s),plot.getX()+.5,plot.getY()+1.01,plot.getZ()-2.55,0f,15f);
+                    p.getAbilities().flying=true;
+                    p.onUpdateAbilities();
+                    System.out.println(MARK+" BOARD PASS "+p.level().dimension().location()+" "+p.position());
+                }
+                case 4->{
+                    var box=(ChestBlockEntity)Vessels.interior(s).getBlockEntity(Vessels.plot(s,ship).above());
+                    must(box.getItem(10).is(Items.EMERALD)&&box.getItem(10).getCount()==7,"inventory");
+                    must(Vessels.exit(p),"exit");
+                    System.out.println(MARK+" EXIT PASS inventory=7");
+                }
+                default->throw new IllegalArgumentException();
+            }
+            ack=step;
+        }catch(Throwable t){
+            System.out.println(MARK+" FAIL "+step);
+            t.printStackTrace();mc.execute(mc::stop);
+        }
+    }
+    static void shot(Minecraft mc,String name){
+        Screenshot.grab(mc.gameDirectory,name+".png",mc.getMainRenderTarget(),msg->System.out.println(MARK+" SHOT "+name+" "+msg.getString()));
+    }
+    static boolean shotSaved(Minecraft mc,String name){
+        return new java.io.File(mc.gameDirectory,"screenshots/"+name+".png").length()>4096;
+    }
+    static boolean exterior(Minecraft mc){
+        if(!mc.level.dimension().equals(Expeditions.BELT))return false;
+        for(var e:mc.level.entitiesForRendering())if(e instanceof VesselView v&&v.getUUID().equals(ship)&&v.isPickable())return true;
+        return false;
+    }
+    %event%
+        var mc=Minecraft.getInstance();
+        var dir=mc.gameDirectory.toPath().toAbsolutePath().normalize();
+        if(!Files.isRegularFile(dir.resolve("ia-cabin-qa.flag")))return;
+        long now=System.currentTimeMillis();
+        if(started==0)started=now;
+        mc.options.pauseOnLostFocus=false;
+        if(now-started>240000){
+            System.out.println(MARK+" TIMEOUT stage="+stage+" ack="+ack+" screen="+mc.screen);
+            mc.stop();return;
+        }
+        var s=mc.getSingleplayerServer();
+        if(s==null||mc.player==null||mc.level==null||mc.getOverlay()!=null||now<after||stage!=ack)return;
+        if(!s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize()
+                .equals(dir.resolve("saves/IA-Cabin")))return;
+        if(stage!=2&&mc.screen!=null)return;
+        boolean ready=switch(stage){
+            case 0->true;
+            case 1->exterior(mc);
+            case 2->mc.screen instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen
+                 &&mc.player.containerMenu instanceof ChestMenu&&mc.player.containerMenu.getSlot(10).getItem().getCount()==7;
+            case 3->mc.level.dimension().equals(Vessels.WORLD)&&mc.level.hasChunkAt(mc.player.blockPosition());
+            case 4->exterior(mc)&&shotSaved(mc,"outside")&&shotSaved(mc,"window")&&shotSaved(mc,"inside");
+            default->false;
+        };
+        if(!ready){consecutive=0;return;}
+        if(++consecutive<20)return;
+        consecutive=0;
+        if(stage==1)shot(mc,"outside");
+        if(stage==2)shot(mc,"window");
+        if(stage==3)shot(mc,"inside");
+        if(stage==4){System.out.println(MARK+" COMPLETE");stage=5;mc.stop();return;}
+        int next=++stage;
+        after=now+(next==1||next==3?4800:2000);
+        s.execute(()->execute(mc,s,next));
+    }
+}

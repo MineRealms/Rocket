@@ -54,6 +54,11 @@ final class FactoryLine {
             job=book.getCompound("Job");
             BandData.get(l).setDirty();
         }
+        return run(l,h,team,job);
+    }
+
+    static boolean run(ServerLevel l,HandEntity h,BandData.Band team,CompoundTag job) {
+        long now=l.getGameTime();
         if (!job.hasUUID("Issuer") || !team.canManage(job.getUUID("Issuer")) || !job.hasUUID("Id")
                 || !job.hasUUID("Team") || !team.commander.equals(job.getUUID("Team"))
                 || !job.getString("World").equals(l.dimension().location().toString()) || !fit(h)) return false;
@@ -67,6 +72,7 @@ final class FactoryLine {
                     && old.getHealth()<=.4F*old.getMaxHealth())) return false;
             return relief(l,team,h,job,role);
         }
+        if (job.hasUUID("BaseRule") && !PlanetSupply.authorizedJob(l,team,job)) return true;
         if (job.getBoolean("Relief")) job.remove("Relief");
         if (job.getLong("NextAction")>now) return true;
         job.putLong("NextAction",now+5);
@@ -92,7 +98,7 @@ final class FactoryLine {
         if (!EventHooks.canEntityGrief(l,h)) return false;
         if (j.hasUUID("Ticket")) {
             var lot=j.getCompound("Lot");
-            var at=site(l,team,lot.getString("Key"));
+            var at=site(l,team,station(team,lot.getString("Key"),j));
             if (!gt() || at==null || at.asLong()!=lot.getLong("At") || FactoryGT.machine(l,at,team.commander)==null) return false;
             var receipt=FactoryGT.receipt(l,at);
             if (!receipt.hasUUID("Ticket") || !receipt.getUUID("Ticket").equals(j.getUUID("Ticket"))
@@ -139,6 +145,18 @@ final class FactoryLine {
         return true;
     }
 
+    CompoundTag mark(String key) { return station(team,key,job); }
+
+    BlockPos at(String key) { return site(l,team,mark(key)); }
+
+    net.minecraft.core.Direction side(String key) {
+        return net.minecraft.core.Direction.from3DDataValue(mark(key).getInt("Face"));
+    }
+
+    int reserve(String key,ItemStack item) {
+        return job.hasUUID("BaseRule")?PlanetSupply.keep(l,team,item):keep(l,team,key,item);
+    }
+
     static boolean same(ItemStack a,ItemStack b) {
         return !a.isEmpty() && !b.isEmpty() && ItemStack.isSameItemSameComponents(a,b);
     }
@@ -181,7 +199,7 @@ final class FactoryLine {
             var from=row.getString("From");
             if (held.isEmpty() || held.getCount()>held.getMaxStackSize() || !SOURCES.contains(from)) return false;
             if ("交货".equals(job.getString("Stage")) && !same(held,goal) && !row.getBoolean("Shell")) return false;
-            if (!"退库".equals(job.getString("Stage")) && store(l,team,site(l,team,from))==null) return false;
+            if (!"退库".equals(job.getString("Stage")) && store(l,team,at(from))==null) return false;
             if (inputs && (i>=planned.size() || !from.equals(planned.getCompound(i).getString("From"))
                     || !same(held,stack(l,planned.getCompound(i),"Item"))
                     || held.getCount()!=planned.getCompound(i).getInt("Qty"))) return false;
@@ -199,8 +217,12 @@ final class FactoryLine {
     }
 
     BlockPos approach(String key) {
-        var p=site(l,team,key);
+        var p=at(key);
         if (p==null) {why(key+" 未登记、异地、区块未加载或授权已失效");return null;}
+        if (job.hasUUID("BaseRule") && (!CrewSpace.mayUse(l,p,team.commander) || !CrewSpace.safe(l,p,actor))) {
+            why("基地设备缺少授权、重力或防护");
+            return null;
+        }
         if (!HandStorage.inReach(l,actor,p)) {
             if (!actor.walkTo(p,1.1)) why(key+" "+p.toShortString()+" 等待安全通路，不拆障碍");
             else why("前往 "+key+" "+p.toShortString());
@@ -227,7 +249,7 @@ final class FactoryLine {
     }
 
     private boolean take(Container box,String key,ItemStack expected,int amount) {
-        if (amount<=0 || amount>expected.getMaxStackSize() || count(box,expected)-keep(l,team,key,expected)<amount) return false;
+        if (amount<=0 || amount>expected.getMaxStackSize() || count(box,expected)-reserve(key,expected)<amount) return false;
         var bag=cargo();
         var held=ItemStack.EMPTY;
         for (int i=0;i<box.getContainerSize() && held.getCount()<amount;i++) {
@@ -280,12 +302,12 @@ final class FactoryLine {
         var seen=job.getList("Seen",10);
         for (int i=job.getInt("Cursor");i<SOURCES.size();i++) {
             var key=SOURCES.get(i);
-            if (!team.workOrder.contains(key)) continue;
+            if (mark(key).isEmpty()) continue;
             var source=box(key);
             if (source==null) return;
             int want=Math.min(goal.getMaxStackSize(),job.getInt("Target")-job.getInt("Count"));
-            int stock=Math.min(want,count(source,goal)-keep(l,team,key,goal));
-            if (stock>0 && take(source,key,goal,stock)) {stage("交货");return;}
+            int stock=Math.min(want,count(source,goal)-reserve(key,goal));
+            if (!job.hasUUID("BaseRule") && stock>0 && take(source,key,goal,stock)) {stage("交货");return;}
             // Aggregate this box by exact components. Avoid repeatedly decoding
             // the entire multi-warehouse NBT snapshot for every slot.
             var rows=new ArrayList<CompoundTag>();
@@ -297,7 +319,7 @@ final class FactoryLine {
                 for (int k=0;k<kinds.size();k++) if (same(kinds.get(k),kind)) {previous=rows.get(k);break;}
                 if (previous==null) {
                     previous=row(l,key,kind.copyWithCount(1));
-                    previous.putInt("Free",-keep(l,team,key,kind));
+                    previous.putInt("Free",-reserve(key,kind));
                     seen.add(previous);
                     rows.add(previous);
                     kinds.add(kind);
@@ -342,7 +364,7 @@ final class FactoryLine {
         var held=stack(l,row,"Item");
         boolean delivering="交货".equals(job.getString("Stage")) && !row.getBoolean("Shell");
         String key=delivering?"交付箱":row.getString("From");
-        if (!delivering && !row.getBoolean("Shell") && same(goal,held) && team.workOrder.contains("成品仓") && !job.getBoolean("Cancel")) key="成品仓";
+        if (!delivering && !row.getBoolean("Shell") && same(goal,held) && !mark("成品仓").isEmpty() && !job.getBoolean("Cancel")) key="成品仓";
         var dst=box(key);
         if (dst==null) return;
         int before=held.getCount();
@@ -377,6 +399,6 @@ final class FactoryLine {
         stage(cancelled?"已撤单":"已核对交付");
         job.remove("Seen");
 
-        team.workOrder.putLong("NextSurvey",l.getGameTime()+100);
+        if (!job.hasUUID("BaseRule")) team.workOrder.putLong("NextSurvey",l.getGameTime()+100);
     }
 }

@@ -29,8 +29,8 @@ final class SignedProcess {
     }
 
     private static SimpleTieredMachine machine(FactoryLine w,String key) {
-        var at=CrewOrders.site(w.l,w.team,key);
-        int face=w.team.workOrder.getCompound(key).getInt("Face");
+        var at=w.at(key);
+        int face=w.mark(key).getInt("Face");
         return at==null || !CrewOrders.MACHINES.contains(key) || face<0 || face>5
                 ?null:FactoryGT.machine(w.l,at,w.team.commander);
     }
@@ -38,7 +38,7 @@ final class SignedProcess {
     private static String setup(FactoryLine w,String key,SimpleTieredMachine m) {
         var circuit=m.getCircuitInventory();
         var setting=circuit==null || circuit.getSlots()==0?ItemStack.EMPTY:circuit.getStackInSlot(0);
-        return ProductionLesson.setup(m,CrewOrders.face(w.team,key).get3DDataValue())
+        return ProductionLesson.setup(m,w.side(key).get3DDataValue())
                 +"/"+m.getOutputFacingFluids()+"/"+m.isAutoOutputFluids()+"/"+m.isAllowInputFromOutputSideFluids()
                 +"/"+(setting.isEmpty()?"-":setting.save(w.l.registryAccess()));
     }
@@ -74,13 +74,13 @@ final class SignedProcess {
     }
 
     private static boolean permitted(FactoryLine w,String key) {
-        var at=CrewOrders.site(w.l,w.team,key);
+        var at=w.at(key);
         return at!=null && (CrewOrders.MACHINES.contains(key) || CrewOrders.store(w.l,w.team,at)!=null);
     }
 
     private static boolean stamp(FactoryLine w,CompoundTag scopes,String key) {
         if (!permitted(w,key)) return false;
-        scopes.put(key,w.team.workOrder.getCompound(key).copy());
+        scopes.put(key,w.mark(key).copy());
         return true;
     }
 
@@ -149,7 +149,7 @@ final class SignedProcess {
         var scopes=note.getCompound("Scopes");
         if (!scopes.contains(key) || !scopes.contains("仓库") || !scopes.contains("交付箱")) return false;
         for (var site:scopes.getAllKeys()) {
-            if (!scopes.getCompound(site).equals(w.team.workOrder.getCompound(site))
+            if (!scopes.getCompound(site).equals(w.mark(site))
                     || !permitted(w,site)) return false;
         }
         var m=machine(w,key);
@@ -301,7 +301,7 @@ final class SignedProcess {
                     || !other.getString("Setup").equals(setup(w,key,m))) continue;
             var source=machine(w,other.getString("Key"));
             if (source==null || source.getPos().equals(m.getPos())
-                    || !FactoryGT.check(w.l,m,CrewOrders.face(w.team,key),recipe).isEmpty()) continue;
+                    || !FactoryGT.check(w.l,m,w.side(key),recipe).isEmpty()) continue;
             return Math.min(linked,-.4*NpcRehearsal.confidence(other,"Repeat",now));
         }
         return linked;

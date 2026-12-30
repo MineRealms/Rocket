@@ -48,15 +48,20 @@ final class StationGuard {
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static final java.util.Map<ServerPlayer,Integer> transitions =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
-    private record VerifiedPlacement(ServerLevel level,ServerPlayer actor,java.util.Set<BlockPos> blocks) {}
+    private record VerifiedPlacement(ServerLevel level,ServerPlayer actor,java.util.Set<BlockPos> blocks, StationService repair) {}
     private static final ThreadLocal<VerifiedPlacement> planPlacement = new ThreadLocal<>();
 
     static boolean placePlan(ServerLevel level, ServerPlayer actor,
                              List<net.neoforged.neoforge.common.util.BlockSnapshot> snapshots) {
+        return placeRepair(level, actor, snapshots, null);
+    }
+
+    static boolean placeRepair(ServerLevel level, ServerPlayer actor,
+                               List<net.neoforged.neoforge.common.util.BlockSnapshot> snapshots, StationService station) {
         var old = planPlacement.get();
         var positions = snapshots.stream().map(snapshot -> snapshot.getPos().immutable())
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
-        planPlacement.set(new VerifiedPlacement(level,actor,positions));
+        planPlacement.set(new VerifiedPlacement(level,actor,positions,station));
         try {
             return net.neoforged.neoforge.event.EventHooks.onMultiBlockPlace(actor,snapshots,net.minecraft.core.Direction.UP);
         } finally {
@@ -230,8 +235,11 @@ final class StationGuard {
         var target = site(level,pos);
         if (entity == null) return target == null;
         var plan = planPlacement.get();
-        if (target == null && plan != null && plan.level() == level && plan.actor() == entity
-                && plan.blocks().contains(pos)) return true;
+        if (plan != null && plan.level() == level && plan.actor() == entity && plan.blocks().contains(pos)) {
+            if (target == null && plan.repair() == null) return true;
+            if (target != null && plan.repair() != null && target.station() == plan.repair()
+                    && target.engineer(entity.getUUID()) && target.cargo(entity.getUUID())) return true;
+        }
         if (crosses(level,entity.blockPosition(),pos)) return false;
         return target == null || entity instanceof ServerPlayer player && target.engineer(player.getUUID());
     }

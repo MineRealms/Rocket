@@ -29,7 +29,7 @@ final class CrewOrders {
         SITES=List.copyOf(list);
     }
     static final String BAG="BandfolkIndustrial";
-    private static final String HELP="对准受雇伙计登记 主办 或 协办。对准容器登记 仓库、原料箱、交付箱、成品仓，对准机器输入面登记 机器 至 机器8。手持样品 联产 16 32 或 常备 格雷 8 16。另有 保留 仓库 1、推演 4、进度、复盘、心声、教学、巡检、暂停、继续、撤单";
+    private static final String HELP="基地、工厂、互助。对准受雇伙计登记 主办 或 协办。对准容器登记 仓库、原料箱、交付箱、成品仓，对准机器输入面登记 机器 至 机器8。手持样品 联产 16 32 或 常备 格雷 8 16。另有 保留 仓库 1、推演 4、进度、复盘、心声、教学、巡检、暂停、继续、撤单";
     private CrewOrders() {}
 
     static boolean gt() { return ModList.get().isLoaded("gtceu"); }
@@ -76,15 +76,30 @@ final class CrewOrders {
     }
 
     static BlockPos site(ServerLevel level,BandData.Band team,String key) {
-        var mark=team.workOrder.getCompound(key);
+        return site(level,team,station(team,key));
+    }
+
+    static BlockPos site(ServerLevel level,BandData.Band team,CompoundTag mark) {
         if (!mark.hasUUID("Issuer") || !team.canManage(mark.getUUID("Issuer")) || !mark.contains("At")
                 || !mark.getString("World").equals(level.dimension().location().toString())) return null;
         var at=BlockPos.of(mark.getLong("At"));
         return level.hasChunkAt(at)?at:null;
     }
 
+    static CompoundTag station(BandData.Band team,String key) {
+        return station(team,key,team.workOrder.getCompound("Job"));
+    }
+
+    static CompoundTag station(BandData.Band team,String key,CompoundTag job) {
+        if (job.getBoolean("Active") && job.hasUUID("BaseRule")) {
+            var base=team.workOrder.getCompound("Office").getCompound("Bases").getCompound(job.getString("World"));
+            return base.getCompound(key.equals("交付箱")?"仓库":key);
+        }
+        return team.workOrder.getCompound(key);
+    }
+
     static Direction face(BandData.Band team,String key) {
-        return Direction.from3DDataValue(team.workOrder.getCompound(key).getInt("Face"));
+        return Direction.from3DDataValue(station(team,key).getInt("Face"));
     }
 
     static Container store(ServerLevel level,BandData.Band team,BlockPos at) {
@@ -111,6 +126,8 @@ final class CrewOrders {
         var job=book.getCompound("Job");
         var l=p.serverLevel();
         String key=words[0];
+        if (key.equals("互助")) return DepotVolunteers.command(p,team,words);
+        if (key.equals("基地") || key.equals("工厂")) return PlanetSupply.command(p,team,words);
         if (key.equals("进度") || key.equals("复盘") || key.equals("诊断")) return report(team);
         if (key.equals("推演")) return gt()?FactoryAdvice.preview(l,p.getMainHandItem(),words):"配方推演需要 GTCEu";
         if (key.equals("心声")) {
@@ -185,6 +202,13 @@ final class CrewOrders {
             if (!gt() || FactoryGT.machine(l,at,team.commander)==null) return "请登记本队获准操作的格雷单方块机器";
         } else if (store(l,team,at)==null) return "请登记未锁且获准操作的普通箱子或木桶";
         var pos=device?at:BandService.canonical(l,at).pos();
+        for (var other:BandData.get(l).bands()) {
+            var base=PlanetSupply.base(other,l);
+            for (var name:base.getAllKeys()) {
+                var mark=base.getCompound(name);
+                if (mark.contains("At") && pos.equals(PlanetSupply.pos(mark))) return "同一位置已有基地登记";
+            }
+        }
         for (var other:BandData.get(l).bands()) for (var name:SITES) {
             var old=other.workOrder.getCompound(name);
             if (team==other && name.equals(key)) continue;
@@ -216,6 +240,8 @@ final class CrewOrders {
     }
 
     static int keep(ServerLevel l,BandData.Band team,String key,ItemStack item) {
+        var job=team.workOrder.getCompound("Job");
+        if (job.getBoolean("Active") && job.hasUUID("BaseRule")) return PlanetSupply.keep(l,team,item);
         for (var raw:team.workOrder.getList("Keep",10)) {
             var row=(CompoundTag)raw;
             if (matches(l,row,key,item)) return Math.max(0,row.getInt("Count"));
@@ -246,6 +272,10 @@ final class CrewOrders {
     }
 
     static void begin(BandData.Band b,CompoundTag spec,UUID worker) {
+        b.workOrder.put("Job",newJob(b,spec,worker));
+    }
+
+    static CompoundTag newJob(BandData.Band b,CompoundTag spec,UUID worker) {
         var job=spec.copy();
         job.putUUID("Id",UUID.randomUUID());
         job.putUUID("Team",b.commander);
@@ -254,7 +284,7 @@ final class CrewOrders {
         var actor=new CompoundTag();
         actor.putUUID("Worker",worker);
         job.put("A",actor);
-        b.workOrder.put("Job",job);
+        return job;
     }
 
     static String report(BandData.Band team) {
@@ -274,12 +304,15 @@ final class CrewOrders {
         if (team==null || team.workOrder.isEmpty() || team.workOrder.getBoolean("Paused")
                 || team.effectiveOrder(hand.getUUID())!=BandData.Order.WORK || !team.commander.equals(hand.commander())
                 || !team.hands.containsKey(hand.getUUID()) || hand.isTrading() || hand.getTarget()!=null) return false;
+        if (ColonyMigration.stayAtDock(hand,l)) return true;
         if (team.workOrder.getCompound("Inspection").getBoolean("Active")) return gt() && MachineWatch.tick(l,hand,team);
+        if (PlanetSupply.tick(l,hand,team)) return true;
         return FactoryLine.tick(l,hand,team);
     }
 
     static void release(HandEntity hand,boolean died) {
         if (!(hand.level() instanceof ServerLevel l)) return;
+        PlanetSupply.release(l,hand);
         var held=hand.getPersistentData().getCompound(BAG);
         hand.getPersistentData().remove(BAG);
         for (var raw:held.getList("Cargo",10)) {
@@ -292,6 +325,14 @@ final class CrewOrders {
         if (team==null && hand.commander()!=null) team=data.owned(hand.commander());
         if (team==null) return;
         var j=team.workOrder.getCompound("Job");
+        for (var raw:team.workOrder.getCompound("Office").getList("Rules",10)) {
+            var candidate=((CompoundTag)raw).getCompound("Job");
+            var role=candidate.getCompound("A");
+            if (candidate.getBoolean("Active") && role.hasUUID("Worker") && hand.getUUID().equals(role.getUUID("Worker"))) {
+                j=candidate;
+                break;
+            }
+        }
         var worker=j.getCompound("A");
         if (j.getBoolean("Active") && worker.hasUUID("Worker") && hand.getUUID().equals(worker.getUUID("Worker"))
                 && (held.isEmpty() && j.getInt("Loaded")==0 || held.hasUUID("Id") && j.hasUUID("Id")

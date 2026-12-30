@@ -56,5 +56,10 @@
   "astra.lift.relay.select": "Select the energy input first.",
   "astra.lift.relay.wrong": "Select the other end of the same elevator.",
   "astra.lift.relay.voltage": "Check hatch voltage, assembly and working status.",
-  "astra.lift.relay.limit": "A route supports up to 32 energy links."
+  "astra.lift.relay.limit": "A route supports up to 32 energy links.",
+  "astra.flight.construction": "Send casings",
+  "astra.launch.construction_unavailable": "Check launch clearance, selected site and cargo of %s",
+  "astra.lift.delivery": "Orbital casings %s / %s · Shift + build to reclaim",
+  "astra.lift.deck_progress": "Orbital assembly %s%%",
+  "astra.lift.obstruction": "Obstructed at %s"
 }

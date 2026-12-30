@@ -468,7 +468,12 @@ public final class ElevatorRoutes extends SavedData {
         var pos = event.getPos().immutable();
         var route = data.routes.stream().filter(r -> pos.equals(machine.layout.ground ? r.ground : r.orbit)).findFirst().orElse(null);
         if (event.getItemStack().is(Items.COMPASS)) {
-            if (route == null && machine.layout.ground && machine.isFormed() && player.mayBuild()) {
+            if (route == null && machine.layout.ground && machine.isFormed() && player.mayBuild()
+                    && terminalOwnedBy(machine, player.getUUID())) {
+                if (machine.layout.heavy && machine.getFrontFacing() != Direction.NORTH) {
+                    message(player, "north");
+                    return;
+                }
                 data.allocateIndependent(player, space, pos, machine.layout);
             } else if (route != null && route.independent() && route.owner.equals(player.getUUID())) {
                 data.constructionAccess(player, space, route, machine);

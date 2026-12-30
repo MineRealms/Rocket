@@ -25,16 +25,17 @@ final class Hull {
 
     private Hull(List<Cell> input, boolean natural) {
         this.natural = natural;
-        if (natural && input.size() > 31)
+        if (natural && input.size() > 189+32)
             throw new IllegalArgumentException("Invalid natural fragment size");
         if(input.isEmpty() || input.size()>LIMIT)throw new IllegalArgumentException("Invalid hull size");
         var map=new LinkedHashMap<BlockPos,BlockState>();
         BlockPos cargo=null,clamp=null;
         for(var c:input){
             var p=c.pos;
-            if(Math.abs((long)p.getX())>6||Math.abs((long)p.getZ())>6||p.getY()<0||p.getY()>=6
+            if(Math.abs((long)p.getX())>6||Math.abs((long)p.getZ())>6||p.getY()<0||p.getY()>=(natural ? 9 : 6)
                     ||map.put(p,c.state)!=null||!Salvage.allowed(c.state))throw new IllegalArgumentException("Invalid salvage cell "+p);
-            if (natural && (!Salvage.naturalMaterial(c.state) || !c.state.equals(input.get(0).state)))
+            if (natural && (!Salvage.naturalMaterial(input.get(0).state) ||
+                    !c.state.equals(input.get(0).state) && !Salvage.frameMaterial(c.state)))
                 throw new IllegalArgumentException("Invalid natural chip material");
             if(c.state.is(Blocks.BARREL)){
                 if(cargo!=null)throw new IllegalArgumentException("Duplicate cargo");

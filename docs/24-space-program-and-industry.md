@@ -319,9 +319,9 @@ GTM 已有液氧，但不能假设液氢流体已注册。需要时由我方注�
 | D4-I0 | S-50 后期配方、M/L 站、GTO 光伏/研究内容 | 运力、科研、能源和散热闭环，随后火星 |
 | D5+ | UV 科幻与 GTCA 高阶轨道工业 | 单独平衡和适配；X-60 两型按电梯设计推进 |
 
-原 D0-D9 主路线保留含义，以上是细分短任务，不意味着本文所有内容在一轮完成。复杂图形/网络/物理和事务由主代理实现；普通配方/数据/检查可交 OpenCode Hy4，额度不足用 LongCat，逐批审核。最多两个 `gpt-6.1-sol` 子代理。
+原 D0-D9 主路线保留含义，以上是细分短任务，不意味着本文所有内容在一轮完成。
 
-目标修订需要同步实现：当前 `ProgressionCatalog` 仍将 C-20 定为 EV，`allowsCrew` 也硬检查 EV 与完整型档位；现有验证断言因此仍拒绝 HV 载人。这是待修改的实现缺口。后续应区分“基础安全载人能力”和“升级型全部能力”，不能只改家族最低电压却继续用 EV 完整型门槛拦截 HV 乘员。当前 P-01/L-10 不加乘员座椅，不修改其已有无人身份。
+**后续实现**　[当前型号目录](../common/src/main/java/cn/minerealms/ImmersiveAstra/core/progression/ProgressionCatalog.java)允许 C-20 从 HV 获得基础载人能力，EV 对应完整型。驾驶员还需满足实际任务资格。P-01 和 L-10 保持无人。
 
 ## 10. 以专服为主的逻辑验收
 
@@ -353,4 +353,4 @@ GTM 已有液氧，但不能假设液氢流体已注册。需要时由我方注�
 - GTO `b58618ff`：本节 7.3 文件，`data/recipe/classified/Assembler.java` 的三档面板配方，`data/recipe/classified/Vanilla.java` 的控制器；`LICENSE`、`README.md`、`dependencies.gradle`。
 - GTM 7.5.3：以实际基线 jar 和该 tag 的 `ResearchManager`、`ResearchRecipeBuilder`、`GTRecipeBuilder`、`DataAccessHatchMachine` 为实现依据；本地 7.5.2 快照只用于辅助核对，不默认跨版本 ABI 相同。
 
-已完成 D1-C0a/b 基础和 D1-V1 的 HV 无人服务端任务，并提前接入 D1-V2 中的 L-10 无人验证与 HV 光伏；具体范围见 [27 号](27-hv-first-flight.md)。电压目录之外，现有任务账本负责地面认证、实飞证明和一次性分析。D1-C0c/C1、C-20 HV 载人、可选材料 overlay、长期卫星、两端 S-0 与地月任务仍未完成；当前不能通过正式 HV 生存链登月，也不能宣布 HV 阶段全部完成。
+**当时的验证范围**　这次早期测试未覆盖完整载人、卫星运营与地月任务。后来已接入 L-10 导航中继及 C-20 载人流程，地月任务已通过专服测试。普通玩家从原料制造到月样分析的连续验收仍见[投产清单](50-launch-production-readiness.md)。

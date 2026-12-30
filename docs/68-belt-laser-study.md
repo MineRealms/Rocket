@@ -8,7 +8,18 @@
 
 - IV 沿用 `mrarmory:laser_cannon`，LuV 为 `mrarmory:luv_laser_cannon`。方块、GT 配方、服务器计时、放置者 UUID、三个模式、地面电池、PvE 效果、粒子和操作台都在格雷武库内。见 [LaserStation](../armory/common/src/main/java/cn/minerealms/armory/LaserStation.java) 与 [LaserMenu](../armory/common/src/main/java/cn/minerealms/armory/LaserMenu.java)。
 - 两个加载器分别通过 `ModList.isLoaded("immersiveastra")` 和 [VesselWork.serviceV1](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselWork.java) 的接口签名检查启用船载能力。保留地面版的注册与配方。既有三项轨道支援仍使用原来的 IA、GCYR 和支援接口检测，舰载模块不额外检查 GCYR。
-- 采用没有物品栏的方块实体，在船内世界正常计时。地面缓存、所属和模式保存到方块 NBT。安装时不改动原船机架、发动机或货舱识别规则。船主需在舱内或船外 24 格内。驾驶台按船体局部坐标列出设备。船主可通过 [VesselWork.manageV1](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselWork.java) 打开本人放置的模块，服务端在每次操作时复核权限和距离。白板与信号网络尚未接入。
+- 采用没有物品栏的方块实体，在船内世界正常计时。地面缓存、所属和模式保存到方块 NBT。安装时不改动原船机架、发动机或货舱识别规则。船主需在舱内或船外 24 格内。驾驶台按船体局部坐标列出设备。船主可通过 [VesselWork.manageV1](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselWork.java) 打开本人放置的模块，服务端在每次操作时复核权限和距离。船员可翻页查看，不能从驾驶台修改模式。
+- [舰炮读数](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselLasers.java)由真实计时器每 20 tick 刷新。驾驶台只为当前选中的设备附带 8 个整数，显示船内局部坐标、三个模式、当前状态、可用电量及上次成功作业。手动驾驶保留状态和余量提示。遮挡、领地保护或作业冲突合并提示，清障成功不保证航路可通行。
+- 遥测仪表盘、信号页、工作流和数字白板按船籍 UUID 及局部挂点识别设备，最多列出 32 门有读数的舰炮。中心须有权查看船主资产，读者须在船员名单内，白板还会检查作者。共用遥测墙按中心缓存，故不推送个人舰炮读数。查询不加载区块、执行作业、花费舰船能源或更改设备。工作流可把“遥测数值”接到比较节点，沿用信号输出端口。
+- 缓存不存盘。拆机、换机、卸载、撤权或超过 40 tick 未刷新后不再提供旧值。武库找不到兼容接口时仅本地菜单显示状态 7，IA 没有样本时显示无读数或隐藏该来源。关机有明确的状态码 0。
+
+| 白板和工作流指标 | 含义 |
+| --- | --- |
+| `laser_state` | 0 关闭、1 待命、2 队列忙、3 电力不足、4 暂停、5 已清障、6 已防卫、8 遮挡、保护或作业冲突 |
+| `laser_route`、`laser_area`、`laser_guard` | 航路、范围和防卫开关各为 0 或 1 |
+| `laser_eu` | 当前船电量扣除返航预留及 500,000 EU 后的余量，最低为 0 |
+| `laser_last`、`laser_age` | 最近成功作业码 5 或 6 及距今游戏秒数。尚无成功记录时分别为 0 和 −1 |
+
 - 航路模式按当前平移方向和当前姿态复核船体碰撞，范围模式可在静止时工作。首版不预测船体下一秒的旋转。只处理已加载且完好的孤立碎岩。一次成功最多清 81 个体素，按每格 512 EU 计费。敌怪模式单次有效响应 4,096 EU。全船成功作业共享 20 tick 间隔。
 - [DebrisWork](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/asteroid/DebrisWork.java) 和 [AsteroidShape.Edits](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/asteroid/AsteroidShape.java) 批量写入现有分区位图，逐格向两端平台报告真实外部世界的保护事件，任何一格被拒绝就放弃整块。没有替换手持采矿入口。
 - IV 和 LuV 采用自绘贴图和独立静态模型，随船体网格投影。原环形模型移至 [UV 日冕发电阵列](../armory/README.md#uv-日冕发电阵列)，由 [SolarRenderer](../armory/common/src/main/java/cn/minerealms/armory/SolarRenderer.java) 绘制。使用 `py -3 tools/armory_optics.py` 和 `py -3 tools/armory_instruments.py`（Pillow）绘制图集、法线、反射、粒子和光环材质，再用 `blender --background --factory-startup --python tools/armory_lens.py` 将自绘贴图打包进 GLB。底座每格 128 像素，512×512 图集按面长宽划分，边缘外扩 8 像素。兼容模型独立使用 64×64 展开贴图。可用 `blender --background --factory-startup --python tools/preview_aurora.py -- <输出目录> --solar` 生成几何预览。预览直接读取相同的 UV 和颜色贴图，布光与游戏不同。
@@ -118,3 +129,5 @@
 | P3 显示与规模 | 两个版本各测单船、4 船、16 船，空域与密集矿场各一轮 | 对比关闭时的服务器 MSPT、客户端帧时间、网络包量、区块票、GC 和卸载残留。分别记录普通渲染与 RocketFlow |
 
 [联测用例](../tools/server_fixtures/docking/java/audit/VesselWorkAudit.java)在独立测试存档内构造精简船籍和舱外投影，通过武库真实方块的计时器调用服务端接口。此用例覆盖船内外世界交互，不覆盖完整 GT 飞船装配、真人驾驶、多人网络开销或客户端帧率。
+
+在 `asteroids` 与 `asteroidsResume` 两轮中加载格雷武库。首轮检查日志包含 `MODULE_AUDIT READINGS PASS`，核对船籍与挂点隔离、七项读数、读数不扣费、作者与读者权限、撤权、过期及同址换机。重启后核对 `MODULE_AUDIT RESTORED`。缺少武库时会跳过这组检查，通用岩体用例通过不能替代这两个标记。

@@ -230,6 +230,27 @@ final class VesselNavigation {
                     || outside.players().stream().anyMatch(person->area.intersects(person.getBoundingBox()))
                     || !ship.view.getPassengers().isEmpty())return reject(ship,"recall_occupied");
         }else if(!ship.systems.helmNear(ship,player))return reject(ship,"captain_must_use_helm");
+        return begin(server,ship,action);
+    }
+
+    /** Same route, escrow and collision checks as a manual return. Never carry an unsuspecting visitor. */
+    static boolean returnFromShift(ServerLevel inner,ServerLevel outside,Ship ship) {
+        if(!VesselShift.authorized(inner, outside, ship) || !ship.pinned || ship.view==null
+                || !ship.view.getPassengers().isEmpty()) return false;
+        var area=ship.body.bounds(ship.origin,ship.body.attitude).inflate(1);
+        if(outside.players().stream().anyMatch(p->area.intersects(p.getBoundingBox()))) return false;
+        var server=inner.getServer();
+        // Belt-local berths use their normal 96-block approach, never a cross-world flight.
+        return begin(server,ship,home(server,ship)==outside?Action.DOCK:Action.RETURN);
+    }
+
+    private static boolean begin(MinecraftServer server, Ship ship, Action action) {
+        var book=Vessels.log(server);
+        var outside=Vessels.exterior(server,ship);
+        var inner=Vessels.interior(server);
+        var home=home(server,ship);
+        var nav=ship.nav;
+        if(book.offline || inner==null || outside==null || home==null) return false;
         if(ship.view==null||ship.checkSource)return reject(ship,"projection_unavailable");
         if(!ship.connected)return reject(ship,"disconnected_hull");
         if(!stationary(ship))return reject(ship,"ship_must_be_stationary");
@@ -252,7 +273,8 @@ final class VesselNavigation {
         if(!occupiesWorld(outside,ship,ship.body.bounds(ship.origin,ship.body.attitude)))return reject(ship,"station_boundary");
         nav.stage=Stage.PREFLIGHT;
         nav.course=inbound?Course.INBOUND:outbound?Course.OUTBOUND:Course.LOCAL;
-        nav.tier=tier;nav.actor=player.getUUID();nav.trip=UUID.randomUUID();
+        nav.tier=tier;nav.actor=ship.owner;nav.trip=UUID.randomUUID();
+        ship.shiftUntil=0;
         nav.departure=start;nav.arrival=goal;nav.shape=shape(ship);nav.reason="";
         stop(ship);
         if(!book.write(ship)){
@@ -329,7 +351,7 @@ final class VesselNavigation {
         if(entries!=null)entries.values().removeIf(c->c.ship.equals(ship.id));
     }
 
-    private static ServerLevel home(MinecraftServer server,Ship ship){
+    static ServerLevel home(MinecraftServer server,Ship ship){
         return server.getLevel(ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(ship.homeWorld)));
     }
 

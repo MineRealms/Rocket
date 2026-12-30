@@ -7,7 +7,22 @@ public final class FreightIntegration {
     public record CraftRequest(boolean accepted, String status) {}
     public record CraftView(String status, long remaining) {}
 
+    /** Null means no authorized reading. A connected but unpowered node reports an actual zero. */
+    public record BridgeView(boolean powered, boolean channel, boolean active) {
+        public Object reading(String pin) {
+            return switch (pin) {
+                case "value" -> !powered ? "unpowered" : !channel ? "no_channel" : active ? "online" : "offline";
+                case "power" -> powered ? 1L : 0L;
+                case "channel" -> channel ? 1L : 0L;
+                case "active" -> active ? 1L : 0L;
+                default -> null;
+            };
+        }
+    }
+
     interface Connector {
+        default BridgeView bridgeView(MinecraftServer server, FreightPort port) { return null; }
+
         int stock(MinecraftServer server, FreightPort port, FreightFilter filter);
         void supply(MinecraftServer server, FreightPort port, FreightFilter filter, int amount);
         int unload(MinecraftServer server, FreightPort port);
@@ -58,6 +73,13 @@ public final class FreightIntegration {
     static boolean sameNetwork(MinecraftServer server, FreightPort source, FreightPort target) {
         return connector != null && source.publicAccess() && target.publicAccess()
                 && connector.sameNetwork(server, source, target);
+    }
+
+    public static BridgeView bridgeView(MinecraftServer server, java.util.UUID center, java.util.UUID actor, java.util.UUID portId) {
+        var port = FreightData.get(server).port(portId);
+        if (connector == null || port == null || !port.publicAccess() || !center.equals(port.center)
+                || !port.authorizes(actor) || !FreightData.online(server, port)) return null;
+        return connector.bridgeView(server, port);
     }
 
     public static boolean craftingAvailable(MinecraftServer server, java.util.UUID portId) {

@@ -123,6 +123,13 @@ public final class TelemetryMenu extends AbstractContainerMenu {
                 ? TelemetrySystems.signals.apply(viewer, ledger.registered(access.id)).stream()
                 .map(line -> new TelemetryReport.Row("signal",null,line,List.<Component>of())).toList()
                 : report.rows();
+        if (!signals) {
+            rows = new java.util.ArrayList<>(rows);
+            for (var laser : cn.minerealms.ImmersiveAstra.belt.vessel.VesselLasers.dashboard(
+                    viewer.server, access.id, viewer.getUUID()))
+                rows.add(new TelemetryReport.Row("laser", laser.id(),
+                        Component.translatable("immersiveastra.telemetry.laser").append(" "+laser.label()), laser.summary()));
+        }
         int pages = Math.max(1,(rows.size()+5)/6);
         page = Math.min(page,pages-1);
         data.putInt("page",page+1);

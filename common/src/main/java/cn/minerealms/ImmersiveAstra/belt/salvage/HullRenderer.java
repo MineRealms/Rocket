@@ -39,6 +39,12 @@ public final class HullRenderer extends EntityRenderer<MovingHull> {
         if(e.hull==null)return;
         var models=Minecraft.getInstance().getModelManager().getMissingModel();
         if(epoch!=models){cache.clear();epoch=models;}
+        pose.pushPose();
+        if (e.hull.natural) {
+            pose.translate(0, e.pose.pivot, 0);
+            pose.mulPose(com.mojang.math.Axis.XP.rotation(e.renderAngle(partial)));
+            pose.translate(0, -e.pose.pivot, 0);
+        }
         var out=source.getBuffer(RenderType.entitySolid(TextureAtlas.LOCATION_BLOCKS));
         for(var batch:cache.computeIfAbsent(e.hull,HullRenderer::bake)){
             pose.pushPose();
@@ -51,6 +57,7 @@ public final class HullRenderer extends EntityRenderer<MovingHull> {
             }
             pose.popPose();
         }
+        pose.popPose();
         super.render(e,yaw,partial,pose,source,light);
     }
 }

@@ -13,6 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -137,10 +138,77 @@ public final class FreightCrashAudit {
         throw new NoSuchMethodException(name);
     }
 
-    private static Object order(FreightData data, FreightData.Route route) throws Exception {
+    static Object order(FreightData data, FreightData.Route route) throws Exception {
         var f = FreightData.class.getDeclaredField("orders");
         f.setAccessible(true);
         return ((Map<?,?>)f.get(data)).get(route.destination);
+    }
+
+    static int amount(Object pending) throws Exception {
+        if(pending==null)return 0;
+        var method=pending.getClass().getDeclaredMethod("amount");
+        method.setAccessible(true);
+        return (int)method.invoke(pending);
+    }
+
+    // Only the vehicle state is staged. These are the same named stacks that
+    // the powered ME bridge pulled into the sender in FreightGridAudit.
+    static void stageGridOrder(MinecraftServer server,FreightPort source,FreightPort target,UUID operation)
+            throws Exception {
+        var level=server.overworld();
+        var route=new FreightData.Route(target.id,source.owner);
+        route.sources.add(source.id);
+        route.carrier=source.address;
+        route.filter=FreightFilter.parse("minecraft:iron_ingot");
+        route.transport=FreightData.Transport.ELEVATOR;
+        route.lastOrder=operation;
+        var selected=source.select(route.filter,11);
+        check(selected.size()==1&&selected.get(0).getCount()==11
+                &&FreightData.sameCargo(named(1),selected.get(0)),"ME shipment stack");
+        var cargo=new ListTag();
+        for(var stack:selected)cargo.add(stack.save(new CompoundTag()));
+        source.take(selected);
+        target.receive(List.of(named(61)));
+        for(int i=1;i<FreightPort.SLOTS;i++)target.stock.setStackInSlot(i,new ItemStack(Items.DIRT,64));
+        var row=new CompoundTag();
+        row.putUUID("Id",operation);
+        row.putUUID("Route",target.id);
+        row.putUUID("Source",source.id);
+        row.putUUID("Station",STATION);
+        row.putString("Phase","FLYING");
+        row.put("Cargo",cargo);
+        var request=new CompoundTag();
+        request.putUUID("Id",operation);
+        request.putUUID("Route",target.id);
+        request.putUUID("Owner",source.owner);
+        request.putInt("Amount",11);
+        request.putLong("Expires",level.getGameTime()+72000);
+        request.putString("Filter",route.filter.toString());
+        request.putString("Transport",route.transport.name());
+        var tag=FreightData.get(server).save(new CompoundTag());
+        tag.getList("Routes",Tag.TAG_COMPOUND).add(route.save());
+        tag.getList("Orders",Tag.TAG_COMPOUND).add(row);
+        tag.getList("Shipments",Tag.TAG_COMPOUND).add(request);
+        var data=(FreightData)invoke(null, "load", tag);
+        level.getDataStorage().set("immersiveastra_freight",data);
+        route=FreightData.get(server).route(target.id);
+        var pending=order(data,route);
+        check((boolean)invoke(data,"liftAuthorized",route,pending),"grid authorization");
+        check(!(boolean)invoke(data,"liftUnload",server,route,pending),"grid partial unload");
+        // Save only the new ledger identity, leaving the chunk's original owner.
+        // A rollback must not expose the old owner's signed items to a new bus.
+        data.place(target.address,id(-9),false);
+        data.setDirty();
+    }
+
+    static FreightPort gridDestination(FreightData data,UUID operation) throws Exception {
+        var field=FreightData.class.getDeclaredField("routes");
+        field.setAccessible(true);
+        for(var entry:((Map<?,?>)field.get(data)).values()){
+            var route=(FreightData.Route)entry;
+            if(operation.equals(route.lastOrder))return data.port(route.destination);
+        }
+        throw new AssertionError("missing grid order");
     }
 
     public static void prepare(MinecraftServer server) throws Exception {
@@ -182,12 +250,7 @@ public final class FreightCrashAudit {
             var target = bus(level, pos(i).east(2));
             var route = data.route(target.id);
             var pending = order(data, route);
-            int left = 0;
-            if (pending != null) {
-                var amount = pending.getClass().getDeclaredMethod("amount");
-                amount.setAccessible(true);
-                left = (int)amount.invoke(pending);
-            }
+            int left = amount(pending);
             var receipt = data.shipment(id(i), OWNER);
             int signed = switch (i) { case 1 -> 3; case 2 -> 1000; case 5, 7 -> 7; default -> 0; };
             check(receipt != null && receipt.signedAmount() == signed && receipt.received() == (i == 5 || i == 7)

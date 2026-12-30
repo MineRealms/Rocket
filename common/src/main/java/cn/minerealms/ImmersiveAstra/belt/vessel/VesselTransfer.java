@@ -60,6 +60,20 @@ final class VesselTransfer {
         }
         return seen.size()==cells.size();
     }
+    // Adjoining compartments and chunk seams share one plot. Accept only a reciprocal
+    // pair wholly inside that plot, never a fallback single inventory from a broken pair.
+    static BlockPos chestMate(ServerLevel l,BlockPos at,BlockState state,BlockPos min,BlockPos max) {
+        if(!(state.getBlock() instanceof ChestBlock)||!within(at,min,max))return null;
+        var type=state.getValue(ChestBlock.TYPE);
+        if(type==net.minecraft.world.level.block.state.properties.ChestType.SINGLE)return at;
+        var side=ChestBlock.getConnectedDirection(state);
+        var other=at.relative(side);
+        if(!within(other,min,max)||!l.hasChunkAt(other))return null;
+        var peer=l.getBlockState(other);
+        return peer.is(state.getBlock())&&peer.getValue(ChestBlock.TYPE)==type.getOpposite()
+                &&peer.getValue(ChestBlock.FACING)==state.getValue(ChestBlock.FACING)
+                &&other.relative(ChestBlock.getConnectedDirection(peer)).equals(at)?other:null;
+    }
     static VesselTransfer scan(ServerLevel l,ServerPlayer p,BlockPos core,BlockPos min,BlockPos max,boolean lifting){
         var paired=!lifting&&l.dimension().equals(Vessels.WORLD)?Vessels.log(p.server).reserved(core):null;
         if(paired!=null&&(!paired.paired()||paired.phase!=Phase.LIVE&&paired.phase!=Phase.WRECK))paired=null;
@@ -76,10 +90,7 @@ final class VesselTransfer {
             if(state.hasBlockEntity()!=(be!=null))return null;
             if(be!=null&&!VesselMachines.portable(be,p,min,max))return null;
             if(be instanceof net.minecraft.world.level.block.entity.BaseContainerBlockEntity box&&!box.canOpen(p))return null;
-            if(state.getBlock() instanceof ChestBlock&&state.getValue(ChestBlock.TYPE)!=net.minecraft.world.level.block.state.properties.ChestType.SINGLE){
-                var linked=at.relative(ChestBlock.getConnectedDirection(state));
-                if(!within(linked,min,max))return null;
-            }
+            if(state.getBlock() instanceof ChestBlock&&chestMate(l,at,state,min,max)==null)return null;
             job.cells.put(at.subtract(core),state);
         }
         if(!connected(job.cells.keySet()))return null;

@@ -88,6 +88,25 @@ public final class ElevatorTerminals {
                 && GTMachines.HULL[GTValues.UHV] != null;
     }
 
+    static Block orbitPart(char symbol, int x, int y, int z) {
+        if (symbol == 'S') return heavyOrbit.getBlock();
+        if (symbol == 'C') return heavyShell();
+        if (symbol == 'P' && z == 0 && x == 1) {
+            var buses = y == 2 ? GTMachines.ITEM_IMPORT_BUS : GTMachines.ITEM_EXPORT_BUS;
+            var bus = buses[GTValues.UHV] != null ? buses[GTValues.UHV] : buses[GTValues.UV];
+            return bus.getBlock();
+        }
+        return heavyFrame();
+    }
+
+    static boolean existingPort(Block block) {
+        if (block == heavyFrame()) return true;
+        for (var ability : new PartAbility[]{PartAbility.IMPORT_ITEMS, PartAbility.EXPORT_ITEMS,
+                PartAbility.IMPORT_FLUIDS, PartAbility.EXPORT_FLUIDS, PartAbility.INPUT_ENERGY, PartAbility.OUTPUT_ENERGY})
+            if (ability.isApplicable(block)) return true;
+        return false;
+    }
+
     public static Block heavyShell() {
         return addonBlock("gtca", "space_elevator_support_structure", GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get());
     }

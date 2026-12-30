@@ -89,14 +89,16 @@ final class WorkflowFlights extends SavedData {
         var data = flights.get(ship);
         if (!matches(data, ref)) return null;
         boolean heavySupply = ref.type().getPath().equals("launch_complex")
-                && cn.minerealms.ImmersiveAstra.rocket.S50Supply.signed(server, ship, ref.owner());
+                && (cn.minerealms.ImmersiveAstra.rocket.S50Supply.signed(server, ship, ref.owner())
+                || cn.minerealms.ImmersiveAstra.elevator.ElevatorConstruction.signed(server, ship, ref.owner()));
         return switch (phase) {
             case "lift_off" -> data.getBoolean("Lifted");
             case "arrived" -> data.getInt("Transfers") > 0;
             case "docked" -> heavySupply || data.getBoolean("DockedEver");
             case "departure" -> data.getBoolean("LeftDock") || heavySupply && !data.getString("Phase").equals("ORBIT");
             case "picked_up" -> freight.pickedUpShipment(ship, ref.owner());
-            case "signed" -> heavySupply || freight.signedShipment(ship, ref.owner());
+            case "signed" -> heavySupply || freight.signedShipment(ship, ref.owner())
+                    || cn.minerealms.ImmersiveAstra.station.StationFlight.signed(server, ship, ref.owner());
             case "recovered" -> data.getBoolean("Recovered");
             case "orbit" -> data.getBoolean("Orbit");
             case "deployed" -> cn.minerealms.ImmersiveAstra.hv.L10Relays.deployed(server, ship);

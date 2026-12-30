@@ -14,6 +14,10 @@ import java.lang.ref.WeakReference;
 /** Only a pose and a public palette go over the wire. The server owns every transition. */
 public abstract class MovingBase extends Entity {
     static final EntityDataAccessor<CompoundTag> DATA=SynchedEntityData.defineId(MovingBase.class,EntityDataSerializers.COMPOUND_TAG);
+    static final EntityDataAccessor<Integer> ROTATION = SynchedEntityData.defineId(MovingBase.class, EntityDataSerializers.INT);
+    RockPose pose;
+    private int previousPhase;
+    private int paletteVersion;
     private static final Map<Level,List<WeakReference<MovingBase>>> ACTIVE=Collections.synchronizedMap(new WeakHashMap<>());
     private boolean indexed;
     private Vec3 next;
@@ -37,22 +41,38 @@ public abstract class MovingBase extends Entity {
         setInvulnerable(true);setNoGravity(true);
     }
     void attach(SalvageBook.Row r){
-        row=r;hull=r.hull;palette=null;
-        entityData.set(DATA,hull.encode());
+        row=r;
+        if (hull != r.hull) {
+            hull=r.hull;
+            palette=null;
+            paletteVersion++;
+            entityData.set(DATA,hull.encode());
+        }
+        updatePose(new RockPose(hull, r.naturalRadius, r.spinPhase));
         setPos(r.pos);
         refreshBox();
+    }
+    void updatePose(RockPose nextPose) {
+        pose = nextPose;
+        entityData.set(ROTATION, (row.naturalRadius << 6) | row.spinPhase);
+        refreshBox();
+    }
+    public long paletteVersion() { return ((long) getId() << 32) | Integer.toUnsignedLong(paletteVersion); }
+    public Vec3 projectedOrigin() { return position().add(pose.rotate(new Vec3(0, .5, 0))); }
+    public float rotation() { return (float) (pose.phase * RockPose.RADIANS); }
+    float renderAngle(float partial) {
+        return (float) ((previousPhase + partial * (pose.phase - previousPhase)) * RockPose.RADIANS);
     }
     void receive(double x,double y,double z,int count){
         next=new Vec3(x,y,z);steps=Math.min(3,Math.max(1,count));
         if(distanceToSqr(next)>64){setPos(next);setOldPosAndRot();steps=0;}
     }
     boolean supports(Entity rider,Vec3 origin){
-        var box=rider.getBoundingBox();
-        return !rider.isPassenger()&&rider instanceof LivingEntity&&hull.intersects(origin,box.move(0,-.035,0))
-                &&!hull.intersects(origin,box.deflate(.00001));
+        return !rider.isPassenger() && rider instanceof LivingEntity && !rider.noPhysics && !rider.isSpectator()
+                && rider.getDeltaMovement().y <= .03 && pose.supports(origin, rider.getBoundingBox());
     }
     void refreshBox(){
-        if(hull!=null)setBoundingBox(hull.bounds.move(position()));
+        if(pose!=null)setBoundingBox(pose.bounds.move(position()));
     }
     @Override public void tick(){
         super.tick();
@@ -66,7 +86,9 @@ public abstract class MovingBase extends Entity {
             if(last!=now&&!now.isEmpty()){
                 last=now;
                 hull=Hull.decode(now);
+                palette=null;
             }
+            if (hull != null) updateClientPose();
             if(steps>0){
                 Vec3 from=position(),to=from.lerp(next,1d/steps--);
                 // The local player's movement packets would otherwise undo server deck motion.
@@ -91,6 +113,27 @@ public abstract class MovingBase extends Entity {
         }else SalvageMotion.tick((ServerLevel)level(),row);
         refreshBox();
     }
+    private void updateClientPose() {
+        int packed = entityData.get(ROTATION);
+        int phase = packed & 63;
+        previousPhase = pose == null ? phase : pose.phase;
+        if (pose != null && pose.phase == phase && pose.hull == hull) return;
+        var nextPose = new RockPose(hull, packed >>> 6, phase);
+        if (phase < previousPhase) previousPhase -= RockPose.QUARTER;
+        int ticks = phase - previousPhase;
+        if (pose != null && ticks > 0 && ticks <= 5) {
+            for (var rider : level().players()) {
+                if (!rider.isLocalPlayer() || !supports(rider, position())) continue;
+                var feet = rider.getBoundingBox();
+                var move = pose.carry(position(), rider.position(), feet, nextPose, ticks);
+                if (move == null || level().getBlockCollisions(rider, feet.expandTowards(move).deflate(1e-6)).iterator().hasNext())
+                    continue;
+                rider.setPos(rider.position().add(move));
+                rider.fallDistance = 0;
+            }
+        } else previousPhase = phase;
+        pose = nextPose;
+    }
     @Override public void remove(RemovalReason reason){
         super.remove(reason);
         var list=ACTIVE.get(level());
@@ -112,13 +155,19 @@ public abstract class MovingBase extends Entity {
         var views=ACTIVE.get(level);
         if(views==null||views.isEmpty())return move;
         List<VoxelShape> shapes=null;
+        List<MovingBase> tilted=null;
         AABB swept=box.expandTowards(move).inflate(1e-6);
         // Use the level's entity section index for large fleets. Small local lists cost no query.
-        var nearby=views.size()>8?level.getEntitiesOfClass(MovingHull.class,swept.inflate(4)):null;
+        var nearby=views.size()>8?level.getEntitiesOfClass(MovingHull.class,swept.inflate(7, 11, 7)):null;
         int n=nearby==null?views.size():nearby.size();
         for(int i=0;i<n;i++){
             var v=nearby==null?views.get(i).get():nearby.get(i);
             if(v==null||v.isRemoved()||v.hull==null||!v.getBoundingBox().intersects(swept))continue;
+            if (v.pose.phase != 0) {
+                if (tilted == null) tilted = new ArrayList<>();
+                tilted.add(v);
+                continue;
+            }
             for(var local:v.hull.boxes){
                 var part=local.move(v.position());
                 if(part.intersects(swept)){
@@ -127,13 +176,18 @@ public abstract class MovingBase extends Entity {
                 }
             }
         }
-        if(shapes==null)return move;
-        double y=Shapes.collide(Direction.Axis.Y,box,shapes,move.y);
+        if(shapes == null && tilted == null)return move;
+        double y=clipAxis(Direction.Axis.Y,box,shapes,tilted,move.y);
         box=box.move(0,y,0);
         boolean zFirst=Math.abs(move.x)<Math.abs(move.z);
-        double z=zFirst?Shapes.collide(Direction.Axis.Z,box,shapes,move.z):0;
-        double x=Shapes.collide(Direction.Axis.X,box.move(0,0,z),shapes,move.x);
-        if(!zFirst)z=Shapes.collide(Direction.Axis.Z,box.move(x,0,0),shapes,move.z);
+        double z=zFirst?clipAxis(Direction.Axis.Z,box,shapes,tilted,move.z):0;
+        double x=clipAxis(Direction.Axis.X,box.move(0,0,z),shapes,tilted,move.x);
+        if(!zFirst)z=clipAxis(Direction.Axis.Z,box.move(x,0,0),shapes,tilted,move.z);
         return new Vec3(x,y,z);
+    }
+    private static double clipAxis(Direction.Axis axis, AABB box, List<VoxelShape> shapes, List<MovingBase> tilted, double amount) {
+        if (shapes != null) amount = Shapes.collide(axis, box, shapes, amount);
+        if (tilted != null) for (var view : tilted) amount = view.pose.clip(view.position(), box, axis, amount);
+        return amount;
     }
 }

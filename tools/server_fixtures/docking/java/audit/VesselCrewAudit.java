@@ -4,6 +4,9 @@ import cn.minerealms.ImmersiveAstra.belt.salvage.SalvageAudit;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -19,6 +22,68 @@ public final class VesselCrewAudit {
     static UUID id;
     static BlockPos retiredPlot;
     private static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+    private static void aim(ServerPlayer p, BlockPos target, double distance) {
+        p.setPos(Vec3.atCenterOf(target).add(0,-p.getEyeHeight(),distance));
+        p.setYRot(180);p.setXRot(0);p.setOldPosAndRot();
+    }
+    private static void window(ServerLevel outside, ServerLevel inner, VesselLedger.Ship s) {
+        var pane=s.plot.west().south();
+        var target=CORE.west();
+        var barrel=(BarrelBlockEntity)inner.getBlockEntity(s.plot.west());
+        aim(guest,target,4);
+        check(!CabinCargo.open(guest,s,null),"unlisted window access");
+        check(VesselCommands.roster(captain,guest,true)==1,"add crew");
+        inner.setBlockAndUpdate(pane,Blocks.IRON_BLOCK.defaultBlockState());
+        check(!CabinCargo.open(guest,s,null),"opaque bulkhead");
+        inner.setBlockAndUpdate(pane,Blocks.GLASS.defaultBlockState());
+        aim(guest,target,6);
+        check(!CabinCargo.open(guest,s,null),"window reach");
+        aim(guest,target,4);
+        check(CabinCargo.open(guest,s,null),"guest window open eye="+guest.getEyePosition()+" look="+guest.getLookAngle()
+                +" head="+guest.getViewVector(1)+" ship="+s.origin+" pinned="+s.pinned);
+        check(guest.containerMenu.stillValid(guest),"guest window invalid on opening");
+        aim(captain,target,4);
+        check(!CabinCargo.open(guest,s,null)&&!CabinCargo.open(captain,s,null),"duplicate window");
+        check(!Vessels.restore(captain,s.id),"restore while window is open");
+        guest.containerMenu.getSlot(1).set(new ItemStack(Items.AMETHYST_SHARD,3));
+        check(barrel.getItem(1).getCount()==3&&barrel.removeItem(1,2).getCount()==2
+                &&guest.containerMenu.getSlot(1).getItem().getCount()==1,"live inventory");
+        check(VesselCommands.roster(captain,guest,false)==1&&!guest.containerMenu.stillValid(guest),"window revocation");
+        guest.closeContainer();
+        check(!CabinCargo.occupied(s)&&VesselCommands.roster(captain,guest,true)==1,"release window and restore crew");
+        check(CabinCargo.open(captain,s,null)&&captain.containerMenu.getSlot(1).remove(1).getCount()==1
+                &&barrel.isEmpty(),"one inventory");
+        outside.setBlockAndUpdate(target.south(2),Blocks.IRON_BLOCK.defaultBlockState());
+        check(!captain.containerMenu.stillValid(captain),"exterior obstruction");
+        captain.closeContainer();
+        outside.removeBlock(target.south(2),false);
+        inner.removeBlock(pane,false);
+
+        var left=s.plot.above();
+        var right=left.east();
+        var chest=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.NORTH);
+        inner.setBlock(left,chest.setValue(ChestBlock.TYPE,ChestType.LEFT),VesselTransfer.FLAGS);
+        check(VesselTransfer.chestMate(inner,left,inner.getBlockState(left),s.min(),s.max())==null,"dangling half");
+        inner.setBlock(right,chest.setValue(ChestBlock.TYPE,ChestType.RIGHT),VesselTransfer.FLAGS);
+        check(VesselTransfer.chestMate(inner,left,inner.getBlockState(left),s.min(),left)==null,"split volume");
+        check(Vessels.show(outside,s,Vessels.read(inner,s)),"refresh double chest");
+        aim(captain,CORE.above(),4);
+        aim(guest,CORE.east().above(),4);
+        check(CabinCargo.open(captain,s,null)&&captain.containerMenu.stillValid(captain)
+                &&captain.containerMenu.slots.size()==90&&!CabinCargo.open(guest,s,null),"two halves one menu");
+        s.view.sampleLids(inner,s.plot);
+        var signals=s.view.getEntityData().get(VesselView.WORKING);
+        check(signals.getLongArray("open").length==2&&signals.getAllKeys().size()==1,"public hinges only");
+        aim(captain,CORE.above(),7);
+        check(!captain.containerMenu.stillValid(captain),"moving out of reach");
+        captain.closeContainer();
+        s.view.sampleLids(inner,s.plot);
+        check(!s.view.getEntityData().get(VesselView.WORKING).contains("open"),"stale lid");
+        inner.removeBlock(left,false);
+        inner.removeBlock(right,false);
+        check(Vessels.show(outside,s,Vessels.read(inner,s)),"refresh after window");
+        System.out.println("VESSEL WINDOW PASS reach, obstruction, exclusive real slots, revocation, paired chest, public lids");
+    }
     public static boolean tick(MinecraftServer server) {
         var l=server.getLevel(Expeditions.BELT);
         var inner=Vessels.interior(server);
@@ -45,12 +110,21 @@ public final class VesselCrewAudit {
             id=Vessels.assemble(captain,CORE,CORE.west(),CORE.east().above());
             check(id!=null,"crew assembly");
             check(!Vessels.enter(guest,id),"unlisted player entered");
-            check(VesselCommands.roster(captain,guest,true)==1,"add crew");
+            window(l,inner,Vessels.log(server).ships.get(id));
             check(Vessels.enter(captain,id)&&Vessels.enter(guest,id),"two players boarding");
             var plot=Vessels.plot(server,id);
             check(!Vessels.allowed(guest,plot.east(),true)&&Vessels.allowed(guest,plot.west(),false),"guest permissions");
             check(!Vessels.control(guest,id,Vec3.ZERO,Vec3.ZERO,false),"guest stole helm");
             check(!Vessels.allowed(captain,plot,true)&&!Vessels.allowed(captain,plot.east(8),true),"core or bounds editable");
+            var pane=plot.west().south();
+            var before=guest.position();
+            inner.setBlockAndUpdate(pane,Blocks.GLASS.defaultBlockState());
+            aim(guest,plot.west(),4);
+            check(CabinCargo.open(guest,Vessels.aboard(guest),pane)
+                    &&!Vessels.allowed(captain,plot.west(),false),"inside window and local lock");
+            guest.closeContainer();
+            inner.removeBlock(pane,false);
+            guest.setPos(before);
             var hopper=(HopperBlockEntity)inner.getBlockEntity(plot.west().above());
             hopper.setItem(0,new ItemStack(Items.EMERALD,2));
             var extension=plot.east(2);

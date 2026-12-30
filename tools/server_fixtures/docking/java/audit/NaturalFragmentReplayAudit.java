@@ -6,6 +6,14 @@ import net.minecraft.server.level.ServerLevel;
 public final class NaturalFragmentReplayAudit {
     private NaturalFragmentReplayAudit() {}
 
+    public static java.util.List<net.minecraft.core.BlockPos> centers(
+            cn.minerealms.ImmersiveAstra.expedition.BeltField.Rock rock, int radius) {
+        // Asteroids.World.shape derives a public geometry key. Raw BeltField keys place the chips elsewhere.
+        var shape = new AsteroidShape(AsteroidShape.external(rock), new AsteroidShape.Edits());
+        return shape.fragments().stream().filter(p -> p.radius() == radius)
+                .map(p -> new net.minecraft.core.BlockPos(rock.x()+p.x(), rock.y()+p.y(), rock.z()+p.z())).toList();
+    }
+
     public static void run(ServerLevel level, DebrisWork.Detachment fragment) {
         var origin = fragment.body();
         var rock = BeltRegions.chunk(level, origin.getX(), origin.getZ()).stream()

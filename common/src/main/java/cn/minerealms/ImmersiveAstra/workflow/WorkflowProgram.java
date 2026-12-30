@@ -266,7 +266,7 @@ final class WorkflowProgram {
                 if (!in.slot.variables.contains(name) && in.slot.variables.size() >= 128) return;
                 in.slot.variables.putLong(name, in.number(node, "value", 0));
             }
-            case "assemble", "fuel", "launch", "hold", "recover", "route", "route_target", "route_carrier", "freight_request", "elevator_dispatch", "emit_signal", "machine_control", "ae2_craft", "cargo_handoff" -> {
+            case "lp2_construct", "lp2_supply", "lp2_repair", "assemble", "fuel", "launch", "hold", "recover", "route", "route_target", "route_carrier", "freight_request", "elevator_dispatch", "emit_signal", "machine_control", "ae2_craft", "cargo_handoff" -> {
                 if (!step.intent) {
                     step.intent = true;
                     suspend(in.run, step, time, 1);
@@ -277,7 +277,7 @@ final class WorkflowProgram {
                 boolean accepted;
                 String reason = "rejected";
                 switch (type) {
-                    case "assemble", "fuel", "launch", "hold", "recover" -> {
+                    case "lp2_construct", "lp2_supply", "lp2_repair", "assemble", "fuel", "launch", "hold", "recover" -> {
                         var result = in.world.command(type, asset, in.text(node, "target"), step.request);
                         if (result.flight() != null) in.run.values.putString(node.id() + ".flight", result.flight().toString());
                         accepted = result.accepted();
@@ -442,10 +442,12 @@ final class WorkflowProgram {
                 case "item" -> node.text("item", "minecraft:iron_ingot");
                 case "asset" -> node.text("asset", "");
                 case "text" -> node.text("value", "");
-                case "metric", "stock", "bus_stock", "machine_stock", "machine_status", "machine_progress", "ae2_craft_status", "status", "flight", "ready", "read_signal", "pipe_metric", "elevator_progress" -> {
+                case "lp2_status", "me_bridge", "metric", "stock", "bus_stock", "machine_stock", "machine_status", "machine_progress", "ae2_craft_status", "status", "flight", "ready", "read_signal", "pipe_metric", "elevator_progress" -> {
                     Object connected = read(node, "asset", depth);
                     String asset = string(connected, node.text("asset", ""));
                     yield switch (node.type()) {
+                        case "me_bridge" -> world.bridgeReading(asset, pin);
+                        case "lp2_status" -> world.lp2Reading(asset, pin);
                         case "metric" -> world.metric(asset, node.text("metric", "oxygen"));
                         case "shuttle_clear" -> world.shuttleClear(asset);
                         case "stock" -> world.stock(asset, string(read(node, "item", depth), node.text("item", "")));

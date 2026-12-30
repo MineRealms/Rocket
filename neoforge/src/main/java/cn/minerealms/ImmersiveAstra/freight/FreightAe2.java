@@ -241,6 +241,15 @@ final class FreightAe2 implements FreightIntegration.Connector {
     }
 
     @Override
+    public FreightIntegration.BridgeView bridgeView(MinecraftServer server, FreightPort port) {
+        var bridge = bridge(server, port);
+        if (bridge == null || bridge.isRemoved() || !bridge.node.isReady()) return null;
+        var node = bridge.node.getNode();
+        return node == null ? null : new FreightIntegration.BridgeView(node.isPowered(),
+                node.meetsChannelRequirements(), node.isActive());
+    }
+
+    @Override
     public boolean craftingAvailable(MinecraftServer server, FreightPort port) {
         var bridge = bridge(server, port);
         return bridge != null && bridge.grid() != null && bridge.grid().getCraftingService() != null;

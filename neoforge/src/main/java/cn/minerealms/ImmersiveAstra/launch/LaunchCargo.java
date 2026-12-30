@@ -30,6 +30,17 @@ public final class LaunchCargo {
         return read(ship).getItems();
     }
 
+    /** Detached contents allow a receipt to be written before the live cargo changes. */
+    public static net.minecraft.nbt.CompoundTag snapshot(FlightRocket ship, java.util.List<ItemStack> items) {
+        var saved = new net.minecraft.nbt.CompoundTag();
+        saved.put(KEY, new SimpleContainer(items.toArray(ItemStack[]::new)).createTag(ship.registryAccess()));
+        return saved;
+    }
+
+    public static void restore(FlightRocket ship, net.minecraft.nbt.CompoundTag snapshot) {
+        ship.getPersistentData().put(KEY, snapshot.getList(KEY, Tag.TAG_COMPOUND).copy());
+    }
+
     public static void clear(FlightRocket ship) {
         ship.getPersistentData().remove(KEY);
     }
@@ -66,6 +77,7 @@ public final class LaunchCargo {
         if (!(event.getTarget() instanceof FlightRocket ship) || !(event.getEntity() instanceof ServerPlayer pilot)
                 || !pilot.getUUID().equals(ship.owner()) || !ship.getPersistentData().contains(KEY)
                 || ship.isRemoved() || pilot.isSpectator() || !pilot.isAlive() || !pilot.mayBuild()) return;
+        if (ship instanceof cn.minerealms.ImmersiveAstra.rocket.RocketEntity heavy && heavy.delivering()) return;
         var state = ship.telemetry();
         if (!ship.landed() && (state == null || state.phase() != HvFlightComputer.Phase.ORBIT)) return;
         var cargo = read(ship);

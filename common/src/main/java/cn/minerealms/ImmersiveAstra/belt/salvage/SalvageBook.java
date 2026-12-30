@@ -26,6 +26,9 @@ final class SalvageBook {
         String dimension,sourceWorld="",releaseWorld="";
         BlockPos source,release,naturalBody,ruinOrigin;
         int naturalRadius;
+        int spinPhase;
+        boolean aligning;
+        boolean aligned() { return spinPhase == 0; }
         Row subfragment;
         final Row parent;
         transient boolean verifySource,naturalReady;
@@ -41,7 +44,10 @@ final class SalvageBook {
         Row(UUID id,ServerLevel level,Vec3 pos,UUID owner,Hull hull){
             this.id=id;this.pos=pos;this.owner=owner;this.hull=hull;parent=null;
             dimension=dim(level);state=State.DRIFT;
-            if (hull.natural) naturalRadius = hull.cells.size() == 5 ? 1 : 2;
+            if (hull.natural) naturalRadius = switch(hull.cells.size()) {
+                case 5 -> 1; case 31 -> 2; case 81 -> 3; case 189 -> 4;
+                default -> throw new IllegalArgumentException("Unknown source volume");
+            };
         }
 
         Row(Row parent, UUID id, Vec3 position, Hull part) {
@@ -52,6 +58,7 @@ final class SalvageBook {
             pos = position;
             hull = part;
             naturalRadius = parent.naturalRadius;
+            spinPhase = parent.spinPhase;
             state = State.DRIFT;
         }
 
@@ -81,8 +88,11 @@ final class SalvageBook {
                 naturalRadius = parent != null ? parent.naturalRadius : t.contains("NaturalRadius")
                         ? t.getInt("NaturalRadius") : hull.cells.size() == 5 ? 1 : 2;
                 spinning = t.getBoolean("Spinning");
+                spinPhase = t.getInt("SpinPhase");
+                aligning = spinning && t.getBoolean("Aligning");
+                if (spinPhase < 0 || spinPhase >= RockPose.QUARTER) throw new IllegalArgumentException("Invalid salvage rotation");
                 if (owner == null || !cargo.isEmpty() || delivered || ruinOrigin != null
-                        || naturalRadius < 1 || naturalRadius > 2 || !validNaturalBounds())
+                        || naturalRadius < 1 || naturalRadius > 4 || !validNaturalBounds())
                     throw new IllegalArgumentException("Invalid natural salvage manifest");
                 if (parent == null) {
                     if (source == null || !sourceWorld.equals(dimension) || state != State.DRIFT && state != State.CUT)
@@ -92,7 +102,10 @@ final class SalvageBook {
                         subfragment = new Row(t.getCompound("Subfragment"), this);
                     }
                     int cells = hull.cells.size() + (subfragment == null ? 0 : subfragment.hull.cells.size());
-                    if (cells != (naturalRadius == 1 ? 5 : 31))
+                    long fittings=hull.cells.stream().filter(c->Salvage.frameMaterial(c.state())).count();
+                    if (fittings>32 || subfragment!=null && (fittings!=0 ||
+                            subfragment.hull.cells.stream().anyMatch(c->Salvage.frameMaterial(c.state())))
+                            || cells-fittings!=DebrisWork.originalOffsets(naturalRadius).size())
                         throw new IllegalArgumentException("Natural salvage volume mismatch");
                 } else if (naturalBody != null || source != null || state != State.DRIFT || !owner.equals(parent.owner)
                         || !dimension.equals(parent.dimension) || id.equals(parent.id) || t.contains("Subfragment")
@@ -145,6 +158,8 @@ final class SalvageBook {
                 t.putInt("NaturalRadius", naturalRadius);
             }
             if(spinning)t.putBoolean("Spinning",true);
+            if(aligning && spinning)t.putBoolean("Aligning",true);
+            if(!aligned())t.putInt("SpinPhase",spinPhase);
             if(subfragment!=null)t.put("Subfragment",subfragment.snapshot());
             write(t,"Pos",pos);if(target!=null)write(t,"Goal",target);
             t.put("Hull",hull.encode());t.put("Barrel",cargo);

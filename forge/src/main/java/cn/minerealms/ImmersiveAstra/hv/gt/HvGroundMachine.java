@@ -175,6 +175,32 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         return action("assemble", owner) ? craft() : null;
     }
 
+    public Object lp2Reading(UUID owner, String pin) {
+        if (!(getLevel() instanceof ServerLevel level)
+                || !cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.controls(level, getPos(), owner)
+                || getOwnerUUID() != null && !owner.equals(getOwnerUUID())) return null;
+        if (!isFormed()) return "value".equals(pin) ? "unformed" : null;
+        var ship = craft();
+        if (ship != null && !owner.equals(ship.owner())) return null;
+        var power = energy();
+        var fuelIn = fluid(0);
+        var oxygenIn = fluid(1);
+        return switch (pin) {
+            case "purpose" -> ship == null ? null : ship.missionPurpose().name().toLowerCase(java.util.Locale.ROOT);
+            case "energy" -> power == null ? null : power.energyContainer.getEnergyStored();
+            case "fuel" -> fuelIn == null ? null : (long) drain(0, selectedFuel(), Integer.MAX_VALUE, true);
+            case "oxygen" -> oxygenIn == null ? null : (long) drain(1, "gtceu:liquid_oxygen", Integer.MAX_VALUE, true);
+            case "value" -> {
+                if (power == null || input() == null || fuelIn == null || oxygenIn == null) yield "offline";
+                if (!power.isWorkingEnabled() || power.energyContainer.getEnergyStored() <= 0) yield "unpowered";
+                if (!input().isWorkingEnabled() || !fuelIn.isWorkingEnabled() || !oxygenIn.isWorkingEnabled()
+                        || output() != null && !output().isWorkingEnabled() || !clearAirspace()) yield "blocked";
+                yield status();
+            }
+            default -> null;
+        };
+    }
+
     public record WorkflowReceipt(boolean accepted, UUID ship, String status) {}
 
     public WorkflowReceipt workflowCommand(String command, UUID owner, UUID destination, UUID request) {
@@ -186,6 +212,34 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         String key = request.toString();
         if (workflowReceipts.hasUUID(key)) return new WorkflowReceipt(true, workflowReceipts.getUUID(key), "accepted");
         var ship = craft();
+        if (command.startsWith("lp2_")) {
+            if (kind != Kind.LP2 || ship != null || craftId != null || busy())
+                return new WorkflowReceipt(false, null, "carrier_busy");
+            var selected = switch (command) {
+                case "lp2_construct" -> HvMissionPurpose.CONSTRUCTION;
+                case "lp2_supply" -> HvMissionPurpose.SUPPLY;
+                case "lp2_repair" -> HvMissionPurpose.REPAIR;
+                default -> null;
+            };
+            if (selected == null) return new WorkflowReceipt(false, null, "unsupported_flight");
+            if (selected == HvMissionPurpose.CONSTRUCTION) {
+                if (destination != null || !action("new_station", owner))
+                    return new WorkflowReceipt(false, null, "target_unavailable");
+            } else {
+                var station = destination == null ? null : StationData.get(level.getServer()).station(destination);
+                if (!StationLogistics.targetAllowed(station, selected, owner, StationService.launchBody(level.getServer(), level.dimension())))
+                    return new WorkflowReceipt(false, null, "target_unavailable");
+                targetStation = destination;
+                constructionMission = false;
+                serviceMission = selected.name();
+                onChanged();
+            }
+            if (!action("assemble", owner)) return new WorkflowReceipt(false, null, status);
+            var assembled = craft();
+            if (assembled == null) return new WorkflowReceipt(false, null, "carrier_busy");
+            rememberWorkflow(key, assembled.getUUID());
+            return new WorkflowReceipt(true, assembled.getUUID(), status);
+        }
         if ("assemble".equals(command) && kind == Kind.LP3) {
             return new WorkflowReceipt(false, null, "freight_not_authorized");
         }
@@ -198,6 +252,12 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             constructionMission = false;
             serviceMission = HvMissionPurpose.UNCREWED_TEST.name();
         } else if ("launch".equals(command)) {
+            if (ship != null && kind == Kind.LP2 && (ship.missionPurpose() == HvMissionPurpose.CONSTRUCTION
+                    || ship.missionPurpose() == HvMissionPurpose.SUPPLY || ship.missionPurpose() == HvMissionPurpose.REPAIR)) {
+                if (!StationLogistics.authorized(StationData.get(level.getServer()).station(ship.stationId()), ship.missionPurpose(), owner))
+                    return new WorkflowReceipt(false, null, "unauthorized");
+                if (destination == null) destination = ship.stationId();
+            }
             if (ship == null || !ship.missionPurpose().uncrewed()
                     || freightCarrier() && (destination == null || !destination.equals(ship.stationId()))) {
                 return new WorkflowReceipt(false, null, "target_or_crew");
@@ -206,12 +266,14 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if (!action(command, owner)) return new WorkflowReceipt(false, null, status);
         var result = craft();
         UUID resultId = result == null ? null : result.getUUID();
-        if (resultId != null) {
-            if (workflowReceipts.size() >= 128) workflowReceipts.remove(workflowReceipts.getAllKeys().iterator().next());
-            workflowReceipts.putUUID(key, resultId);
-            onChanged();
-        }
+        if (resultId != null) rememberWorkflow(key, resultId);
         return new WorkflowReceipt(true, resultId, status);
+    }
+
+    private void rememberWorkflow(String key, UUID id) {
+        if (workflowReceipts.size() >= 128) workflowReceipts.remove(workflowReceipts.getAllKeys().iterator().next());
+        workflowReceipts.putUUID(key, id);
+        onChanged();
     }
 
     public boolean freightMissing(UUID ship) {

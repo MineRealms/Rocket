@@ -1,6 +1,12 @@
 package cn.minerealms.ImmersiveAstra.elevator;
 
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
+import cn.minerealms.ImmersiveAstra.rocket.S50ConstructionLedger;
+import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
+import cn.minerealms.ImmersiveAstra.launch.LaunchCargo;
+import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import cn.minerealms.ImmersiveAstra.station.lighting.StationLighting;
@@ -39,8 +45,10 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 
 /** Persistent construction cursors. Writes only to empty cells and requests at most one missing chunk per job. */
-final class ElevatorConstruction extends SavedData {
-    private static final int PRICE = 128;
+public final class ElevatorConstruction extends SavedData {
+    public static final int PRICE = S50ConstructionLedger.PRICE;
+    private static final String DATA_ID = "immersiveastra_elevator_construction";
+    private final S50ConstructionLedger cargo = new S50ConstructionLedger();
     private static final int PLACEMENTS_PER_TICK = 640;
     private static final int DECK_MIN_Y = -13;
     private static final int DECK_MAX_Y = 67;
@@ -101,11 +109,11 @@ final class ElevatorConstruction extends SavedData {
         static final Material[] MATERIALS = Material.values();
     }
 
-    private static boolean consumeMaterial(Inventory inventory, Item material) {
+    private static boolean consumeMaterial(Inventory inventory, Item material, int price) {
         int available = 0;
         for (var stack : inventory.items) if (stack.is(material)) available += stack.getCount();
-        if (available < PRICE) return false;
-        int remaining = PRICE;
+        if (available < price) return false;
+        int remaining = price;
         for (var stack : inventory.items) {
             if (!stack.is(material)) continue;
             int amount = Math.min(remaining, stack.getCount());
@@ -261,6 +269,9 @@ final class ElevatorConstruction extends SavedData {
         int index;
         int step;
         boolean done;
+        UUID route; // Present only for automated orbital assembly on an independent site.
+        int terminalCell;
+        BlockPos obstruction;
 
         Job(UUID owner, BlockPos controller, boolean orbit, boolean heavy) {
             this.owner = owner;
@@ -274,11 +285,12 @@ final class ElevatorConstruction extends SavedData {
 
     private static ElevatorConstruction get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(new Factory<>(ElevatorConstruction::new, ElevatorConstruction::load),
-                "immersiveastra_elevator_construction");
+                DATA_ID);
     }
 
     private static ElevatorConstruction load(CompoundTag root, HolderLookup.Provider registries) {
         var data = new ElevatorConstruction();
+        data.cargo.load(root);
         for (var value : root.getList("Jobs", Tag.TAG_COMPOUND)) {
             var row = (CompoundTag) value;
             if (!row.hasUUID("Owner")) continue;
@@ -288,6 +300,11 @@ final class ElevatorConstruction extends SavedData {
             job.index = Math.max(0, row.getInt("Index"));
             job.step = Math.max(0, row.getInt("Step"));
             job.done = row.getBoolean("Done") && (!job.heavy || job.orbit || job.index >= Ground.CELLS.length);
+            if (job.orbit && job.heavy && row.hasUUID("Route")) {
+                job.route = row.getUUID("Route");
+                job.terminalCell = Math.max(0, row.getInt("TerminalCell"));
+                if (row.contains("Obstruction", Tag.TAG_LONG)) job.obstruction = BlockPos.of(row.getLong("Obstruction"));
+            }
             data.jobs.put(job.controller, job);
         }
         return data;
@@ -305,18 +322,114 @@ final class ElevatorConstruction extends SavedData {
             row.putInt("Index", job.index);
             row.putInt("Step", job.step);
             row.putBoolean("Done", job.done);
+            if (job.route != null) {
+                row.putUUID("Route", job.route);
+                row.putInt("TerminalCell", job.terminalCell);
+                if (job.obstruction != null) row.putLong("Obstruction", job.obstruction.asLong());
+            }
             jobsNbt.add(row);
         }
         root.put("Jobs", jobsNbt);
-        return root;
+        return cargo.save(root);
+    }
+
+    public static boolean signed(MinecraftServer server, UUID ship, UUID owner) {
+        var space = server.getLevel(SpaceRuntime.host());
+        return space != null && get(space).cargo.signed(ship, owner);
+    }
+
+    public static int delivered(ServerLevel space, ElevatorRoutes.FreightSite site) {
+        var data = get(space);
+        var job = data.jobs.get(site.orbit());
+        return job != null && job.heavy && job.orbit ? PRICE : data.cargo.delivered(site.id());
+    }
+
+    private static boolean groundPresent(ServerLevel ground, ElevatorRoutes.FreightSite site) {
+        if (!ground.hasChunkAt(site.ground())) return true;
+        return MetaMachine.getMachine(ground, site.ground()) instanceof ElevatorTerminalMachine machine
+                && machine.layout == ElevatorTerminalLayout.HEAVY_GROUND
+                && machine.getFrontFacing() == Direction.NORTH && ElevatorRoutes.terminalOwnedBy(machine, site.owner());
+    }
+
+    public static BlockPos destination(MinecraftServer server, UUID route, UUID owner) {
+        var space = server.getLevel(SpaceRuntime.host());
+        var site = ElevatorRoutes.independentFreightSite(server, route);
+        if (space == null || site == null || !site.heavy() || !site.owner().equals(owner)
+                || !groundPresent(server.overworld(), site) || delivered(space, site) >= PRICE) return null;
+        var anchor = site.anchor();
+        if (anchor.getY() + DECK_MIN_Y < space.getMinBuildHeight() || anchor.getY() + 69 >= space.getMaxBuildHeight()
+                || !space.getWorldBorder().isWithinBounds(AABB.encapsulatingFullBlocks(
+                        anchor.offset(-121, 0, -121), anchor.offset(121, 0, 121)))) return null;
+        return anchor.offset(0, 36, -114);
+    }
+
+    public static void reconcile(ServerLevel level, RocketEntity ship, UUID route, UUID owner) {
+        var space = level.getServer().getLevel(SpaceRuntime.host());
+        if (space == null) return;
+        var remaining = get(space).cargo.replay(ship.getUUID(), route, owner, LaunchCargo.snapshot(ship, LaunchCargo.contents(ship)));
+        if (remaining != null) LaunchCargo.restore(ship, remaining);
+    }
+
+    public static boolean receive(ServerLevel space, RocketEntity ship, UUID route, UUID owner) {
+        if (!SpaceRuntime.inSpace(space) || space.getEntity(ship.getUUID()) != ship || !ship.constructionFor(route, owner)) return false;
+        var data = get(space);
+        if (data.cargo.signed(ship.getUUID(), route, owner)) {
+            reconcile(space, ship, route, owner);
+            return true;
+        }
+        var site = ElevatorRoutes.independentFreightSite(space.getServer(), route);
+        if (site == null || !site.owner().equals(owner) || !site.heavy()) return false;
+        space.getServer().overworld().getChunkAt(site.ground());
+        var berth = destination(space.getServer(), route, owner);
+        if (berth == null || ship.distanceToSqr(berth.getCenter()) > 4) return false;
+        var items = LaunchCargo.contents(ship);
+        var before = LaunchCargo.snapshot(ship, items);
+        int old = data.cargo.delivered(route), limit = data.cargo.allowance(route), count = 0;
+        for (var stack : items) {
+            if (!stack.is(casing())) continue;
+            int taken = Math.min(limit - count, stack.getCount());
+            stack.shrink(taken);
+            count += taken;
+            if (count == limit) break;
+        }
+        var remaining = LaunchCargo.snapshot(ship, items);
+        if (!data.cargo.receive(ship.getUUID(), route, owner, count, before, remaining)) return false;
+        if (old + count == PRICE) {
+            var job = new Job(owner, site.orbit(), true, true);
+            job.route = route;
+            data.jobs.put(job.controller, job);
+            data.cargo.setBalance(route, 0);
+        }
+        if (!S50ConstructionLedger.commit(space, DATA_ID, data.save(new CompoundTag(), space.registryAccess()))) {
+            if (old + count == PRICE) data.jobs.remove(site.orbit());
+            data.cargo.rollback(ship.getUUID(), route, old);
+            return false;
+        }
+        LaunchCargo.restore(ship, remaining);
+        data.setDirty();
+        return true;
     }
 
     static void status(ElevatorTerminalMachine terminal, List<Component> text) {
         if (!(terminal.getLevel() instanceof ServerLevel level)) return;
+        var server = level.getServer();
+        var space = server.getLevel(SpaceRuntime.host());
+        var site = terminal.layout.ground ? ElevatorRoutes.freightSite(server, terminal.getPos())
+                : ElevatorRoutes.independentFreightSite(level, terminal.getPos());
+        int paid = 0;
+        if (terminal.layout.heavy && site != null && site.independent() && space != null) {
+            paid = delivered(space, site);
+            text.add(Component.translatable("astra.lift.delivery", paid, PRICE));
+            var build = get(space).jobs.get(site.orbit());
+            if (build != null && terminal.layout.ground)
+                text.add(Component.translatable("astra.lift.deck_progress", Math.round(100 * progress(space, site.orbit()))));
+            if (build != null && build.obstruction != null)
+                text.add(Component.translatable("astra.lift.obstruction", build.obstruction.toShortString()));
+        }
         var job = get(level).jobs.get(terminal.getPos());
         if (job == null || job.heavy != terminal.layout.heavy) {
             if (terminal.layout.heavy && !terminal.layout.ground)
-                text.add(Component.translatable("astra.lift.price", PRICE, casing().getDescription()));
+                text.add(Component.translatable("astra.lift.price", PRICE - paid, casing().getDescription()));
             return;
         }
         int progress = job.done ? 100 : !job.heavy ? 0 : job.orbit
@@ -329,6 +442,11 @@ final class ElevatorConstruction extends SavedData {
         if (job == null || !job.heavy) return 0;
         if (job.done) return 1;
         int total = job.orbit ? job.sections().size() : Ground.CELLS.length;
+        if (job.route != null) {
+            var layout = ElevatorTerminalLayout.HEAVY_ORBIT;
+            if (job.index >= total) return .95 + .045 * Math.min(1, (double) job.terminalCell / (layout.width * layout.depth * layout.height));
+            return .95 * (job.index + (double) job.step / job.sections().get(job.index).placements.length) / total;
+        }
         return Math.clamp((double) job.index / Math.max(1, total), 0.0, 1.0);
     }
 
@@ -337,13 +455,15 @@ final class ElevatorConstruction extends SavedData {
         return job != null && job.done && job.heavy;
     }
 
-    private static Item casing() {
+    public static Item casing() {
         return BuiltInRegistries.ITEM.getOptional(GTCA_CASING).orElse(StationSystems.CASING_ITEM.get());
     }
 
     static void request(ServerPlayer player, ElevatorTerminalMachine machine) {
         var level = player.serverLevel();
         if (!player.mayBuild() || !player.isAlive() || player.isSpectator() || machine.getLevel() != level
+                || MetaMachine.getMachine(level, machine.getPos()) != machine
+                || !ElevatorRoutes.terminalOwnedBy(machine, player.getUUID())
                 || !machine.isFormed() || !player.blockPosition().closerThan(machine.getPos(), 8)
                 || !ElevatorRoutes.owned(level, machine.getPos(), player.getUUID())) {
             player.displayClientMessage(Component.translatable("astra.lift.owner"), true);
@@ -353,6 +473,26 @@ final class ElevatorConstruction extends SavedData {
         if (orbit && !machine.layout.heavy) return;
         var data = get(level);
         var pos = machine.getPos().immutable();
+        var site = orbit ? ElevatorRoutes.independentFreightSite(level, pos)
+                : ElevatorRoutes.freightSite(level.getServer(), pos);
+        var space = level.getServer().getLevel(SpaceRuntime.host());
+        int paid = machine.layout.heavy && site != null && site.independent() && space != null
+                ? get(space).cargo.delivered(site.id()) : 0;
+        if (paid > 0 && player.isShiftKeyDown()) {
+            int left = paid;
+            while (left > 0) {
+                var stack = new ItemStack(casing());
+                int count = Math.min(left, stack.getMaxStackSize());
+                stack.setCount(count);
+                player.getInventory().add(stack);
+                if (stack.getCount() == count) break;
+                left -= count - stack.getCount();
+            }
+            get(space).cargo.setBalance(site.id(), left);
+            get(space).setDirty();
+            player.displayClientMessage(Component.translatable("immersiveastra.workflow.freight_refunded", paid - left), true);
+            return;
+        }
         var previous = data.jobs.get(pos);
         if (previous != null && previous.heavy == machine.layout.heavy) {
             player.displayClientMessage(Component.translatable(previous.done ? "astra.lift.built" : "astra.lift.building"), true);
@@ -368,8 +508,8 @@ final class ElevatorConstruction extends SavedData {
             player.displayClientMessage(Component.translatable("astra.lift.bounds"), true);
             return;
         }
-        if (orbit && !player.isCreative() && !consumeMaterial(player.getInventory(), casing())) {
-            player.displayClientMessage(Component.translatable("astra.lift.price", PRICE, casing().getDescription()), true);
+        if (orbit && !player.isCreative() && !consumeMaterial(player.getInventory(), casing(), PRICE - paid)) {
+            player.displayClientMessage(Component.translatable("astra.lift.price", PRICE - paid, casing().getDescription()), true);
             return;
         }
         var job = new Job(player.getUUID(), pos, orbit, machine.layout.heavy);
@@ -377,6 +517,7 @@ final class ElevatorConstruction extends SavedData {
             player.displayClientMessage(Component.translatable("astra.lift.blocked"), true);
             return;
         }
+        if (orbit && paid > 0) data.cargo.setBalance(site.id(), 0);
         job.done = !job.heavy;
         data.jobs.put(pos, job);
         data.setDirty();
@@ -387,7 +528,29 @@ final class ElevatorConstruction extends SavedData {
         if (level == null) return;
         var data = get(level);
         for (var job : data.jobs.values()) {
-            if (job.done || !job.heavy || !level.hasChunkAt(job.controller)
+            if (job.done || !job.heavy) continue;
+            if (job.route != null) {
+                var site = ElevatorRoutes.independentFreightSite(level.getServer(), job.route);
+                if (site == null || !site.heavy() || !site.owner().equals(job.owner) || !site.orbit().equals(job.controller)) continue;
+                var ground = level.getServer().overworld();
+                if (!ground.hasChunkAt(site.ground())) {
+                    ground.getChunkSource().addRegionTicket(BUILD_TICKET, new ChunkPos(site.ground()), 1, job.route);
+                    continue;
+                }
+                if (!groundPresent(ground, site)) continue;
+                level.resetEmptyTime();
+                int before = job.index, step = job.step, cell = job.terminalCell;
+                var blocked = job.obstruction;
+                if (job.index < job.sections().size()) orbit(level, job);
+                else assemble(level, job);
+                if (before != job.index || step != job.step || cell != job.terminalCell || job.done
+                        || !java.util.Objects.equals(blocked, job.obstruction)) {
+                    data.setDirty();
+                    return;
+                }
+                continue;
+            }
+            if (!level.hasChunkAt(job.controller)
                     || !ElevatorRoutes.owned(level, job.controller, job.owner)
                     || !(MetaMachine.getMachine(level, job.controller) instanceof ElevatorTerminalMachine machine)
                     || !machine.isFormed() || !machine.layout.heavy || machine.getFrontFacing() != Direction.NORTH) continue;
@@ -449,14 +612,88 @@ final class ElevatorConstruction extends SavedData {
                     origin.getZ() + (byte) (cell >>> 16));
             if (!ready(level, job, pos)) return;
             var target = Plans.MATERIALS[cell >>> 24].state();
-            if (!level.isEmptyBlock(pos) && !ElevatorAccessPlan.oldRung(level.getBlockState(pos), target)) continue;
-            if (!clear(level, pos)) return;
-            level.setBlock(pos, target, UPDATE_FLAGS);
+            var actual = level.getBlockState(pos);
+            if (job.route != null) {
+                // A manually built terminal may already occupy cells within the planned deck.
+                var layout = ElevatorTerminalLayout.HEAVY_ORBIT;
+                int x = pos.getX() - job.controller.getX() + layout.controllerX();
+                int y = pos.getY() - job.controller.getY() + 1, z = pos.getZ() - job.controller.getZ();
+                if (x >= 0 && x < layout.width && y >= 0 && y < layout.height && z >= 0 && z < layout.depth
+                        && layout.symbol(x, y, z) != ' ') continue;
+                if (actual == target) { job.obstruction = null; continue; }
+                if (!actual.isAir() && !ElevatorAccessPlan.oldRung(actual, target)) {
+                    job.obstruction = pos.immutable();
+                    return;
+                }
+            } else if (!actual.isAir() && !ElevatorAccessPlan.oldRung(actual, target)) continue;
+            if (!clear(level, pos) || !level.setBlock(pos, target, UPDATE_FLAGS)) {
+                if (job.route != null) job.obstruction = pos.immutable();
+                return;
+            }
+            job.obstruction = null;
         }
         if (job.step >= chunk.placements.length) {
             job.step = 0;
             job.index++;
         }
-        job.done = job.index >= job.sections().size();
+        job.done = job.route == null && job.index >= job.sections().size();
+    }
+
+    private static void assemble(ServerLevel level, Job job) {
+        var layout = ElevatorTerminalLayout.HEAVY_ORBIT;
+        var controller = job.controller;
+        var first = new ChunkPos(controller.offset(-layout.controllerX(), 0, 0));
+        var last = new ChunkPos(controller.offset(layout.width - 1 - layout.controllerX(), 0, layout.depth - 1));
+        boolean loaded = true;
+        for (int z = first.z; z <= last.z; z++) for (int x = first.x; x <= last.x; x++) {
+            var chunk = new ChunkPos(x, z);
+            level.getChunkSource().addRegionTicket(BUILD_TICKET, chunk, 1, job.route);
+            loaded &= level.getChunkSource().getChunkNow(x, z) != null;
+        }
+        if (!loaded) return;
+        var existing = MetaMachine.getMachine(level, controller);
+        if (existing instanceof ElevatorTerminalMachine terminal && terminal.layout == layout
+                && terminal.getFrontFacing() == Direction.NORTH && ElevatorRoutes.terminalOwnedBy(terminal, job.owner)
+                && (terminal.isFormed() || ElevatorFormation.tryForm(terminal))) {
+            job.done = true;
+            job.obstruction = null;
+            ElevatorRoutes.readyForPassengers(terminal);
+            var player = level.getServer().getPlayerList().getPlayer(job.owner);
+            if (player != null) player.displayClientMessage(Component.translatable("astra.lift.built"), false);
+            return;
+        }
+        int layer = layout.width * layout.height;
+        int total = layout.depth * layer;
+        if (job.terminalCell >= total && level.getGameTime() % 40 == 0) job.terminalCell = 0;
+        int end = Math.min(total, job.terminalCell + 128);
+        while (job.terminalCell < end) {
+            int cell = job.terminalCell;
+            int x = cell % layout.width, y = cell / layout.width % layout.height, z = cell / layer;
+            char symbol = layout.symbol(x, y, z);
+            if (symbol != ' ') {
+                var pos = controller.offset(x - layout.controllerX(), y - 1, z);
+                var block = ElevatorTerminals.orbitPart(symbol, x, y, z);
+                var state = level.getBlockState(pos);
+                if (state.is(block) || symbol == 'P' && ElevatorTerminals.existingPort(state.getBlock())) {
+                    if (symbol == 'S' && (!(existing instanceof ElevatorTerminalMachine terminal)
+                            || terminal.getFrontFacing() != Direction.NORTH || !ElevatorRoutes.terminalOwnedBy(terminal, job.owner))) {
+                        job.obstruction = pos;
+                        return;
+                    }
+                } else {
+                    if (!state.isAir() || !clear(level, pos) || !level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS)) {
+                        job.obstruction = pos;
+                        return;
+                    }
+                    var part = MetaMachine.getMachine(level, pos);
+                    if (part != null) {
+                        part.setFrontFacing(Direction.NORTH);
+                        part.setOwnerUUID(job.owner);
+                    }
+                }
+            }
+            job.obstruction = null;
+            job.terminalCell++;
+        }
     }
 }

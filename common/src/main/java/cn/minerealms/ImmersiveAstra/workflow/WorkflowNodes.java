@@ -12,9 +12,12 @@ import java.util.stream.Stream;
 
 /** The same definitions drive palette discovery, pin validation and the interpreter. */
 public final class WorkflowNodes {
-    public static final List<String> METRICS = Stream.concat(
+    public static final List<String> LASER_METRICS = List.of("laser_state", "laser_route", "laser_area",
+            "laser_guard", "laser_eu", "laser_last", "laser_age");
+    public static final List<String> METRICS = Stream.concat(Stream.concat(
             Stream.of("oxygen", "energy", "fuel", "docked", "range", "signals", "in_transit", "delivered", "trips",
-                    "altitude", "ready", "yard_active", "yard_done", "yard_total", "yard_missing"), EnvironmentMetrics.KEYS.stream()).toList();
+                    "altitude", "ready", "yard_active", "yard_done", "yard_total", "yard_missing"),
+            EnvironmentMetrics.KEYS.stream()), LASER_METRICS.stream()).toList();
 
     private static final Map<String, Spec> NODES = new LinkedHashMap<>();
 
@@ -78,6 +81,15 @@ public final class WorkflowNodes {
         define("variable", "Logic", "", "", "", "value:number", "name:text", "name=counter");
         define("join", "Logic", "", "", "first:exec,second:exec", "next:exec", "", "");
 
+        define("lp2_construct", "Flight", "flight", "pad", "in:exec,asset:text", "next:exec,failed:exec,flight:text",
+                "asset:pad", "");
+        for (var service : List.of("lp2_supply", "lp2_repair"))
+            define(service, "Flight", "flight", "pad", "in:exec,asset:text,target:text", "next:exec,failed:exec,flight:text",
+                    "asset:pad,target:station", "");
+        define("lp2_status", "Telemetry", "flight", "pad", "asset:text",
+                "value:text,purpose:text,energy:number,fuel:number,oxygen:number", "asset:pad", "");
+        define("me_bridge", "Factory", "factory", "bus", "asset:text",
+                "value:text,power:number,channel:number,active:number", "asset:bus", "");
         define("assemble", "Flight", "flight", "pad", "in:exec,asset:text,target:text", "next:exec,failed:exec,flight:text",
                 "asset:pad,target:station", "");
         define("fuel", "Flight", "flight", "pad", "in:exec,asset:text", "next:exec,failed:exec",

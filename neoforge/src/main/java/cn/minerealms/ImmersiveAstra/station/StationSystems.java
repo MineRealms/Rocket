@@ -235,11 +235,11 @@ public final class StationSystems {
                 && pos.getY() >= center.getY() && pos.getY() < center.getY() + 3;
     }
 
-    private record Tile(int x, int y, int z, DeferredBlock<Block> block) {
+    record Tile(int x, int y, int z, DeferredBlock<Block> block) {
         BlockPos at(BlockPos center) { return center.offset(x, y, z); }
     }
 
-    private static final List<Tile> SHELL = layout();
+    static final List<Tile> SHELL = layout();
     private static List<Tile> layout() {
         List<Tile> result = new ArrayList<>();
         for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) {
@@ -558,7 +558,7 @@ public final class StationSystems {
         }
     }
 
-    private static boolean deploy(ServerLevel level, ServerPlayer pilot, StationIndex index, BlockPos center, String body) {
+    static boolean deploy(ServerLevel level, ServerPlayer pilot, StationIndex index, BlockPos center, String body) {
         if (!cn.minerealms.ImmersiveAstra.core.station.StationBodies.valid(body)
                 || index.local(center) != null || !level.getWorldBorder().isWithinBounds(bounds(center))) return false;
         var ship = pilot.getRootVehicle();

@@ -31,7 +31,12 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
     private final Map<VesselView,RegionMeshes> cache=new WeakHashMap<>();
     private Object epoch;
 
-    public VesselRenderer(EntityRendererProvider.Context context) {super(context);shadowRadius=0;}
+    private final VesselContainers containers;
+    public VesselRenderer(EntityRendererProvider.Context context) {
+        super(context);
+        shadowRadius=0;
+        containers=new VesselContainers(context);
+    }
     @Override public ResourceLocation getTextureLocation(VesselView entity) {return TextureAtlas.LOCATION_BLOCKS;}
 
     // Local neighbours for connected models and GT's static default render state. A model querying
@@ -123,7 +128,7 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
         void rebuild(VesselGeometry hull){
             if(last==hull)return;
             var changed=new BitSet(parts.length);
-            if(last==null)changed.set(0,parts.length);
+            if(last==null||!last.lids.equals(hull.lids))changed.set(0,parts.length);
             else{
                 for(var e:hull.cells.entrySet())if(last.cells.get(e.getKey())!=e.getValue())invalidate(changed,e.getKey());
                 for(var p:last.cells.keySet())if(!hull.cells.containsKey(p))invalidate(changed,p);
@@ -148,6 +153,7 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
         for (var entry:section.entrySet()) {
             var p=entry.getKey();
             var state=entry.getValue();
+            if(hull.lids.contains(p))continue;
             int mask=0;
             for (var face:SIDES) {
                 var n=p.relative(face);
@@ -277,6 +283,7 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
         stack.mulPose(q);
         if(view.isVista())backdrop(view,partial,stack,buffers);
         for(var mesh:meshes.parts)if(mesh!=null)draw(mesh.solid,RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS),stack,buffers,light,shade);
+        containers.draw(view,partial,stack,buffers,light);
         VesselMechanism.draw(view,partial,stack,buffers,light);
         for(var mesh:meshes.parts)if(mesh!=null)draw(mesh.glass,RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),stack,buffers,light,shade);
         stack.popPose();

@@ -136,6 +136,7 @@ final class VesselWindows {
             boolean fresh=view==null||view.isRemoved();
             if(fresh)traffic.put(other.id,view=image(inside));
             view.project(imageOf(s,inverse,other.origin),new Quaternionf(inverse).mul(other.body.attitude),other.cells,other.revision);
+            view.mirrorEquipment(other.view);
             if(fresh)spawn(inside,view);
         }
         // Salvage hulls include the independent raider skiff. Share only its block palette,
@@ -148,7 +149,8 @@ final class VesselWindows {
                 var view=traffic.get(hull.getUUID());
                 boolean fresh=view==null||view.isRemoved();
                 if(fresh)traffic.put(hull.getUUID(),view=image(inside));
-                view.project(imageOf(s,inverse,hull.position().add(0,.5,0)),inverse,hull.publicCells(),hull.getId());
+                view.project(imageOf(s,inverse,hull.projectedOrigin()),new Quaternionf(inverse).rotateX(hull.rotation()),
+                        hull.publicCells(),hull.paletteVersion());
                 if(fresh)spawn(inside,view);
             }
         }

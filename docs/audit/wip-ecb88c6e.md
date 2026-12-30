@@ -1,24 +1,18 @@
-# Immersive Astra 未完成项与验证范围
+# 历史排查 · main@ecb88c6e
 
-以下保留原提交的排查结果。后续修复和实测见[P0～P2 进展与实测范围](p0-p2-ecb88c6e.md)。
+> [当前待办](../../TODO.md) · [后续实现与测试](p0-p2-ecb88c6e.md) · [最初排查原文](https://github.com/MineRealms/Rocket/blob/9117cb1ce84be3f171796540071cdc9e05c148e8/docs/audit/wip-ecb88c6e.md)
+>
+> 下列数量和用例描述排查当时的范围。后续已将主带两条真人争采合为一组，并把长期人口、独立任务书和整站自动建造移到设计候选。此页只保留历史依据，不再维护第二份待办。
 
 核对基线为 `main@ecb88c6e`，覆盖 Forge 1.20.1 与 NeoForge 1.21.1。扫描该提交收录的 275 份 Markdown，检查任务框、正文中的待办、相对链接和历史结论。对下列玩法抽查注册入口、运行逻辑、测试代码与已有实测记录。范围不含外部站点和未提交草稿。
 
-**最先要测的是同一批物资能否在中断、撤权和重连之后只结算一次。** 殖民工程已经接到第二母港，船损已有求救与回收，主带已有船载采掘。下一轮可用同一组玩家、同一份带库存的存档贯穿这三套系统。
+## 原始清单
 
-## 25 个未勾选项在哪里
+当时共有 25 条未勾选项。[殖民工程](../../TODO.md#殖民工程)占 5 条，[主带](../61-asteroid-backlog.md#接续工作)占 15 条，[船损测试](../64-belt-hazards.md#测试优先级)占 5 条。它们包含联机验证、设计选择和待开发功能，存在交叉。
 
-| 维护位置 | 数量 | 涵盖范围 |
-| --- | ---: | --- |
-| [殖民工程 TODO](../../TODO.md) | 5 | 双人全程、附属与旧档、经济长测、迁址、人口与任务书 |
-| [主带接续工作](../61-asteroid-backlog.md#接续工作) | 15 | 现场交互与旧档 5 项、性能 5 项、可活动岩体 3 项、探索物流 2 项 |
-| [船损测试优先级](../64-belt-hazards.md#测试优先级) | 5 | 无武库、多人、碰撞和视野、库存中断、可选联动 |
+## 当时的 P0 故障场景
 
-这些框中有测试场景、设计选择和功能开发，同一场景还可能横跨多份文档。正文中的投产缺口另列在下方。更新进度时勾原清单，保留对应版本、场景和结论。下表按本次排查的风险排序，原文的 P0～P4 仍表示各专题自己的阶段。
-
-## 先排除丢货、复制、越权和坏档
-
-| 优先级 | 已有证据 | 还缺哪一次验证 | 通过条件 |
+| 优先级 | 已有证据 | 计划复现场景 | 通过条件 |
 | --- | --- | --- | --- |
 | P0 货运与 AE2 | [恢复夹具](../../tools/server_fixtures/docking/README.md)覆盖七笔订单和指定状态下强停，[货运夹具](../../tools/server_fixtures/orbital_freight/README.md)覆盖部分服务流程 | 接通真实有电 ME 网络，分别在扣料、部分签收、退款与回执写入时中断，含流体、满仓和撤权。另在隔离副本模拟部分文件落盘 | 对每种物品、流体列出发送端、船舱、接收端、ME、退款和实际消耗。总量守恒，重复回执不能再次扣料或退款 |
 | P0 船籍与船损 | 双向各四阶段的交接夹具核对两侧共 36 颗钻石。另有求救、拒绝违规回收、登录撤离与配对件检查 | 带 GT 机器、货物和两名真人，分别在交接、失能、离线撤离、预览与退役确认时断开并重启 | 最终只有一份可用船籍和库存。缺少唯一性证据时隔离，不能靠再生成方块恢复。核对泊位、乘员、配对件和区块票。见[冲突处理](../../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselReconciliation.java) |
@@ -27,7 +21,7 @@
 
 进程按预设检查点退出只能说明这些时点的恢复行为。真实写盘撕裂、整机掉电和任意模组的库存写入顺序仍需独立验证。
 
-## 随后做的联机和性能回归
+## 当时的 P1 联机和性能场景
 
 | 优先级 | 场景 | 检查重点 |
 | --- | --- | --- |
@@ -38,33 +32,27 @@
 | P1 殖民工程 | 两人从内行星首单跑到 UV 保供和 UHV 第二母港，中途断电、满仓、撤权、退款和重启 | 已有[订单测试](../../common/src/main/java/cn/minerealms/ImmersiveAstra/freight/ColonyChecks.java)使用构造的航线。实飞还要核对货物来源、重复加工、地球来货重置、现场投运和各人进度 |
 | P1 生产与平衡 | 双端切换 GTCA、GTNN、Pollution 等组合，从空档核对研究、JEI、掉落、可选燃料和完整制造流程 | 用同一工厂对比自给、远运和回收。记录单位产出净 EU、运费、停机和生态恢复时间。脚本没匹配到掉落时再做游戏内核验 |
 
-## 确实还要开发或决定的内容
+## 后续变更
 
-| 系统 | 已可使用 | 仍缺的能力或决策 |
-| --- | --- | --- |
-| 殖民与居民 | [阶段规则](../../common/src/main/java/cn/minerealms/ImmersiveAstra/freight/ColonyPlan.java)和[工程面板](../../common/src/main/java/cn/minerealms/ImmersiveAstra/freight/ColonyPanel.java)共用货运进度。UV 要求累计实际输出 629,145,600 EU 和三类完工。UHV 可投运前哨，常规补给达 48 格 | 母港永久拆除或落点废弃后的迁址与补偿规则。解除登记只清收货绑定。本体暂无完整人口迁移。独立任务书、历史成本曲线与整站自动建造仍属提案 |
-| 舱段施工 | [施工逻辑](../../common/src/main/java/cn/minerealms/ImmersiveAstra/station/CabinYard.java)支持接管、指派、暂停撤单和本地收货总线补料。[Forge](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightFilter.java) 与 [NeoForge](../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightFilter.java) 均可按 `core:UUID` 选货 | 以 `specHash` 批量选型、施工缺口自动下单、任意 GT 总线取料、跨基座机械臂与避障、节点和白板施工页、逐槽储能换件 |
-| 发射与电梯 | L-10 中继可维护，S-50 可向配有 H1 的地球轨道 S-0 送物品。Forge 另有 UHV 电梯施工目标 | C-20 独立油船、在轨加注、S-50 载人站船互通未开放。C-20 翻修接下一趟、UV 电梯生存投运和重型货运循环还需实测。见[投产清单](../50-launch-production-readiness.md) |
-| 主带与船内生产 | 名义半径至少 40 格或带据点的岩体用世界方块。小岩体按种子投影，缺口持久化。分离碎片可拖曳、分步旋转和分裂一次。船载采掘与已加载的[船内机器](../live-vessels.md)可运行 | 整颗天然岩体连续自转、整体拖动、随动建筑、更大遗迹搬迁尚未开放。外部与船内无缝交互、跨舱多方块和无人远程加工仍受限制 |
-| 船损与打捞 | [船损规则](../64-belt-hazards.md)允许抢修、撤离和船主预览后确认退役。失能满 60 秒进入求救，船体和库存保留 | 自动解体、分段爆闪、独立备件仓和回收委托仍是设计稿。不要把求救计时结束当作自动销毁 |
-| 行星扩展与武库 | [行星环境](../58-planet-environment.md)有运行中的环境数据和单列的概念模型。武库现有玩法见[独立模块说明](../../armory/README.md) | 四台概念机器、[六种材料和 28 条拟议配方](../research/58-metallurgy.md)及远征装备不计入现行工艺。武库早期研究稿中的设想需按实际注册逐项立项 |
+| 原排查方向 | 后续处理 |
+| --- | --- |
+| 货运和船籍 | [恢复记录](p0-p2-ecb88c6e.md#服务器与存档)已覆盖两端 8 笔订单、通电 ME 物品与流体、双向船籍交接。文件写回顺序与真人重连仍需专测 |
+| 殖民、居民和生态 | [第二母港可有偿迁址](../colony-industry.md#第二母港永久拆除后的迁址)。原来的盗贼、叛军、护卫和主带遭遇草稿已纳入 [NPC 生态说明](../npc-ecology-and-envoys.md)。两版都有工厂教学；[随单迁员](../../forge/astra-civilization/src/main/java/cn/minerealms/astracivilization/bandfolk/ColonyMigration.java)是 Forge 文明附属能力 |
+| 舱段施工 | [按规格选货、工单补料、逐槽升级](../60-procedural-station-construction.md#补料与换件)及节点和白板读数已接入。机械臂按预定路径运行 |
+| 发射与电梯 | [C-20 油船、加注和 S-50 载人接驳](../flight-tanker-and-crew.md)已接入。Forge 另有翻修复飞、重型电梯建材和货运回归 |
+| 主带和船损 | [船载采掘](../vessel-docking.md#用货运模块开采小岩体)、[求救、选配解体、备件仓和母港回收委托](../64-belt-hazards.md)已开放。派第二艘船到事故现场搬货仍是设计 |
+| 行星扩展与武库 | [拟议冶金配方](../research/58-metallurgy.md)与[武库现行玩法](../../armory/README.md)分开维护 |
 
-## 文明附属与本地草稿
-
-- **两套殖民流程**。双端 IA 工程按收货人结算订单。Forge 文明附属另有[开拓计划](../bandfolk/colony-founding.md)和[随货移民](../../forge/astra-civilization/src/main/java/cn/minerealms/astracivilization/bandfolk/ColonyMigration.java)，按货单签收迁移居民。不能据此推定本体完成了长期人口模拟。
-- **跨版本差异**。Forge 的[学习测试](../../forge/astra-civilization/src/main/java/cn/minerealms/astracivilization/bandfolk/LearningTests.java)覆盖失败后切换做法、避开坏路和重学。NeoForge 的[队伍服务测试](../../neoforge/addons/astra-civilization/src/main/java/cn/minerealms/astracivilization/bandfolk/BandServiceTests.java)能证明名册、邀请、撤权和支付有对应测试。职业学习、工业教学和个人记忆仍需用同一场景对照，阶段编号不能证明两个版本进度相同。
-- **本地在制**。核对开始时工作区已有 43 个改动或未跟踪文件，涉及盗贼行动与生成、叛军、主带遭遇、船载和武库守卫目标筛选、生态说明与注册检查工具。合入前应分别复核双端生成条件、友军保护、可选模组缺席时的行为和注册数量。本表按提交范围统计。
-
-## 本次复核发现的运行问题
+## 原环境的启动记录
 
 以下结果来自本地开发环境，包含已有的代码草稿和测试辅助程序。Forge 使用工作区源码，NeoForge 使用本地构建包。没有更改玩法代码，也没有重跑完整客户端和多人流程。
 
-| 平台 | 本次确认 | 日志中仍需排查 |
+| 平台 | 本次确认 | 当时日志 |
 | --- | --- | --- |
 | Forge 1.20.1 | 工艺检查 16 个地点、177 个模板。专用 GameTest 12 项必测全部通过，GCYR 绑定 14 项 | 服务端出现客户端类加载错误。另有 GTCEu 报告 `thaumcraft:compat/native_*_cluster_smelting` 四条配方输出为空，涉及铜、锡、铅、银 |
 | NeoForge 1.21.1 | 专服启动，GCYR 绑定 14 项。第 80 游戏刻读取到 `/ia colony` 下 9 个子节点，随后正常保存所有维度并退出 | LowDragLib 扫描配置访问器时出现客户端注解加载错误。此次只查专服启动和指令注册，未重跑该端的 GameTest |
 
-建议先对比精简依赖与现有组合，记录首次触发专服加载客户端类的调用栈。对四条冶炼配方分别检查实际输出注册和游戏内加工结果。现有日志不足以判定触发源归属，也不能据此推断玩家已丢失物品。
+后续已修复铜、锡、铅、银矿簇的 GT 电炉索引，并逐条比对产物。Rhino 与 LDLib 的专服类加载提示另见[依赖诊断](server-dependency-diagnostics.md#客户端类加载)。后续两版 GameTest 统计见[独立测试环境](p0-p2-ecb88c6e.md#独立测试环境)。
 
 ## 容易读错的数字与文档
 

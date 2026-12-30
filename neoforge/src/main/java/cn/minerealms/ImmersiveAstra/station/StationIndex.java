@@ -16,6 +16,8 @@ import java.util.*;
 final class StationIndex extends SavedData {
     static final int LIMIT = 16;
     private final Map<UUID,StationService> services = new LinkedHashMap<>();
+    // Service credits and their ship identities are saved together.
+    final Map<UUID, UUID> serviceReceipts = new LinkedHashMap<>();
     // A missing UUID is not evidence of decommissioning. Keep the final site
     // identity independently of the reusable allocation slot.
     private record Retirement(String body, BlockPos core) {}
@@ -237,6 +239,11 @@ final class StationIndex extends SavedData {
 
     static StationIndex load(CompoundTag tag, HolderLookup.Provider registries) {
         var index = new StationIndex();
+        for (Tag row : tag.getList("ServiceReceipts", Tag.TAG_COMPOUND)) {
+            var receipt = (CompoundTag) row;
+            if (receipt.hasUUID("Ship") && receipt.hasUUID("Owner"))
+                index.serviceReceipts.putIfAbsent(receipt.getUUID("Ship"), receipt.getUUID("Owner"));
+        }
         index.cursor = Math.floorMod(tag.getInt("NextSlot"),StationRegions.MAX_STATIONS);
         for (Tag row : tag.getList("Stations",Tag.TAG_COMPOUND)) {
             CompoundTag record = (CompoundTag) row;
@@ -275,6 +282,14 @@ final class StationIndex extends SavedData {
     }
 
     @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        var receipts = new ListTag();
+        serviceReceipts.forEach((ship, owner) -> {
+            var row = new CompoundTag();
+            row.putUUID("Ship", ship);
+            row.putUUID("Owner", owner);
+            receipts.add(row);
+        });
+        tag.put("ServiceReceipts", receipts);
         tag.putInt("NextSlot",cursor);
         var rows = new ListTag();
         for (var s : services.values()) {

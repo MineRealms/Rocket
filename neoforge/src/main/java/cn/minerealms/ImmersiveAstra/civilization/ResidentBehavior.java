@@ -319,6 +319,10 @@ public final class ResidentBehavior {
 
     boolean canShareFood() { return active() && biological() && role != Role.TERRITORY_ONLY; }
 
+    public boolean freeForHandoff() {
+        return active() && free() && !trading();
+    }
+
     boolean free() {
         return (active() || ExchangeSecurity.staff(mob)) && !busy && !aid.assigned()
                 && (farming == null || !farming.working());

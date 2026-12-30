@@ -55,7 +55,7 @@
 
 ## 冶金与探索设计稿
 
-以下内容是下一阶段方案和独立 GLB 模型，尚未注册为可玩的新机器、装备、群系或地牢。
+本节起的冶金、装备和地貌均为设计稿。独立 GLB 模型仅供预览。现有采样与加工见[行星工业](57-planet-industries.md)，已接入群系和聚落见[行星文明与生态路线图](42-planetary-frontier.md)。
 
 ![四台机器](../art/planetary58/machines/machine_concepts.png)
 

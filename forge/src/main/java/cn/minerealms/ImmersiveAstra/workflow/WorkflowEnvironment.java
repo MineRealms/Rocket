@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.workflow;
 
+import cn.minerealms.ImmersiveAstra.belt.vessel.VesselLasers;
+
 import cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction;
 import cn.minerealms.ImmersiveAstra.freight.FreightData;
 import cn.minerealms.ImmersiveAstra.freight.FreightIntegration;
@@ -114,6 +116,9 @@ final class WorkflowEnvironment {
                 add("satellite", satellite.label(), satellite.id(), satellite);
             }
         }
+        if (online) for (var laser : VesselLasers.dashboard(server, center, actor))
+            add("laser", net.minecraft.network.chat.Component.translatable("immersiveastra.telemetry.laser")
+                    .getString()+" "+laser.label(), laser.id(), laser);
         for (var route : freight.displayViews(server, owner -> ledger.shares(center, owner), actor)) {
             if (freight.workflowRouteAccess(center, route.id())) add("route", route.name(), route.id(), route);
         }
@@ -267,6 +272,20 @@ final class WorkflowEnvironment {
         return latest;
     }
 
+    Object lp2Reading(String id, String pin) {
+        var asset = asset(id);
+        if (!online || asset == null || !(asset.value instanceof TelemetryAssets.Registered ref)
+                || !actor.equals(ref.owner()) || !(machine(id) instanceof HvGroundMachine pad) || pad.kind() != HvGroundMachine.Kind.LP2) return null;
+        return pad.lp2Reading(actor, pin);
+    }
+
+    Object bridgeReading(String id, String pin) {
+        var asset = asset(id);
+        if (!online || asset == null || !(asset.value instanceof FreightData.BusView bus)) return null;
+        var bridge = FreightIntegration.bridgeView(server, center, actor, bus.id());
+        return bridge == null ? null : bridge.reading(pin);
+    }
+
     String status(String id) {
         if (machine(id) instanceof HvGroundMachine pad) {
             var ship = pad.craft();
@@ -277,6 +296,7 @@ final class WorkflowEnvironment {
             return pad.rocket().phase().name().toLowerCase(Locale.ROOT);
         }
         var asset = asset(id);
+        if (asset != null && asset.value instanceof VesselLasers.Reading laser) return laser.status();
         if (asset != null && asset.value instanceof FreightData.View route) return route.status();
         if (asset != null && asset.value instanceof StationData.Station station) return station.status.name().toLowerCase(Locale.ROOT);
         if (asset != null && asset.value instanceof cn.minerealms.ImmersiveAstra.telemetry.TelemetrySatellites.Reading satellite) return satellite.status();
@@ -385,6 +405,7 @@ final class WorkflowEnvironment {
     Long metric(String id, String metric) {
         var asset = asset(id);
         if (asset == null) return null;
+        if (asset.value instanceof VesselLasers.Reading laser) return laser.metric(metric);
         if (metric.startsWith("env_")) return environmentMetric(asset, metric);
         if (asset.value instanceof StationData.Station station) {
             return switch (metric) {
@@ -451,7 +472,9 @@ final class WorkflowEnvironment {
                 case "docked" -> mission.dockedEver;
                 case "departure" -> mission.leftDock;
                 case "picked_up" -> mission.cargoPickedUp;
-                case "signed" -> mission.cargoReceived || mission.purpose == cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose.FREIGHT
+                case "signed" -> mission.cargoReceived
+                        || mission.purpose == cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose.CONSTRUCTION && mission.operationComplete
+                        || mission.purpose == cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose.FREIGHT
                         && freight.signedShipment(ship, mission.owner);
                 case "recovered" -> mission.collected;
                 case "orbit" -> mission.orbit;

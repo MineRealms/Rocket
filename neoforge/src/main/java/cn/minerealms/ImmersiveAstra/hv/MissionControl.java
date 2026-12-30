@@ -27,34 +27,42 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
+import java.util.List;
+import java.util.UUID;
+import java.util.Optional;
+import net.minecraft.core.UUIDUtil;
+
 public final class MissionControl {
     private MissionControl() {}
-    public static final int OPEN = 0, TEST = 1, CREW = 2, UNLOAD = 3;
-    public record Panel(BlockPos console, int rocket, String vehicle, String engine, boolean crew)
+    public static final int OPEN = 0, TEST = 1, CREW = 2, UNLOAD = 3, CONSTRUCTION = 4;
+    public record Panel(BlockPos console, int rocket, String vehicle, String engine, boolean crew, List<UUID> elevators)
             implements CustomPacketPayload {
         static final Type<Panel> TYPE = new Type<>(ResourceLocation.parse("immersiveastra:panel"));
         static final StreamCodec<RegistryFriendlyByteBuf, Panel> CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, Panel::console, ByteBufCodecs.VAR_INT, Panel::rocket,
                 ByteBufCodecs.STRING_UTF8, Panel::vehicle, ByteBufCodecs.STRING_UTF8, Panel::engine,
-                ByteBufCodecs.BOOL, Panel::crew, Panel::new);
+                ByteBufCodecs.BOOL, Panel::crew, UUIDUtil.STREAM_CODEC.apply(ByteBufCodecs.list(16)), Panel::elevators, Panel::new);
         public Type<Panel> type() { return TYPE; }
     }
-    public record Order(BlockPos console, int rocket, int mode) implements CustomPacketPayload {
+    public record Order(BlockPos console, int rocket, int mode, Optional<UUID> elevator) implements CustomPacketPayload {
         static final Type<Order> TYPE = new Type<>(ResourceLocation.parse("immersiveastra:order"));
         static final StreamCodec<RegistryFriendlyByteBuf, Order> CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, Order::console, ByteBufCodecs.VAR_INT, Order::rocket,
-                ByteBufCodecs.VAR_INT, Order::mode, Order::new);
+                ByteBufCodecs.VAR_INT, Order::mode, UUIDUtil.STREAM_CODEC.apply(ByteBufCodecs::optional), Order::elevator, Order::new);
         public Type<Order> type() { return TYPE; }
     }
 
     public static void init(IEventBus bus) {
         bus.addListener((RegisterPayloadHandlersEvent event) -> {
-            var channel = event.registrar("1");
+            var channel = event.registrar("2");
             channel.playToClient(Panel.TYPE, Panel.CODEC,
                     (panel, context) -> cn.minerealms.ImmersiveAstra.hv.client.LaunchScreen.open(panel));
             channel.playToServer(Order.TYPE, Order.CODEC, (order, context) -> {
-                if (context.player() instanceof ServerPlayer player && order.mode >= TEST && order.mode <= UNLOAD)
-                    execute(player, order.console, order.rocket, order.mode);
+                if (!(context.player() instanceof ServerPlayer player)) return;
+                if (order.mode == CONSTRUCTION && order.elevator.isPresent()) {
+                    cn.minerealms.ImmersiveAstra.launch.LaunchSystems.execute(player, order.console, order.rocket,
+                            order.mode, order.elevator.get());
+                } else if (order.mode >= TEST && order.mode <= UNLOAD) execute(player, order.console, order.rocket, order.mode);
             });
         });
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> IaCommands.mount(event.getDispatcher(),
@@ -178,7 +186,7 @@ public final class MissionControl {
                 var engine = ship.propulsion();
                 if (mode == OPEN) {
                     PacketDistributor.sendToPlayer(player, new Panel(console, ship.getId(), vehicle.display,
-                            engine.name().replace("_V1", "").replace('_', ' '), vehicle == HvVehicle.C20));
+                            engine.name().replace("_V1", "").replace('_', ' '), vehicle == HvVehicle.C20, List.of()));
                     return true;
                 }
                 if (mode == UNLOAD) {

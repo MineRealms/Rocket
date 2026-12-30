@@ -148,7 +148,10 @@ final class TelemetryDashboard {
                 if (task.propellant() >= 0) text.add(Component.translatable("immersiveastra.telemetry.propellant", (long)task.propellant()));
                 if (!task.failure().isBlank()) text.add(Component.literal(task.failure()).withStyle(net.minecraft.ChatFormatting.RED));
             }
-            var rows = access.storage.rows(player.server, center, player.getUUID());
+            var rows = new ArrayList<>(access.storage.rows(player.server, center, player.getUUID()));
+            for (var laser : cn.minerealms.ImmersiveAstra.belt.vessel.VesselLasers.dashboard(
+                    player.server, center.id, player.getUUID()))
+                rows.add(new TelemetryAssets.Row("laser", Component.literal(laser.label()), laser.summary()));
             int pages = Math.max(1, (rows.size() + ROWS - 1) / ROWS);
             page = Math.min(page, pages - 1);
             text.add(Component.translatable("immersiveastra.telemetry.page", page + 1, pages, rows.size()));
