@@ -149,7 +149,7 @@ public final class CabinGameTests {
         s.cabins.apply(player,site,request);
         t.assertTrue(s.cabins.job==null && CabinYard.matches(level,core),"blocked volume");
         level.removeBlock(obstruction,false);
-        String result=s.cabins.apply(player,site,request);
+        String result=s.cabins.apply(player,site,request).getString();
         t.assertTrue(s.cabins.job!=null,result);
         t.assertTrue(!CabinYard.matches(level,core)&&!s.cabins.job.supplied(),"serial replay or free resources");
         for(var e:s.cabins.job.missing.entrySet()){
@@ -178,7 +178,7 @@ public final class CabinGameTests {
             player.getAbilities().mayBuild=true;
         }
         s.cabins.advance(site,player,24);
-        t.assertTrue(s.cabins.job.cursor==24,s.cabins.job.status);
+        t.assertTrue(s.cabins.job.cursor==24,s.cabins.job.status.getString());
         s=StationData.Station.load(s.save());
         site=new CabinPlatform(level,s);
         t.assertTrue(s.cabins.job.cursor==24&&s.cabins.job.supplied(),"restart");
@@ -196,7 +196,7 @@ public final class CabinGameTests {
         t.assertTrue(invalid.cabins.job.cursor==24 && invalid.cabins.job.railConflict
                 && invalid.energy==beforeEnergy,"invalid rail index cannot be silently clamped");
         s.cabins.advance(site,player,1000);
-        t.assertTrue(s.cabins.job==null,s.cabins.job==null?"":s.cabins.job.status);
+        t.assertTrue(s.cabins.job==null,s.cabins.job==null?"":s.cabins.job.status.getString());
         s.cabins.tick(site,true);
         t.assertTrue(s.cabins.solar==18,"exposed solar");
         t.assertTrue(s.capacity()==12000000 && s.energy==2000000-(514+fittings.size())*128,"storage and EU");
@@ -233,7 +233,7 @@ public final class CabinGameTests {
         for(var part:order.work)level.getChunkAt(root.offset(part.getKey()));
         level.setBlock(root.offset(starter.lower()),StationBlocks.WINDOW.get().defaultBlockState(),2);
         var reason=CabinYard.validate(site,order);
-        t.assertTrue(reason.isEmpty(),reason);
+        t.assertTrue(reason==null,reason==null?"":reason.getString());
         s.cabins.job=order;
         player.setGameMode(GameType.CREATIVE);
         s.cabins.fund(player);
