@@ -284,6 +284,16 @@ public final class StationTopology {
         return result;
     }
 
+    /** Every opening of a new station, in use or not, for the fit-out to keep clear. */
+    static List<BlockPos> doors(StationData.Station s) {
+        var doors = new ArrayList<BlockPos>();
+        for (var gate : gates(s)) doors.addAll(gate.panels());
+        for (var port : sockets(s)) doors.add(port.lower());
+        for (var port : CabinYard.STARTER) doors.add(port.lower());
+        doors.add(TERMINAL_HATCH.lower());
+        return doors;
+    }
+
     static List<Port> sockets(StationData.Station s) { return form(s.layout()).freePorts(); }
 
     static Port freePort(ServerLevel level, StationData.Station station, BlockPos world) {

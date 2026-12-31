@@ -109,6 +109,50 @@ public final class CabinGameTests {
         t.succeed();
     }
     @GameTest(template="shell",timeoutTicks=400)
+    public static void interiors(GameTestHelper t){
+        int designs=0,pieces=0,least=99;
+        for(int gen=1;gen<=4;gen++)for(int radius=3;radius<=8;radius++)for(int depth=7;depth<=31;depth+=4)
+            for(boolean box:new boolean[]{true,false})for(var axis:Direction.values()){
+                var design=new CabinDesign(radius,depth,box,0,CabinDesign.SERVICE,gen);
+                var wing=StationAnnex.custom(new StationTopology.Port(BlockPos.ZERO,axis,false),design,0,UUID.randomUUID());
+                var rooms=wing.cabinShape().rooms();
+                var doors=CabinYard.doors(wing);
+                var plan=cn.minerealms.ImmersiveAstra.station.interior.CabinInterior.plan(rooms,doors);
+                String name=design+" "+axis+" "+plan;
+                var at=new java.util.HashMap<BlockPos,String>();
+                for(var piece:plan){
+                    t.assertTrue(rooms.contains(piece.pos()) && at.put(piece.pos(),piece.block())==null,"outside or stacked "+name);
+                    if(piece.block().equals("hab_meal"))t.assertTrue("hab_table".equals(at.get(piece.pos().below())),"meal in the air "+name);
+                    else if(piece.block().equals("hab_lamp"))t.assertTrue("hab_locker".equals(at.get(piece.pos().below())),"lamp in the air "+name);
+                    else t.assertTrue(!rooms.contains(piece.pos().below()),"floating "+name);
+                    for(var door:doors)t.assertTrue(door.distManhattan(piece.pos())>2,"blocks a door "+name);
+                }
+                designs++; pieces+=plan.size(); least=Math.min(least,plan.size());
+                if(radius>=4)t.assertTrue(at.containsValue("hab_table") && at.containsValue("hab_locker") && at.containsValue("hab_galley"),"bare "+name);
+            }
+        System.out.println("IA_INTERIOR_PLANS designs="+designs+" average="+pieces/designs+" least="+least);
+
+        var level=t.getLevel();
+        var anchor=t.absolutePos(new BlockPos(3,3,3)).atY(230);
+        var wing=StationAnnex.custom(new StationTopology.Port(BlockPos.ZERO,Direction.EAST,false),new CabinDesign(4,11,true,0,CabinDesign.SERVICE,3),0,UUID.randomUUID());
+        var shape=wing.cabinShape();
+        for(var cell:shape.rooms())level.getChunkAt(anchor.offset(cell));
+        for(var cell:shape.walls().keySet())level.setBlockAndUpdate(anchor.offset(cell),Blocks.STONE.defaultBlockState());
+        for(var cell:shape.rooms())level.setBlockAndUpdate(anchor.offset(cell),Blocks.AIR.defaultBlockState());
+        var plan=cn.minerealms.ImmersiveAstra.station.interior.CabinInterior.plan(shape.rooms(),CabinYard.doors(wing));
+        for(int twice=0;twice<2;twice++)
+            cn.minerealms.ImmersiveAstra.station.interior.CabinInterior.furnish(level,anchor,shape.rooms(),CabinYard.doors(wing));
+        for(var piece:plan){
+            var pos=anchor.offset(piece.pos());
+            var state=level.getBlockState(pos);
+            level.updateNeighborsAt(pos,state.getBlock());
+            t.assertTrue(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath().equals(piece.block())
+                    && state.canSurvive(level,pos),"missing "+piece+", found "+state);
+        }
+        t.succeed();
+    }
+
+    @GameTest(template="shell",timeoutTicks=400)
     public static void order(GameTestHelper t){
         var level=t.getLevel();
         var owner=UUID.randomUUID();
@@ -201,7 +245,12 @@ public final class CabinGameTests {
         t.assertTrue(s.cabins.solar==18,"exposed solar");
         t.assertTrue(s.capacity()==12000000 && s.energy==2000000-(514+fittings.size())*128,"storage and EU");
         t.assertTrue(!site.ports().contains(port),"occupied socket");
-        for(var pos:shape.rooms())if(!fittings.containsKey(pos))t.assertTrue(level.isEmptyBlock(root.offset(pos)),"air");
+        int furniture=0;
+        for(var pos:shape.rooms())if(!fittings.containsKey(pos) && !level.isEmptyBlock(root.offset(pos))){
+            t.assertTrue(level.getBlockState(root.offset(pos)).getBlock() instanceof cn.minerealms.ImmersiveAstra.station.interior.HabitatFurniture,"obstructed "+pos);
+            furniture++;
+        }
+        t.assertTrue(furniture>=5,"service cabin delivered with "+furniture+" fittings");
         var again=StationData.Station.load(s.save());
         t.assertTrue(again.annexes.get(0).design.equals(d),"immutable design");
         var longWing=StationAnnex.custom(port,new CabinDesign(4,25,false,0,0),0,UUID.randomUUID());

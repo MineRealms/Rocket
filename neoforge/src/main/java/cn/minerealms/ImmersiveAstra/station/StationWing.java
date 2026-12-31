@@ -492,6 +492,7 @@ final class StationWing {
         if (module == null) {
             s.deck = next;
             if (next > 0 && s.openPassages) openDeckConnection(level,s,next);
+            if (next == 0) cn.minerealms.ImmersiveAstra.station.interior.CabinInterior.furnish(level, anchor(s), plan.rooms(), StationTopology.doors());
         }
         else {
             if (module == EV_WORKSHOP) s.installed &= ~(1 << HV_WORKSHOP.ordinal());

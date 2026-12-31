@@ -37,6 +37,15 @@ public final class StationTopology {
     }
     static Form phased() { return Blueprint.PHASED; }
 
+    /** Every opening of a new station, in use or not, for the fit-out to keep clear. */
+    static List<BlockPos> doors() {
+        var doors = new java.util.ArrayList<BlockPos>();
+        for (var gate : phased().gates()) doors.addAll(gate.panels());
+        for (var port : phased().freePorts()) doors.add(port.lower());
+        for (var port : CabinYard.STARTER) doors.add(port.lower());
+        return doors;
+    }
+
     static boolean ladderSupport(BlockPos cell) {
         var layout = StationLayout.PHASED;
         if (cell.getX() != NODE_X || cell.getZ() != layout.nodeZ + 1) return false;

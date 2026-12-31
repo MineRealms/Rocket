@@ -354,6 +354,8 @@ public final class StationService {
             s.energy=400000;s.oxygen=3600;s.absorber=3600;
             StationTemplate.installLights(level,s);
             s.compositeShell=true;s.status=StationData.Status.READY;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
+            cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.invalidate(level,s);
+            cn.minerealms.ImmersiveAstra.station.interior.CabinInterior.furnish(level,s.anchor(),cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.sealedCells(level,s),StationTopology.doors(s));
         }
     }
     static boolean takeLegacyDoor(ItemStackHandler cargo) {

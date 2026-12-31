@@ -483,6 +483,14 @@ public final class CabinYard {
         wing.operational=true;
         job=null;
         site.finish(wing);
+        // Passages stay clear and factory cabins keep their floor for machines.
+        if (wing.design.kind() == CabinDesign.SERVICE)
+            cn.minerealms.ImmersiveAstra.station.interior.CabinInterior.furnish(site.level, site.root, wing.cabinShape().rooms(), doors(wing));
+    }
+    static java.util.List<BlockPos> doors(StationAnnex wing) {
+        var doors = new java.util.ArrayList<BlockPos>(java.util.List.of(wing.parent().lower(), wing.entrance().lower()));
+        for (var exit : wing.exits()) doors.add(exit.lower());
+        return doors;
     }
     static void show(ServerPlayer p,CabinPlatform site,Component message,boolean poll){
         var t=new CompoundTag();
