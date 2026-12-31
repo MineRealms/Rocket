@@ -23,7 +23,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class Imitation170Tests {
-    @GameTest(template="crew_yard",batch="teaching170_goal")
+    @GameTest(template="hand_meadow",batch="teaching170_goal")
     public static void accountForReturnedBranches(GameTestHelper t) {
         var graph=new NpcRehearsal();
         t.assertTrue(graph.take(Map.of("tin",9,"lead",9))
@@ -52,7 +52,7 @@ public final class Imitation170Tests {
         t.succeed();
     }
 
-    @GameTest(template="crew_yard",batch="teaching170_transfer",timeoutTicks=2200)
+    @GameTest(template="hand_meadow",batch="teaching170_transfer",timeoutTicks=2200)
     public static void newMetalAndWorkstation(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         Observed160.run(t,true);
@@ -108,14 +108,17 @@ final class Transfer170 {
         var stock=(Container)l.getBlockEntity(at.west(2));
         var input=stock.getItem(0);
         var seen=new ListTag();
-        var job=new CompoundTag();
-        job.put("Product",goal.save(l.registryAccess()));
-        job.putInt("Target",1);
-        var row=FactoryLine.row(l,"仓库",input.copyWithCount(1));
-        row.putInt("Free",input.getCount());
+        var job=CrewOrders.build(b,b.commander,h,null,goal,1);
+        job.putInt("Need",1);
+        b.workOrder.put("Job",job);
+        var row=NeoCivilCompat.save(input.copyWithCount(1));
+        row.putString("From","仓库");
+        row.putInt("Qty",input.getCount());
         seen.add(row);
-        FactoryPlan.choose(new FactoryLine(l,h,b,job),seen);
-        var lot=job.getCompound("Lot");
+        var option=new ProcessPlanner(new CrewOrder(l,h,b),seen).choose();
+        t.assertTrue(option!=null,"No viable plan "+job);
+        var lot=option.lot();
+        b.workOrder.remove("Job");
         t.assertTrue(expected.equals(lot.getString("Key")) && input.getCount()==9,"Unexpected selected lot "+lot+" "+job);
         String recipe=lot.getString("Recipe");
         if (expected.equals("机器3")) {

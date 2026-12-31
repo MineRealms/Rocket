@@ -37,6 +37,7 @@ import net.minecraft.world.phys.AABB;
 
 final class RebelEntity extends Monster implements RangedAttackMob {
     private boolean equipped, muster;
+    private String station = "";
 
     RebelEntity(EntityType<? extends RebelEntity> type, Level level) {
         super(type, level);
@@ -72,7 +73,6 @@ final class RebelEntity extends Monster implements RangedAttackMob {
         super.onAddedToLevel();
         if (level().isClientSide || equipped) return;
         equipped = true;
-        // Also initialise legacy garrisons and structure NBT, which may bypass finalizeSpawn.
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(20);
         setHealth(Math.min(20, getHealth()));
         getAttribute(Attributes.ARMOR).setBaseValue(5 + random.nextInt(14));
@@ -84,7 +84,6 @@ final class RebelEntity extends Monster implements RangedAttackMob {
             case 6 -> Items.IRON_SWORD;
             default -> Items.DIAMOND_SWORD;
         };
-        // Swords add 3..6 to the one point base. Bows have no attribute bonus.
         getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(bow ? power : 1);
         setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapon));
         setDropChance(EquipmentSlot.MAINHAND, 0);
@@ -96,9 +95,7 @@ final class RebelEntity extends Monster implements RangedAttackMob {
 
     @Override public void performRangedAttack(LivingEntity target, float draw) {
         if (isPassenger() || !canAttack(target) || !hasLineOfSight(target)) return;
-        var arrow = new Arrow(EntityType.ARROW, level());
-        arrow.setOwner(this);
-        arrow.setPos(getX(), getEyeY() - 0.1, getZ());
+        var arrow = new Arrow(level(), this, new ItemStack(Items.ARROW), getMainHandItem());
         var delta = target.getBoundingBox().getCenter().subtract(arrow.position());
         arrow.shoot(delta.x, delta.y + delta.horizontalDistance() * .2, delta.z, 1.6f, 3);
         arrow.getPersistentData().putInt("BandfolkBow", (int)getAttributeValue(Attributes.ATTACK_DAMAGE));
@@ -123,6 +120,10 @@ final class RebelEntity extends Monster implements RangedAttackMob {
                     return;
                 }
             }
+            if (!station.isEmpty()) {
+                RebelSites.deploy(level, this, station);
+                station = "";
+            }
         }
         super.tick();
     }
@@ -131,12 +132,14 @@ final class RebelEntity extends Monster implements RangedAttackMob {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("RebelEquipped", equipped);
         if (muster) tag.putBoolean("RebelMuster", true);
+        if (!station.isEmpty()) tag.putString("RebelStation", station);
     }
 
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         equipped = tag.getBoolean("RebelEquipped");
         muster = tag.getBoolean("RebelMuster");
+        station = tag.getString("RebelStation");
     }
 
     static void archiveOpened(ServerLevel level, BlockPos pos, ServerPlayer player) {

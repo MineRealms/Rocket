@@ -5,6 +5,17 @@ tasks.named('processResources') {
     from(rootProject.file('../../common/src/main/resources')) { include 'assets/ia_crew/lang/*.json' }
 }
 apply from: rootProject.file('../../forge/gradle/npc-food-neoforge.gradle')
+apply from: file('gradle/rebel-content.gradle')
+apply from: file('gradle/neo-civilization-storage.gradle')
+
+neoForge.runs {
+    gameTestServer {
+        type = 'gameTestServer'
+        gameDirectory = layout.buildDirectory.dir('gametest')
+        systemProperty 'neoforge.enabledGameTestNamespaces', 'bandfolk'
+        jvmArgument '-Xmx4g'
+    }
+}
 
 neoForge.mods {
     bandfolk { sourceSet sourceSets.main }

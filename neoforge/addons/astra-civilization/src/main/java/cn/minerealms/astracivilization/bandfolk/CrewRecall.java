@@ -25,8 +25,8 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 final class CrewRecall extends Item {
     private static final int LOAD_TIMEOUT = 120;
@@ -102,8 +102,8 @@ final class CrewRecall extends Item {
             hand.brain.prepareTeleport();
             HandEntity arrived = hand;
             if (hand.level() != level) {
-                if (!(hand.changeDimension(new DimensionTransition(level, landing, Vec3.ZERO, hand.getYRot(),
-                        hand.getXRot(), DimensionTransition.DO_NOTHING)) instanceof HandEntity moved)) return false;
+                if (!(hand.changeDimension(new DimensionTransition(level, landing, Vec3.ZERO,
+                        hand.getYRot(), hand.getXRot(), DimensionTransition.DO_NOTHING)) instanceof HandEntity moved)) return false;
                 arrived = moved;
             } else {
                 hand.moveTo(landing.x, landing.y, landing.z, hand.getYRot(), hand.getXRot());
@@ -157,7 +157,8 @@ final class CrewRecall extends Item {
 
     static void stopped(ServerStoppedEvent event) { REQUESTS.remove(event.getServer()); }
 
-    @Override public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> text, TooltipFlag flags) {
+    @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> text, TooltipFlag flags) {
         text.add(Component.translatable("recall.bandfolk.hint"));
     }
+
 }

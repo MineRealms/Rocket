@@ -6,8 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.TicketType;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.AABB;
@@ -25,20 +23,6 @@ final class ColonyMigration {
     private ColonyMigration() {}
     private static final String PASS="BandfolkPassenger";
     private static final int SEATS=2;
-    private static final TicketType<ChunkPos> ARRIVAL=TicketType.create("bandfolk_arrival",
-            Comparator.comparingLong(ChunkPos::toLong),200);
-
-    // Full terrain can be available before the entity section is visible. Warm
-    // the arrival area once per manifest, before checking for a duplicate UUID.
-    private static boolean ready(ServerLevel level,BlockPos depot,CompoundTag manifest) {
-        var chunk=new ChunkPos(depot);
-        if (!manifest.getBoolean("ArrivalTicket")) {
-            level.getChunkSource().addRegionTicket(ARRIVAL,chunk,2,chunk,true);
-            level.resetEmptyTime();
-            manifest.putBoolean("ArrivalTicket",true);
-        }
-        return level.isPositionEntityTicking(depot) && level.areEntitiesLoaded(chunk.toLong());
-    }
 
     static boolean waiting(HandEntity h) {
         var tag=h.getPersistentData();
@@ -54,20 +38,18 @@ final class ColonyMigration {
         if (band==null || band.effectiveOrder(h.getUUID())!=BandData.Order.WORK
                 || !band.workOrder.getCompound("Office").getBoolean("Run")
                 || !band.workOrder.getCompound("Office").getBoolean("Network")
-                || !PlanetSupply.base(band,level).contains("Stay")) {
+                || !ColonyCycle.local(band.workOrder,level).contains("Stay")) {
             h.getPersistentData().remove(PASS);
             return false;
         }
-        return h.getTarget()==null && !h.isOnFire() && !h.recovery.urgent() && !h.isPassenger() && !h.isLeashed() && !h.isTrading();
+        return h.getTarget()==null && !h.isOnFire() && !h.recovery.urgent() && !Response.onDuty(h)
+                && !h.isPassenger() && !h.isLeashed() && !h.isTrading() && !CrewOrder.assigned(level,h);
     }
 
     private static boolean available(HandEntity h,ServerLevel level,Band band,BlockPos dock) {
-        return dock.closerToCenterThan(h.position(),8) && h.isAlive() && !h.isOnFire() && h.getHealth()>=h.getMaxHealth()*.7
-                && h.getTarget()==null && !h.isSleeping() && FactoryLine.fit(h)
-                && band.commander.equals(h.commander()) && band.hands.containsKey(h.getUUID())
-                && band.effectiveOrder(h.getUUID())==BandData.Order.WORK && !h.isLeashed() && !h.recovery.urgent()
-                && !h.getPersistentData().contains(CrewOrders.BAG) && !PlanetSupply.assigned(band,h)
-                && CrewSpace.safe(level,h.blockPosition(),h);
+        return dock.closerToCenterThan(h.position(),8) && !h.isRemoved() && !h.isOnFire() && h.getHealth()>=h.getMaxHealth()*.7
+                && h.getTarget()==null && !h.isSleeping() && CrewOrders.free(h,band)
+                && !HandTerrain.committed(band,h) && !CrewOrder.assigned(level,h) && PlanetSupply.safe(level,h);
     }
 
     private static int surplus(ServerLevel from,BlockPos home,Band band,int stay,UUID trip) {
@@ -80,12 +62,12 @@ final class ColonyMigration {
         return free-stay;
     }
 
-    static boolean ticket(HandEntity h,UUID trip) {
+    private static boolean ticket(HandEntity h,UUID trip) {
         var pass=h.getPersistentData().getCompound(PASS);
         return pass.hasUUID("Flight") && trip.equals(pass.getUUID("Flight"));
     }
 
-    static void cancel(ServerLevel from,CompoundTag town,String reason) {
+    private static void cancel(ServerLevel from,CompoundTag town,String reason) {
         var manifest=town.getCompound("Passengers");
         if (from!=null && manifest.hasUUID("Flight"))
             for (var row:manifest.getList("Roster",10)) {
@@ -100,7 +82,7 @@ final class ColonyMigration {
     static void reconcile(ServerLevel to,Band band,CompoundTag office,CompoundTag request,CompoundTag offer,
                           CompoundTag status,long now) {
         var depot=request.getCompound("Depot");
-        var town=PlanetSupply.town(office,depot);
+        var town=ColonyCharter.town(office,depot);
         if (town==null) return;
         var manifest=town.getCompound("Passengers");
         if (!manifest.isEmpty() && !request.getUUID("Id").equals(manifest.getUUID("Demand"))) return;
@@ -125,25 +107,17 @@ final class ColonyMigration {
             cancel(from,town,"航次取消或超时，留在原站");
             return;
         }
-        if (!status.getBoolean("Authorized")) {
-            if (!booking) cancel(from,town,"货运授权已变，留在原站");
-            return;
-        }
         if (!booking && !landed) return;
         var dock=pos(offer.getCompound("Destination"));
         if (!from.hasChunkAt(dock) || !from.hasChunkAt(pos(source)) || !to.hasChunkAt(pos(depot))
                 || PlanetSupply.store(from,band,pos(source))==null || PlanetSupply.store(to,band,pos(depot))==null
                 // An already loading ship may reserve seats during a destination incident.
                 // The crew stay safe at the origin until clearance, even after signing.
-                || !booking && PlanetSupply.hold(to,band) || PlanetSupply.hold(from,band)) {
+                || !booking && ColonyCare.hold(to,band) || ColonyCare.hold(from,band)) {
             town.putString("Transit","等待两地安全复核");
             return;
         }
-        if (!booking && !ready(to,pos(depot),manifest)) {
-            town.putString("Transit","等待收货区块加载实体");
-            return;
-        }
-        int need=town.getInt("Population")-PlanetSupply.population(to,band,pos(depot));
+        int need=town.getInt("Population")-ColonyGrowth.population(to,band,pos(depot));
         int places=Math.min(SEATS,Math.min(need,surplus(from,pos(source),band,stay,trip)));
         if (places<=0) {
             if (!booking) cancel(from,town,"留守或到岗人数变化，取消多余席位");
@@ -154,11 +128,18 @@ final class ColonyMigration {
         if (booking) {
             var nearby=from.getEntitiesOfClass(HandEntity.class,new AABB(dock).inflate(8),
                     h->!waiting(h) && pos(source).closerToCenterThan(h.position(),24) && available(h,from,band,dock));
-            nearby.sort(Comparator.comparingDouble((HandEntity h)->dock.distSqr(h.blockPosition()))
-                    .thenComparing(HandEntity::getUUID));
+            boolean lunar=CrewSpace.moon(to);
+            nearby.sort(Comparator.comparingDouble(h->CrewBrain.leader(h,dock,lunar)));
             for (var h:nearby) {
                 if (!protectedAt(to,pos(depot),h)) continue;
-                reserve(h,trip,now,roster);
+                var row=new CompoundTag();
+                row.putUUID("Hand",h.getUUID());
+                roster.add(row);
+                var pass=new CompoundTag();
+                pass.putUUID("Flight",trip);
+                pass.putLong("Expires",now+6000);
+                h.getPersistentData().put(PASS,pass);
+                h.getNavigation().stop();
                 if (roster.size()>=places) break;
             }
             if (roster.isEmpty()) { town.putString("Transit","港口缺空闲且防护齐备的伙计");return; }
@@ -192,17 +173,6 @@ final class ColonyMigration {
         else town.putString("Transit","等待安全落点、乘员或防护");
     }
 
-    static void reserve(HandEntity hand,UUID trip,long now,ListTag roster) {
-        var row=new CompoundTag();
-        row.putUUID("Hand",hand.getUUID());
-        roster.add(row);
-        var pass=new CompoundTag();
-        pass.putUUID("Flight",trip);
-        pass.putLong("Expires",now+6000);
-        hand.getPersistentData().put(PASS,pass);
-        hand.getNavigation().stop();
-    }
-
     private static boolean protectedAt(ServerLevel level,BlockPos p,HandEntity h) {
         // Never infer conditions on the target planet from a breathable cabin at the origin.
         return CrewSpace.air(h)>=60 || CrewSpace.call("environment",level,p,null,h.commander()).getBoolean("Safe");
@@ -210,22 +180,21 @@ final class ColonyMigration {
 
     private static boolean land(HandEntity h,ServerLevel to,Band band,BlockPos depot) {
         for (var p:BlockPos.withinManhattan(depot,3,1,3)) {
-            if (p.getY()!=depot.getY() || !to.isPositionEntityTicking(p)
-                    || !to.areEntitiesLoaded(ChunkPos.asLong(p)) || !h.brain.follow.safeLanding(to,p)
+            if (p.getY()!=depot.getY() || !HandFollow.safeLanding(h,to,p,false)
                     || !CrewSpace.mayUse(to,p,band.commander) || !protectedAt(to,p,h)
                     || !CrewSpace.call("depot",to,p,null,band.commander).getBoolean("Gravity")) continue;
             var feet=Vec3.atBottomCenterOf(p);
             var box=h.getDimensions(Pose.STANDING).makeBoundingBox(feet);
             if (!to.getEntitiesOfClass(LivingEntity.class,box).isEmpty()) continue;
-            h.brain.stopScavenging();
-            h.getNavigation().stop();
+            h.brain.prepareTeleport();
             if (!(h.changeDimension(new net.minecraft.world.level.portal.DimensionTransition(to,feet,Vec3.ZERO,
-                    h.getYRot(),h.getXRot(),net.minecraft.world.level.portal.DimensionTransition.PLACE_PORTAL_TICKET)) instanceof HandEntity moved)) return false;
+                    h.getYRot(),h.getXRot(),net.minecraft.world.level.portal.DimensionTransition.DO_NOTHING)) instanceof HandEntity moved)) return false;
             moved.getPersistentData().remove(PASS);
             moved.clearRestriction();
+            moved.swimFollowing(false);
             moved.setDeltaMovement(Vec3.ZERO);
             moved.fallDistance=0;
-            BandData.get(to).setDirty();
+            BandData.get(to).remember(moved,band.hands.get(moved.getUUID()));
             return true;
         }
         return false;

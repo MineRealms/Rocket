@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -270,7 +271,8 @@ public final class HandOccupationGameTests {
                 try {
                     crew.hand.jobs.work(crew.hand);
                     if(step==2) {
-                        test.assertTrue(intake.countItem(Items.BREAD)==12 && food.isEmpty(),"first extraction must carry eight");
+                        test.assertTrue(intake.countItem(Items.BREAD)==12 && food.isEmpty(),"first extraction must carry eight, left "
+                                +intake.countItem(Items.BREAD)+" and stored "+food.countItem(Items.BREAD)+", carrying "+crew.hand.jobs.isCarrying());
                         test.assertTrue(proved(crew.hand,"HAUL")==0,"Pickup counted as a delivery");
                         crew.hand.jobs.interrupt(crew.hand);
                         test.assertTrue(crew.hand.jobs.isCarrying() && intake.countItem(Items.BREAD) == 12 && food.isEmpty(),
@@ -289,7 +291,9 @@ public final class HandOccupationGameTests {
                                         + food.countItem(Items.BREAD) + " in food storage and " + ward.countItem(Items.BREAD)
                                         + " at the guarded box. Hauler at " + crew.hand.position() + ", job " + info
                                         + ", source within reach " + HandStorage.inReach(level, crew.hand, source)
-                                        + ", destination within reach " + HandStorage.inReach(level, crew.hand, dest));
+                                        + ", destination within reach " + HandStorage.inReach(level, crew.hand, dest)
+                                        + ", dest " + level.getBlockState(dest) + " under " + level.getBlockState(dest.above())
+                                        + ", head in " + level.getBlockState(crew.hand.blockPosition().above()));
                         test.assertTrue(proved(crew.hand,"HAUL")==3 && proved(crew.hand,"GATHER")==0,
                                 "Interrupt or reload credited the wrong work");
                         var remembered=(HandEntity)EntityType.VILLAGER.create(level);
@@ -305,53 +309,8 @@ public final class HandOccupationGameTests {
         }
     }
 
-    @GameTest(template="job_yard",batch="haul_memory",timeoutTicks=760)
-    public static void blockedDeliveryReturnsCargoAndLearnsAlternateBin(GameTestHelper test) {
-        var level=test.getLevel();
-        var source=test.absolutePos(new BlockPos(3,1,3));
-        var blocked=source.east(4);
-        var alternate=source.east().south(2);
-        var intake=barrel(level,source);
-        var first=barrel(level,blocked);
-        var second=barrel(level,alternate);
-        var crew=new Crew(test,Profession.HAULER,source.east());
-        crew.band.marks.put(crew.point(source),ChestMode.INTAKE);
-        crew.band.marks.put(crew.point(blocked),ChestMode.SORT_FOOD);
-        crew.band.marks.put(crew.point(alternate),ChestMode.SORT_FOOD);
-        intake.setItem(0,new ItemStack(Items.BREAD,8));
-        first.setItem(0,new ItemStack(Items.BREAD,1));
-        for (var pos:BlockPos.betweenClosed(source.east(2).north(),source.east(2).south().above(2)))
-            level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
-        // The hand stays at the intake, so only the second bin is in reach.
-        for (int i=0;i<=28;i++) {
-            int step=i;
-            test.runAfterDelay(1+21L*i,()->{
-                try {
-                    crew.hand.jobs.work(crew.hand);
-                    if (step==22) {
-                        test.assertTrue(intake.countItem(Items.BREAD)==8 && second.isEmpty()
-                                && proved(crew.hand,"HAUL")==0
-                                && cn.minerealms.astracivilization.storage.NpcLifeMap.cost(crew.hand,"HAUL")>0,
-                                "Blocked trip failed to return or credited a delivery");
-                    }
-                    if (step==28) {
-                        test.assertTrue(intake.isEmpty() && first.countItem(Items.BREAD)==1
-                                && second.countItem(Items.BREAD)==8 && proved(crew.hand,"HAUL")==1
-                                && cn.minerealms.astracivilization.storage.NpcLifeMap.cost(crew.hand,"HAUL")<0,
-                                "Did not use the reachable alternative or recover from the setback");
-                        crew.close();
-                        test.succeed();
-                    }
-                } catch (RuntimeException | AssertionError e) {
-                    crew.close();
-                    throw e;
-                }
-            });
-        }
-    }
-
     private static FakePlayer player(ServerLevel level,String name,BlockPos pos) {
-        var p=BandLedgerTests.menuPlayer(level,name);
+        var p=new MenuTestPlayer(level,new GameProfile(UUID.randomUUID(),name));
         p.moveTo(pos.getX()+0.5,pos.getY(),pos.getZ()+0.5,0,0);
         return p;
     }

@@ -1,8 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
-import java.util.OptionalInt;
 import java.util.UUID;
-import java.util.function.Consumer;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -10,12 +8,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -31,23 +26,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class BandLedgerTests {
-    // NeoForge's FakePlayer rejects every menu. Exercise the server-side provider
-    // with the normal inventory and close lifecycle, without adding a client to the world.
-    static FakePlayer menuPlayer(ServerLevel level, String name) {
-        return new FakePlayer(level, new GameProfile(UUID.randomUUID(), name)) {
-            private int nextMenuId;
-
-            @Override public OptionalInt openMenu(MenuProvider provider, Consumer<RegistryFriendlyByteBuf> extraData) {
-                if (provider == null) return OptionalInt.empty();
-                if (containerMenu != inventoryMenu) closeContainer();
-                var menu = provider.createMenu(++nextMenuId, getInventory(), this);
-                if (menu == null) return OptionalInt.empty();
-                containerMenu = menu;
-                return OptionalInt.of(menu.containerId);
-            }
-        };
-    }
-
     @GameTest(template = "crew_yard")
     public static void fieldControlsHonorAdministratorAuthorizationAndPersistOrders(GameTestHelper test) {
         var level = test.getLevel();
@@ -81,7 +59,7 @@ public final class BandLedgerTests {
                 "The hand did not follow the administrator who clicked it");
         test.assertTrue(BandService.quickFollowCombat(admin, -1) && team.followCombat,
                 "The hotkey action required a ledger or rejected an administrator");
-        var saved = BandData.load(data.save(new CompoundTag())).owned(captain.getUUID());
+        var saved = BandData.load(data.save(NeoCivilCompat.REGISTRIES)).owned(captain.getUUID());
         test.assertTrue(saved.followCombat && saved.followTarget(hand.getUUID()).equals(admin.getUUID()),
                 "Follower combat or the follow target was lost on reload");
         hand.mobInteract(admin, InteractionHand.MAIN_HAND);
@@ -99,7 +77,7 @@ public final class BandLedgerTests {
                 "First profession change rejected, previous day "+record.professionDay+" world time "+level.getDayTime());
         test.assertTrue(record.profession==BandData.Profession.HAULER && hand.profession()==record.profession,
                 "Profession did not reach the new hire, indexed="+(level.getEntity(hand.getUUID())==hand)
-                        +" added="+hand.isAddedToLevel()+" alive="+hand.isAlive()+" job="+hand.profession());
+                        +" added="+hand.isAddedToWorld()+" alive="+hand.isAlive()+" job="+hand.profession());
         test.assertTrue(captain.getInventory().countItem(Items.EMERALD)==0,"Free profession change altered the captain's emeralds");
         test.assertTrue(!BandService.action(captain, "profession", hand.getUUID(), "WARDEN")
                 && hand.profession() == BandData.Profession.HAULER, "The free profession change ignored the daily limit");
@@ -145,8 +123,8 @@ public final class BandLedgerTests {
     @GameTest(template = "crew_yard")
     public static void captainControlsPlayerAdministratorsFromLedger(GameTestHelper test) {
         var level = test.getLevel();
-        var captain = menuPlayer(level, "AdminCaptain");
-        var editor = menuPlayer(level, "CrewEditor");
+        var captain = new MenuTestPlayer(level, new GameProfile(UUID.randomUUID(), "AdminCaptain"));
+        var editor = new MenuTestPlayer(level, new GameProfile(UUID.randomUUID(), "CrewEditor"));
         UUID member = UUID.randomUUID();
         var data = BandData.get(level);
         var crew = new BandData.Band(captain.getUUID());
@@ -170,7 +148,7 @@ public final class BandLedgerTests {
         test.assertTrue(access.clickMenuButton(captain, BandMenu.SET_ADMIN_BUTTON), "Captain could not enable admin access");
         var granted = (BandMenu)captain.containerMenu;
         test.assertTrue(granted.selected().getString("role").equals("admin"), "Player roster did not refresh the admin role");
-        var reloaded = BandData.load(data.save(new CompoundTag()));
+        var reloaded = BandData.load(data.save(NeoCivilCompat.REGISTRIES));
         test.assertTrue(reloaded.managed(editor.getUUID(), captain.getUUID()) != null, "Admin access was lost on world reload");
 
         editor.containerMenu = new BandMenu(101, BandMenu.snapshot(editor, new BandMenu.View(BandMenu.Page.ORDERS, null, 0)));
@@ -215,14 +193,14 @@ public final class BandLedgerTests {
         var child = farmer.getBreedOffspring(level, farmer);
         test.assertTrue(child instanceof HandEntity && child.getType() == EntityType.VILLAGER,
                 "A naturally bred villager does not support the crew ledger");
-        var egg = new ItemStack(Items.VILLAGER_SPAWN_EGG);
-        test.assertTrue(((SpawnEggItem)egg.getItem()).getType(egg) == EntityType.VILLAGER
+        test.assertTrue(((SpawnEggItem)Items.VILLAGER_SPAWN_EGG).getType(ItemStack.EMPTY) == EntityType.VILLAGER
                 && !BuiltInRegistries.ENTITY_TYPE.containsKey(ResourceLocation.fromNamespaceAndPath("bandfolk", "hand"))
                 && !BuiltInRegistries.ITEM.containsKey(ResourceLocation.fromNamespaceAndPath("bandfolk", "hand_spawn_egg")),
                 "Bandfolk still registers a separate entity or egg");
         var willing = (HandEntity)farmer;
         var owner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "Recruiter"));
         owner.setPos(farmer.position());
+        var egg = new ItemStack(Items.VILLAGER_SPAWN_EGG);
         owner.setItemInHand(InteractionHand.MAIN_HAND, egg);
         var floor = test.absolutePos(new BlockPos(7,0,6));
         var eggClick = new UseOnContext(owner, InteractionHand.MAIN_HAND,

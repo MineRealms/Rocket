@@ -1,157 +1,155 @@
 package cn.minerealms.astracivilization.bandfolk;
 
-import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
-import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidUtil;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 
-/** A single reagent can be delivered in one sealed container. Blends must
- * already be in isolated tanks. Their exact components and debits are bound
- * to the receipt before GT is allowed to see the first solid ingredient. */
+/** Compare each authorised input tank, including its position in the port
+ * order, before the first debit and between trips to distinct hatches. */
 final class FactoryLiquid {
     private FactoryLiquid() {}
-
-    static int stored(SimpleTieredMachine m,FluidStack fluid) {
-        long sum=0;
-        for (int i=0;i<m.importFluids.getTanks();i++) {
-            var at=m.importFluids.getFluidInTank(i);
-            if (at.isEmpty()) continue;
-            if (!FluidStack.isSameFluidSameComponents(at,fluid)) return -1;
-            sum+=at.getAmount();
+    static void budget(IndustryPort port,com.gregtechceu.gtceu.api.recipe.kind.GTRecipe recipe,FactoryScenario plan) {
+        var cap=com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability.CAP;
+        for (boolean output:new boolean[]{false,true}) {
+            var entries=output?recipe.getOutputContents(cap):recipe.getInputContents(cap);
+            for (var entry:entries) {
+                if (!(entry.content instanceof net.neoforged.neoforge.fluids.crafting.FluidIngredient need)
+                        || need.getStacks().length!=1 || entry.chance<=0 || entry.chance!=entry.maxChance) continue;
+                long amount=0;
+                int count=0,slot=0;
+                long at=0;
+                for (var handler:(output?port.drains:port.sources).entrySet()) {
+                    var tank=handler.getValue();
+                    for (int i=0;i<tank.getTanks();i++) {
+                        var held=tank.getFluidInTank(i);
+                        if (!held.isFluidEqual(need.getStacks()[0]) && !(output && held.isEmpty())) continue;
+                        amount=output?tank.getTankCapacity(i)-held.getAmount():held.getAmount();
+                        at=handler.getKey().asLong();
+                        slot=i;
+                        count++;
+                    }
+                }
+                // A routed, filtered or split supply needs a new live survey.
+                if (count==1) plan.tank(at,slot,output,amount,need.getAmount());
+            }
         }
-        return sum>Integer.MAX_VALUE?-1:(int)sum;
     }
 
-    static FluidStack available(SimpleTieredMachine m,SizedFluidIngredient need) {
-        for (int i=0;i<m.importFluids.getTanks();i++) {
-            var here=m.importFluids.getFluidInTank(i);
-            if (!here.isEmpty() && need.test(here.copyWithAmount(need.amount())) && stored(m,here)>=need.amount())
-                return here.copyWithAmount(need.amount());
-        }
-        return FluidStack.EMPTY;
-    }
-
-    static FluidStack preview(ServerLevel l,SimpleTieredMachine m,Direction face,SizedFluidIngredient need,ItemStack bucket) {
-        if (bucket.getCount()!=1 || face==m.getOutputFacingFluids() && !m.isAllowInputFromOutputSideFluids()) return FluidStack.EMPTY;
-        var liquid=FluidUtil.getFluidContained(bucket.copy()).orElse(FluidStack.EMPTY);
-        if (liquid.isEmpty() || !need.test(liquid.copyWithAmount(need.amount()))) return FluidStack.EMPTY;
-        int before=stored(m,liquid);
-        long total=(long)before+liquid.getAmount();
-        if (before<0 || before>=need.amount() || total<need.amount() || total>Integer.MAX_VALUE) return FluidStack.EMPTY;
-        var input=FluidUtil.getFluidHandler(l,m.getPos(),face).orElse(null);
-        if (input==null || input.fill(liquid.copy(),IFluidHandler.FluidAction.SIMULATE)!=liquid.getAmount()
-                || !FluidUtil.tryEmptyContainer(bucket.copy(),input,liquid.getAmount(),null,false).isSuccess()) return FluidStack.EMPTY;
-        return liquid;
-    }
-
-    static ListTag blend(ServerLevel level,SimpleTieredMachine machine,java.util.List<SizedFluidIngredient> needs) {
+    // Single-tank hatches can be matched to a deterministic recipe before
+    // starting. Other layouts retain their existing aggregate verification.
+    static ListTag hatches(IndustryPort port,com.gregtechceu.gtceu.api.recipe.kind.GTRecipe recipe) {
         var rows=new ListTag();
-        if (needs.size()<2 || needs.size()>4 || machine.isAutoOutputFluids() || !machine.exportFluids.isEmpty()) return rows;
-        var kinds=new java.util.ArrayList<FluidStack>();
-        for (var need:needs) {
-            var variants=need.getFluids();
-            if (variants.length!=1 || variants[0].isEmpty() || need.amount()<=0) return new ListTag();
-            var fluid=variants[0].copyWithAmount(need.amount());
-            if (!need.test(fluid) || kinds.stream().anyMatch(k->FluidStack.isSameFluidSameComponents(k,fluid))) return new ListTag();
-            kinds.add(fluid);
-            var entry=new CompoundTag();
-            entry.put("Need",fluid.save(level.registryAccess()));
-            int before=0;
-            for (int i=0;i<machine.importFluids.getTanks();i++) {
-                var contents=machine.importFluids.getFluidInTank(i);
-                if (FluidStack.isSameFluidSameComponents(contents,fluid)) {
-                    if (Integer.MAX_VALUE-before<contents.getAmount()) return new ListTag();
-                    if (before==0) entry.putInt("Slot",i);
-                    before+=contents.getAmount();
+        var used=new java.util.HashSet<Long>();
+        var cap=com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability.CAP;
+        for (boolean out:new boolean[]{false,true}) {
+            var terms=out?recipe.getOutputContents(cap):recipe.getInputContents(cap);
+            for (var term:terms) {
+                if (term.chance<=0 || term.chance!=term.maxChance || rows.size()>=8
+                        || !(term.content instanceof net.neoforged.neoforge.fluids.crafting.FluidIngredient need)
+                        || need.getStacks().length!=1 || need.getAmount()<=0) return null;
+                var medium=new FluidStack(need.getStacks()[0],need.getAmount());
+                var row=new CompoundTag();
+                for (var entry:(out?port.drains:port.sources).entrySet()) {
+                    var tank=entry.getValue();
+                    if (tank.getTanks()!=1) return null;
+                    var held=tank.getFluidInTank(0);
+                    if (!held.isEmpty() && !held.isFluidEqual(medium)) continue;
+                    if (out?tank.getTankCapacity(0)-held.getAmount()<need.getAmount():held.getAmount()<need.getAmount()) continue;
+                    if (!row.isEmpty() || !used.add(entry.getKey().asLong())) return null;
+                    row.putLong("Port",entry.getKey().asLong());
+                    row.putBoolean("Out",out);
+                    row.putInt("Before",held.getAmount());
+                    row.putInt("Capacity",tank.getTankCapacity(0));
+                    row.putInt("Change",need.getAmount());
+                    row.put("Medium",medium.writeToNBT(new CompoundTag()));
                 }
+                if (row.isEmpty()) return null;
+                rows.add(row);
             }
-            if (before<need.amount()) return new ListTag();
-            entry.putInt("Before",before);
-            rows.add(entry);
         }
-        return balance(level,machine,rows,false)?rows:new ListTag();
+        return rows;
     }
 
-    static boolean balance(ServerLevel level,SimpleTieredMachine machine,ListTag blend,boolean started) {
-        if (blend.size()<2 || blend.size()>4 || machine.isAutoOutputFluids() || !machine.exportFluids.isEmpty()) return false;
-        long total=0;
-        var kinds=new java.util.ArrayList<FluidStack>();
-        for (var raw:blend) {
+    static boolean verifyHatches(IndustryPort port,CompoundTag lot,boolean started,boolean done) {
+        if (!lot.contains("Hatches")) return true;
+        for (var raw:lot.getList("Hatches",10)) {
             var row=(CompoundTag)raw;
-            var demand=FluidStack.parseOptional(level.registryAccess(),row.getCompound("Need"));
-            if (demand.isEmpty() || row.getInt("Before")<demand.getAmount()
-                    || kinds.stream().anyMatch(k->FluidStack.isSameFluidSameComponents(k,demand))) return false;
-            kinds.add(demand);
-            long left=row.getInt("Before")-(started?demand.getAmount():0);
-            for (int i=0;i<machine.importFluids.getTanks();i++) {
-                var content=machine.importFluids.getFluidInTank(i);
-                if (FluidStack.isSameFluidSameComponents(content,demand)) {
-                    left-=content.getAmount();
-                    total+=content.getAmount();
-                }
+            boolean out=row.getBoolean("Out");
+            var at=net.minecraft.core.BlockPos.of(row.getLong("Port"));
+            var tank=(out?port.drains:port.sources).get(at);
+            if (tank==null || tank.getTanks()!=1 || tank.getTankCapacity(0)!=row.getInt("Capacity")) return false;
+            var fluid=FluidStack.loadFluidStackFromNBT(row.getCompound("Medium"));
+            int delta=row.getInt("Change");
+            long expected=(long)row.getInt("Before")+(out?(done?delta:0):(started?-delta:0));
+            var actual=tank.getFluidInTank(0);
+            if (fluid.isEmpty() || fluid.getAmount()!=delta || expected!=actual.getAmount()
+                    || !actual.isEmpty() && !actual.isFluidEqual(fluid)) return false;
+        }
+        return true;
+    }
+
+    static ListTag snapshot(IndustryPort port) {
+        var tanks=new ListTag();
+        for (var handler:port.tanks(true)) for (int i=0;i<handler.getTanks();i++) {
+            var value=handler.getFluidInTank(i);
+            tanks.add(value.isEmpty()?new CompoundTag():value.writeToNBT(new CompoundTag()));
+        }
+        return tanks;
+    }
+
+    static boolean matches(IndustryPort port,CompoundTag lot) {
+        return !lot.contains("TankRead") || snapshot(port).equals(lot.getList("TankRead",10));
+    }
+
+    // Validate the residual after GT consumes the recipe. The last pre-start
+    // snapshot already includes the actual bucket transfers.
+    static boolean remaining(IndustryPort port,CompoundTag lot,boolean started) {
+        if (!lot.contains("TankRead")) return true;
+        if (!started) return matches(port,lot);
+        if (!lot.contains("LiquidNeeds")) return false;
+        var expected=new java.util.ArrayList<FluidStack>();
+        for (var raw:lot.getList("TankRead",10)) expected.add(FluidStack.loadFluidStackFromNBT((CompoundTag)raw));
+        for (var raw:lot.getList("LiquidNeeds",10)) {
+            var need=FluidStack.loadFluidStackFromNBT((CompoundTag)raw);
+            if (need.isEmpty()) return false;
+            for (var stack:expected) {
+                if (stack.isEmpty() || !stack.isFluidEqual(need)) continue;
+                int used=Math.min(stack.getAmount(),need.getAmount());
+                stack.shrink(used);
+                need.shrink(used);
             }
-            if (left!=0) return false;
+            if (!need.isEmpty()) return false;
         }
-        return total==FactoryReconcile.liquid(machine,true);
-    }
-
-    static boolean validate(FactoryLine w,SimpleTieredMachine m,FactoryGT.Formula f,CompoundTag lot,Direction side) {
-        if (f.uncertain()!=lot.contains("Roll") || f.uncertain() && (f.chance()!=lot.getInt("Roll")
-                || f.maximum()!=lot.getInt("RollMax"))) return false;
-        if (!f.blend().isEmpty()) return !lot.contains("Reagent") && !lot.contains("Inject")
-                && lot.contains("Blend") && !lot.getList("Blend",10).isEmpty()
-                && blend(w.l,m,f.blend()).equals(lot.getList("Blend",10));
-        if (lot.contains("Blend")) return false;
-        if (f.liquid()==null) return !lot.contains("Reagent");
-        var material=FluidStack.parseOptional(w.l.registryAccess(),lot.getCompound("Reagent"));
-        int qty=lot.getInt("Inject");
-        if (material.isEmpty() || material.getAmount()!=f.liquid().amount() || !f.liquid().test(material)
-                || stored(m,material)!=lot.getInt("PriorMB") || !m.exportFluids.isEmpty()) return false;
-        if (qty==0) return stored(m,material)>=f.liquid().amount();
-        var held=CrewOrders.stack(w.l,w.cargo().getCompound(0),"Item");
-        var check=preview(w.l,m,side,f.liquid(),held);
-        return !check.isEmpty() && qty==check.getAmount() && FluidStack.isSameFluidSameComponents(material,check);
-    }
-
-    static void sign(CompoundTag lot,CompoundTag receipt) {
-        if (!lot.contains("Reagent")) return;
-        receipt.put("Reagent",lot.getCompound("Reagent").copy());
-        receipt.putInt("AfterMB",lot.getInt("PriorMB")+lot.getInt("Inject")-lot.getInt("DemandMB"));
-    }
-
-    static boolean verified(ServerLevel l,SimpleTieredMachine m,CompoundTag receipt) {
-        if (receipt.contains("Blend")) return balance(l,m,receipt.getList("Blend",10),true);
-        if (!receipt.contains("Reagent")) return true;
-        var fluid=FluidStack.parseOptional(l.registryAccess(),receipt.getCompound("Reagent"));
-        return !fluid.isEmpty() && !m.isAutoOutputFluids() && m.exportFluids.isEmpty() && receipt.getInt("AfterMB")>=0
-                && stored(m,fluid)==receipt.getInt("AfterMB");
-    }
-
-    static boolean submit(FactoryLine w,SimpleTieredMachine m,Direction side,CompoundTag lot,ListTag bag) {
-        int qty=lot.getInt("Inject");
-        if (qty==0) return true;
-        var port=FluidUtil.getFluidHandler(w.l,m.getPos(),side).orElse(null);
-        var row=bag.getCompound(0);
-        var held=CrewOrders.stack(w.l,row,"Item");
-        if (port==null || held.isEmpty()) return false;
-        var moved=FluidUtil.tryEmptyContainer(held,port,qty,null,true);
-        if (!moved.isSuccess()) return false;
-        bag.remove(0);
-        if (!moved.getResult().isEmpty()) {
-            var shell=FactoryLine.row(w.l,row.getString("From"),moved.getResult());
-            shell.putBoolean("Shell",true);
-            bag.add(shell);
+        for (var raw:snapshot(port)) {
+            var actual=FluidStack.loadFluidStackFromNBT((CompoundTag)raw);
+            if (actual.isEmpty()) continue;
+            for (var stack:expected) {
+                if (stack.isEmpty() || !stack.isFluidEqual(actual)) continue;
+                int used=Math.min(stack.getAmount(),actual.getAmount());
+                stack.shrink(used);
+                actual.shrink(used);
+            }
+            if (!actual.isEmpty()) return false;
         }
-        w.pack(bag);
-        var fluid=FluidStack.parseOptional(w.l.registryAccess(),lot.getCompound("Reagent"));
-        if (stored(m,fluid)!=lot.getInt("PriorMB")+qty) return false;
-        lot.putLong("DebitedMB",qty);
+        return expected.stream().allMatch(FluidStack::isEmpty);
+    }
+
+    static boolean verifyFill(IndustryPort port,CompoundTag lot,FluidStack liquid,int quantity) {
+        var after=snapshot(port);
+        var before=lot.getList("TankRead",10);
+        if (!lot.contains("TankRead")) return true; // earlier saves have no baseline
+        if (before.size()!=after.size() || liquid.isEmpty()) return false;
+        long added=0;
+        for (int i=0;i<after.size();i++) {
+            if (after.getCompound(i).equals(before.getCompound(i))) continue;
+            var old=FluidStack.loadFluidStackFromNBT(before.getCompound(i));
+            var now=FluidStack.loadFluidStackFromNBT(after.getCompound(i));
+            if (!liquid.isFluidEqual(now) || !old.isEmpty() && !liquid.isFluidEqual(old)
+                    || now.getAmount()<old.getAmount()) return false;
+            added+=now.getAmount()-old.getAmount();
+        }
+        if (added!=quantity) return false;
+        lot.put("TankRead",after);
         return true;
     }
 }

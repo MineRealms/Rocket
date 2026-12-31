@@ -1,0 +1,67 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+def authoredResources = rootProject.file('../../forge/astra-civilization/src/main/resources')
+def generatedResources = layout.buildDirectory.dir('generated/rebel-resources')
+def authoredContent = fileTree(authoredResources) {
+    include '**/mountain_base.json', '**/mountain_base.nbt'
+    include '**/rebel_prison.json', '**/rebel_prison.nbt'
+    include '**/rebel_supplies.json', '**/rebel_prison_supplies.json'
+    include '**/rebel_scouts.json', '**/prison_workshop.json'
+    include '**/fortress_bricks.json', '**/entities/rebel.json'
+    include '**/citystates/**', '**/handbook.json', '**/entity/acting/hand_*.png'
+    include '**/tags/blocks/building_materials.json', '**/tags/blocks/city_*.json', '**/tags/items/settlement_hazards.json', '**/tags/items/street_litter.json'
+}
+
+def generateRebelContent = tasks.register('generateRebelContent') {
+    inputs.files(authoredContent).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(generatedResources)
+    doLast {
+        def output = generatedResources.get().asFile
+        def buildRoot = layout.buildDirectory.get().asFile.canonicalPath + File.separator
+        if (!output.canonicalPath.startsWith(buildRoot)) {
+            throw new GradleException('Generated rebel resources must remain inside the project build directory')
+        }
+        delete(output)
+        authoredContent.each { source ->
+            def path = authoredResources.toPath().relativize(source.toPath()).toString().replace('\\', '/')
+                    .replace('/structures/', '/structure/').replace('/loot_tables/', '/loot_table/')
+                    .replace('/forge/biome_modifier/', '/neoforge/biome_modifier/')
+                    .replace('/recipes/', '/recipe/').replace('/advancements/', '/advancement/').replace('/tags/blocks/', '/tags/block/').replace('/tags/items/', '/tags/item/')
+            def target = new File(output, path)
+            target.parentFile.mkdirs()
+            if (source.name.endsWith('.json')) {
+                def json = new JsonSlurper().parse(source, 'UTF-8')
+                Closure updateLootReferences
+                updateLootReferences = { node ->
+                    if (node instanceof Map) {
+                        if (node.type == 'minecraft:loot_table' && node.containsKey('name')) {
+                            node.value = node.remove('name')
+                        }
+                        node.values().each { updateLootReferences(it) }
+                    } else if (node instanceof List) {
+                        node.each { updateLootReferences(it) }
+                    }
+                }
+                updateLootReferences(json)
+                target.setText(JsonOutput.prettyPrint(JsonOutput.toJson(json)) + '\n', 'UTF-8')
+            } else {
+                target.bytes = source.bytes
+            }
+        }
+        for (String site : ['mountain_base', 'rebel_prison']) {
+            for (String path : ["structure/${site}.nbt", "worldgen/structure/${site}.json",
+                    "worldgen/template_pool/${site}.json", "worldgen/structure_set/${site}.json",
+                    "tags/worldgen/biome/has_structure/${site}.json"]) {
+                if (!new File(output, "data/bandfolk/${path}").isFile()) {
+                    throw new GradleException("Incomplete rebel site resources: ${site} / ${path}")
+                }
+            }
+        }
+    }
+}
+
+tasks.named('processResources') {
+    dependsOn(generateRebelContent)
+    from(generatedResources)
+}

@@ -15,7 +15,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post;
 import cn.minerealms.astracivilization.bandfolk.BandData.Band;
 import cn.minerealms.astracivilization.bandfolk.BandData.Order;
 
@@ -60,13 +60,9 @@ final class HandFollow {
             int z = random.nextInt(7) - 3;
             if (Math.abs(x) < 2 && Math.abs(z) < 2) continue;
             var pos = center.offset(x, random.nextInt(3) - 1, z);
-            if (safeLanding(level, pos)) return Vec3.atBottomCenterOf(pos);
+            if (safeLanding(hand, level, pos, false)) return Vec3.atBottomCenterOf(pos);
         }
         return null;
-    }
-
-    boolean safeLanding(ServerLevel level, BlockPos pos) {
-        return safeLanding(hand, level, pos, false);
     }
 
     static boolean safeLanding(HandEntity hand, ServerLevel level, BlockPos pos, boolean swim) {
@@ -78,18 +74,15 @@ final class HandFollow {
         var floor = level.getBlockState(pos.below());
         if (floor.is(BlockTags.LEAVES) || !floor.getFluidState().isEmpty()
                 || !floor.isFaceSturdy(level, pos.below(), Direction.UP)
-                || WalkNodeEvaluator.getPathTypeStatic(new net.minecraft.world.level.pathfinder.PathfindingContext(level, hand), pos.mutable()) != PathType.WALKABLE) return false;
+                || WalkNodeEvaluator.getPathTypeStatic(hand, pos) != PathType.WALKABLE) return false;
         return level.noCollision(hand, box) && !level.containsAnyLiquid(box);
     }
 
-    static void onDamage(LivingDamageEvent.Post event) {
-        handleDamage(event.getEntity(), event.getSource(), event.getNewDamage());
-    }
-
-    static void handleDamage(LivingEntity victim, net.minecraft.world.damagesource.DamageSource source, float amount) {
-        if (amount <= 0 || !(victim.level() instanceof ServerLevel level)
-                || source.is(DamageTypes.THORNS)
-                || !(source.getEntity() instanceof ServerPlayer player)) return;
+    static void onDamage(Post event) {
+        var victim = event.getEntity();
+        if (event.getNewDamage() <= 0 || !(victim.level() instanceof ServerLevel level)
+                || event.getSource().is(DamageTypes.THORNS)
+                || !(event.getSource().getEntity() instanceof ServerPlayer player)) return;
         notifyFollowers(level, player, victim);
     }
 
@@ -133,6 +126,10 @@ final class HandFollow {
                     && !FtbTeamsCompat.sameParty(player.serverLevel().getServer(), player.getUUID(), other.getUUID())
                     && player.canHarmPlayer(other);
         return target instanceof Mob;
+    }
+
+    @Nullable ServerPlayer issuer(LivingEntity target) {
+        return assistance != null && assistance.target() == target ? assistance.leader() : null;
     }
 
     void clearAssistance() {

@@ -50,7 +50,7 @@ public final class Bandfolk {
             () -> IMenuTypeExtension.create((id, inventory, buffer) -> new HandEquipmentMenu(id, inventory, null)));
     private static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("bandfolk", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.bandfolk")).icon(() -> LEDGER.get().getDefaultInstance())
-            .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); out.accept(RECALL_STAFF.get()); })
+            .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); out.accept(RECALL_STAFF.get()); out.accept(RebelSites.BRICK_ITEM.get()); })
             .build());
 
     public Bandfolk(net.neoforged.bus.api.IEventBus bus, ModContainer context) {
@@ -63,9 +63,10 @@ public final class Bandfolk {
         EFFECTS.register(bus);
         ENTITIES.register(bus);
         TABS.register(bus);
+        RebelSites.register(bus);
+        RebelSpawns.register(bus);
         BandConfig.load();
         bus.addListener(BandNetwork::register);
-        RebelSpawns.register(bus);
         bus.addListener((EntityAttributeModificationEvent event) -> {
             if (!event.has(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE))
                 event.add(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE, 1);
@@ -81,8 +82,6 @@ public final class Bandfolk {
         NeoForge.EVENT_BUS.addListener(ZombieRaidGoal::keepCurrentTarget);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, HandFollow::onDamage);
         NeoForge.EVENT_BUS.addListener(ModCommands::register);
-        NeoForge.EVENT_BUS.addListener(CrewOrders::register);
-        NeoForge.EVENT_BUS.addListener(CrewOrders::refresh);
         NeoForge.EVENT_BUS.addListener(CrewRecall::tick);
         NeoForge.EVENT_BUS.addListener(CrewRecall::stopped);
     }

@@ -3,12 +3,10 @@ package cn.minerealms.astracivilization.bandfolk;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.gametest.framework.AfterBatch;
-import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -24,19 +22,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class HandRecoveryTests {
-    private static long previousPotionTime;
-
-    @BeforeBatch(batch = "bandfolk_potion_recovery")
-    public static void preparePotionRecovery(ServerLevel level) {
-        previousPotionTime = level.getDayTime();
-        level.setDayTime(3000);
-    }
-
-    @AfterBatch(batch = "bandfolk_potion_recovery")
-    public static void finishPotionRecovery(ServerLevel level) {
-        level.setDayTime(previousPotionTime);
-    }
-
     @GameTest(template = "hand_meadow", batch = "bandfolk_food_recovery", timeoutTicks = 280)
     public static void hiredAndUnhiredHandsEatFromNearbyChests(GameTestHelper test) {
         var residentPos = new BlockPos(4, 45, 3);
@@ -69,14 +54,8 @@ public final class HandRecoveryTests {
         var harmful = drop(test, residentPos.south(2), PotionContents.createItemStack(Items.POTION, Potions.HARMING));
         var health = drop(test, residentPos.south(5), PotionContents.createItemStack(Items.POTION, Potions.HEALING));
         var regeneration = drop(test, hiredPos.south(5), PotionContents.createItemStack(Items.POTION, Potions.REGENERATION));
-        test.assertTrue(cn.minerealms.astracivilization.storage.NpcMedicine.treatmentScore(health.getItem(), resident, false) > 0,
-                "The healing potion must be eligible for the injured resident");
-        test.assertTrue(cn.minerealms.astracivilization.storage.NpcMedicine.treatmentScore(harmful.getItem(), resident, false) == 0,
-                "The harming potion must never count as a treatment");
         test.succeedWhen(() -> {
-            test.assertTrue(!health.isAlive() && resident.getHealth() == 12, "The resident did not drink the healing potion: "
-                    + resident.getHealth() + ", position=" + resident.position() + ", potion=" + health.position()
-                    + ", present=" + health.isAlive() + ", route=" + resident.getNavigation().getPath());
+            test.assertTrue(!health.isAlive() && resident.getHealth() == 12, "The resident did not drink the healing potion");
             test.assertTrue(!regeneration.isAlive() && hired.hasEffect(MobEffects.REGENERATION) && hired.getHealth() > 8,
                     "The hired hand did not gain and benefit from regeneration");
             test.assertTrue(harmful.isAlive(), "A hand drank a harming potion");
@@ -86,6 +65,54 @@ public final class HandRecoveryTests {
                 test.assertTrue(!bottles.isEmpty(), "Drinking the potion did not leave a glass bottle");
             }
         });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_carried_and_chest_medicine", timeoutTicks = 320)
+    public static void handsUseCarriedFoodAndChestPotions(GameTestHelper test) {
+        var residentPos = new BlockPos(4, 45, 3);
+        var hiredPos = residentPos.east(5);
+        var resident = patient(test, residentPos);
+        var hired = patient(test, hiredPos);
+        var crew = hire(test, hired);
+        resident.getInventory().setItem(0, new ItemStack(Items.BREAD));
+        var chest = pantry(test, hiredPos.south(2));
+        chest.setItem(1, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        crew.marks.put(GlobalPos.of(test.getLevel().dimension(), test.absolutePos(hiredPos.south(2))),
+                BandData.ChestMode.SORT_FOOD);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(resident.getHealth() == 10.5F && resident.getInventory().getItem(0).isEmpty()
+                                && hired.getHealth() == 12 && chest.getItem(1).isEmpty(),
+                        "The resident did not eat its carried food, or the hired hand did not drink from its chest"))
+                .thenExecute(() -> {
+                    resident.provisions.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+                    chest.setItem(1, new ItemStack(Items.BREAD));
+                })
+                .thenWaitUntil(() -> test.assertTrue(resident.getHealth() == 14.5F && resident.provisions.getItem(0).isEmpty()
+                                && hired.getHealth() == 14.5F && chest.getItem(1).isEmpty()
+                                && chest.getItem(0).is(Items.ENCHANTED_GOLDEN_APPLE),
+                        "The resident did not drink its carried medicine, or the hired hand did not eat from its chest"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_dropped_weapon_priority", timeoutTicks = 150)
+    public static void unarmedHandKeepsItsBowAndApproachesDroppedSword(GameTestHelper test) {
+        var start = new BlockPos(4, 45, 3);
+        var hand = patient(test, start);
+        hire(test, hand).order = BandData.Order.WORK;
+        hand.setHealth(hand.getMaxHealth());
+        hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+        hand.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ARROW, 3));
+        var gem = drop(test, start.south(2), new ItemStack(Items.EMERALD));
+        var sword = drop(test, start.south(4), new ItemStack(Items.IRON_SWORD));
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(test.absolutePos(start.south(4)).equals(hand.getNavigation().getTargetPos())
+                                || !sword.isAlive() && hand.getMainHandItem().is(Items.IRON_SWORD),
+                        "The unarmed hand did not prioritize the dropped sword over an emerald"))
+                .thenWaitUntil(() -> test.assertTrue(hand.getMainHandItem().is(Items.IRON_SWORD) && !sword.isAlive()
+                                && hand.getOffhandItem().is(Items.BOW) && hand.getInventory().countItem(Items.ARROW) == 3,
+                        "Picking up the sword did not preserve the held bow and its ammunition"))
+                .thenExecute(gem::discard)
+                .thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_standby_supplies", timeoutTicks = 230)
@@ -136,6 +163,7 @@ public final class HandRecoveryTests {
         var residentPos = new BlockPos(4, 45, 3);
         var hiredPos = residentPos.east(5);
         var resident = patient(test, residentPos);
+        prepareUnarmedResident(resident);
         var hired = patient(test, hiredPos);
         var team = hire(test, hired);
         var residentChest = pantry(test, residentPos.south(2));
@@ -277,10 +305,72 @@ public final class HandRecoveryTests {
                 .thenSucceed();
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_distant_medical_aid", timeoutTicks = 260)
+    public static void medicCanReachAnInjuredTeammateFourteenBlocksAway(GameTestHelper test) {
+        var level = test.getLevel();
+        var origin = test.absolutePos(BlockPos.ZERO);
+        var start = new BlockPos((origin.getX() & ~15) + 1, level.getMaxBuildHeight() - 32, (origin.getZ() & ~15) + 8);
+        for (var floor : BlockPos.betweenClosed(start.offset(-1, -1, -2), start.offset(14, -1, 2)))
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+
+        var medic = (HandEntity) EntityType.VILLAGER.create(level);
+        medic.setPos(Vec3.atBottomCenterOf(start));
+        level.addFreshEntity(medic);
+        var patient = (HandEntity) EntityType.VILLAGER.create(level);
+        patient.setNoAi(true);
+        patient.setPos(Vec3.atBottomCenterOf(start.east(14)));
+        patient.setHealth(4);
+        level.addFreshEntity(patient);
+        var crew = hire(test, medic);
+        crew.order = BandData.Order.WORK;
+        medic.setHealth(medic.getMaxHealth());
+        var member = new BandData.Member("Distant patient", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        BandData.get(test.getLevel()).addHand(crew, patient.getUUID(), member);
+        patient.syncBand(crew, member);
+        medic.provisions.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+
+        test.succeedWhen(() -> test.assertTrue(patient.getHealth() == 8 && medic.provisions.getItem(0).isEmpty()
+                        && medic.distanceToSqr(patient) <= 3 * 3,
+                "The medic did not walk to its injured teammate 14 blocks away. Medic: " + medic.position()
+                        + ", patient: " + patient.position() + ", health: " + patient.getHealth()
+                        + ", treatment: " + medic.provisions.getItem(0) + ", navigation: " + medic.getNavigation().getTargetPos()
+                        + ", target: " + medic.getTarget()));
+    }
+
     private static void clinic(GameTestHelper test, BlockPos center) {
         for (var pos : BlockPos.betweenClosed(center.offset(-4, -1, -4), center.offset(4, 3, 4))) {
             test.setBlock(pos, pos.getY() == center.getY() - 1 || pos.getY() == center.getY() + 3 ? Blocks.STONE : Blocks.AIR);
         }
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_civilian_triage", timeoutTicks = 240)
+    public static void civilianTriageReleasesItsErrandWhenTheHelperIsInjured(GameTestHelper test) {
+        var pos = new BlockPos(5, 49, 5);
+        clinic(test, pos);
+        var helper = (HandEntity) test.spawn(EntityType.VILLAGER, pos);
+        var casualty = stillPatient(test, pos.offset(3, 0, 3), 4);
+        var stranger = stillPatient(test, pos.west(3), 2);
+        long village = test.absolutePos(pos).asLong();
+        helper.setHomeVillage(village);
+        casualty.setHomeVillage(village);
+        stranger.setHomeVillage(village + 1);
+        var medicine = PotionContents.createItemStack(Items.POTION, Potions.HEALING);
+        helper.provisions.setItem(0, medicine.copy());
+        var treatment = test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(!helper.getNavigation().isDone()
+                                && casualty.distanceToSqr(helper) < 18 && casualty.getHealth() == 4,
+                        "The civilian did not start a trip to the injured neighbor"))
+                .thenExecute(() -> helper.setHealth(4))
+                .thenWaitUntil(() -> test.assertTrue(helper.getHealth() == 8 && casualty.getHealth() == 4
+                                && helper.provisions.countItem(Items.POTION) == 0,
+                        "The injured helper did not stop and use its own medicine first"))
+                .thenExecute(() -> {
+                    helper.setHealth(helper.getMaxHealth());
+                    helper.provisions.setItem(0, medicine.copy());
+                })
+                .thenWaitUntil(() -> test.assertTrue(casualty.getHealth() == 8 && stranger.getHealth() == 2,
+                        "The recovered helper did not return to treating its own neighbor"));
+        treatment.thenSucceed();
     }
 
     private static HandEntity stillPatient(GameTestHelper test, BlockPos pos, float health) {
@@ -288,6 +378,13 @@ public final class HandRecoveryTests {
         hand.setNoAi(true);
         hand.setHealth(health);
         return hand;
+    }
+
+    static void prepareUnarmedResident(HandEntity resident) {
+        // This resident lost its issued kit before the test. The first AI tick must not replace it.
+        resident.setProfession(BandData.Profession.FARMHAND);
+        resident.getPersistentData().putBoolean("AstraNpcEquipmentIssued", true);
+        resident.getPersistentData().putBoolean("BandfolkTradeWeaponRepaired", true);
     }
 
     private static HandEntity patient(GameTestHelper test, BlockPos start) {

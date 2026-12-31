@@ -18,50 +18,50 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class Imitation180Tests {
-    @GameTest(template="crew_yard",batch="teaching180_guard")
+    @GameTest(template="hand_meadow",batch="teaching180_guard")
     public static void conditionalRepeat(GameTestHelper t) {
         RehearsalChecks180.longLine(t);
     }
 
-    @GameTest(template="crew_yard",batch="teaching224_storage",timeoutTicks=500)
+    @GameTest(template="hand_meadow",batch="teaching224_storage",timeoutTicks=500)
     public static void correctedShelfSurvivesReload(GameTestHelper t) {
         RehearsalChecks180.storage(t,TeachingMenus180.teacher(t.getLevel(),UUID.randomUUID()));
     }
 
-    @GameTest(template="crew_yard",batch="teaching235_storage")
+    @GameTest(template="hand_meadow",batch="teaching235_storage")
     public static void fillThenOverflowAtNewShelves(GameTestHelper t) {
         RehearsalChecks180.overflow(t,TeachingMenus180.teacher(t.getLevel(),UUID.randomUUID()));
     }
 
-    @GameTest(template="crew_yard",batch="teaching244_storage",timeoutTicks=500)
+    @GameTest(template="hand_meadow",batch="teaching244_storage",timeoutTicks=500)
     public static void rotateAndDeliverRemainder(GameTestHelper t) {
         RehearsalChecks180.overflow(t,TeachingMenus180.teacher(t.getLevel(),UUID.randomUUID()),true);
     }
 
-    @GameTest(template="crew_yard",batch="teaching254_storage",timeoutTicks=500)
+    @GameTest(template="hand_meadow",batch="teaching254_storage",timeoutTicks=500)
     public static void mirroredShelfUpstairs(GameTestHelper t) {
         RehearsalChecks180.overflow(t,TeachingMenus180.teacher(t.getLevel(),UUID.randomUUID()),false,true);
     }
 
-    @GameTest(template="crew_yard",batch="teaching253_inputs",timeoutTicks=2400)
+    @GameTest(template="hand_meadow",batch="teaching253_inputs",timeoutTicks=2400)
     public static void retainMoldAndReturnSideOutput(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         IndustrialChecks180.start(t,false,false,true);
     }
 
-    @GameTest(template="crew_yard",batch="teaching180_resume",timeoutTicks=2400)
+    @GameTest(template="hand_meadow",batch="teaching180_resume",timeoutTicks=2400)
     public static void resumeAndDeliver(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         IndustrialChecks180.start(t);
     }
 
-    @GameTest(template="crew_yard",batch="teaching214_wire",timeoutTicks=5200)
+    @GameTest(template="hand_meadow",batch="teaching214_wire",timeoutTicks=5200)
     public static void learnConditionalWireLine(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         IndustrialChecks180.start(t,true);
     }
 
-    @GameTest(template="crew_yard",batch="teaching225_order",timeoutTicks=3600)
+    @GameTest(template="hand_meadow",batch="teaching225_order",timeoutTicks=3600)
     public static void sourceLessonsFeedAnOrder(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         IndustrialChecks180.start(t,true,true);
@@ -76,23 +76,29 @@ final class TeachingPlatform180 {
     static BlockState extruder() { return GTMachines.EXTRUDER[2].defaultBlockState(); }
     static BlockState lathe() { return GTMachines.LATHE[3].defaultBlockState(); }
     static void issue(ServerLevel l,BandData.Band b,HandEntity h,net.minecraft.world.item.ItemStack goal) {
-        CrewOrders.submit(l,b,b.commander,goal,2,0,2);
+        CrewOrders.start(b,b.commander,h,null,goal,2);
+        var job=b.workOrder.getCompound("Job");
+        job.putBoolean("Process",true);
+        job.putInt("Batches",2);
     }
     static String quote(ServerLevel l,BandData.Band b,HandEntity h,net.minecraft.world.item.ItemStack goal,
                         net.minecraft.world.item.ItemStack input) {
         var seen=new net.minecraft.nbt.ListTag();
-        var job=new net.minecraft.nbt.CompoundTag();
-        job.put("Product",goal.save(l.registryAccess()));
-        job.putInt("Target",4);
-        job.putInt("Limit",2);
-        var row=FactoryLine.row(l,"仓库",input.copyWithCount(1));
-        row.putInt("Free",input.getCount());
+        var job=CrewOrders.build(b,b.commander,h,null,goal,4);
+        job.putInt("Need",4);
+        job.putInt("Batches",2);
+        var row=NeoCivilCompat.save(input.copyWithCount(1));
+        row.putString("From","仓库");
+        row.putInt("Qty",input.getCount());
         seen.add(row);
-        FactoryPlan.choose(new FactoryLine(l,h,b,job),seen);
-        return job.contains("Plan")?job.getString("Plan"):job.toString();
+        b.workOrder.put("Job",job);
+        try {
+            var choice=new ProcessPlanner(new CrewOrder(l,h,b),seen).choose();
+            return choice==null?job.toString():choice.steps();
+        } finally {b.workOrder.remove("Job");}
     }
     static void circuit(com.gregtechceu.gtceu.api.machine.SimpleTieredMachine mill,int n) {
-        mill.getCircuitInventory().setStackInSlot(0,com.gregtechceu.gtceu.common.item.behavior.IntCircuitBehaviour.stack(n));
+        mill.getCircuitInventory().setStackInSlot(0,com.gregtechceu.gtceu.api.recipe.ingredient.IntCircuitIngredient.circuit(n).getItems()[0].copy());
     }
 
 }

@@ -13,8 +13,11 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 
@@ -248,7 +251,7 @@ public final class BandService {
             case "personal" -> {
                 Order order=value(Order.class,value,null);
                 if (m==null || (order==null && !"band".equalsIgnoreCase(value))) return false;
-                m.personalOrder=order; m.followPlayer=null;
+                m.personalOrder=order; m.followPlayer=order == Order.FOLLOW ? player.getUUID() : null;
                 b.stopCombatWithoutFollowers();
                 sync(level,b,target);
             }
@@ -471,6 +474,17 @@ public final class BandService {
             e.setCancellationResult(InteractionResult.SUCCESS); e.setCanceled(true);
         }
     }
+
+    @SubscribeEvent
+    public static void preventCrewTrample(BlockEvent.FarmlandTrampleEvent event) {
+        if (event.getEntity() instanceof HandEntity hand && hand.commander() != null) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void equipReturningHands(EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && !event.getLevel().isClientSide() && event.getEntity() instanceof HandEntity hand)
+            hand.equipStartingGear();
+    }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         var data=BandData.get(p.serverLevel());
@@ -505,19 +519,11 @@ public final class BandService {
         }
         BandData.get(level).setDirty(); return true;
     }
-    @SubscribeEvent public static void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
-
+    @SubscribeEvent public static void tick(ServerTickEvent.Post event) {
         ServerLevel world=event.getServer().overworld();
+        Response.tick(world);
         if (world.getGameTime() % 20 != 0) return;
         var data = BandData.get(world);
-        for (Band band : data.bands()) {
-            var office=band.workOrder.getCompound("Office");
-            if (!office.isEmpty()) {
-                PlanetNetwork.tick(world,band,office,world.getGameTime());
-                DepotVolunteers.tick(world,band,office);
-                data.setDirty();
-            }
-        }
         if (data.beginPayrollDay(day(world))) {
             for (Band band : data.bands()) payroll(world, band, false);
         }

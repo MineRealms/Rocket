@@ -10,7 +10,6 @@ import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.trading.MerchantOffer;
-import net.minecraft.world.item.trading.ItemCost;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
@@ -27,8 +26,11 @@ public final class HandTradeCatalog extends SimplePreparableReloadListener<Map<T
 
     record Entry(String key,int tier,ItemStack buy,ItemStack second,ItemStack sell,int limit,float multiplier) {
         MerchantOffer offer(int used) {
-            var offer=new MerchantOffer(new ItemCost(buy.getItem(), buy.getCount()),
-                    second.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(new ItemCost(second.getItem(), second.getCount())), sell.copy(),Math.min(used,limit),limit,0,multiplier);
+            var offer=new MerchantOffer(
+                    new net.minecraft.world.item.trading.ItemCost(buy.getItem(),buy.getCount()),
+                    second.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(
+                            new net.minecraft.world.item.trading.ItemCost(second.getItem(),second.getCount())),
+                    sell.copy(),Math.min(used,limit),limit,0,multiplier);
             price(offer);
             return offer;
         }

@@ -15,40 +15,43 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 final class WitnessGT {
     private WitnessGT() {}
 
-    static boolean plain(ItemStack stack) { return ProductionLesson.plain(stack); }
+    static boolean plain(ItemStack stack) { return WorkshopRecipes.plain(stack); }
     static int reserve(ServerLevel l,Band b,ItemStack stack) {
-        return CrewOrders.keep(l,b,"仓库",stack);
+        return CrewOrder.reserve(b.workOrder,"仓库",stack);
     }
 
     static List<String> machines(Band b) {
-        return CrewOrders.MACHINES.stream().filter(b.workOrder::contains).toList();
+        return FactoryFleet.machines(b.workOrder);
     }
 
     static net.minecraft.world.Container warehouse(ServerLevel l,Band b) {
-        return authorized(l,b,"仓库")?CrewOrders.store(l,b,pos(b,"仓库")):null;
+        return authorized(l,b,"仓库")?HandStorage.forOrder(l,b,pos(b,"仓库")):null;
     }
 
     static String material(ServerLevel l,ItemStack sample) {
-        return sample.copyWithCount(1).save(l.registryAccess()).toString();
+        return MethodTrial.material(sample);
     }
 
     private static BlockPos pos(Band b,String key) { return BlockPos.of(b.workOrder.getCompound(key).getLong("At")); }
 
     static boolean authorized(ServerLevel l,Band b,String key) {
         var at=pos(b,key);
-        if (!at.equals(CrewOrders.site(l,b,key))) return false;
-        if (key.equals("仓库") || key.equals("交付箱")) return CrewOrders.store(l,b,at)!=null;
-        return CrewOrders.MACHINES.contains(key) && FactoryGT.machine(l,at,b.commander)!=null;
+        var mark=b.workOrder.getCompound(key);
+        if (!CrewOrders.samePlace(mark,l,at) || !mark.contains("At") || !l.hasChunkAt(at)
+                || mark.hasUUID("Issuer") && !b.canManage(mark.getUUID("Issuer")) || !CrewSpace.mayUse(l,at,b.commander)) return false;
+        if (key.equals("仓库") || key.equals("交付箱")) return !HandStorage.locked(l,at) && !HandStorage.streetBin(l,at)
+                && HandStorage.forOrder(l,b,at)!=null;
+        return FactoryFleet.machine(key) && FactoryGT.allowed(l,at,b.commander);
     }
 
     static SimpleTieredMachine machine(ServerLevel l,Band b,String key) {
         if (!authorized(l,b,key)) return null;
-        return FactoryGT.machine(l,pos(b,key),b.commander);
+        return com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(l,pos(b,key)) instanceof SimpleTieredMachine m?m:null;
     }
 
     static String station(ServerLevel l,Band b,SimpleTieredMachine mill) {
         String found="";
-        for (String key:CrewOrders.MACHINES) {
+        for (String key:FactoryFleet.machines(b.workOrder)) {
             if (!b.workOrder.contains(key) || !mill.getPos().equals(pos(b,key)) || machine(l,b,key)!=mill) continue;
             if (!found.isEmpty()) return "";
             found=key;
@@ -65,40 +68,28 @@ final class WitnessGT {
         var side=Direction.from3DDataValue(face);
         if (side==m.getOutputFacingItems() && !m.isAllowInputFromOutputSideItems()
                 || FactoryGT.port(l,m.getPos(),side)==null || FactoryGT.port(l,m.getPos(),m.getOutputFacingItems())==null) return "";
-        return ProductionLesson.setup(m,face);
+        return MethodTrial.setup(m,face);
     }
 
     static boolean origin(ServerLevel l,Band b,String key,net.minecraft.nbt.CompoundTag mark,String setup) {
         var at=BlockPos.of(mark.getLong("At"));
         if (!mark.contains("At") || !mark.hasUUID("Issuer") || !b.canManage(mark.getUUID("Issuer"))
                 || !l.hasChunkAt(at) || !l.dimension().location().toString().equals(mark.getString("World"))
-                || !habitat(l,at,b.commander,false)) return false;
+                || !CrewSpace.mayUse(l,at,b.commander)) return false;
         if (key.equals("仓库") || key.equals("交付箱"))
-            return CrewOrders.store(l,b,at)!=null;
+            return !HandStorage.locked(l,at) && !HandStorage.streetBin(l,at) && HandStorage.forOrder(l,b,at)!=null;
         if (setup.isEmpty() || !mark.contains("Face")) return false;
-        return setup.equals(layout(l,FactoryGT.machine(l,at,b.commander),mark.getInt("Face")));
+        return FactoryGT.allowed(l,at,b.commander)
+                && com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(l,at) instanceof SimpleTieredMachine m
+                && setup.equals(layout(l,m,mark.getInt("Face")));
     }
 
     static boolean habitable(ServerLevel l,Band b,BlockPos at) {
-        return l.hasChunkAt(at) && habitat(l,at,b.commander,true);
-    }
-
-    // Keep the standalone crew addon independent of the optional space mod.
-    private static boolean habitat(ServerLevel l,BlockPos at,UUID owner,boolean checkAir) {
-        if (!net.neoforged.fml.ModList.get().isLoaded("immersiveastra")) return true;
-        try {
-            var habitats=Class.forName("cn.minerealms.ImmersiveAstra.environment.Habitats");
-            if (!Boolean.TRUE.equals(habitats.getMethod("mayModify",ServerLevel.class,BlockPos.class,UUID.class)
-                    .invoke(null,l,at,owner))) return false;
-            if (!checkAir) return true;
-            var climate=habitats.getMethod("sample",ServerLevel.class,BlockPos.class).invoke(null,l,at);
-            return climate!=null && Boolean.TRUE.equals(climate.getClass().getMethod("breathable").invoke(climate))
-                    && Boolean.TRUE.equals(climate.getClass().getMethod("temperate").invoke(climate));
-        } catch (ReflectiveOperationException | LinkageError ignored) {return false;}
+        return l.hasChunkAt(at) && Response.safe(l,at,null);
     }
 
     static boolean sameCircuit(ItemStack from,ItemStack to) {
-        return from.isEmpty()?to.isEmpty():!to.isEmpty() && ItemStack.isSameItemSameComponents(from,to);
+        return from.isEmpty()?to.isEmpty():!to.isEmpty() && NeoCivilCompat.same(from,to);
     }
 
     static boolean empty(SimpleTieredMachine mill) {
@@ -109,7 +100,7 @@ final class WitnessGT {
 
     static boolean unclaimed(ServerLevel l,BlockPos at) {
         var be=l.hasChunkAt(at)?l.getBlockEntity(at):null;
-        return be!=null && !be.getPersistentData().contains(FactoryGT.RECEIPT);
+        return be!=null && !be.getPersistentData().contains("BandfolkLot");
     }
 
     static boolean idle(ServerLevel l,Band b,String key,SimpleTieredMachine mill) {
@@ -127,8 +118,9 @@ final class WitnessGT {
     }
 
     static LessonRecipe.Part part(Object content) {
-        return content instanceof net.neoforged.neoforge.common.crafting.SizedIngredient sized
-                ?new LessonRecipe.Part(sized.ingredient(),sized.count()):null;
+        if (!(content instanceof Ingredient ingredient)) return null;
+        int n=ingredient instanceof net.neoforged.neoforge.common.crafting.SizedIngredient sized?sized.getAmount():1;
+        return new LessonRecipe.Part(ingredient,n);
     }
 
     static boolean accepts(ServerLevel l,Band b,String key,Map<String,Integer> debit) {
@@ -149,7 +141,7 @@ final class WitnessGT {
 
     static ObservedLine.Form form(ItemStack stack,int count) {
         if (count<1 || count>64 || !plain(stack)) return null;
-        var entry=com.gregtechceu.gtceu.api.material.ChemicalHelper.getMaterialEntry(stack.getItem());
+        var entry=com.gregtechceu.gtceu.api.data.chemical.ChemicalHelper.getMaterialEntry(stack.getItem());
         if (entry==null || entry.isEmpty() || entry.material()==null || entry.tagPrefix()==null) return null;
         return new ObservedLine.Form(entry.tagPrefix(),entry.material(),count);
     }
@@ -158,7 +150,7 @@ final class WitnessGT {
         var name=ResourceLocation.tryParse(id);
         if (machine==null || name==null) return null;
         var holder=l.getRecipeManager().byKey(name).orElse(null);
-        if (holder==null || !(holder.value() instanceof com.gregtechceu.gtceu.api.recipe.kind.GTRecipe r)
+        if (holder==null || !(holder instanceof com.gregtechceu.gtceu.api.recipe.kind.GTRecipe r)
                 || r.getType()!=machine.getRecipeType() || r.getInputEUt().voltage()>machine.getOverclockVoltage()
                 || r.getInputEUt().voltage()<=0 || r.getInputEUt().getTotalEU()<=0 || r.duration<1
                 || r.inputs.size()!=1 || r.outputs.size()!=1 || !r.conditions.isEmpty()
@@ -179,14 +171,14 @@ final class WitnessGT {
         if (m==null || id==null) return List.of();
         var target=new ItemStack(BuiltInRegistries.ITEM.get(id));
         if (!plain(target)) return List.of();
-        return FactoryGT.formulas(l,m,target,null).stream().limit(8).map(FactoryGT.Formula::id).toList();
+        return ProcessPlanner.candidates(l,m.getRecipeType(),target).stream().limit(8).map(r->r.id.toString()).toList();
     }
 
     static String product(ServerLevel l,Band b,String key,String id) {
         var r=recipe(l,machine(l,b,key),id);
         if (r==null) return "";
         var out=r.getOutputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP);
-        if (out.size()!=1 || !(out.get(0).content instanceof net.neoforged.neoforge.common.crafting.SizedIngredient result)
+        if (out.size()!=1 || !(out.get(0).content instanceof Ingredient result)
                 || result.getItems().length!=1) return "";
         return BuiltInRegistries.ITEM.getKey(result.getItems()[0].getItem()).toString();
     }
@@ -197,10 +189,10 @@ final class WitnessGT {
         if (r==null) return null;
         var cap=com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP;
         var out=r.getOutputContents(cap);
-        if (out.size()!=1 || !(out.get(0).content instanceof net.neoforged.neoforge.common.crafting.SizedIngredient output)
+        if (out.size()!=1 || !(out.get(0).content instanceof Ingredient output)
                 || output.getItems().length!=1) return null;
         var result=output.getItems()[0];
-        int units=output.count();
+        int units=result.getCount();
         var target=form(result,units);
         if (target==null) return null;
         var inputs=new HashMap<String,Integer>();
@@ -208,8 +200,8 @@ final class WitnessGT {
         var keys=new ArrayList<String>();
         for (var raw:r.getInputContents(cap)) {
             if (raw.chance==0) continue;
-            if (!(raw.content instanceof net.neoforged.neoforge.common.crafting.SizedIngredient part) || source.size()>=7) return null;
-            int n=part.count();
+            if (!(raw.content instanceof Ingredient part) || source.size()>=7) return null;
+            int n=part instanceof net.neoforged.neoforge.common.crafting.SizedIngredient s?s.getAmount():1;
             var items=part.getItems();
             if (items.length==0 || items.length>16) return null;
             var first=form(items[0],n);

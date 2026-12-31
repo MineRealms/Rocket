@@ -2,6 +2,7 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceKey;
@@ -23,7 +24,7 @@ public final class BandData extends SavedData {
         public TradeTheme theme;
         public Order personalOrder;
         UUID followPlayer;
-        GlobalPos lastSeen;
+        GlobalPos lastSeen, quarters;
         // Joining the team and becoming visible to ServerLevel's section queries
         // need not happen on the same tick. No reference is serialized or retained strongly.
         private java.lang.ref.WeakReference<HandEntity> joining;
@@ -60,8 +61,8 @@ public final class BandData extends SavedData {
         public final Map<GlobalPos, ChestMode> marks = new LinkedHashMap<>();
         final Map<GlobalPos,GlobalPos> partners = new HashMap<>();
         public GlobalPos strongbox, farmCenter;
+        final CompoundTag workOrder = new CompoundTag();
         HandTerrain.Project project;
-        public final CompoundTag workOrder=new CompoundTag();
         public Order order = Order.WORK;
         boolean followCombat;
         public long lastPaidDay = -1;
@@ -140,7 +141,8 @@ public final class BandData extends SavedData {
     }
 
     public static BandData get(ServerLevel level) {
-        return level.getServer().overworld().getDataStorage().computeIfAbsent(new Factory<>(BandData::new, (tag, access) -> BandData.load(tag)), "bandfolk_bands");
+        return level.getServer().overworld().getDataStorage().computeIfAbsent(
+                new SavedData.Factory<>(BandData::new, (tag, provider) -> BandData.load(tag)), "bandfolk_bands");
     }
     public Collection<Band> bands() { return Collections.unmodifiableCollection(teams.values()); }
     private long lastPayrollScan = Long.MIN_VALUE;
@@ -216,25 +218,27 @@ public final class BandData extends SavedData {
         return dim==null || !tag.contains("Pos",Tag.TAG_LONG) ? null :
                 GlobalPos.of(ResourceKey.create(Registries.DIMENSION,dim),BlockPos.of(tag.getLong("Pos")));
     }
-    @Override public CompoundTag save(CompoundTag root, net.minecraft.core.HolderLookup.Provider access) { return save(root); }
-
-    public CompoundTag save(CompoundTag root) {
+    @Override public CompoundTag save(CompoundTag root, HolderLookup.Provider provider) {
         ListTag list=new ListTag();
         for (Band b:teams.values()) {
             CompoundTag t=new CompoundTag();
             t.putUUID("Owner",b.commander); t.putString("Name",b.name); t.putString("Order",b.order.name());
             t.putBoolean("FollowCombat",b.followCombat);
             t.putLong("Day",b.lastPaidDay); t.putLong("Reviewed",b.lastReviewedDay); t.putInt("Missed",b.missedDays);
+            if (!b.workOrder.isEmpty()) t.put("CrewOrder", b.workOrder.copy());
             if (b.strongbox!=null) t.put("Box",pos(b.strongbox));
             if (b.farmCenter!=null) t.put("Farm",pos(b.farmCenter));
-            if (!b.workOrder.isEmpty()) t.put("WorkOrder",b.workOrder.copy());
             if (b.project != null) {
                 var site = new CompoundTag();
                 site.putString("Kind", b.project.kind.name());
                 site.put("Start", pos(b.project.start));
                 site.putLong("End", b.project.end.asLong());
                 site.putInt("Cursor", b.project.cursor);
+                site.putUUID("ProjectId", b.project.id);
+                site.putBoolean("Fetching", b.project.fetching);
+                if (b.project.requester != null) site.putUUID("Requester", b.project.requester);
                 site.putLongArray("Finished", b.project.finishedCells());
+                if (b.project.gather != null) site.put("Gather", b.project.gather.save());
                 t.put("WorkSite", site);
             }
             if (b.pending!=null) {
@@ -256,6 +260,7 @@ public final class BandData extends SavedData {
                 if (m.personalOrder!=null) e.putString("Personal",m.personalOrder.name());
                 if (m.followPlayer != null) e.putUUID("FollowPlayer", m.followPlayer);
                 if (m.lastSeen != null) e.put("LastSeen", pos(m.lastSeen));
+                if (m.quarters != null) e.put("Quarters", pos(m.quarters));
                 hands.add(e);
             });
             ListTag pairs=new ListTag();
@@ -265,6 +270,8 @@ public final class BandData extends SavedData {
         }
         root.put("Bands",list); return root;
     }
+    CompoundTag save(HolderLookup.Provider provider) { return save(new CompoundTag(), provider); }
+    CompoundTag save(CompoundTag root) { return save(root, NeoCivilCompat.REGISTRIES); }
     public static BandData load(CompoundTag root) {
         BandData data=new BandData();
         for (Tag raw:root.getList("Bands",Tag.TAG_COMPOUND)) {
@@ -276,8 +283,8 @@ public final class BandData extends SavedData {
             b.followCombat=t.getBoolean("FollowCombat");
             b.lastPaidDay=t.contains("Day")?t.getLong("Day"):-1; b.missedDays=t.getInt("Missed");
             b.lastReviewedDay=t.contains("Reviewed")?t.getLong("Reviewed"):b.lastPaidDay;
+            b.workOrder.merge(t.getCompound("CrewOrder"));
             b.strongbox=readPos(t.getCompound("Box")); b.farmCenter=readPos(t.getCompound("Farm"));
-            if (t.contains("WorkOrder",Tag.TAG_COMPOUND)) b.workOrder.merge(t.getCompound("WorkOrder"));
             if (t.contains("WorkSite", Tag.TAG_COMPOUND)) {
                 var site = t.getCompound("WorkSite");
                 var start = readPos(site.getCompound("Start"));
@@ -285,9 +292,14 @@ public final class BandData extends SavedData {
                 if (start != null && kind != null && site.contains("End", Tag.TAG_LONG)) {
                     var end = BlockPos.of(site.getLong("End"));
                     int cursor = site.getInt("Cursor");
-                    if (HandTerrain.validSize(start.pos(), end) && cursor >= 0) {
-                        var project = new HandTerrain.Project(kind, start, end, cursor);
+                    var gathering = kind.gathering() ? GatherPlan.load(site.getCompound("Gather"), start.pos(), end,
+                            kind == HandTerrain.Kind.MINE) : null;
+                    if (HandTerrain.validSize(kind, start.pos(), end) && cursor >= 0 && (!kind.gathering() || gathering != null)) {
+                        var project = new HandTerrain.Project(kind, start, end, cursor, gathering);
                         if (cursor < project.size()) {
+                            if (site.hasUUID("Requester")) project.requester = site.getUUID("Requester");
+                            if (gathering == null && site.hasUUID("ProjectId")) project.id = site.getUUID("ProjectId");
+                            project.fetching = site.getBoolean("Fetching");
                             if (site.contains("Finished", Tag.TAG_LONG_ARRAY)) project.restoreFinishedCells(site.getLongArray("Finished"));
                             if (project.completed() < project.size()) b.project = project;
                         }
@@ -322,6 +334,7 @@ public final class BandData extends SavedData {
                 m.loyalty=entry.getInt("Loyalty"); m.personalOrder=value(Order.class,entry.getString("Personal"),null);
                 if (m.personalOrder == Order.FOLLOW && entry.hasUUID("FollowPlayer")) m.followPlayer = entry.getUUID("FollowPlayer");
                 m.lastSeen=readPos(entry.getCompound("LastSeen"));
+                m.quarters=readPos(entry.getCompound("Quarters"));
                 m.professionDay=entry.contains("ProfDay")?entry.getLong("ProfDay"):-1;
                 m.themeDay=entry.contains("ThemeDay")?entry.getLong("ThemeDay"):-1;
                 b.hands.put(entry.getUUID("Id"),m);

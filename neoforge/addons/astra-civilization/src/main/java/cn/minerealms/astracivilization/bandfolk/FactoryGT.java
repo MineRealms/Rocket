@@ -1,261 +1,158 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
-import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
-import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
-import com.gregtechceu.gtceu.api.machine.MetaMachine;
-import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
-import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
-import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
+import com.gregtechceu.gtceu.api.machine.*;
+import com.gregtechceu.gtceu.api.machine.feature.IRecipeLogicMachine;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMaintenanceMachine;
 import com.gregtechceu.gtceu.api.recipe.kind.GTRecipe;
+import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
+import com.gregtechceu.gtceu.data.item.GTItems;
 import java.util.*;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.RecipeManager;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.common.crafting.SizedIngredient;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.*;
 
-/** Only reached on a GT installation. No fake recipe execution or direct changes
- * to machine inventory, power, circuit or work switches. */
-public final class FactoryGT {
-    static final String RECEIPT="BandfolkCycle";
-    private static final Map<RecipeManager,Map<GTRecipeType,Map<Item,List<GTRecipe>>>> INDEX=new WeakHashMap<>();
-    static void clear() { INDEX.clear(); }
+/** Only resolved behind the gtceu mod gate. Never drives a recipe, clears a fault, or changes a circuit. */
+final class FactoryGT {
     private FactoryGT() {}
 
-    public record Batch(Ingredient input,int amount,ItemStack output,String id,long voltage,int ticks) {}
-    record Formula(List<SizedIngredient> inputs,ItemStack product,String id,long voltage,int ticks,SizedFluidIngredient liquid,
-                   List<SizedFluidIngredient> blend,int chance,int maximum,net.minecraft.nbt.ListTag extras,
-                   List<SizedFluidIngredient> discharge) {
-        boolean uncertain() {return chance<maximum;}
-        boolean advanced() {return uncertain() || !blend.isEmpty();}
-        double expected() {return product.getCount()*(double)chance/maximum;}
-        Batch single() {
-            if (inputs.size()!=1 || liquid!=null || advanced()) return null;
-            var item=inputs.getFirst();
-            return new Batch(item.ingredient(),item.count(),product.copy(),id,voltage,ticks);
-        }
+    record Batch(Ingredient input, int amount, int produced, String id, long voltage, int ticks) {}
+    record Line(Batch batch, IItemHandler input, IItemHandler output, boolean busy, String problem) {}
+
+    static void probe(net.minecraft.nbt.CompoundTag job,IndustryPort port,long now) {
+        long at=port.at.asLong();
+        FactoryScenario.inspect(job,at,"结构与仓口",port.error,now);
+        if (!port.error.isEmpty()) return;
+        // The recovered destination may wait through several upstream lots
+        // before receiving its own ticket. Reconcile the visible diagnosis
+        // on this authorised reading, even if another machine runs first.
+        PowerInquiry.recheck(job,port.at,port.energy);
+        var logic=port.machine.getRecipeLogic();
+        FactoryScenario.inspect(job,at,"开关",logic.isWorkingEnabled()?"":"设备已关闭",now);
+        FactoryScenario.inspect(job,at,"电源",port.energy==0?"储能为零":"",now);
+        if (!port.busy()) FactoryScenario.inspect(job,at,"清仓",port.outputOccupied()?"输出占用":"",now);
     }
 
-    public static SimpleTieredMachine machine(ServerLevel l,BlockPos pos,UUID owner) {
-        if (!l.hasChunkAt(pos) || !(MetaMachine.getMachine(l,pos) instanceof SimpleTieredMachine m)) return null;
-        return m.getOwnerUUID()==null || owner.equals(m.getOwnerUUID())?m:null;
+    static boolean allowed(ServerLevel level, BlockPos pos, UUID owner) {
+        var machine = MetaMachine.getMachine(level, pos);
+        return machine != null && (machine.getOwnerUUID() == null || machine.getOwnerUUID().equals(owner));
     }
 
-    public static IItemHandler port(ServerLevel l,BlockPos pos,Direction side) {
-        return !l.hasChunkAt(pos) || side==null?null:l.getCapability(Capabilities.ItemHandler.BLOCK,pos,side);
+    static IItemHandler port(ServerLevel level, BlockPos pos, Direction face) {
+        return level.getCapability(Capabilities.ItemHandler.BLOCK, pos, face);
     }
 
-    static IItemHandler input(ServerLevel l,SimpleTieredMachine m,Direction face) {
-        return face==m.getOutputFacingItems() && !m.isAllowInputFromOutputSideItems()?null:port(l,m.getPos(),face);
+    static boolean hatch(ServerLevel level, BlockPos pos) {
+        return MetaMachine.getMachine(level, pos) instanceof IMaintenanceMachine;
     }
 
-    public static List<Batch> batches(ServerLevel l,SimpleTieredMachine m,ItemStack target) {
-        return formulas(l,m,target,null).stream().map(Formula::single).filter(Objects::nonNull).toList();
+    static boolean broken(ServerLevel level, BlockPos pos) {
+        return MetaMachine.getMachine(level, pos) instanceof IMaintenanceMachine hatch
+                && !hatch.isFullAuto() && hatch.hasMaintenanceProblems();
     }
 
-    private static Map<Item,List<GTRecipe>> index(RecipeManager manager,GTRecipeType type) {
-        var recipes=new IdentityHashMap<Item,List<GTRecipe>>();
-        for (var holder:manager.getAllRecipesFor(type)) {
-            var r=holder.value();
-            var outputs=r.getOutputContents(ItemRecipeCapability.CAP);
-            if (outputs.isEmpty() || outputs.size()>6 || !r.inputs.containsKey(ItemRecipeCapability.CAP)
-                    || r.outputs.keySet().stream().anyMatch(k->k!=ItemRecipeCapability.CAP && k!=FluidRecipeCapability.CAP)
-                    || r.inputs.keySet().stream().anyMatch(k->k!=ItemRecipeCapability.CAP && k!=FluidRecipeCapability.CAP)
-                    || !r.conditions.isEmpty()
-                    || !r.tickOutputs.isEmpty() || r.tickInputs.size()!=1 || r.duration<1
-                    || !r.getTickInputContents(ItemRecipeCapability.CAP).isEmpty() || r.getInputEUt().voltage()<=0) continue;
-            // A probabilistic target may have distinct guaranteed co-products.
-            // Do not advertise recipes with multiple unknown rolls.
-            var seen=new HashSet<Item>();
-            Item target=null;
-            for (var out:outputs) {
-                if (out.chance<=0 || out.chance>out.maxChance || !(out.content instanceof SizedIngredient product)) break;
-                var values=product.getItems();
-                if (values.length!=1 || values[0].isEmpty() || product.count()<1 || product.count()>values[0].getMaxStackSize()) break;
-                if (out.chance<out.maxChance || outputs.size()==1) {
-                    if (target!=null) break;
-                    target=values[0].getItem();
-                }
-                seen.add(values[0].getItem());
-            }
-            if (target!=null && seen.size()==outputs.size()) recipes.computeIfAbsent(target,k->new ArrayList<>()).add(r);
-        }
-        return recipes;
-    }
-
-    static List<GTRecipe> candidates(ServerLevel l,GTRecipeType type,ItemStack target) {
-        var manager=l.getRecipeManager();
-        return INDEX.computeIfAbsent(manager,k->new IdentityHashMap<>())
-                .computeIfAbsent(type,key->index(manager,key)).getOrDefault(target.getItem(),List.of());
-    }
-
-    static List<Formula> formulas(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons) {
-        return production(l,m,target,reasons).stream().filter(f->f.liquid()==null).toList();
-    }
-
-    // Solid-only teaching must not infer a wet method from the visible item slots.
-    static List<Formula> production(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons) {
-        return orders(l,m,target,reasons,false);
-    }
-
-    static List<Formula> orders(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons,boolean advanced) {
-        var circuit=m.getCircuitInventory();
-        var setting=circuit==null || circuit.getSlots()==0?ItemStack.EMPTY:circuit.getStackInSlot(0);
-        return orders(l,m.getRecipeType(),m.getOverclockVoltage(),m.exportItems.getSlots(),setting,target,reasons,advanced,false);
-    }
-
-    static List<Formula> orders(ServerLevel l,GTRecipeType type,long limit,int slots,ItemStack setting,
-                                ItemStack target,Set<String> reasons,boolean advanced,boolean multi) {
-        var recipes=candidates(l,type,target);
-        var result=new ArrayList<Formula>();
-        for (var recipe:recipes) {
-            if (result.size()==24) break;
-            var outputs=recipe.getOutputContents(ItemRecipeCapability.CAP);
-            if (outputs.size()>slots || !multi && recipe.outputs.size()!=1) continue;
-            var discharge=new ArrayList<SizedFluidIngredient>();
-            var liquidOutputs=recipe.getOutputContents(FluidRecipeCapability.CAP);
-            if (liquidOutputs.size()>4) continue;
-            for (var entry:liquidOutputs) {
-                if (entry.chance<=0 || entry.chance!=entry.maxChance || !(entry.content instanceof SizedFluidIngredient f)
-                        || f.amount()<=0) break;
-                discharge.add(f);
-            }
-            if (liquidOutputs.size()!=discharge.size()) continue;
-            var roll=outputs.stream().filter(out->outputs.size()==1 || out.chance<out.maxChance).findFirst().orElseThrow();
-            if (!advanced && roll.chance!=roll.maxChance) continue;
-            var out=(SizedIngredient)roll.content;
-            var product=out.getItems()[0].copyWithCount(out.count());
-            if (!ItemStack.isSameItemSameComponents(product,target)) continue;
-            var fluids=recipe.getInputContents(FluidRecipeCapability.CAP);
-            SizedFluidIngredient liquid=null;
-            if (fluids.size()>4 || !advanced && fluids.size()>1) continue;
-            var blend=new ArrayList<SizedFluidIngredient>();
-            for (var entry:fluids) {
-                if (entry.chance<=0 || entry.chance!=entry.maxChance
-                        || !(entry.content instanceof SizedFluidIngredient f) || f.amount()<=0) break;
-                blend.add(f);
-            }
-            if (blend.size()!=fluids.size()) continue;
-            if (blend.size()==1) liquid=blend.removeFirst();
-            long voltage=recipe.getInputEUt().voltage();
-            long eu=recipe.getInputEUt().getTotalEU();
-            if (eu<=0) continue;
-            var raw=new ArrayList<SizedIngredient>();
-            boolean bad=voltage>limit;
-            if (bad && reasons!=null) reasons.add("电压不足 "+voltage+" EU/t");
-            for (var entry:recipe.getInputContents(ItemRecipeCapability.CAP)) {
-                if (!(entry.content instanceof SizedIngredient ingredient)) {bad=true;break;}
-                if (entry.chance==0) {
-                    if (setting.isEmpty() || !ingredient.ingredient().test(setting)) {
-                        if (reasons!=null) reasons.add("核对电路或固定催化剂");
-                        bad=true;
-                    }
-                } else if (entry.chance!=entry.maxChance || ingredient.count()<1 || ingredient.count()>64) bad=true;
-                else raw.add(ingredient);
-            }
-            if (!bad && !raw.isEmpty() && raw.size()<=7) {
-                raw.sort(Comparator.comparingInt(i->i.getItems().length));
-                var extras=new net.minecraft.nbt.ListTag();
-                for (var entry:outputs) if (entry!=roll) {
-                    var other=(SizedIngredient)entry.content;
-                    extras.add(other.getItems()[0].copyWithCount(other.count()).save(l.registryAccess()));
-                }
-                result.add(new Formula(List.copyOf(raw),product,recipe.id.toString(),eu,recipe.duration,liquid,
-                        List.copyOf(blend),roll.chance,roll.maxChance,extras,List.copyOf(discharge)));
+    static ItemStack otherOutput(ServerLevel level, BlockPos pos, IItemHandler port, ItemStack target) {
+        if (port == null || !(MetaMachine.getMachine(level,pos) instanceof WorkableTieredMachine machine)) return ItemStack.EMPTY;
+        for (int i=0; i<machine.exportItems.getSlots(); i++) {
+            var stack=machine.exportItems.getStackInSlot(i);
+            if (stack.isEmpty() || CrewOrder.same(stack,target)) continue;
+            for (int slot=0;slot<port.getSlots();slot++) {
+                var actual=port.extractItem(slot,stack.getCount(),true);
+                if (CrewOrder.same(actual,stack)) return port.extractItem(slot,actual.getCount(),false);
             }
         }
-        return result;
+        return ItemStack.EMPTY;
     }
 
-    static boolean idle(SimpleTieredMachine m) {
-        var logic=m.getRecipeLogic();
-        return !logic.isWorking() && !logic.isWaiting() && logic.getProgress()==0;
+    static ItemStack tape() {
+        var item=BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("gtceu","duct_tape"));
+        return item == net.minecraft.world.item.Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
     }
 
-    static String check(ServerLevel l,SimpleTieredMachine m,Direction side,Formula f) {
-        var errors=new StringJoiner("、");
-        if (!m.getRecipeLogic().isWorkingEnabled()) errors.add("手动停机");
-        if (!idle(m)) errors.add("正在加工或等待");
-        if (m.isAutoOutputItems() || (f.liquid()!=null || !f.blend().isEmpty()) && m.isAutoOutputFluids()) errors.add("关闭自动输出再接单");
-        if (f.uncertain() && m.getVoidingMode()!=com.gregtechceu.gtceu.api.machine.feature.IVoidable.VoidingMode.VOID_NONE)
-            errors.add("概率批次需关闭销毁模式");
-        if (input(l,m,side)==null || port(l,m.getPos(),m.getOutputFacingItems())==null) errors.add("检查登记面和输出面");
-        if (m.energyContainer.getEnergyStored()<f.voltage) errors.add("储能不足 "+m.energyContainer.getEnergyStored()+"/"+f.voltage+" EU");
-        for (int i=0;i<m.importItems.getSlots();i++) if (!m.importItems.getStackInSlot(i).isEmpty()) {errors.add("输入口仍有其他原料");break;}
-        for (int i=0;i<m.exportItems.getSlots();i++) if (!m.exportItems.getStackInSlot(i).isEmpty()) {errors.add("输出未清空");break;}
-        if (!receipt(l,m.getPos()).isEmpty()) errors.add("设备已有批次");
-        return errors.toString();
-    }
-
-    static CompoundTag receipt(ServerLevel l,BlockPos at) {
-        var be=l.getBlockEntity(at);
-        return be==null?new CompoundTag():be.getPersistentData().getCompound(RECEIPT);
-    }
-
-    static void mark(ServerLevel l,BlockPos at,CompoundTag tag) {
-        var be=Objects.requireNonNull(l.getBlockEntity(at));
-        if (tag.isEmpty()) be.getPersistentData().remove(RECEIPT);
-        else be.getPersistentData().put(RECEIPT,tag);
-        be.setChanged();
-    }
-
-    /** The isolated machine must be empty before GT publishes the batch. After
-     * publication every output slot must agree with the exact planned product. */
-    static boolean exact(SimpleTieredMachine m,ItemStack expected) {
-        if (m.isAutoOutputItems()) return false;
-        for (int i=0;i<m.importItems.getSlots();i++) if (!m.importItems.getStackInSlot(i).isEmpty()) return false;
-        int amount=0;
-        for (int i=0;i<m.exportItems.getSlots();i++) {
-            var stack=m.exportItems.getStackInSlot(i);
-            if (stack.isEmpty()) continue;
-            if (!FactoryLine.same(stack,expected)) return false;
-            amount+=stack.getCount();
-        }
-        return amount==expected.getCount();
-    }
-
-    /** Observe both edges of the real GT completion callback. The expected
-     * quantity must still be extracted via the authorised output side. */
-    public static void cycle(Object logic,boolean done) {
-        FieldTeaching.cycle(logic,done);
-        if (logic instanceof RecipeLogic watch) {
-            MachineWatch.observe(watch,done);
-            if (watch.machine instanceof com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine multi)
-                FactoryMulti.cycle(watch,multi,done);
-        }
-        if (!(logic instanceof RecipeLogic running) || !(running.machine instanceof SimpleTieredMachine m)
-                || !(m.getLevel() instanceof ServerLevel l)) return;
-        var tag=receipt(l,m.getPos());
-        if (!tag.hasUUID("Ticket")) return;
-        if (!FactoryLiquid.verified(l,m,tag)) tag.putBoolean("Mismatch",true);
-        // onRecipeFinish may clear or advance the recipe before RETURN.
-        // Identify the completed job at HEAD and only acknowledge that same callback at RETURN.
-        if (done) {
-            var expected=CrewOrders.stack(l,tag,"Output");
-            boolean miss=tag.contains("Roll") && FactoryYield.matches(l,m,tag,ItemStack.EMPTY);
-            if (!tag.getBoolean("Started") || tag.getBoolean("Mismatch") || tag.getBoolean("Done")
-                    || expected.isEmpty() || !miss && !FactoryYield.matches(l,m,tag,expected)) tag.putBoolean("Mismatch",true);
-            else {
-                tag.putInt("Observed",miss?0:expected.getCount());
-                tag.putBoolean("Done",true);
+    // Return a report for machine kinds with no supported automatic intervention.
+    static String report(ServerLevel level, BlockPos pos) {
+        var m = MetaMachine.getMachine(level, pos);
+        if (m instanceof IMaintenanceMachine h) return h.hasMaintenanceProblems() ? "维护仓仍有故障，请检查胶带或手工检修" : "";
+        if (m instanceof com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine controller) {
+            if (!controller.isFormed()) {
+                var result = GregTechInspection.inspect(level, pos);
+                return "结构未形成，请玩家修复 " + (result == null ? "正在复核" : result.getString());
             }
-        } else {
-            var recipe=running.getLastOriginRecipe();
-            if (recipe==null) recipe=running.getLastRecipe();
-            if (!exact(m,ItemStack.EMPTY)) tag.putBoolean("Mismatch",true);
-            if (recipe!=null && recipe.id!=null && !tag.getString("Recipe").equals(recipe.id.toString()))
-                tag.putBoolean("DifferentRecipe",true);
-            if (recipe==null || recipe.id==null || tag.getBoolean("DifferentRecipe")
-                    || tag.getBoolean("Done") || tag.getBoolean("Started")) tag.putBoolean("Mismatch",true);
-            else tag.putBoolean("Started",true);
+            for (var part : controller.getParts())
+                if (part instanceof IMaintenanceMachine h && h.hasMaintenanceProblems())
+                    return "关联维护仓有故障，请指定该维护仓";
         }
-        mark(l,m.getPos(),tag);
+        if (m instanceof IRecipeLogicMachine machine) {
+            var logic = machine.getRecipeLogic();
+            if (logic.isWorking()) return "";
+            return "设备未工作 " + logic.getStatus() + " " + reason(machine) + "，请检查电源、输入及工作开关";
+        }
+        return "设备未提供可读取的工作状态，请玩家检查";
+    }
+
+    private static String reason(IRecipeLogicMachine machine) {
+        var logic = machine.getRecipeLogic();
+        if (!logic.isWorkingEnabled()) return "工作开关已关闭，请玩家开启";
+        if (logic.isWaiting() && logic.getWaitingReason() != null) return logic.getWaitingReason().getString();
+        if (machine instanceof WorkableTieredMachine mill && mill.energyContainer.getEnergyStored() == 0) return "无电，请恢复供电";
+        return "";
+    }
+
+    static Batch batch(GTRecipe recipe, ItemStack sample, ItemStack circuit) {
+        var items = ItemRecipeCapability.CAP;
+        var outputs = recipe.getOutputContents(items);
+        if (outputs.size() != 1 || recipe.inputs.size() != 1 || recipe.outputs.size() != 1
+                || !recipe.conditions.isEmpty() || !recipe.tickOutputs.isEmpty() || recipe.tickInputs.size()!=1
+                || recipe.getInputEUt().voltage()<=0 || !recipe.getTickInputContents(items).isEmpty()) return null;
+        var out = outputs.get(0);
+        if (out.chance != out.maxChance || !(out.content instanceof Ingredient result)) return null;
+        var products = result.getItems();
+        if (products.length != 1 || !NeoCivilCompat.same(products[0], sample)) return null;
+        Batch batch = null;
+        for (var content : recipe.getInputContents(items)) {
+            if (!(content.content instanceof Ingredient ingredient)) return null;
+            if (content.chance == 0) {
+                if (circuit.isEmpty() || !ingredient.test(circuit)) return null;
+                continue;
+            }
+            if (content.chance != content.maxChance || batch != null) return null;
+            int count = 1;
+            if (count < 1 || count > 64) return null;
+            batch = new Batch(ingredient, count, products[0].getCount(), recipe.id.toString(), recipe.getInputEUt().voltage(), Math.max(1,recipe.duration));
+        }
+        return batch;
+    }
+
+    static Line line(ServerLevel level, BlockPos pos, Direction face, ItemStack sample) {
+        if (!(MetaMachine.getMachine(level, pos) instanceof SimpleTieredMachine mill)
+                || (mill.getRecipeType() != GTRecipeTypes.WIREMILL_RECIPES
+                    && mill.getRecipeType() != GTRecipeTypes.BENDER_RECIPES
+                    && mill.getRecipeType() != GTRecipeTypes.COMPRESSOR_RECIPES))
+            return new Line(null, null, null, false, "请绑定单方块拉丝机、卷板机或压缩机");
+        var in = port(level, pos, face);
+        var out = port(level, pos, mill.getOutputFacingItems());
+        var circuit = mill.getCircuitInventory();
+        ItemStack setting = circuit == null || circuit.getSlots() == 0 ? ItemStack.EMPTY : circuit.getStackInSlot(0);
+        var logic = mill.getRecipeLogic();
+        boolean busy = logic.isWorking() || logic.isWaiting() || logic.getProgress() > 0;
+        String problem = reason(mill);
+        if (busy) return new Line(null, in, out, true, problem);
+        for (var recipe : ProcessPlanner.candidates(level,mill.getRecipeType(),sample)) {
+            Batch batch = batch(recipe, sample, setting);
+            if (batch == null) continue;
+            if (batch.voltage() > mill.getOverclockVoltage()) continue;
+            for (int i = 0; i < mill.importItems.getSlots(); i++) {
+                if (!mill.importItems.getStackInSlot(i).isEmpty())
+                    return new Line(batch, in, out, true, problem.isEmpty() ? "输入已有材料，等待原批次或检查配方" : problem);
+            }
+            if (face == mill.getOutputFacingItems() && !mill.isAllowInputFromOutputSideItems()) in = null;
+            return new Line(batch, in, out, false, problem);
+        }
+        return new Line(null, in, out, false, "无匹配的一步配方，请核对样品、电路、机器电压及附加条件");
     }
 }

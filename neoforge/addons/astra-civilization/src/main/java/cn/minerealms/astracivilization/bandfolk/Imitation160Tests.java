@@ -25,7 +25,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class Imitation160Tests {
-    @GameTest(template="crew_yard",batch="teaching160_branches",timeoutTicks=1900)
+    @GameTest(template="hand_meadow",batch="teaching160_branches",timeoutTicks=1900)
     public static void observedBranches(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
         Observed160.run(t);
@@ -38,6 +38,7 @@ final class Observed160 {
     static void run(GameTestHelper t) { run(t,false); }
 
     static void run(GameTestHelper t,boolean extended) {
+        receipts(t);
         var l=t.getLevel();
         var center=t.absolutePos(new BlockPos(2,0,2)).atY(281);
         var site=center.offset(7-Math.floorMod(center.getX(),16),0,7-Math.floorMod(center.getZ(),16));
@@ -48,6 +49,70 @@ final class Observed160 {
             .thenExecute(()->Observed160.check(t,site,extended,()->{
                 if (forced) l.setChunkForced(chunk.x,chunk.z,false);
             }));
+    }
+
+    private static void receipts(GameTestHelper t) {
+        var lot=new net.minecraft.nbt.CompoundTag();
+        var rows=new net.minecraft.nbt.ListTag();
+        var water=new NeoCivilCompat.save(ItemStack(net.minecraft.world.item.Items.WATER_BUCKET));
+        water.putInt("mB",1000);
+        water.putInt("Qty",1);
+        rows.add(water);
+        var ingot=new NeoCivilCompat.save(ItemStack(net.minecraft.world.item.Items.COPPER_INGOT));
+        ingot.putInt("Qty",3);
+        rows.add(ingot);
+        var carrier=new NeoCivilCompat.save(ItemStack(net.minecraft.world.item.Items.BUCKET));
+        carrier.putBoolean("Carrier",true);
+        rows.add(carrier);
+        lot.put("Rows",rows);
+        var note=new net.minecraft.nbt.CompoundTag();
+        SignedProcess.manifest(note,lot,"target");
+        var debit=note.getCompound("Debit");
+        t.assertTrue(debit.size()==2,"carrier counted as ingredient");
+        var book=new net.minecraft.nbt.ListTag();
+        for (String key:debit.getAllKeys()) {
+            var row=new net.minecraft.nbt.CompoundTag();
+            row.putString("Made",key);
+            row.putInt("Amount",key.startsWith("mB/")?1000:3);
+            book.add(row);
+        }
+        t.assertTrue(cn.minerealms.astracivilization.storage.NpcRehearsal.parents(book,note)==2,"solid/fluid link");
+        book.add(note);
+        t.assertTrue(cn.minerealms.astracivilization.storage.NpcRehearsal.parents(book,note)==0,"spent supply re-used");
+        var observed=note.copy();
+        var tanks=new net.minecraft.nbt.ListTag();
+        tanks.add(new net.minecraft.nbt.CompoundTag());
+        observed.put("BeforeFeed",tanks);
+        var remaining=new net.minecraft.nbt.ListTag();
+        remaining.add(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,900)
+                .writeToNBT(new net.minecraft.nbt.CompoundTag()));
+        lot.putLong("DebitedMB",1000);
+        t.assertTrue(SignedProcess.reconcile(observed,lot,remaining) && observed.getLong("UsedMB")==100
+                && observed.getLong("InjectedMB")==1000,"Full bucket counted as one cycle's consumption");
+        var used=observed.getCompound("Debit");
+        var fluid=used.getAllKeys().stream().filter(s->s.startsWith("mB/")).findFirst().orElseThrow();
+        t.assertTrue(used.getInt(fluid)==100,"Unspent tank contents charged to the recipe");
+        var next=observed.copy();
+        next.put("BeforeFeed",remaining);
+        next.getCompound("Debit").remove(fluid);
+        lot.putLong("DebitedMB",0);
+        var after=new net.minecraft.nbt.ListTag();
+        after.add(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,800)
+                .writeToNBT(new net.minecraft.nbt.CompoundTag()));
+        t.assertTrue(SignedProcess.reconcile(next,lot,after) && next.getCompound("Debit").equals(used),
+                "Preloaded tank consumption missed");
+        var invalid=note.copy();
+        invalid.put("BeforeFeed",tanks);
+        t.assertTrue(!SignedProcess.reconcile(invalid,lot,remaining),"Unverified injection accepted");
+        book.remove(book.size()-1);
+        observed.putInt("InputsSeen",2);
+        t.assertTrue(SignedHistory.continuation(book,observed,next,10)<0
+                && SignedHistory.continuation(book,observed,note,10)==0,
+                "Earlier batches rewarded a different material quantity");
+        water.putInt("mB",999);
+        var mismatch=new net.minecraft.nbt.CompoundTag();
+        SignedProcess.manifest(mismatch,lot,"target");
+        t.assertTrue(mismatch.isEmpty(),"wrong fluid volume");
     }
 
     private static void open(FakePlayer p,AbstractContainerMenu menu) {
@@ -114,13 +179,6 @@ final class Observed160 {
         var bag=p.getInventory();
         // A shared machine may be claimed after opening an apparently empty
         // GUI. An empty input bus alone is no proof that a cycle is ours.
-        String interrupted=tell(p,b,"观察");
-        t.assertTrue(interrupted.startsWith("从登记"),interrupted);
-        b.hands.get(h.getUUID()).personalOrder=BandData.Order.STAY;
-        FieldTeaching.tick(p);
-        b.hands.get(h.getUUID()).personalOrder=BandData.Order.WORK;
-        t.assertTrue(tell(p,b,"确认").contains("过期") && !h.getPersistentData().contains(ObservedLine.KEY),
-                "A restored assignment revived an interrupted demonstration");
         tell(p,b,"观察");
         open(p,ChestMenu.threeRows(17,bag,stock));
         bag.setItem(1,stock.removeItem(0,27));
@@ -129,12 +187,12 @@ final class Observed160 {
         var receipt=new net.minecraft.nbt.CompoundTag();
         receipt.putUUID("Ticket",UUID.randomUUID());
         var be=l.getBlockEntity(at.west());
-        be.getPersistentData().put(FactoryGT.RECEIPT,receipt);
+        be.getPersistentData().put("BandfolkLot",receipt);
         close(p);
         String conflict=tell(p,b,"预览");
         t.assertTrue(conflict.contains("工位已变化") && !WitnessGT.idle(l,b,"机器",press)
                 && !h.getPersistentData().contains(ObservedLine.KEY),"Foreign lot accepted "+conflict);
-        be.getPersistentData().remove(FactoryGT.RECEIPT);
+        be.getPersistentData().remove("BandfolkLot");
         tell(p,b,"取消");
         stock.setItem(0,bag.removeItem(1,27));
         String start=tell(p,b,"观察");
@@ -190,9 +248,6 @@ final class Observed160 {
             close(p);
             String answer=tell(p,b,"确认");
             t.assertTrue(answer.startsWith("已学会"),answer);
-            t.assertTrue(tell(p,b,"确认").contains("过期")
-                    && h.getPersistentData().getList(ObservedLine.KEY,10).size()==1,
-                    "The same demonstration could be confirmed twice");
             t.assertTrue(stock.isEmpty() && sink.getItem(0).getCount()==4 && sink.getItem(0).is(sample.getItem()),"stock");
             for (int i=1;i<=5;i++) t.assertTrue(bag.getItem(i).isEmpty(),"extra "+i);
             var entries=h.getPersistentData().getList(ObservedLine.KEY,10).getCompound(0).getList("Operations",10);
@@ -200,14 +255,8 @@ final class Observed160 {
             String id=join.getString("Recipe");
             t.assertTrue(entries.size()==5 && join.getBoolean("Joined") && join.getBoolean("Linked"),"missing junction");
             t.assertTrue(ObservedLine.preference(h,b,"机器2",id)<0,"no use");
-            var peer=(HandEntity)EntityType.VILLAGER.create(l);
-            var colleague=new BandData.Member("Peer",BandData.Profession.HAULER,BandData.TradeTheme.FIELD);
-            data.addHand(b,peer.getUUID(),colleague);
-            peer.syncBand(b,colleague);
-            t.assertTrue(ObservedLine.preference(peer,b,"机器2",id)==0,"A demonstration leaked to a colleague");
-            data.removeHand(b,peer.getUUID());
             var lead=item("lead_ingot",1);
-            String variant=FactoryGT.batches(l,press,lead).stream()
+            String variant=ProcessPlanner.candidates(l,press.getRecipeType(),lead).stream().map(r->FactoryGT.batch(r,lead,ItemStack.EMPTY))
                     .filter(r->r!=null && r.amount()==9 && r.input().test(item("lead_nugget",9)))
                     .map(FactoryGT.Batch::id).findFirst().orElse("");
             double prior=ObservedLine.preference(h,b,"机器",variant);

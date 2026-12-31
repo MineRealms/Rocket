@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcTask;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.Arrays;
@@ -15,8 +16,31 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 final class ModCommands {
     static void register(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("crew")
+                .executes(ctx -> CrewOrders.command(ctx.getSource().getPlayerOrException(), "帮助"))
+                .then(Commands.argument("message", StringArgumentType.greedyString())
+                        .suggests((ctx,builder) -> SharedSuggestionProvider.suggest(java.util.List.of("帮助","对话","思考","人生","怎么了","我能帮忙吗","需要什么","打算做什么","刚才发生了什么","心声","蓝图","预览","框选","记录","建材箱","材料","协作箱","熔炉","协作","主办","协办","交付箱","补货","月球","进度","仓库","取消","发电机","发电机2","发电机3","机器","机器2","机器3","机器4","工厂","基地","联产","并线","流体","流体交付罐","共享仓口","批次上限","值守站","避难点","互助","互助供料","收回互助","协作借料","教学","常备","采购","停供"),builder))
+                        .executes(ctx ->
+                        CrewOrders.command(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message"))))));
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("errand")
+                .executes(ctx -> ErrandCommand.issue(ctx.getSource().getPlayerOrException(), "帮助"))
+                .then(Commands.argument("message", StringArgumentType.greedyString())
+                        .suggests((ctx,builder) -> SharedSuggestionProvider.suggest(java.util.List.of("帮助"),builder))
+                        .executes(ctx ->
+                        ErrandCommand.issue(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message"))))));
         event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("op").requires(src -> src.hasPermission(2))
                 .then(Commands.literal("bandfolk").requires(src -> src.hasPermission(2))
+                .then(Commands.literal("decision").then(Commands.argument("target", EntityArgument.entity())
+                        .executes(ctx -> {
+                            var target = EntityArgument.getEntity(ctx, "target");
+                            var d = target.getPersistentData().getCompound(NpcTask.KEY);
+                            long n = d.getLong("Decisions");
+                            ctx.getSource().sendSuccess(() -> Component.translatable("command.bandfolk.decision",
+                                    target.getDisplayName(), NpcTask.report(target), d.getLong("RepeatFailures"),
+                                    d.getLong("INTERVENED"), d.getLong("INTERRUPTED"), n,
+                                    d.getLong("DecisionNanos") / Math.max(1, n) / 1000, d.getLong("PeakNanos") / 1000), false);
+                            return 1;
+                        })))
                 .then(Commands.literal("spawn").then(Commands.argument("profession", StringArgumentType.word())
                         .suggests((ctx, suggestions) -> SharedSuggestionProvider.suggest(Arrays.stream(BandData.Profession.values())
                                 .map(job -> job.name().toLowerCase(Locale.ROOT)), suggestions))
@@ -38,7 +62,7 @@ final class ModCommands {
                             var hand = (HandEntity)EntityType.VILLAGER.create(level);
                             if (hand == null) return 0;
                             hand.moveTo(player.getX(), player.getY(), player.getZ(), player.getYRot(), 0);
-                            hand.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.COMMAND, null);
+                            hand.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.COMMAND, null, null);
                             hand.setProfession(job);
                             hand.setHealth(hand.getMaxHealth());
                             return level.addFreshEntity(hand) ? 1 : 0;
