@@ -71,6 +71,16 @@ public final class TaczIntegration {
         }
     }
 
+    static String gunNamespace(ItemStack stack) {
+        if (!isGun(stack)) return "";
+        try {
+            return api.gunId.invoke(stack.getItem(), stack) instanceof ResourceLocation id ? id.getNamespace() : "";
+        } catch (ReflectiveOperationException ex) {
+            warn(ex);
+            return "";
+        }
+    }
+
     /** Called at the actual server shot, not on trigger input or once per projectile. */
     public static boolean push(LivingEntity entity, ItemStack stack, ResourceLocation id, Object properties,
                                int pellets, float pitch, float yaw) {

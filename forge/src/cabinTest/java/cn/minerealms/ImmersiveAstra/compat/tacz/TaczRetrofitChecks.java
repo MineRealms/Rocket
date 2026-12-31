@@ -21,6 +21,7 @@ import net.minecraft.world.item.Items;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.plate;
+import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.ring;
 
 public final class TaczRetrofitChecks {
     private TaczRetrofitChecks() {}
@@ -77,6 +78,40 @@ public final class TaczRetrofitChecks {
         checkOutput(test, second, machine.exportItems.extractItem(0, 1, false));
         test.assertTrue(machine.exportItems.getStackInSlot(0).isEmpty() && machine.importItems.getStackInSlot(0).isEmpty(),
                 "The second retrofit left an extra gun");
+    }
+
+    public static void verifySeal(GameTestHelper test) {
+        var pos = new BlockPos(2, 2, 2);
+        test.setBlock(pos, GTMachines.ASSEMBLER[GTValues.HV].getBlock().defaultBlockState());
+        var machine = (SimpleTieredMachine) MetaMachine.getMachine(test.getLevel(), test.absolutePos(pos));
+        machine.setAutoOutputItems(false);
+        machine.getCircuitInventory().setStackInSlot(0, IntCircuitIngredient.of(30).getItems()[0].copy());
+        var gun = gun("Orbital", 5);
+        test.assertTrue(!VacuumFire.sealed(gun), "A stock gun counts as sealed");
+        supplySeal(machine, gun);
+        tick(machine);
+        test.assertTrue(machine.recipeLogic.isWorking() && machine.importItems.getStackInSlot(0).isEmpty(),
+                "The HV assembler did not start the vacuum seal");
+        machine.exportItems.setStackInSlot(0, new ItemStack(Items.DIAMOND));
+        for (int i = 0; i < 220; i++) tick(machine);
+        test.assertTrue(machine.recipeLogic.isWaiting(), "A blocked output did not hold the gun");
+        machine.exportItems.setStackInSlot(0, ItemStack.EMPTY);
+        tick(machine);
+        var result = machine.exportItems.extractItem(0, 1, false);
+        var restored = result.copy();
+        restored.removeTagKey("immersiveastra:vacuum");
+        test.assertTrue(VacuumFire.sealed(result) && !TaczRetrofit.isRetrofitted(result) && ItemStack.matches(gun, restored),
+                "The seal changed the gun or is missing: " + result.getTag());
+        supplySeal(machine, result);
+        tick(machine);
+        test.assertTrue(!machine.recipeLogic.isWorking(), "A sealed gun was accepted again");
+    }
+
+    private static void supplySeal(SimpleTieredMachine machine, ItemStack gun) {
+        machine.importItems.setStackInSlot(0, gun.copy());
+        machine.importItems.setStackInSlot(1, ChemicalHelper.get(plate, GTMaterials.StainlessSteel, 2));
+        machine.importItems.setStackInSlot(2, ChemicalHelper.get(ring, GTMaterials.Rubber, 2));
+        machine.importItems.setStackInSlot(3, new ItemStack(BuiltInRegistries.ITEM.getTag(CustomTags.HV_CIRCUITS).orElseThrow().get(0).value()));
     }
 
     public static void runAmmoBatch(GameTestHelper test) {

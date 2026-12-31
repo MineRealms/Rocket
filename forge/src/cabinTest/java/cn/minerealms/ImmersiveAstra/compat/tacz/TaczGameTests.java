@@ -76,6 +76,37 @@ public final class TaczGameTests {
     }
 
     @GameTest(template = "shell")
+    public static void barrelHeat(GameTestHelper t) {
+        for (int rpm : new int[]{50, 150, 300, 600, 1200}) {
+            var heat = new VacuumHeat(0, 0, false);
+            for (int shot = 0; shot < 500 && !heat.locked(); shot++) heat = heat.fired(Math.round(shot * 1200d / rpm));
+            t.assertTrue(heat.locked() == rpm > 150, "Wrong sustained fire at " + rpm + " RPM");
+            if (!heat.locked()) continue;
+            t.assertTrue(heat.seconds() == 6 && heat.at(heat.tick() + 119).locked() && !heat.at(heat.tick() + 120).locked()
+                    && heat.at(heat.tick() + 200).value() == 0, "Wrong cooling after " + rpm + " RPM");
+        }
+        t.succeed();
+    }
+
+    @GameTest(template = "shell")
+    public static void vacuumFire(GameTestHelper t) throws ReflectiveOperationException {
+        if (TaczIntegration.enabled()) {
+            VacuumFireChecks.verify(t);
+            System.out.println("IA_TACZ_VACUUM_PASS");
+        }
+        t.succeed();
+    }
+
+    @GameTest(template = "shell")
+    public static void vacuumSeal(GameTestHelper t) {
+        if (TaczIntegration.enabled() && TaczPlatform.vacuumSeal()) {
+            TaczRetrofitChecks.verifySeal(t);
+            System.out.println("IA_TACZ_SEAL_PASS");
+        }
+        t.succeed();
+    }
+
+    @GameTest(template = "shell")
     public static void retrofit(GameTestHelper t) {
         if (TaczIntegration.retrofitEnabled()) {
             TaczRetrofitChecks.verify(t);

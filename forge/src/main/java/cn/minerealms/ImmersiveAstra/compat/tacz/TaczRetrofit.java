@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.plate;
+import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.ring;
 
 public final class TaczRetrofit {
     private static final ResourceLocation RECIPE = ResourceLocation.fromNamespaceAndPath(IA.MODID, "tacz/space_retrofit");
@@ -36,6 +37,9 @@ public final class TaczRetrofit {
     private static final String MARKER = "immersiveastra:tacz_space_retrofit";
     private static final int VERSION = 1;
     private static final int CIRCUIT = 31;
+    private static final ResourceLocation SEAL = ResourceLocation.fromNamespaceAndPath(IA.MODID, "tacz/vacuum_seal");
+    private static final ResourceLocation ASSEMBLER_SEAL = SEAL.withPrefix("assembler/");
+    private static final int SEAL_CIRCUIT = 30;
 
     private TaczRetrofit() {}
 
@@ -53,15 +57,16 @@ public final class TaczRetrofit {
     }
 
     public static boolean isRetrofitRecipe(GTRecipe recipe) {
-        return recipe != null && ASSEMBLER_RECIPE.equals(recipe.getId());
+        return recipe != null && (ASSEMBLER_RECIPE.equals(recipe.getId()) || ASSEMBLER_SEAL.equals(recipe.getId()));
     }
 
     public static boolean canStart(GTRecipe recipe, IRecipeCapabilityHolder holder) {
-        if (!TaczIntegration.retrofitEnabled() || recipe.getTotalRuns() != 1) return false;
-        ItemStack gun = findGun(holder);
+        boolean seal = ASSEMBLER_SEAL.equals(recipe.getId());
+        if (!enabled(seal) || recipe.getTotalRuns() != 1) return false;
+        ItemStack gun = findGun(holder, seal);
         var inputs = recipe.getInputContents(ItemRecipeCapability.CAP);
         var outputs = recipe.getOutputContents(ItemRecipeCapability.CAP);
-        return !gun.isEmpty() && inputs.size() == 6 && outputs.size() == 1
+        return !gun.isEmpty() && inputs.size() == (seal ? 5 : 6) && outputs.size() == 1
                 && inputs.get(0).content instanceof SizedIngredient input && input.getAmount() == 1
                 && input.getInner() instanceof ExactStackIngredient exact && exact.test(gun)
                 && outputs.get(0).content instanceof SizedIngredient result && result.getAmount() == 1
@@ -74,9 +79,11 @@ public final class TaczRetrofit {
     }
 
     private static GTRecipe createRecipe(IRecipeCapabilityHolder holder) {
-        if (!TaczIntegration.retrofitEnabled() || !(holder instanceof IRecipeLogicMachine machine)
+        if (!(holder instanceof IRecipeLogicMachine machine)
                 || !(machine.self().getLevel() instanceof ServerLevel)) return null;
-        ItemStack gun = findGun(holder);
+        ItemStack gun = enabled(true) ? findGun(holder, true) : ItemStack.EMPTY;
+        if (!gun.isEmpty()) return sealRecipe(gun);
+        gun = enabled(false) ? findGun(holder, false) : ItemStack.EMPTY;
         if (gun.isEmpty()) return null;
 
         ItemStack output = gun.copy();
@@ -94,17 +101,36 @@ public final class TaczRetrofit {
                 .buildRawRecipe();
     }
 
-    private static ItemStack findGun(IRecipeCapabilityHolder holder) {
+    private static boolean enabled(boolean seal) {
+        return seal ? TaczIntegration.enabled() && TaczPlatform.vacuumSeal() : TaczIntegration.retrofitEnabled();
+    }
+
+    private static GTRecipe sealRecipe(ItemStack gun) {
+        ItemStack output = gun.copy();
+        VacuumFire.seal(output);
+        return GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(SEAL)
+                .input(ItemRecipeCapability.CAP, SizedIngredient.create(new ExactStackIngredient(gun), 1))
+                .inputItems(plate, GTMaterials.StainlessSteel, 2)
+                .inputItems(ring, GTMaterials.Rubber, 2)
+                .inputItems(CustomTags.HV_CIRCUITS, 1)
+                .circuitMeta(SEAL_CIRCUIT)
+                .output(ItemRecipeCapability.CAP, SizedIngredient.create(new ExactStackIngredient(output), 1))
+                .EUt(GTValues.VA[GTValues.HV])
+                .duration(200)
+                .buildRawRecipe();
+    }
+
+    private static ItemStack findGun(IRecipeCapabilityHolder holder, boolean seal) {
         ItemStack gun = ItemStack.EMPTY;
         boolean hasCircuit = false;
-        var circuit = IntCircuitIngredient.of(CIRCUIT);
+        var circuit = IntCircuitIngredient.of(seal ? SEAL_CIRCUIT : CIRCUIT);
         for (IO io : List.of(IO.IN, IO.BOTH)) {
             for (var handler : holder.getCapabilitiesFlat(io, ItemRecipeCapability.CAP)) {
                 for (Object content : handler.getContents()) {
                     if (!(content instanceof ItemStack stack) || stack.isEmpty()) continue;
                     if (circuit.test(stack)) hasCircuit = true;
                     if (!TaczIntegration.isGun(stack)) continue;
-                    if (!gun.isEmpty() || stack.getCount() != 1 || isRetrofitted(stack)) return ItemStack.EMPTY;
+                    if (!gun.isEmpty() || stack.getCount() != 1 || (seal ? VacuumFire.sealed(stack) : isRetrofitted(stack))) return ItemStack.EMPTY;
                     gun = stack;
                 }
             }

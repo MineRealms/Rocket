@@ -13,7 +13,7 @@ public final class TaczMixinPlugin implements IMixinConfigPlugin {
     @Override public List<String> getMixins() {
         var mods = FMLLoader.getLoadingModList();
         return mods != null && mods.getModFileById("tacz") != null
-                ? List.of("GunImpulseMixin", "GunPackMixin", "AttachmentTagsMixin") : List.of();
+                ? List.of("GunImpulseMixin", "GunPackMixin", "AttachmentTagsMixin", "VacuumBulletMixin") : List.of();
     }
 
     @Override public boolean shouldApplyMixin(String target, String mixin) { return true; }
