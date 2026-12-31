@@ -54,6 +54,12 @@ public final class NpcWayfinder {
         }
         int remaining;
         final WeakHashMap<Mob,Long> next=new WeakHashMap<>();
+        int followUp=-1;
+        boolean finishing(Mob actor,long now) {
+            boolean granted=tick==now && followUp==actor.getId();
+            followUp=-1;
+            return granted;
+        }
         boolean take(Mob actor,long now) {
             if (tick!=now) { tick=now; remaining=2; }
             if (remaining<=0 || next.getOrDefault(actor,Long.MIN_VALUE)>now) return false;
@@ -87,6 +93,16 @@ public final class NpcWayfinder {
     @Nullable public static Result last(Mob mob) {
         var a=attempts.get(mob);
         return a!=null && a.tick==mob.level().getGameTime()?a.result:null;
+    }
+
+    /** A second ring finishes the query this actor has just been granted a slot for. A crowded or slow server
+     * hands out one or two slots a tick and would never return a verdict on a sealed destination.
+     * At most one extra search per granted slot. */
+    static void followUp(Mob mob) {
+        var limit=LIMITS.get(mob.level());
+        long now=mob.level().getGameTime();
+        if (limit!=null && limit.tick==now && limit.next.getOrDefault(mob,Long.MIN_VALUE)==now+12+(mob.getId()&7))
+            limit.followUp=mob.getId();
     }
 
     public static boolean pending(Mob mob,BlockPos at) {
@@ -308,7 +324,8 @@ public final class NpcWayfinder {
             return null;
         }
         var crossings=LIMITS.computeIfAbsent(level,l->new Limit());
-        if (!crossings.take(mob,level.getGameTime()) || !NpcLifeMap.searchSlot(level)) return null;
+        long now=level.getGameTime();
+        if (!crossings.finishing(mob,now) && (!crossings.take(mob,now) || !NpcLifeMap.searchSlot(level))) return null;
         var origin=check(mob,level,start,allowed);
         if (origin==null) { note(mob,Result.UNSAFE_START); return null; }
         boolean incomplete=options.size()!=goals.size(), frontier=false;

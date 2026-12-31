@@ -127,9 +127,10 @@ public final class Life160Tests {
             level.setBlockAndUpdate(middle,Blocks.AIR.defaultBlockState());
             t.assertTrue(NpcWayfinder.detour(actor,end,0)==null,"Crossed a void");
             level.setBlockAndUpdate(middle,Blocks.STONE.defaultBlockState());
-            t.assertTrue(NpcWayfinder.detour(walker(t,p),end,0)!=null
-                    && level.getBlockState(wall).is(Blocks.GLASS),"No recovery after floor repair or modified a wall");
-            t.succeed();
+            // Residents left over from earlier batches share the two searches allowed per tick.
+            var rested=walker(t,p);
+            t.succeedWhen(()->t.assertTrue(NpcWayfinder.detour(rested,end,0)!=null
+                    && level.getBlockState(wall).is(Blocks.GLASS),"No recovery after floor repair or modified a wall"));
         });
     }
 }

@@ -22,11 +22,11 @@ public final class NpcStoragePath {
         private double best;
         private long since, checked, retry, yieldAfter;
         private int signature, failures;
-        private boolean crowded, yield;
+        private boolean crowded, searching, yield;
         private int waypoint;
         private Path followed;
 
-        public void clear() { goal=null; lastEnd=null; sample=null; failures=0; retry=0; crowded=false; yield=false; followed=null; }
+        public void clear() { goal=null; lastEnd=null; sample=null; failures=0; retry=0; crowded=false; searching=false; yield=false; followed=null; }
 
         private void start(ServerLevel level,PathfinderMob mob,BlockPos at) {
             if (at.equals(goal)) return;
@@ -36,7 +36,7 @@ public final class NpcStoragePath {
             since=level.getGameTime();
         }
 
-        public boolean congested(BlockPos at) { return crowded && at.equals(goal); }
+        public boolean congested(BlockPos at) { return (crowded || searching) && at.equals(goal); }
 
         // Restricted to the traveller's own doorway and the actual failed edge.
         // A distant unobserved change is caught by the bounded fallback timer.
@@ -71,8 +71,9 @@ public final class NpcStoragePath {
         public void failed(ServerLevel level,PathfinderMob mob,BlockPos at) {
             start(level,mob,at);
             long now=level.getGameTime();
-            if (NpcWayfinder.pending(mob,at)) {
-                crowded=true;
+            // Only an unfinished search counts as waiting; a later verdict must be able to report the blockage.
+            searching=NpcWayfinder.pending(mob,at);
+            if (searching) {
                 retry=now+12+(mob.getId()&7);
                 checked=retry;
                 since=now;
@@ -96,6 +97,7 @@ public final class NpcStoragePath {
                 since=now;
                 failures=0;
                 crowded=false;
+                searching=false;
                 return false;
             }
             // Count actual arrivals even on a flight of stairs leading away from the goal.
@@ -130,6 +132,9 @@ public final class NpcStoragePath {
 
         public @Nullable Path alternate(ServerLevel level,PathfinderMob mob,BlockPos at,@Nullable BlockPos other) {
             if (!at.equals(goal) || lastEnd==null) return null;
+            // One detour per stall. Searching again on every retry would starve the ordinary approach.
+            var stalled=lastEnd;
+            lastEnd=null;
             var sites=new LinkedHashSet<BlockPos>();
             if (yield) {
                 yield=false;
@@ -152,7 +157,7 @@ public final class NpcStoragePath {
             }
             collect(level,mob,at,other,sites);
             shelves(level,mob,at,other,sites);
-            sites.remove(lastEnd);
+            sites.remove(stalled);
             sites.remove(mob.blockPosition());
             sites.removeIf(p->!mob.isWithinRestriction(p));
             var alternate=path(mob,at,sites);
@@ -311,6 +316,7 @@ public final class NpcStoragePath {
         approaches.clear();
         shelves(level,mob,container,other,approaches);
         if (other!=null) shelves(level,mob,other,container,approaches);
+        if (initial==NpcWayfinder.Result.NO_ROUTE) NpcWayfinder.followUp(mob);
         Path second=path(mob,container,approaches);
         if (second!=null && second.canReach()) {
             NpcWayfinder.note(mob,NpcWayfinder.Result.REACHED);
