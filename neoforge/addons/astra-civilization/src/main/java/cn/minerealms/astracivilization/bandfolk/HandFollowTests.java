@@ -498,7 +498,7 @@ public final class HandFollowTests {
     }
 
     private static void strike(GameTestHelper test, Player attacker, LivingEntity victim) {
-        NeoForge.EVENT_BUS.post(new LivingDamageEvent.Pre(victim,
+        NeoForge.EVENT_BUS.post(new LivingDamageEvent.Post(victim,
                 new net.neoforged.neoforge.common.damagesource.DamageContainer(
                         test.getLevel().damageSources().playerAttack(attacker), 1)));
     }

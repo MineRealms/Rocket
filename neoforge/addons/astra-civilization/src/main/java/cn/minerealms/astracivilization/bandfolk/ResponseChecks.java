@@ -77,7 +77,7 @@ public final class ResponseChecks {
         CrewOrders.bind(book,"值守站",moon,base,Direction.WEST);
         victim=hire(moon,base.west(7));
         var low=MoonOrderCheck.suit();
-        low.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putInt("UsedSeconds",1788);
+        NeoCivilCompat.edit(low, data -> data.putInt("UsedSeconds",1788));
         victim.setItemSlot(EquipmentSlot.CHEST,low);
         equip(victim,ItemStack.EMPTY);
         medical=hire(moon,base.west(6));

@@ -37,7 +37,7 @@ final class MoonOrderCheck {
 
     static ItemStack suit() {
         var armor = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("immersiveastra:hv_eva_kit")));
-        armor.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putLong("EvaEnergyEU",1600000);
+        NeoCivilCompat.edit(armor, tag -> tag.putLong("EvaEnergyEU",1600000));
         return armor;
     }
 
@@ -127,7 +127,7 @@ final class MoonOrderCheck {
         var b=(HandEntity)moon.getEntity(second);
         if (a==null || b==null) return false;
         if (!airLoss && !a.isPassenger() && b.isPassenger()) {
-            a.getItemBySlot(EquipmentSlot.CHEST).getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putInt("UsedSeconds",1785);
+            NeoCivilCompat.edit(a.getItemBySlot(EquipmentSlot.CHEST), tag -> tag.putInt("UsedSeconds",1785));
             airLoss=true;
         }
         if (airLoss && !returned && ship.hasPassenger(a)) {
@@ -135,7 +135,7 @@ final class MoonOrderCheck {
                     && j.getCompound("A").getBoolean("Retreat"),"Missing cargo or retreat at low oxygen");
             pilot.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,suit());
             String result=CrewSpace.resupply(pilot,band);
-            t.assertTrue(CrewSpace.air(a)>=90 && pilot.getMainHandItem().getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().getInt("UsedSeconds")>=1785,
+            t.assertTrue(CrewSpace.air(a)>=90 && NeoCivilCompat.tag(pilot.getMainHandItem()).getInt("UsedSeconds")>=1785,
                     "Depleted suit was not returned "+result);
             returned=true;
         }

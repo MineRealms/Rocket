@@ -66,7 +66,7 @@ public final class ReasoningHundredTests {
             var load=new ItemStack(Items.COPPER_INGOT,4);
             order.bag.setItem(0,load);
             Continuity.suspend(h,team,true,"避险");
-            load.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putString("Spec","new");
+            NeoCivilCompat.edit(load, tag -> tag.putString("Spec","new"));
             Continuity.review(order);
             t.assertTrue(order.actor.getString("LastResume").contains("进度已变")
                     && order.bag.countItem(Items.COPPER_INGOT)==4,"Same count masked changed spec");

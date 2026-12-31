@@ -302,7 +302,7 @@ final class LineWork {
             if (level.getBlockState(pos).is(cell.block())) {
                 boolean previous=level.restoringBlockSnapshots;
                 level.restoringBlockSnapshots=true;
-                try { before.restore(); }
+                try { before.restore(Block.UPDATE_CLIENTS); }
                 finally { level.restoringBlockSnapshots=previous; }
             }
             return false;

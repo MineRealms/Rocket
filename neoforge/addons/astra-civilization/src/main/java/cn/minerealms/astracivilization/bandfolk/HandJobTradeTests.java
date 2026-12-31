@@ -25,7 +25,7 @@ public final class HandJobTradeTests {
         BlockPos pos=test.absolutePos(local);
         var barrel=BandService.container(level,GlobalPos.of(level.dimension(),pos));
         var custom=new ItemStack(Items.BREAD,7);
-        custom.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putString("Batch","R1");
+        NeoCivilCompat.edit(custom, tag -> tag.putString("Batch","R1"));
         var resident=(HandEntity)EntityType.VILLAGER.create(level);
         resident.moveTo(pos.getX()+1.5,pos.getY(),pos.getZ()+0.5,0,0);
         var save=new CompoundTag();
@@ -63,10 +63,10 @@ public final class HandJobTradeTests {
     public static void shipmentCapacityPreservesTagsAndRemainder(GameTestHelper test) {
         var bin=new SimpleContainer(2);
         var original=new ItemStack(Items.BREAD,63);
-        original.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putString("Batch","A");
+        NeoCivilCompat.edit(original, tag -> tag.putString("Batch","A"));
         bin.setItem(0,original);
         var different=new ItemStack(Items.BREAD,5);
-        different.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putString("Batch","B");
+        NeoCivilCompat.edit(different, tag -> tag.putString("Batch","B"));
         bin.setItem(1,different);
         var cargo=original.copyWithCount(8);
         test.assertTrue(HandJobs.capacity(bin,cargo)==1,"different NBT must not provide space");

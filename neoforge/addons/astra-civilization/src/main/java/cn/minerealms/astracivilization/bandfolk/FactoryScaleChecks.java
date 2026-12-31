@@ -118,7 +118,7 @@ public final class FactoryScaleChecks {
         for (int x=-2;x<=2;x++) for (int y=-1;y<=1;y++) for (int z=0;z<=2;z++) {
             if (Math.abs(x)==1 && y==0 && z==1) continue;
             level.setBlockAndUpdate(center.relative(side,x).relative(back,z).above(y),
-                    Blocks.IRON_BLOCK.defaultBlockState());
+                    com.gregtechceu.gtceu.data.block.GTBlocks.CASING_ALUMINIUM_FROSTPROOF.get().defaultBlockState());
         }
         level.setBlockAndUpdate(center,GTMachines.ITEM_IMPORT_BUS[2].defaultBlockState());
         level.setBlockAndUpdate(center.below(),GTMachines.ITEM_EXPORT_BUS[2].defaultBlockState());

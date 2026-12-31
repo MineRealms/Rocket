@@ -6,6 +6,7 @@ import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
 import com.gregtechceu.gtceu.api.pipenet.IPipeNode;
 import com.gregtechceu.gtceu.api.recipe.ingredient.IntCircuitIngredient;
+import com.gregtechceu.gtceu.common.item.behavior.IntCircuitBehaviour;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -58,8 +59,8 @@ final class LineGT {
                 auto = simple.isAutoOutputItems() && inside(at.relative(out),lo,hi);
                 var slot = simple.getCircuitInventory();
                 if (slot!=null && slot.getSlots()>0 && !slot.getStackInSlot(0).isEmpty()) {
-                    var tag = NeoCivilCompat.data(slot.getStackInSlot(0));
-                    if (tag.contains("Configuration")) circuit=tag.getInt("Configuration");
+                    var chip = slot.getStackInSlot(0);
+                    if (IntCircuitBehaviour.isIntegratedCircuit(chip)) circuit=IntCircuitBehaviour.getCircuitConfiguration(chip);
                 }
             }
             if (entity instanceof IPipeNode<?,?> node)

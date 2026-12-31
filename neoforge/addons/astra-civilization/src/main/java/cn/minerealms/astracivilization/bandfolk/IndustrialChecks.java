@@ -114,7 +114,7 @@ public final class IndustrialChecks {
         for (int x=-1;x<=1;x++) for (int y=-1;y<=1;y++) for (int z=0;z<=2;z++) {
             if (x==0 && y==0 && z<2) continue;
             var pos=at.relative(side,x).relative(back,z).above(y);
-                    level.setBlockAndUpdate(pos,Blocks.IRON_BLOCK.defaultBlockState());
+            level.setBlockAndUpdate(pos,GTBlocks.CASING_ALUMINIUM_FROSTPROOF.get().defaultBlockState());
         }
         level.setBlockAndUpdate(at.relative(side),GTMachines.ITEM_IMPORT_BUS[2].defaultBlockState());
         level.setBlockAndUpdate(at.relative(side,-1),GTMachines.ITEM_EXPORT_BUS[2].defaultBlockState());

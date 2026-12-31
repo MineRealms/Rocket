@@ -19,7 +19,7 @@ final class PracticeGT {
                 if (in.getItems().length!=1) return "";
                 consumed.add(NeoCivilCompat.save(in.getItems()[0]).hashCode());
             } else if (input.chance==input.maxChance)
-                consumed.add(1);
+                consumed.add(in.getAmount());
             else return "";
         }
         var products=gt.getOutputContents(item);

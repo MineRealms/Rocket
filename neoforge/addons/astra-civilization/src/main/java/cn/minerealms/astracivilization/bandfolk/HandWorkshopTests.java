@@ -412,6 +412,7 @@ public final class HandWorkshopTests {
         worker.setProfession(BandData.Profession.TRADER);
         worker.setNoAi(true);
         var bin = (net.minecraft.world.level.block.entity.BarrelBlockEntity) site.store(site.center.east(3));
+        NeoCivilCompat.named(bin, net.minecraft.network.chat.Component.translatable("container.bandfolk.street_bin"));
         var p = worker.blockPosition().north(2);
         site.level.setBlockAndUpdate(p.below(), Blocks.POLISHED_ANDESITE.defaultBlockState());
         var litter = new ItemEntity(site.level, p.getX() + .5, p.getY(), p.getZ() + .5, new ItemStack(Items.ROTTEN_FLESH, 2));
@@ -422,7 +423,7 @@ public final class HandWorkshopTests {
         site.level.addFreshEntity(litter);
         var start = worker.position();
         test.runAfterDelay(5, () -> {
-            test.assertTrue(!litter.isAlive(), "Nearby garbage was ignored");
+            test.assertTrue(worker.brain.tidyWithinReach() && !litter.isAlive(), "Nearby garbage was ignored");
             test.assertTrue(worker.jobs.storeSupplies(site.level, worker, null, false)
                             && bin.countItem(Items.ROTTEN_FLESH) == 2 && worker.position().distanceToSqr(start) < .1
                             && worker.getNavigation().isDone(), "A local cleanup should not require a trip");

@@ -64,7 +64,7 @@ public final class Reasoning110Tests {
         if (!Response.gt()) { t.succeed(); return; }
         var tail=new CompoundTag();
         var part=new ItemStack(Items.COPPER_INGOT);
-        part.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putString("Grade","A");
+        NeoCivilCompat.edit(part, tag -> tag.putString("Grade","A"));
         tail.putString("Material",MethodTrial.material(part));
         tail.putInt("Actual",2);
         tail.putString("Recipe","mill");
@@ -76,7 +76,7 @@ public final class Reasoning110Tests {
         row.putInt("Qty",2);
         t.assertTrue(MethodTrial.links(tail,"roll",inputs,4) && !MethodTrial.links(tail,"mill",inputs,4)
                 && !MethodTrial.links(tail,"roll",inputs,24001),"Missing chain or unbounded replay");
-        row.getCompound("tag").putString("Grade","B");
+        row.getCompound("components").getCompound("minecraft:custom_data").putString("Grade","B");
         t.assertTrue(!MethodTrial.links(tail,"roll",inputs,4),"Mixed grades");
         t.succeed();
     }

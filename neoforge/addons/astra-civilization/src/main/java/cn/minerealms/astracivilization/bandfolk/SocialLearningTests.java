@@ -56,8 +56,7 @@ public final class SocialLearningTests {
         memory.putLong("When",s.level.getGameTime());
         s.lead.moveTo(spot.north(2).west(3),0,0);
         s.one.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.BOW));
-        var arrow=new Arrow(net.minecraft.world.entity.EntityType.ARROW,s.level);
-        arrow.setOwner(s.one);
+        var arrow=new Arrow(s.level,s.one,new ItemStack(Items.ARROW),s.one.getMainHandItem());
         arrow.setPos(target.position().add(0,1,0));
         target.invulnerableTime=0;
         t.assertTrue(target.hurt(s.level.damageSources().arrow(arrow,s.one),4),"No corrective damage");

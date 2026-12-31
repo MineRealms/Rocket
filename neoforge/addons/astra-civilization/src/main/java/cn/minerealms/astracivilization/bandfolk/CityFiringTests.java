@@ -9,17 +9,17 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.entity.projectile.Snowball;
-import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -56,22 +56,20 @@ public final class CityFiringTests {
         bow.releaseUsing(level, archer, bow.getUseDuration(archer) - 20);
         archer.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ARROW, 3));
         bow.releaseUsing(level, archer, bow.getUseDuration(archer) - 1);
-        var arrow = new Arrow(EntityType.ARROW, level);
-        arrow.setOwner(archer);
+        var arrow = new Arrow(level, archer, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
         NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(arrow, level, true));
         level.addFreshEntity(new Snowball(level, archer));
         level.addFreshEntity(new FireworkRocketEntity(level, archer, archer.getX(), archer.getY(), archer.getZ(),
                 new ItemStack(Items.FIREWORK_ROCKET)));
         var guard = EntityType.VILLAGER.create(level);
         guard.moveTo(origin, 0, 0);
-        var guardArrow = new Arrow(EntityType.ARROW, level); guardArrow.setOwner(guard);
-        level.addFreshEntity(guardArrow);
+        level.addFreshEntity(new Arrow(level, guard, new ItemStack(Items.ARROW), new ItemStack(Items.BOW)));
         test.assertTrue(town.wanted.isEmpty(), "No ammo, short draw, reload, snowball, handheld firework or guard shot raised an alarm");
 
         archer.moveTo(origin.below(40), 0, -90);
         bow.releaseUsing(level, archer, bow.getUseDuration(archer) - 20);
         var outside = shooter(level, origin.east(24));
-        var incoming = new Arrow(EntityType.ARROW, level); incoming.setOwner(outside);
+        var incoming = new Arrow(level, outside, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
         incoming.moveTo(origin, 0, 0);
         level.addFreshEntity(incoming);
         test.assertTrue(town.wanted.isEmpty(), "A shot from the mine or beyond the wall triggered city law");
@@ -83,8 +81,7 @@ public final class CityFiringTests {
         for (var ammo : new net.minecraft.world.item.Item[]{Items.ARROW, Items.FIREWORK_ROCKET}) {
             var crossbowman = shooter(level, origin);
             var crossbow = new ItemStack(Items.CROSSBOW);
-            var loads = new ListTag();
-            loads.add(NeoCivilCompat.save(new ItemStack(ammo)));
+            crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(new ItemStack(ammo)));
             crossbowman.setItemInHand(InteractionHand.MAIN_HAND, crossbow);
             crossbow.use(level, crossbowman, InteractionHand.MAIN_HAND);
             test.assertTrue(town.wanted.containsKey(crossbowman.getUUID()), "Missed crossbow shot " + ammo);
@@ -96,7 +93,7 @@ public final class CityFiringTests {
             passerby.setItemInHand(InteractionHand.OFF_HAND, laser);
             laser.use(level, passerby, InteractionHand.OFF_HAND);
             test.assertTrue(!town.wanted.containsKey(passerby.getUUID()), "Empty laser raised an alarm");
-            laser.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putInt("SolarCharge", 1);
+            NeoCivilCompat.edit(laser, tag -> tag.putInt("SolarCharge", 1));
             laser.use(level, passerby, InteractionHand.OFF_HAND);
             test.assertTrue(town.wanted.containsKey(passerby.getUUID()) && neighbor.wanted.isEmpty(),
                     "Offhand laser missed the city alarm");
@@ -232,7 +229,7 @@ public final class CityFiringTests {
                 if (id.equals("botania:mana_gun")) {
                     var tablet = new ItemStack(BuiltInRegistries.ITEM.getOptional(
                             ResourceLocation.parse("botania:mana_tablet")).orElseThrow());
-                    tablet.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putInt("mana", 100000);
+                    NeoCivilCompat.edit(tablet, tag -> tag.putInt("mana", 100000));
                     player.getInventory().setItem(2, tablet);
                     player.getCooldowns().removeCooldown(item.get());
                 } else {

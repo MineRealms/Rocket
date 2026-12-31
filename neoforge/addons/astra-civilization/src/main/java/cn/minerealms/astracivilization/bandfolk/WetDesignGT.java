@@ -126,7 +126,7 @@ final class WetDesignGT {
                     continue;
                 }
                 var stack=i.getItems()[0].copy();
-                stack.setCount(1);
+                stack.setCount(i.getAmount());
                 if (stack.isEmpty() || stack.getCount()>stack.getMaxStackSize() || output && i.getItems().length!=1
                         || e.chance<=0 || !output && e.chance!=e.maxChance)
                     throw new IllegalArgumentException("不支持此物品规格 "+r.id);

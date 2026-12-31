@@ -36,8 +36,8 @@ public final class HandTerrainTests {
             test.setBlock(pos, Blocks.DIRT);
             for (int height = 1; height <= 4; height++) test.setBlock(pos.above(height), Blocks.AIR);
         }
-        test.setBlock(hidden.above(), Blocks.GRASS_BLOCK);
-        test.setBlock(visible.above(), Blocks.GRASS_BLOCK);
+        test.setBlock(hidden.above(), Blocks.SHORT_GRASS);
+        test.setBlock(visible.above(), Blocks.SHORT_GRASS);
         var wall = hidden.south().above();
         test.setBlock(wall, Blocks.STONE);
         test.setBlock(wall.above(), Blocks.STONE);
@@ -54,7 +54,7 @@ public final class HandTerrainTests {
         assign(test, owner, HandTerrain.Kind.WEED, test.absolutePos(hidden), test.absolutePos(visible));
 
         test.startSequence().thenWaitUntil(() -> {
-            test.assertBlockPresent(Blocks.GRASS_BLOCK, hidden.above());
+            test.assertBlockPresent(Blocks.SHORT_GRASS, hidden.above());
             test.assertBlockPresent(Blocks.AIR, visible.above());
             test.assertTrue(band.project != null && band.project.completed() == 3,
                     "One inaccessible patch stopped the remaining columns");
@@ -86,7 +86,7 @@ public final class HandTerrainTests {
         var right = gap.east();
         var chest = left.north(2);
         for (var pos : new BlockPos[]{left, middle, right}) level.setBlockAndUpdate(pos, Blocks.DIRT.defaultBlockState());
-        level.setBlockAndUpdate(left.above(), Blocks.GRASS_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(left.above(), Blocks.SHORT_GRASS.defaultBlockState());
         level.setBlockAndUpdate(chest, Blocks.BARREL.defaultBlockState());
         var owner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "TerrainOwner"));
         owner.setPos(left.above().getCenter());
@@ -104,7 +104,7 @@ public final class HandTerrainTests {
         order(test, owner, worker, BandData.Order.STAY);
         assign(test, owner, HandTerrain.Kind.WEED, left, right);
         test.startSequence().thenIdle(45).thenExecute(() -> {
-            test.assertTrue(level.getBlockState(left.above()).is(Blocks.GRASS_BLOCK) && band.project.cursor == 0,
+            test.assertTrue(level.getBlockState(left.above()).is(Blocks.SHORT_GRASS) && band.project.cursor == 0,
                     "A hand on standby started construction");
             order(test, owner, worker, BandData.Order.WORK);
         }).thenWaitUntil(() -> test.assertTrue(band.project == null, "The working hand did not finish weeding"))

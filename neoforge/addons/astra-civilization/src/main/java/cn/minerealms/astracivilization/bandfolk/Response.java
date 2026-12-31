@@ -135,8 +135,8 @@ final class Response {
 
     static String slot(ItemStack item) {
         if (item.isEmpty()) return null;
-        if (suit(item) && NeoCivilCompat.hasData(item) && NeoCivilCompat.data(item).getLong("EvaEnergyEU")>=512L*120
-                && NeoCivilCompat.data(item).getInt("UsedSeconds")<=1680) return "Suit";
+        if (suit(item) && NeoCivilCompat.hasData(item) && NeoCivilCompat.tag(item).getLong("EvaEnergyEU")>=512L*120
+                && NeoCivilCompat.tag(item).getInt("UsedSeconds")<=1680) return "Suit";
         if (gt() && CrewOrder.same(item,FactoryGT.tape())) return "Tape";
         if (FluidUtil.getFluidContained(item.copyWithCount(1)).isPresent()) return "Supply";
         if (gt() && GridPower.available(item)>0) return "Cell";

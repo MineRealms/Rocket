@@ -67,9 +67,14 @@ final class NeoCivilCompat {
         return ItemStack.isSameItemSameComponents(first, second);
     }
 
-    /** Legacy NBT view used by older addon probes; callers should migrate writes to CustomData. */
+    /** A copy of what 1.20 kept in the root of the item tag. */
     static CompoundTag tag(ItemStack stack) {
         return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+    }
+
+    /** Changes the custom data itself; {@link #tag} only returns a copy. */
+    static void edit(ItemStack stack, java.util.function.Consumer<CompoundTag> change) {
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, change);
     }
 
     static ItemStack named(ItemStack stack, Component name) {
