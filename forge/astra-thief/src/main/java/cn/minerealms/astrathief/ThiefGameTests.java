@@ -254,7 +254,7 @@ public final class ThiefGameTests {
         });
     }
 
-    @GameTest(template = "thief_field")
+    @GameTest(template = "thief_field", batch = "thief_leaves_natural_loot_and_takes_only_valuables")
     public static void thiefLeavesNaturalLootAndTakesOnlyValuables(GameTestHelper test) {
         var level = test.getLevel();
         BlockPos owned = new BlockPos(5, 2, 5);
@@ -309,7 +309,7 @@ public final class ThiefGameTests {
         });
     }
 
-    @GameTest(template = "thief_field")
+    @GameTest(template = "thief_field", batch = "thief_still_flees_nearby_survival_players")
     public static void thiefStillFleesNearbySurvivalPlayers(GameTestHelper test) {
         var level = test.getLevel();
         var survivor = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "SurvivalObserver"));
@@ -325,7 +325,7 @@ public final class ThiefGameTests {
         test.succeed();
     }
 
-    @GameTest(template = "thief_field")
+    @GameTest(template = "thief_field", batch = "thief_flees_iron_golem_and_respects_mining_limits")
     public static void thiefFleesIronGolemAndRespectsMiningLimits(GameTestHelper test) {
         var thief = test.spawn(AstraThief.THIEF.get(), new BlockPos(6, 2, 6));
         var golem = test.spawnWithNoFreeWill(EntityType.IRON_GOLEM, new BlockPos(3, 2, 6));
@@ -356,7 +356,7 @@ public final class ThiefGameTests {
         });
     }
 
-    @GameTest(template = "thief_field")
+    @GameTest(template = "thief_field", batch = "thief_climbs_when_ground_routes_are_blocked")
     public static void thiefClimbsWhenGroundRoutesAreBlocked(GameTestHelper test) {
         for (int y = 2; y <= 4; y++) {
             for (int x = 5; x <= 9; x++) {
@@ -385,7 +385,7 @@ public final class ThiefGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "thief_field", timeoutTicks = 150)
+    @GameTest(template = "thief_field", batch = "thief_climbs_to_valuables_instead_of_searching_a_junk_chest", timeoutTicks = 150)
     public static void thiefClimbsToValuablesInsteadOfSearchingAJunkChest(GameTestHelper test) {
         var level = test.getLevel();
         var start = test.absolutePos(new BlockPos(7, 2, 7)).atY(level.getMaxBuildHeight() - 55);
@@ -871,7 +871,7 @@ public final class ThiefGameTests {
         });
     }
 
-    @GameTest(template = "thief_field", timeoutTicks = 170)
+    @GameTest(template = "thief_field", batch = "thief_sprints_around_wall_to_unopened_elevated_chest", timeoutTicks = 170)
     public static void thiefSprintsAroundWallToUnopenedElevatedChest(GameTestHelper test) {
         var level = test.getLevel();
         var start = test.absolutePos(new BlockPos(3, 2, 5)).atY(level.getMaxBuildHeight() - 31);
@@ -910,7 +910,7 @@ public final class ThiefGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "thief_field")
+    @GameTest(template = "thief_field", batch = "thief_recognizes_valuables_across_the_modpack")
     public static void thiefRecognizesValuablesAcrossTheModpack(GameTestHelper test) {
         for (var item : List.of(Items.IRON_INGOT, Items.HEART_OF_THE_SEA, Items.BEACON,
                 Items.DIAMOND_PICKAXE, Items.ENCHANTED_GOLDEN_APPLE, Items.DIAMOND, Items.EMERALD,
@@ -979,7 +979,7 @@ public final class ThiefGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "thief_field", timeoutTicks = 225)
+    @GameTest(template = "thief_field", batch = "thief_full_leaves_artificial_light_for_a_distant_shelter", timeoutTicks = 225)
     public static void fullThiefLeavesArtificialLightForADistantShelter(GameTestHelper test) {
         var level = test.getLevel();
         var theft = test.absolutePos(new BlockPos(7, 2, 7)).atY(level.getMaxBuildHeight() - 9);
@@ -1022,7 +1022,7 @@ public final class ThiefGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "thief_field", timeoutTicks = 120)
+    @GameTest(template = "thief_field", batch = "thief_clears_a_chest_lid_and_leaves_the_box_intact", timeoutTicks = 120)
     public static void thiefClearsAChestLidAndLeavesTheBoxIntact(GameTestHelper test) {
         var target = new BlockPos(5, 2, 5);
         test.setBlock(target, Blocks.CHEST);
@@ -1039,7 +1039,7 @@ public final class ThiefGameTests {
         });
     }
 
-    @GameTest(template = "thief_field", timeoutTicks = 120)
+    @GameTest(template = "thief_field", batch = "thief_breaks_the_box_if_it_cannot_clear_its_lid", timeoutTicks = 120)
     public static void thiefBreaksTheBoxIfItCannotClearItsLid(GameTestHelper test) {
         var level = test.getLevel();
         var target = new BlockPos(5, 2, 5);
@@ -1186,6 +1186,9 @@ public final class ThiefGameTests {
         level.setBlockAndUpdate(box.east(), Blocks.BARREL.defaultBlockState());
         var outside = (BarrelBlockEntity)level.getBlockEntity(box.east());
         outside.setItem(0, new ItemStack(Items.DIAMOND));
+        // One idle step back during the sweep would put the barrel out of range for good.
+        for (var p : BlockPos.betweenClosed(start.offset(-1, 0, -4), start.offset(-1, 2, 4)))
+            level.setBlockAndUpdate(p, Blocks.OBSIDIAN.defaultBlockState());
         var thief = spawnRaider(test, start);
         thief.setPos(start.getX() + .12, start.getY(), start.getZ() + .6);
         var seen = ThiefStorage.nearby(level, thief, ThiefConfig.chestRadius());
@@ -1662,7 +1665,7 @@ public final class ThiefGameTests {
         return thief;
     }
 
-    @GameTest(template = "thief_field")
+    @GameTest(template = "thief_field", batch = "thief_persists_loot_and_drops_every_stack")
     public static void thiefPersistsLootAndDropsEveryStack(GameTestHelper test) {
         var level = test.getLevel();
         var position = new BlockPos(4, 2, 7);
