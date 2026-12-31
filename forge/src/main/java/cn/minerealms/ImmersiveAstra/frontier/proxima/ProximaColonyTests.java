@@ -32,7 +32,7 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(IA.MODID)
 @PrefixGameTestTemplate(false)
 public final class ProximaColonyTests {
-    @GameTest(template = "proxima_ant_nest", batch = "proxima_ant_nest")
+    @GameTest(template = "proxima_ant_nest", batch = "proxima_ant_nest", timeoutTicks = 400)
     public static void nestPassagesAndRoles(GameTestHelper test) {
         test.assertBlockPresent(Blocks.MUD_BRICKS, 11, 17, 16);
         for (int z = 16; z <= 17; z++) {

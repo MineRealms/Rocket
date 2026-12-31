@@ -92,7 +92,11 @@ public final class ResidentGameTests {
         player.setGameMode(GameType.CREATIVE);
         test.assertTrue(player.gameMode.destroyBlock(site) && level.isEmptyBlock(site), "Could not damage stairs");
         test.succeedWhen(() -> {
-            test.assertTrue(level.getBlockState(site).is(Blocks.SPRUCE_STAIRS), "The porter failed to restore spruce stairs");
+            test.assertTrue(level.getBlockState(site).is(Blocks.SPRUCE_STAIRS), "The porter failed to restore spruce stairs: at "
+                    + worker.position() + ", site " + site + ", task " + worker.getPersistentData().getCompound(NpcTask.KEY)
+                    + ", barrel " + barrel.getItem(0) + " " + barrel.getItem(1) + ", bag " + worker.residentBehavior().inventory()
+                    + ", target " + worker.getTarget() + ", moving " + worker.getNavigation().isInProgress()
+                    + ", sleeping " + worker.isSleeping() + ", day time " + level.getDayTime() + ", age " + worker.tickCount);
             test.assertTrue(barrel.isEmpty() && worker.residentBehavior().inventory().countItem(Items.SPRUCE_STAIRS) == 3,
                     "The porter did not combine partial stocks into one batch");
         });
@@ -704,7 +708,7 @@ public final class ResidentGameTests {
                 .thenExecute(target::discard).thenSucceed();
     }
 
-    @GameTest(template = "drift_empty", timeoutTicks = 260)
+    @GameTest(template = "drift_empty", batch = "mars_supplies", timeoutTicks = 260)
     public static void marsNeighborsShareSupplies(GameTestHelper test) {
         floor(test);
         var level = test.getLevel();
@@ -780,7 +784,7 @@ public final class ResidentGameTests {
         face(carer, friend.position());
         // At the first idle opportunity the closer faction enemy must not be chosen.
         carer.tickCount = 120 - Math.floorMod(carer.getId(), 40);
-        ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(carer));
+        visit(carer);
         test.assertTrue(a.social.bond(friend.getUUID()) == 1 && b.social.bond(carer.getUUID()) == 1
                 && enemy.social.bond(carer.getUUID()) == 0, "Idle introductions crossed faction boundaries or never ran"
                 + " at="+carer.blockPosition()+" friend="+friend.blockPosition()
@@ -913,7 +917,7 @@ public final class ResidentGameTests {
             while (!raw.isEmpty()) test.assertTrue(ResidentBehavior.sponsor(a,raw),"Could not donate "+type);
             face(a,b.position());
             a.tickCount = 120 - Math.floorMod(a.getId(),40);
-            ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(a));
+            visit(a);
             var result = machine ? Items.COPPER_INGOT : Items.BREAD;
             test.assertTrue(buyer.countItem(result)==1 && maker.countItem(result)==excess
                     && maker.countItem(material)==0,
@@ -953,7 +957,7 @@ public final class ResidentGameTests {
             receiver.setItem(0, new ItemStack(Items.CARROT, 4));
             face(a, b.position());
             a.tickCount = 120 - Math.floorMod(a.getId(), 40);
-            ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(a));
+            visit(a);
             var item = machine ? Items.COPPER_INGOT : Items.BREAD;
             test.assertTrue(receiver.countItem(item) == 1 && giver.countItem(item) == 2
                     && giver.countItem(Items.CARROT) == (machine ? 0 : 1)
@@ -967,6 +971,7 @@ public final class ResidentGameTests {
 
     @GameTest(template = "drift_empty", batch = "resident_night")
     public static void exchangeWatchKeepsPostAndStock(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::exchangeWatchKeepsPostAndStock)) return;
         floor(test);
         var level = test.getLevel();
         var guard = spawn(test, "exchange_guard", new BlockPos(4,3,5));
@@ -977,7 +982,7 @@ public final class ResidentGameTests {
         level.setDayTime(15000);
         face(guard, trader.position());
         guard.tickCount = 120 - Math.floorMod(guard.getId(), 40);
-        ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(guard));
+        visit(guard);
         test.assertTrue(new ResidentMind(guard).social.bond(trader.getUUID()) > 0 && !guard.isSleeping()
                 && guard.position().equals(before) && stock.equals(seller.getOffers().createTag()),
                 "Night staff moved, slept or used listings as payment");
@@ -1157,10 +1162,17 @@ public final class ResidentGameTests {
     }
 
     // Across a chunk boundary blocks can be readable before the entity lookup is populated.
-    private static boolean warmingUp(GameTestHelper test, java.util.function.Consumer<GameTestHelper> retry) {
+    /** One manual sensor tick. The real server tick may already have spent the time slice for social visits. */
+    static void visit(PathfinderMob mob) {
+        cn.minerealms.ImmersiveAstra.storage.NpcLifeMap.startFrame(mob.getServer().getTickCount());
+        ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(mob));
+    }
+
+    static boolean warmingUp(GameTestHelper test, java.util.function.Consumer<GameTestHelper> retry) {
         for (int x : new int[]{1,13}) for (int z : new int[]{1,12}) {
             var at=test.absolutePos(new BlockPos(x,3,z));
-            if (test.getTick()>=3 && test.getLevel().isPositionEntityTicking(at)) continue;
+            if (test.getTick()>=3 && test.getLevel().isPositionEntityTicking(at)
+                    && test.getLevel().getServer().getTickCount()>=12) continue;
             test.assertTrue(test.getTick()<30,"Test settlement not ticking "+at);
             test.runAfterDelay(1,() -> retry.accept(test));
             return true;

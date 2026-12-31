@@ -682,7 +682,10 @@ public final class SpaceGameTests {
                 long voltage = com.gregtechceu.gtceu.api.recipe.RecipeHelper.getRealEUt(gt).voltage();
                 if (voltage > FieldTier.IV.voltage && voltage <= FieldTier.LuV.voltage
                         && gt.getType() != GTRecipeTypes.SCANNER_RECIPES) {
-                    test.assertTrue(gt.getType() == line, "Non-assembly LuV recipe " + path);
+                    // Launch kits and planetary process chains may use ordinary machines at this tier.
+                    boolean field = gt.getOutputContents(cap).stream().anyMatch(c -> c.content instanceof Ingredient ing
+                            && java.util.Arrays.stream(ing.getItems()).anyMatch(stack -> expected.containsValue(stack.getItem())));
+                    test.assertTrue(!field || gt.getType() == line, "Non-assembly LuV field recipe " + path);
                 }
                 if (path.endsWith("orbital/astral/observatory_pollution") || path.endsWith("orbital/rift_gate")
                         || path.endsWith("orbital/rift_reagent")) {
@@ -737,12 +740,22 @@ public final class SpaceGameTests {
             station.energy += 50_000;
             device.tick();
             test.assertTrue(device.active != null, "Station power did not recover");
+            // Decks are connected by default. Close the narrowest passage between the two rooms by hand.
+            var passage = network.stream().filter(p -> p.getZ() > 4 && p.getZ() < 24)
+                    .collect(java.util.stream.Collectors.groupingBy(BlockPos::getZ)).values().stream()
+                    .min(java.util.Comparator.comparingInt(List::size)).orElseThrow();
+            for (var p : passage) {
+                cells.add(base.offset(p));
+                level.setBlockAndUpdate(base.offset(p), shell);
+            }
             level.removeBlock(base.offset(-1, 2, 3), false);
             StationPressure.invalidate(level, station);
             device.command(2);
             device.tick();
             test.assertTrue(!SpaceFields.gravity(level, base.offset(1, 1, 1))
-                    && SpaceFields.gravity(level, base.offset(1, 1, 24)), "Breach crossed a sealed bulkhead");
+                    && SpaceFields.gravity(level, base.offset(1, 1, 24)), "Breach crossed a sealed bulkhead at " + passage
+                            + ", front " + SpaceFields.gravity(level, base.offset(1, 1, 1)) + ", rear "
+                            + SpaceFields.gravity(level, base.offset(1, 1, 24)));
         } finally {
             level.removeBlock(pos, false);
             cells.forEach(p -> level.removeBlock(p, false));

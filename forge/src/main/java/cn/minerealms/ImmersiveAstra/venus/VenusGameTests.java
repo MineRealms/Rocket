@@ -94,6 +94,8 @@ public final class VenusGameTests {
             test.setBlock(block, block.getY() == pos.getY() - 1 || block.getY() == pos.getY() + 3 ? Blocks.STONE : Blocks.AIR);
         }
         var resident = test.spawn(VenusContent.RESIDENT.get(), pos);
+        // Residents receive a kit when they join the world. This one has lost it.
+        for (var slot : EquipmentSlot.values()) resident.setItemSlot(slot, ItemStack.EMPTY);
         var patient = test.spawnWithNoFreeWill(VenusContent.RESIDENT.get(), pos.south(3));
         var outsider = test.spawnWithNoFreeWill(VenusContent.RESIDENT.get(), pos.east(3));
         var trappedPos = pos.offset(2, 0, -2);
@@ -126,7 +128,9 @@ public final class VenusGameTests {
                 .thenWaitUntil(() -> test.assertTrue(resident.getMainHandItem().is(Items.IRON_SWORD)
                                 && resident.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE)
                                 && chest.getItem(2).isEmpty() && chest.getItem(3).isEmpty(),
-                        "Venus resident failed to arm from the nearby chest"))
+                        "Venus resident failed to arm from the nearby chest. Holding " + resident.getMainHandItem() + ", wearing "
+                                + resident.getItemBySlot(EquipmentSlot.CHEST) + ", chest " + chest.getItem(2) + " " + chest.getItem(3)
+                                + ", at " + resident.position().subtract(Vec3.atBottomCenterOf(home))))
                 .thenExecute(() -> {
                     chest.setItem(4, new ItemStack(Items.BREAD));
                     patient.setHealth(patient.getMaxHealth());
@@ -384,6 +388,14 @@ public final class VenusGameTests {
     @GameTest(template = "venus_underground_base", batch = "venus_resident_defense", timeoutTicks = 140)
     public static void venusResidentDefendsAndRecovers(GameTestHelper test) {
         var level = test.getLevel();
+        // Neighbours are found through the entity lookup, which a freshly loaded chunk does not serve yet.
+        test.startSequence().thenWaitUntil(() -> {
+            for (var corner : new BlockPos[]{BlockPos.ZERO, new BlockPos(9, 1, 11), new BlockPos(16, 1, 14)})
+                test.assertTrue(level.isPositionEntityTicking(test.absolutePos(corner)), "The base is not ticking at " + corner);
+        }).thenExecute(() -> defendAndRecover(test, level));
+    }
+
+    private static void defendAndRecover(GameTestHelper test, net.minecraft.server.level.ServerLevel level) {
         var residents = level.getEntities(VenusContent.RESIDENT.get(),
                 new AABB(test.absolutePos(BlockPos.ZERO), test.absolutePos(new BlockPos(17, 17, 15))), entity -> true);
         for (var templateResident : residents) templateResident.discard();
@@ -400,6 +412,9 @@ public final class VenusGameTests {
                 "Resident did not accept equipment and valuables");
         resident.setItemSlot(EquipmentSlot.MAINHAND, Items.IRON_SWORD.getDefaultInstance());
         var threat = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 7, 1, 12);
+        // Only a neighbour who sees the attacker helps. The initial yaw is random and leaves it at the edge of view.
+        neighbor.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, threat.getEyePosition());
+        neighbor.setYHeadRot(neighbor.getYRot());
         resident.hurt(resident.damageSources().mobAttack(threat), 7);
         test.assertTrue(resident.getTarget() == threat && neighbor.getTarget() == threat,
                 "Attack did not trigger individual defense and local assistance");

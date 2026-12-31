@@ -540,7 +540,7 @@ public final class NpcLifeMap {
     }
     private static final ThreadLocal<Clock> CLOCK=ThreadLocal.withInitial(Clock::new);
 
-    static void startFrame(int tick) {
+    public static void startFrame(int tick) {
         var clock=CLOCK.get();
         if (tick<clock.tick) {
             clock.checkpoint=Integer.MIN_VALUE;

@@ -120,6 +120,14 @@ public final class EuropaGameTests {
     public static void gravityBarrierInterceptsEntitiesAndExpires(GameTestHelper test) {
         floor(test);
         var level = test.getLevel();
+        // The barrier finds its targets through the entity lookup, which a freshly loaded chunk does not serve yet.
+        test.startSequence().thenWaitUntil(() -> {
+            for (int x : new int[]{5, 9}) test.assertTrue(level.isPositionEntityTicking(test.absolutePos(new BlockPos(x, 3, 5))),
+                    "The barrier range is not ticking");
+        }).thenExecute(() -> raiseBarrier(test, level));
+    }
+
+    private static void raiseBarrier(GameTestHelper test, net.minecraft.server.level.ServerLevel level) {
         var pos = new BlockPos(5, 3, 5);
         var owner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "EuropaBarrierTest"));
         owner.setGameMode(GameType.SURVIVAL);

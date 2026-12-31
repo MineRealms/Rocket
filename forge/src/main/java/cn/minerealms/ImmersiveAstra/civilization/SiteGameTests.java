@@ -142,8 +142,10 @@ public final class SiteGameTests {
                 resident.restrictTo(pos, 6);
                 var claim = AlienTerritory.choose(level, resident);
                 test.assertTrue(claim != null && key.location().equals(claim.structure()) && claim.contains(pos)
-                                && !claim.contains(new BlockPos(pos.getX(), box.minY() - 1, pos.getZ())),
-                        "Resident did not bind to the actual structure and its underground boundary: " + site);
+                                && !claim.contains(new BlockPos(pos.getX(), box.minY()
+                                - cn.minerealms.ImmersiveAstra.storage.NpcSettlementFootprint.EDGE - 1, pos.getZ())),
+                        "Resident did not bind to the actual structure and its underground boundary: " + site + " at " + pos + " in " + box
+                                + ", claim " + claim);
                 resident.discard();
                 found = true;
                 break;

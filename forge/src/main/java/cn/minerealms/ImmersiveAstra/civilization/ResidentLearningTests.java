@@ -26,6 +26,7 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 public final class ResidentLearningTests {
     @GameTest(template="drift_empty",batch="resident_trade_advice")
     public static void merchantsShareDemandOnly(GameTestHelper t) {
+        if (ResidentGameTests.warmingUp(t,ResidentLearningTests::merchantsShareDemandOnly)) return;
         var vendor=t.spawn(Exchange.TRADER.get(),new BlockPos(4,3,5));
         var peer=t.spawn(Exchange.TRADER.get(),new BlockPos(6,3,5));
         var offer=vendor.getOffers().get(0);
@@ -38,7 +39,7 @@ public final class ResidentLearningTests {
         vendor.setYHeadRot(-90);
         vendor.setXRot(0);
         vendor.tickCount=120-Math.floorMod(vendor.getId(),40);
-        ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(vendor));
+        ResidentGameTests.visit(vendor);
         t.assertTrue(memory.demand(item)>0 && memory.demand(item)<new ResidentMind(vendor).demand(item)
                 && !peer.getPersistentData().getCompound("AstraResidentLessons").contains("Sales")
                 && stock.equals(peer.getOffers().createTag()),"Advice changed listings or credited a sale");
