@@ -280,7 +280,11 @@ public final class ExchangeGameTests {
                             && guards.stream().allMatch(g -> level.isPositionEntityTicking(g.post())),
                     "Staff count " + guards.size() + "/" + traders.size() + "/" + bankers.size());
         }).thenExecute(() -> legacy[0] = inspect(t, level, ExchangeSite.at(level, middle)))
-                .thenWaitUntil(() -> checkReinforcements(t, level, legacy[0], middle))
+                .thenWaitUntil(() -> {
+                    // A failed step does not stop the sequence in the same tick.
+                    t.assertTrue(legacy[0] != null, "The site inspection did not finish");
+                    checkReinforcements(t, level, legacy[0], middle);
+                })
                 .thenExecute(() -> forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false)))
                 .thenSucceed();
     }
@@ -518,6 +522,14 @@ public final class ExchangeGameTests {
         var forced = loadSite(level, center, center.east(23));
         ExchangeSite.index(level).register(level, center);
         var boundary = center.east(ExchangeSite.RADIUS).atY(990);
+        // A bomb released before the forced chunks are ready is not in the entity lookup yet.
+        t.startSequence().thenWaitUntil(() -> t.assertTrue(level.isPositionEntityTicking(boundary)
+                        && level.isPositionEntityTicking(boundary.east(6)), "The release column is not ticking"))
+                .thenExecute(() -> bombExchange(t, level, center, boundary, forced)).thenSucceed();
+    }
+
+    private static void bombExchange(GameTestHelper t, ServerLevel level, BlockPos center, BlockPos boundary,
+                                     List<ChunkPos> forced) {
         var guest = visitor(level, center.above());
         var outside = visitor(level, center.east(17));
         var pilot = visitor(level, boundary);
@@ -536,7 +548,6 @@ public final class ExchangeGameTests {
                 level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
             forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
         }
-        t.succeed();
     }
 
     @GameTest(template = "drift_empty", batch = "exchange_firearms")

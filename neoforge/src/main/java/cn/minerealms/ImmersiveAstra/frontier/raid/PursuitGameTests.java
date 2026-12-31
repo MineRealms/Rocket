@@ -550,7 +550,8 @@ public final class PursuitGameTests {
             defeat(t, p, hunter);
             for (int i = 0; i < 7; i++) Sin.increase(p, 99);
             var judge = Sin.active(p);
-            judge.moveTo(at.east(40), 0, 0);
+            // Beyond the 32-block limit, but still inside the chunks that a ticking arena keeps loaded.
+            judge.moveTo(at.east(36), 0, 0);
             Sin.advance(p, 1);
             t.assertTrue(Sin.active(p) == judge && judge.distanceToSqr(p) < 100, "Judge could not catch up");
             defeat(t, p, judge);

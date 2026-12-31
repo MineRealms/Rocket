@@ -654,7 +654,8 @@ public final class Factory180Tests {
                 var lot=j.getCompound("Lot");
                 var moved=j.getCompound("Diversion");
                 if (phase[0]==0 && lot.contains("Recipe") && j.getInt("Loaded")==2) {
-                    t.assertTrue("机器".equals(lot.getString("Key")) && box.isEmpty() && !j.hasUUID("Ticket"),"Unexpected pickup");
+                    t.assertTrue("机器".equals(lot.getString("Key")) && box.isEmpty() && !j.hasUUID("Ticket"),
+                            "Unexpected pickup: lot "+lot+", box "+box.getItem(0)+" "+box.getItem(1));
                     machines[0].getRecipeLogic().setWorkingEnabled(false);
                     machines[0].energyContainer.setEnergyStored(0);
                     for (int i=1;i<4;i++) {
@@ -671,7 +672,8 @@ public final class Factory180Tests {
                     t.assertTrue(moved.getInt("Options")==2 && moved.getInt("Rows")==2
                                     && moved.getLong("From")==machines[0].getPos().asLong()
                                     && moved.getLong("At")==chosen.getPos().asLong() && box.isEmpty()
-                                    && lot.getBoolean("Redirected") && !FactoryDetour.movable(j,lot),"Invalid diversion");
+                                    && lot.getBoolean("Redirected") && !FactoryDetour.movable(j,lot),
+                            "Invalid diversion "+moved+", box "+box.getItem(0)+" "+box.getItem(1)+", lot "+lot);
                     phase[0]=2;
                     s.reload();
                     return;
