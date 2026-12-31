@@ -170,6 +170,15 @@ public final class DepotIndustryTests {
         test.assertTrue(base.getBoolean("Suspended"),"Falling pressure was accepted");
         DepotCare.sample(base,state,100);
         test.assertTrue(!base.getBoolean("Suspended") && base.getInt("Recovered")==1,"No recovery after stable readings");
+        state.putString("Need","水");
+        DepotCare.sample(base,state,120);
+        test.assertTrue(base.getString("Health").contains("缺水"),"The missing supply was not named: "+base.getString("Health"));
+        state.remove("Need");
+        state.putLong("Breach",station.asLong());
+        state.putBoolean("Safe",false);
+        DepotCare.sample(base,state,140);
+        test.assertTrue(base.getBoolean("Suspended") && base.getString("Health").contains(station.toShortString()),
+                "The breach was not located: "+base.getString("Health"));
         s.done();
         test.succeed();
     }

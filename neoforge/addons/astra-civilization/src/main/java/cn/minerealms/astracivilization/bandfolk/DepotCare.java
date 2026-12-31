@@ -104,8 +104,11 @@ final class DepotCare {
         }
         base.putInt("Air",pressure);
         base.putInt("Energy",state.getInt("Energy"));
-        base.putString("Health",state.isEmpty()?"设备离线":!state.getBoolean("Enabled")?"手动关闭":
-                state.getInt("Energy")<=0?"供氧断电":falling?"气压下降":base.getBoolean("Suspended")?"等待供氧恢复":"运行");
+        var need=state.getString("Need");
+        base.putString("Health",state.isEmpty()?"设备离线":state.contains("Breach")?
+                "舱体破损 "+BlockPos.of(state.getLong("Breach")).toShortString()+"，请玩家修复":
+                (!state.getBoolean("Enabled")?"手动关闭":state.getInt("Energy")<=0?"供氧断电":falling?"气压下降":
+                        base.getBoolean("Suspended")?"等待供氧恢复":"运行")+(need.isEmpty()?"":"，缺"+need));
     }
 
     static void report(CompoundTag office,StringBuilder report) {
