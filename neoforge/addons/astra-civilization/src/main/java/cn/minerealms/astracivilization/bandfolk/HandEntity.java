@@ -19,9 +19,14 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.*;
+import net.minecraft.world.entity.ai.control.LookControl;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation;
 import net.minecraft.world.entity.ai.village.ReputationEventType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
@@ -51,6 +56,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private Long homeVillage;
     private LivingEntity villageTarget;
     private boolean villageRetreat;
+    private PathNavigation landNavigation;
+    private MoveControl landMoveControl;
+    private WaterBoundPathNavigation waterNavigation;
+    private float landWaterMalus;
+    private SmoothSwimmingMoveControl waterMoveControl;
     final HandJobs jobs = new HandJobs();
     final HandTrades trades = new HandTrades(this);
     final SimpleContainer provisions = new SimpleContainer(4);
@@ -59,7 +69,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     final HandRecovery recovery = new HandRecovery(this);
     private final VillageFarming farming = new VillageFarming(this);
 
-    public HandEntity(EntityType<? extends Villager> type, Level level) { super(type, level); }
+    public HandEntity(EntityType<? extends Villager> type, Level level) {
+        super(type, level);
+        lookControl = new LookControl(this) {
+            // Levelling the head every tick would cancel the pitch the swimming move control steers with.
+            @Override public void tick() { if (!swimFollowing()) super.tick(); }
+        };
+    }
     public HandTrades handTrades() { return trades; }
     public Profession profession() { return Profession.values()[entityData.get(JOB)]; }
     public TradeTheme theme() { return theme; }
@@ -141,7 +157,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     @Override protected void registerGoals() {
         super.registerGoals();
         goalSelector.addGoal(0, new FloatGoal(this) {
-            @Override public boolean canUse() { return commander != null && super.canUse(); }
+            @Override public boolean canUse() { return commander != null && !swimFollowing() && super.canUse(); }
         });
         goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8) {
             @Override public boolean canUse() { return commander != null && super.canUse(); }
@@ -152,6 +168,35 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     @Override public void aiStep() {
         updateSwingTime();
         super.aiStep();
+    }
+
+    boolean swimFollowing() { return waterNavigation != null && navigation == waterNavigation; }
+
+    void swimFollowing(boolean enabled) {
+        if (enabled == swimFollowing()) return;
+        navigation.stop();
+        if (enabled && waterNavigation == null) {
+            landNavigation = navigation;
+            landMoveControl = moveControl;
+            waterNavigation = new WaterBoundPathNavigation(this, level());
+            waterMoveControl = new SmoothSwimmingMoveControl(this, 65, 12, .3f, .1f, false);
+        }
+        navigation = enabled ? waterNavigation : landNavigation;
+        moveControl = enabled ? waterMoveControl : landMoveControl;
+        var water = net.minecraft.world.level.pathfinder.PathType.WATER;
+        if (enabled) landWaterMalus = getPathfindingMalus(water);
+        setPathfindingMalus(water, enabled ? 0 : landWaterMalus);
+        setSwimming(enabled);
+    }
+
+    @Override public void travel(net.minecraft.world.phys.Vec3 input) {
+        if (isEffectiveAi() && swimFollowing() && isInWater()) {
+            // SmoothSwimmingMoveControl has already scaled the input by movement
+            // speed. Keep a fixed stroke strength for slower hired villagers.
+            moveRelative(.12f, input);
+            move(MoverType.SELF, getDeltaMovement());
+            setDeltaMovement(getDeltaMovement().scale(.85));
+        } else super.travel(input);
     }
 
     @Override protected void customServerAiStep() {
@@ -172,6 +217,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             syncBand(band, band == null ? null : band.hands.get(getUUID()));
             restoreMembership = false;
         }
+        if (commander == null || !isInWater()) swimFollowing(false);
         recovery.tickRest();
         if (commander == null) {
             if (!surveyedHome) {

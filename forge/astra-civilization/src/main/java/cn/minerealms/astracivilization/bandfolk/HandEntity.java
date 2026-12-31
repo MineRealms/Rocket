@@ -27,6 +27,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.*;
+import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -107,6 +108,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     public HandEntity(EntityType<? extends Villager> type, Level level) {
         super(type, level);
+        lookControl = new LookControl(this) {
+            // Levelling the head every tick would cancel the pitch the swimming move control steers with.
+            @Override public void tick() { if (!swimFollowing()) super.tick(); }
+        };
         goalSelector.addGoal(9, mind.social.life.stroll(() -> commander == null && !wasHired && !isBaby()
                 && cityGuardPost() == null && !isVillageLord() && level() instanceof ServerLevel server
                 && atLeisure(server)));

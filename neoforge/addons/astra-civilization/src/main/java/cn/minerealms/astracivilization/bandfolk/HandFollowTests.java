@@ -11,9 +11,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
@@ -208,6 +210,61 @@ public final class HandFollowTests {
             hand.brain.tick();
             test.assertTrue(hand.getTarget() == null, "A waiting hand continued following an attack order");
             test.succeed();
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_swim_follow", timeoutTicks = 145)
+    public static void hiredHandSwimsToItsSubmergedLeader(GameTestHelper test) {
+        swimToLeader(test, new BlockPos(9, 2, 0));
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_swim_dive", timeoutTicks = 145)
+    public static void hiredHandDivesToItsSubmergedLeader(GameTestHelper test) {
+        swimToLeader(test, new BlockPos(5, -8, 0));
+    }
+
+    private static PrimedTnt fuse(GameTestHelper test, BlockPos pos) {
+        var at = test.absoluteVec(Vec3.atBottomCenterOf(pos));
+        var tnt = new PrimedTnt(test.getLevel(), at.x, at.y, at.z, null);
+        tnt.setFuse(200);
+        tnt.setNoGravity(true);
+        tnt.setDeltaMovement(Vec3.ZERO);
+        test.getLevel().addFreshEntity(tnt);
+        return tnt;
+    }
+
+    private static void swimToLeader(GameTestHelper test, BlockPos distance) {
+        var level = test.getLevel();
+        var center = test.absolutePos(new BlockPos(2, 2, 5)).atY(level.getMaxBuildHeight() - 38);
+        int floor = Math.min(0, distance.getY()) - 1;
+        for (var pos : BlockPos.betweenClosed(center.offset(-1, floor, -2), center.offset(11, 4, 2))) {
+            boolean wall = pos.getY() == center.getY() + floor || Math.abs(pos.getZ() - center.getZ()) == 2
+                    || pos.getX() == center.getX() - 1 || pos.getX() == center.getX() + 11;
+            level.setBlockAndUpdate(pos, (wall ? Blocks.STONE : Blocks.WATER).defaultBlockState());
+        }
+        var hand = (HandEntity) EntityType.VILLAGER.create(level);
+        hand.setPos(Vec3.atBottomCenterOf(center));
+        hand.setYRot(-90);
+        hand.setYHeadRot(-90);
+        level.addFreshEntity(hand);
+        var leader = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "BandSwimTest")) {
+            @Override public boolean isInWater() { return true; }
+        };
+        leader.setPos(Vec3.atBottomCenterOf(center.offset(distance)));
+        leader.setNoGravity(true);
+        level.addNewPlayer(leader);
+        // A leaked player makes vanilla despawn remote hostiles in unrelated batches.
+        Runnable cleanup = () -> {
+            if (!leader.isRemoved()) level.removePlayerImmediately(leader, Entity.RemovalReason.DISCARDED);
+        };
+        test.runAfterDelay(144, cleanup);
+        recruit(test, hand, leader);
+        test.succeedWhen(() -> {
+            test.assertTrue(hand.swimFollowing() && hand.isInWater() && hand.distanceToSqr(leader) < 16,
+                    "The hired follower did not swim to its submerged leader. Position: " + hand.position()
+                            + ", leader=" + leader.position() + ", swimming=" + hand.swimFollowing()
+                            + ", in water=" + hand.isInWater() + ", path=" + hand.getNavigation().getPath());
+            cleanup.run();
         });
     }
 
