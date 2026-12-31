@@ -1,7 +1,7 @@
 def addon = rootProject.name == 'astra-addons'
 def templates = rootProject.file(addon ? '../../forge/gradle/shared' : '../forge/gradle/shared')
 def foodPackage = addon ? 'cn.minerealms.astracivilization.storage' : 'cn.minerealms.ImmersiveAstra.storage'
-def foodSources = tasks.register('generateNpcFood', Copy) {
+def foodSources = tasks.register('generateNpcFood', Sync) {
     from(templates) {
         include 'NpcFood.java.template', 'NpcKitchen.java.template', 'NpcFarm.java.template', 'NpcMeals.java.template', 'NpcFoodEvents.java.template'
         include 'NpcLifeMap.java.template', 'NpcWayfinder.java.template', 'NpcDiagnosis.java.template', 'NpcRehearsal.java.template'

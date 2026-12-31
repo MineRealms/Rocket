@@ -4,7 +4,7 @@ def lidsPackage = [
         ':astra-thief': 'cn.minerealms.astrathief.storage'
 ][project.path]
 
-def lidsSources = tasks.register('generateNpcStorageLids', Copy) {
+def lidsSources = tasks.register('generateNpcStorageLids', Sync) {
     from(rootProject.file('gradle/shared/NpcStorageLids.java.template'))
     from(rootProject.file('gradle/shared/NpcSight.java.template'))
     if (project.path != ':astra-thief') {
