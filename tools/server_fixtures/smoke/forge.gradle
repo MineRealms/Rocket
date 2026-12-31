@@ -1,0 +1,46 @@
+// Point a normal Forge server run at a throwaway directory. Used by run.py and gametest.py.
+// -Dia.smoke.project=:astra-civilization runs one addon alone instead of the whole mod.
+gradle.afterProject { p ->
+    if (p.path == System.getProperty('ia.smoke.project', ':') && p.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        def fixture = new File(System.getProperty('ia.smoke.repo'), 'tools/server_fixtures/smoke/shard')
+        def shard = p.sourceSets.create('smokeShard') {
+            java.srcDirs = [new File(fixture, 'java')]
+            resources.srcDirs = [new File(fixture, 'resources')]
+            compileClasspath = p.sourceSets.main.compileClasspath
+        }
+        p.tasks.register('smokeShardJar', Jar) {
+            from shard.output
+            archiveFileName = 'ia-smoke-shard.jar'
+            destinationDirectory = p.layout.buildDirectory.dir('smoke')
+        }
+        // Everything the servers share is built once, before several of them start side by side.
+        p.tasks.register('smokePrepare') {
+            dependsOn 'smokeShardJar', { p.tasks.getByName('runGameTestServer').taskDependencies.getDependencies(null) }
+        }
+        def game = System.getProperty('ia.smoke.game')
+        if (game == null) return
+        def target = new File(game)
+        if (!new File(target, 'smoke-test-only').isFile()) throw new GradleException('Expected a scratch smoke game directory')
+        def namespace = System.getProperty('ia.smoke.gametest')
+        // Log level "debug" shows command exceptions that RCON only reports as "unexpected error".
+        def level = System.getProperty('ia.smoke.mclog')
+        ['server', 'gameTestServer'].each { name ->
+            p.minecraft.runs.named(name) {
+                workingDir.set(p.layout.dir(p.provider { target }))
+                if (level != null) systemProperty 'forge.logging.mojang.level', level
+                // Allows "/test run <name>" on the smoke server.
+                if (namespace != null) {
+                    systemProperty 'forge.enableGameTest', 'true'
+                    systemProperty 'forge.enabledGameTestNamespaces', namespace
+                }
+                if (System.getProperty('ia.smoke.shard') != null) systemProperty 'ia.smoke.shard', System.getProperty('ia.smoke.shard')
+                if (System.getProperty('ia.smoke.times') != null) systemProperty 'ia.smoke.times', System.getProperty('ia.smoke.times')
+                // A regex does not survive the arguments of gradlew.bat.
+                if (System.getenv('IA_SMOKE_ONLY')) systemProperty 'ia.smoke.only', System.getenv('IA_SMOKE_ONLY')
+            }
+        }
+        p.tasks.matching { it.name in ['runServer', 'runGameTestServer'] }.configureEach {
+            maxHeapSize = System.getProperty('ia.smoke.heap', '3g')
+        }
+    }
+}

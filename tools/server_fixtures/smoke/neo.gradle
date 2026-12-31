@@ -1,0 +1,37 @@
+// Apply to GCYR's NeoForge multiversion checkout together with tools/neo-mods.init.gradle.
+// Loads the built IA jar and both addon jars in a throwaway directory. Used by run.py.
+allprojects { p ->
+    afterEvaluate {
+        if (p.name != '1.21.1-neoforge') return
+        def target = new File(System.getProperty('ia.smoke.game'))
+        def repo = new File(System.getProperty('ia.smoke.repo'))
+        if (!new File(target, 'smoke-test-only').isFile()) throw new GradleException('Expected a scratch smoke game directory')
+        def jar = { String path, String name ->
+            p.fileTree(new File(repo, path)) {
+                include "$name-*.jar"
+                exclude '*-sources.jar', '*-javadoc.jar', '*-dev.jar'
+            }.singleFile
+        }
+        p.dependencies.add('localRuntime', p.files(
+                jar('neoforge/versions/1.21.1-neoforge/build/libs', 'immersiveastra-neoforge'),
+                jar('neoforge/addons/astra-civilization/build/libs', 'astra-civilization'),
+                jar('neoforge/addons/astra-thief/build/libs', 'astra-thief')))
+        p.neoForge.runs.named('server') { gameDirectory.set(target) }
+        // GameTests of the packaged addons: -Dia.smoke.gametest=bandfolk, task runSmokeTest.
+        def namespace = System.getProperty('ia.smoke.gametest')
+        if (namespace != null) {
+            // Also allows "/test run <name> <times>" on the smoke server.
+            p.neoForge.runs.named('server') {
+                systemProperty 'neoforge.enableGameTest', 'true'
+                systemProperty 'neoforge.enabledGameTestNamespaces', namespace
+            }
+            p.neoForge.runs.create('smokeTest') {
+                type = 'gameTestServer'
+                gameDirectory.set(target)
+                systemProperty 'neoforge.enabledGameTestNamespaces', namespace
+                jvmArgument "-Xmx${System.getProperty('ia.smoke.heap', '3g')}"
+            }
+        }
+        p.tasks.named('runServer', JavaExec) { maxHeapSize = System.getProperty('ia.smoke.heap', '3g') }
+    }
+}

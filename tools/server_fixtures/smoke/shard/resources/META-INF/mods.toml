@@ -1,0 +1,7 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="Test fixture"
+[[mods]]
+modId="ia_smoke_shard"
+version="1"
+displayName="Immersive Astra smoke shard"
