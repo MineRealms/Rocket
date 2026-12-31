@@ -168,6 +168,7 @@ public final class ResidentBehavior {
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
         combat = new NpcCombat(mob, () -> List.of(inventory()), this::mayClearObstruction);
         formation = new NpcFormation(mob);
+        if (role == Role.CIVILIAN && mob.getNavigation() instanceof NpcGroundNavigation ground) ground.errandGrounds(this::local);
         emergency = new NpcEmergency(mob, () -> List.of(inventory())).woodworking(
                 worker -> worker == mob ? inventory() : belongsToMyGroup(worker) ? of(worker).inventory() : null,
                 (level, pos) -> storage(level, pos, true), this::canDoCivilianWork).learn(new ResidentMind(mob));
@@ -341,6 +342,14 @@ public final class ResidentBehavior {
             district = claim == null ? null : new AlienSettlementLaw.District(community, claim);
         }
         return claim;
+    }
+
+    /** A workstation keeps a resident close by, but its errands may cover the whole settlement. */
+    private boolean local(BlockPos pos) {
+        if (mob.isWithinRestriction(pos)) return true;
+        if (role != Role.CIVILIAN || !(mob.level() instanceof ServerLevel level)) return false;
+        var home = claim(level);
+        return home != null && home.contains(pos);
     }
 
     @Nullable AlienSettlementLaw.District district(ServerLevel level) {
@@ -881,13 +890,6 @@ public final class ResidentBehavior {
         private boolean done, redirected;
 
         SuppliesRun() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-
-        private boolean local(BlockPos pos) {
-            if (mob.isWithinRestriction(pos)) return true;
-            if (role != Role.CIVILIAN || !(mob.level() instanceof ServerLevel level)) return false;
-            var home = claim(level);
-            return home != null && home.contains(pos);
-        }
 
         private boolean calm() {
             return active() && !mob.isSleeping() && !trading() && mob.getTarget() == null && local(mob.blockPosition());

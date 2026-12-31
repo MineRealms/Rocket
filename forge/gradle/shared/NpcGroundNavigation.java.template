@@ -32,6 +32,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
 
     private final @Nullable Predicate<Block> avoid;
     private final @Nullable Predicate<BlockPos> air;
+    private @Nullable Predicate<BlockPos> grounds;
 
     public NpcGroundNavigation(Mob mob, Level level) {
         this(mob, level, null);
@@ -51,6 +52,13 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         if (air==null || level.isClientSide) return true;
         var eyes=feet.atY(net.minecraft.util.Mth.floor(floor+mob.getEyeHeight()));
         return level.hasChunkAt(eyes) && air.test(eyes);
+    }
+
+    /** Where errands may leave the mob's restriction, such as the rest of a settlement around a workstation. */
+    public void errandGrounds(Predicate<BlockPos> grounds) { this.grounds = grounds; }
+
+    private boolean home(BlockPos pos) {
+        return mob.isWithinRestriction(pos) || grounds != null && grounds.test(pos);
     }
 
     public boolean readyForWorkPath() {
@@ -195,7 +203,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                     if (spatial.avoids(NpcGroundNavigation.this.level, origin, destination)) continue;
                     // Use the same home boundary as a remembered trip. Allow a displaced
                     // resident to get back inside, then keep the route inside.
-                    if (roundTrip && !mob.isWithinRestriction(destination) && mob.isWithinRestriction(origin)) continue;
+                    if (roundTrip && !home(destination) && home(origin)) continue;
                     if (roundTrip && (spatial.avoids(NpcGroundNavigation.this.level, destination, origin)
                             || NpcSpatial.hazard(level.getBlockState(destination))
                             || NpcSpatial.hazard(level.getBlockState(destination.above()))
@@ -318,7 +326,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         var next = path.getNodePos(i);
         var from = path.getNodePos(i - 1);
         if (!level.hasChunkAt(next) || !level.getWorldBorder().isWithinBounds(next)
-                || mob.isWithinRestriction(from) && !mob.isWithinRestriction(next)) return true;
+                || home(from) && !home(next)) return true;
         var floor = level.getBlockState(next.below());
         if (air!=null && !breathable(next,WalkNodeEvaluator.getFloorLevel(level,next))) return true;
         var lower = level.getBlockState(next);
