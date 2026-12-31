@@ -30,4 +30,5 @@ def foodSources = tasks.register('generateNpcFood', Sync) {
 }
 sourceSets.main.java.srcDir(foodSources)
 
-apply from: rootProject.file(addon ? '../../forge/gradle/npc-acting-neoforge.gradle' : '../forge/gradle/npc-acting-neoforge.gradle')
+// The civilization addon carries the complete expression system, the main mod only the public poses.
+if (!addon) apply from: rootProject.file('../forge/gradle/npc-acting-neoforge.gradle')

@@ -1,0 +1,821 @@
+package @PACKAGE@;
+
+import java.lang.ref.WeakReference;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.function.Function;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.bus.api.IEventBus;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * Public expression only. No inventory, private memory, target, names or positions.
+ * Both mods use their own channel and resident resolver, even when installed together.
+ */
+public record ResidentPose(String mood, float intensity, int age, int style,
+                           String gesture, int gestureAge, boolean speaking,
+                           int cues, int prior, int transitionAge, int priorAge, NpcGaze previousGaze,
+                           Sightline sightline, Impression impression) {
+    public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
+                        int cues,int prior,int transitionAge,int priorAge,NpcGaze previousGaze,Sightline sightline) {
+        this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,priorAge,previousGaze,
+                sightline,Impression.NONE);
+    }
+    public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
+                        int cues,int prior,int transitionAge,int priorAge,NpcGaze previousGaze) {
+        this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,priorAge,previousGaze,null);
+    }
+    public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
+                        int cues,int prior,int transitionAge,int priorAge) {
+        this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,priorAge,null);
+    }
+    public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking,
+                        int cues,int prior,int transitionAge) {
+        this(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,transitionAge,age);
+    }
+    public ResidentPose(String mood,float intensity,int age,int style,String gesture,int gestureAge,boolean speaking) {
+        this(mood,intensity,age,style,gesture,gestureAge,speaking,0,0,32);
+    }
+
+    // Coarse visible signals only. The low fifteen bits keep their original meaning.
+    static final int GRIEF=1, WARMTH=2, TENSE=4, SCAN=8, THINK=16, TIRED=32, SHY=64,
+            SOOTHE=128, TALK=256, ANSWER=512;
+    private static final int BASE=(1<<15)-1, FEATURES=((1<<11)-1) | 255<<15;
+    // The upper bits hold a bearing during conversation or a gesture epoch
+    // during a solo gesture. Only a silent, empty slot may carry work effort.
+    static final int WORK=1<<10, STEADY=1<<11, PERSIST=1<<12, ACKNOWLEDGE=1<<13;
+    // The last two work-only bits describe a visible double take or a
+    // decisive follow-through. Never expose an aptitude, task or score.
+    private static final int CAUTIOUS=1<<14, DECISIVE=1<<15;
+    static final int TURN_TICKS=31;
+    public boolean grieving() { return (cues & GRIEF)!=0; }
+    public boolean grateful() { return (cues & WARMTH)!=0; }
+    /** During an exchange a previous visitor's warmth cannot identify the
+     * current speaker. The underlying mood and its clock are untouched. */
+    static int addressed(int cues,boolean familiar) {
+        if ((cues&SCAN)!=0) return cues;
+        return familiar?cues|WARMTH:cues&~WARMTH;
+    }
+    public boolean tense() { return (cues & TENSE)!=0; }
+    public boolean scanning() { return (cues & SCAN)!=0; }
+    public boolean thinking() { return (cues & THINK)!=0; }
+    public boolean fatigued() { return (cues & TIRED)!=0; }
+    public boolean shy() { return (cues & SHY)!=0; }
+    public boolean reassuring() { return (cues & SOOTHE)!=0 && !workingThrough(); }
+    public boolean inConversation() { return (cues & TALK)!=0; }
+    public boolean workingThrough() {
+        return (cues & WORK)!=0 && !inConversation() && !speaking && !scanning()
+                && gesture.equals("NONE") && (doubtful() || mood.equals("PRIDE"));
+    }
+    public boolean practiced() { return workingThrough() && (cues & STEADY)!=0; }
+    /** A silent double check after a verified diversion, distinct from the
+     * pride of completing a job. The slot still belongs to a speaking turn. */
+    public boolean waryRelief() {
+        return relieved() && tense() && (cues&WORK)!=0 && !inConversation() && !speaking
+                && !scanning() && gesture.equals("NONE");
+    }
+    public boolean cautious() { return (cues&CAUTIOUS)!=0 && (workingThrough() || waryRelief()); }
+    public boolean decisive() { return (cues&DECISIVE)!=0 && (workingThrough() || waryRelief()); }
+    public boolean regrouping() { return doubtful() && (cues & PERSIST)!=0 && workingThrough(); }
+    public boolean acceptingSupport() { return (cues & ACKNOWLEDGE)!=0 && regrouping(); }
+    /** During a verified success the same gesture slot gives credit to the helper. */
+    public boolean sharingRelief() { return (cues & ACKNOWLEDGE)!=0 && !doubtful() && workingThrough(); }
+    // During silent work there is no listener to reassure. Reuse that
+    // otherwise idle cue for a wary second look. On success PERSIST conveys
+    // a lingering display of the result, never a second attempt or credit.
+    public boolean reconsidering() { return (cues&SOOTHE)!=0 && workingThrough(); }
+    public boolean savoring() { return (cues&PERSIST)!=0 && !doubtful() && workingThrough(); }
+    boolean wasRegrouping() { return (effort(prior)&PERSIST)!=0 && priorMood().equals("DOUBT"); }
+    boolean wasRetry() { return (effort(prior)&WORK)!=0 && priorMood().equals("PRIDE"); }
+    boolean wasReconsidering() { return (effort(prior)&WORK)!=0 && (prior&(SOOTHE<<15))!=0; }
+    /** The second speaker keeps this role throughout the exchange, including their listening turn. */
+    public boolean respondent() { return inConversation() && (cues&ANSWER)!=0; }
+    public boolean listening() { return inConversation() && !speaking; }
+    public boolean proposing() { return gesture.equals("PROPOSE") && !scanning() && !inConversation() && !speaking; }
+    public boolean doubtful() { return mood.equals("DOUBT"); }
+    public boolean questioning() {
+        return mood.equals("DELAY") && tense() && thinking() && !scanning() && !speaking
+                && !inConversation() && !grieving() && gesture.equals("NONE");
+    }
+    public boolean embarrassed() { return mood.equals("EMBARRASSED"); }
+    public boolean relieved() { return mood.equals("RELIEVED"); }
+    boolean rechecking() {
+        return previousGaze!=null && age<28 && relieved() && priorMood().equals("DOUBT")
+                && !scanning() && !speaking && !inConversation() && (prior&(SCAN<<15))==0;
+    }
+    public boolean watchful() { return mood.equals("WATCHFUL"); }
+    public int conversationAge() {
+        return !inConversation() ? -1 : gestureAge + (speaking==respondent() ? TURN_TICKS : 0);
+    }
+    public boolean hasBearing() { return inConversation() && (cues>>>10)>0 && (cues>>>10)<=32; }
+    public float partnerYaw() {
+        if (!hasBearing()) return 0;
+        int sector=(cues>>>10)-1;
+        return (sector<16?sector:sector-32)*11.25f;
+    }
+    // A walking speaker crosses 11.25 degree sectors. Preserve where the
+    // observer actually saw the eyes and head, including a second reversal
+    // mid-turn. Only the local client has this transient sample.
+    public record Sightline(int tick,float eyes,float head) {
+        public float aim(float target,float time,boolean pupil) {
+            float start=pupil?eyes:head;
+            float progress=NpcNuance.ease(time-tick,0,pupil?2:6);
+            return net.minecraft.util.Mth.wrapDegrees(start+
+                    net.minecraft.util.Mth.wrapDegrees(target-start)*progress);
+        }
+    }
+    public float partnerYaw(float time,boolean pupil) {
+        return sightline==null || !hasBearing()?partnerYaw():sightline.aim(partnerYaw(),time,pupil);
+    }
+    /** The listener's first impression on their own turn. Derived solely from
+     * the other actor's public signals, never from a reflected expression.
+     * The two components can coexist. No peer reference survives the glance. */
+    public record Impression(float concern,float joy,int noticed) {
+        public static final Impression NONE=new Impression(0,0,0);
+    }
+
+    public boolean facesSpeaker(ResidentPose other,float yaw) {
+        if (!listening() || scanning() || !hasBearing() || !other.hasBearing() || !other.speaking()
+                || other.scanning() || other.respondent()==respondent()
+                || Math.abs(conversationAge()-other.conversationAge())>5) return false;
+        // Orientations are quantised in 11.25 degree sectors. Allow the one
+        // sector of hysteresis used for a partner who is moving past us.
+        return Math.abs(net.minecraft.util.Mth.wrapDegrees(partnerYaw()-yaw))<=17
+                && Math.abs(net.minecraft.util.Mth.wrapDegrees(other.partnerYaw()-yaw-180))<=17;
+    }
+
+    public ResidentPose observing(ResidentPose other,float yaw) {
+        if (!facesSpeaker(other,yaw)) return this;
+        float concern=other.grieving() ? 1 : switch (other.mood) {
+            case "LOSS","DELAY","EMBARRASSED" -> .85f;
+            case "DOUBT","HELP" -> .68f;
+            default -> other.tense()?.62f:0;
+        };
+        float joy=switch (other.mood) {
+            case "JOY","FRIEND","DELIVERY","PRIDE" -> 1;
+            case "COMFORT","RESCUE","RELIEVED","AMENDS","KEPT" -> .76f;
+            default -> other.grateful() || other.reassuring()?.56f:0;
+        };
+        if (concern==0 && joy==0) return this;
+        return withImpression(new Impression(concern,joy,conversationAge()));
+    }
+
+    private ResidentPose withImpression(Impression value) {
+        return new ResidentPose(mood,intensity,age,style,gesture,gestureAge,speaking,cues,prior,
+                transitionAge,priorAge,previousGaze,sightline,value);
+    }
+    /** A yawn is a local performance, never a repeating gesture packet. */
+    public int yawnAge(int seed) {
+        if (!mood.equals("TIRED") || speaking || inConversation() || scanning() || !gesture.equals("NONE")) return -1;
+        int beat=age%(218+((seed>>>3)&127))-(4+(seed&7));
+        return beat>=0 && beat<41?beat:-1;
+    }
+
+    float layer(int cue,float blend) {
+        float before=(prior & (cue<<15))==0?0:1;
+        return before+blend*(((cues & cue)==0?0:1)-before);
+    }
+    float priorIntensity() { return strength(((prior>>>5)&15)/15f,(prior>>>9)&3); }
+    private static float strength(float value,int style) {
+        return Math.min(1,value*(style==0?.85f:style==2?1.1f:1));
+    }
+    float strength() { return strength(intensity,style); }
+    String priorMood() { return key(prior); }
+
+    public static final ResidentPose CALM = new ResidentPose("CALM",0,200,1,"NONE",200,false);
+    private static final String[] MOODS = { "CALM","HURT","WITNESS","LOSS","RESCUE","COMFORT","FRIEND",
+            "DELAY","KEPT","AMENDS","DELIVERY","LEARNED","HELP","FEAR","TIRED","ANGER","JOY",
+            "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED","PRIDE" };
+    private static final String[] GESTURES = {"NONE","NOD","SHAKE","POINT","COMFORT","WAVE","FLINCH","LOOK"};
+
+    // Look up just the current event and its own practice row. Neither the
+    // task, the number of attempts nor the site goes to observers.
+    record Work(String mood,long at,int effort) {
+        int social() {
+            // An unrelated visitor does not inherit the advisor's reception.
+            if ((effort&WORK)==0) return 0;
+            return mood.equals("DOUBT") ? TENSE | (effort&WARMTH) : WARMTH;
+        }
+    }
+
+    // Only the server samples these clocks. A blocked job can report the
+    // same failure on many successive ticks. Remember its first repeated
+    // attempt, without retaining the mob, a level or its practice record.
+    private record Retry(String topic,long stuck,long at) {}
+    private static final WeakHashMap<UUID,Retry> retries=new WeakHashMap<>();
+
+    private static int confidence(PathfinderMob mob) {
+        int courage=NpcLifeMap.courage(mob);
+        return courage<45 ? CAUTIOUS : courage>=60 ? DECISIVE : 0;
+    }
+
+    // A missed stop has its own clock even when the larger job continues.
+    // Inspect only the latest result in each ordered log. No searches, block
+    // access, or new flags in the save or on the wire. Never mime a routine
+    // delivery, a missing chunk, an old stop after revision, or urgent care.
+    static Work detour(PathfinderMob mob,long now,long interrupted) {
+        var root=mob.getPersistentData();
+        if (!root.contains("AstraStopHistory") && !root.contains("AstraFallbacks")) return null;
+        long missed=-1, solved=-1;
+        net.minecraft.nbt.CompoundTag stop=null;
+        if (root.contains("AstraStopHistory")) {
+            var log=root.getList("AstraStopHistory",10);
+            if (!log.isEmpty()) {
+                stop=log.getCompound(log.size()-1);
+                if (stop.contains("When")) missed=stop.getLong("When");
+            }
+        }
+        if (root.contains("AstraFallbacks")) {
+            var log=root.getList("AstraFallbacks",10);
+            if (!log.isEmpty()) {
+                var last=log.getCompound(log.size()-1);
+                if (last.contains("At")) solved=last.getLong("At");
+                if (solved>=missed && solved>interrupted && solved<=now && now-solved<60
+                        && (NpcErrand.FETCH.equals(last.getString("Need")) || NpcErrand.STORE.equals(last.getString("Need")))
+                        && last.getInt("Trials")>0 && last.contains("Blocked") && last.contains("Use")
+                        && last.getLong("Blocked")!=last.getLong("Use")
+                        && mob.level().dimension().location().toString().equals(last.getString("World"))) {
+                    // finish() has retired the live job. Only its own repeated
+                    // setback can linger. A successful alternative used many
+                    // times is not in itself evidence of a difficult journey.
+                    boolean repeated=stop!=null && missed>interrupted && solved-missed<=1200 && stop.getInt("Count")>=2
+                            && stop.contains("At") && stop.getLong("At")==last.getLong("Blocked")
+                            && stop.contains("Path") && last.contains("Path")
+                            && stop.getBoolean("Path")==last.getBoolean("Path")
+                            && stop.getString("World").equals(last.getString("World"))
+                            && stop.getString("Need").equals(last.getString("Need"));
+                    return new Work("RELIEVED",solved,TENSE | (repeated ? WORK|confidence(mob) : 0));
+                }
+            }
+        }
+        if (stop==null || !root.contains("AstraErrands") || missed<=interrupted || missed<=solved || missed>now || now-missed>=55
+                || !stop.contains("At") || stop.getInt("Count")<1) return null;
+        String need=stop.getString("Need");
+        if (!NpcErrand.STORE.equals(need) && !NpcErrand.FETCH.equals(need)) return null;
+        var book=root.getCompound("AstraErrands");
+        if (!book.contains(need)) return null;
+        var job=book.getCompound(need);
+        String world=job.getString("World");
+        if (!world.equals(stop.getString("World")) || !world.equals(mob.level().dimension().location().toString())
+                || !job.contains("When") || job.getLong("When")>now || !job.contains("Failed")) return null;
+        var failed=job.getList("Failed",10);
+        if (failed.isEmpty()) return null;
+        var note=failed.getCompound(failed.size()-1);
+        boolean path=stop.getBoolean("Path");
+        if (!note.contains("At") || note.getLong("At")!=stop.getLong("At") || path!=note.getBoolean("Path")
+                || note.getLong("Retry")<=now) return null;
+        if (stop.getInt("Count")==1 || note.getInt("Misses")<2)
+            return now-missed<28 ? new Work("THINKING",missed,THINK) : null;
+        return path ? new Work("DOUBT",missed,THINK|TENSE) : new Work("EMBARRASSED",missed,SHY|TENSE);
+    }
+
+    // A recent loss can already have been displaced as the headline. Check
+    // only its two possible chapter keys. A reminder never renews the clock.
+    static long loss(PathfinderMob mob,net.minecraft.nbt.CompoundTag data,long now) {
+        if (data==null || !data.contains("Chapters")) return -1;
+        var chapters=data.getCompound("Chapters");
+        return Math.max(loss(mob,chapters,"亲人离世",now),loss(mob,chapters,"离别",now));
+    }
+
+    private static long loss(PathfinderMob mob,net.minecraft.nbt.CompoundTag chapters,String key,long now) {
+        if (!chapters.contains(key)) return -1;
+        var row=chapters.getCompound(key);
+        long at=row.getLong("At");
+        return row.hasUUID("Who") && !mob.getUUID().equals(row.getUUID("Who"))
+                && row.contains("At") && at>=0 && at<=now && now-at<2400
+                && mob.level().dimension().location().toString().equals(row.getString("Level")) ? at : -1;
+    }
+
+    static Work work(PathfinderMob mob,long now,long interrupted) {
+        var root=mob.getPersistentData();
+        if (!root.contains("AstraLifeMap")) return null;
+        var data=root.getCompound("AstraLifeMap");
+        long at=data.getLong("ImportantAt");
+        if (!data.contains("ImportantAt") || at<0 || at>now) return null;
+        String event=data.getString("Important");
+        boolean success=event.equals("克服困难");
+        if (!success && !event.equals("受阻")) {
+            // React only to an outcome already verified by the errand. A
+            // conversation, a reminder or a freshly loaded save is not proof.
+            if (at<=interrupted || now-at>=60) return null;
+            String response=switch(event) {
+                case "消息过时","失信" -> "DELAY";
+                case "重新信任","和解" -> "AMENDS";
+                case "默契搭档" -> "FRIEND";
+                default -> null;
+            };
+            if (response==null) return null;
+            var entry=data.getCompound("Chapters").getCompound(event);
+            if (!entry.hasUUID("Who") || !entry.contains("At") || entry.getLong("At")!=at
+                    || !entry.getString("Level").equals(mob.level().dimension().location().toString())) return null;
+            int cues=switch(response) {
+                case "DELAY" -> TENSE;
+                case "AMENDS" -> TENSE|WARMTH|SHY;
+                default -> WARMTH;
+            };
+            if (event.equals("失信") && entry.contains("Topic")) {
+                // A missed appointment is disappointing too. Only a failed
+                // trial of this person's advice calls for a puzzled comparison.
+                var trial=data.getCompound("Practice").getCompound(entry.getString("Topic"));
+                if (trial.hasUUID("Refuted") && trial.getUUID("Refuted").equals(entry.getUUID("Who"))
+                        && trial.contains("RefutedAt") && trial.getLong("RefutedAt")==at
+                        && trial.getInt("Missed")>0 && !trial.getBoolean("OK")
+                        && entry.getString("Level").equals(trial.getString("World"))) cues|=THINK;
+            }
+            return new Work(response,at,cues);
+        }
+        var chapters=data.getCompound("Chapters");
+        // A recovery remains the biography headline for a while. The next
+        // obstruction is less important, but still visible as it happens.
+        if (success && chapters.contains("受阻") && chapters.getCompound("受阻").getLong("At")>at) {
+            event="受阻";
+            success=false;
+            at=chapters.getCompound(event).getLong("At");
+        }
+        if (at>now || success && (at<=interrupted || now-at>=80)) return null;
+        var row=chapters.getCompound(event);
+        if (!row.contains("At") || row.getLong("At")!=at || !row.contains("Topic")) return null;
+        String topic=row.getString("Topic");
+        var practice=data.getCompound("Practice").getCompound(topic);
+        long result=practice.getLong("ResultAt");
+        if (!practice.contains("ResultAt") || result<at || result>now || practice.getBoolean("OK")!=success) return null;
+        long together=data.contains("Together") ? data.getLong("Together") : -1;
+        long lesson=data.contains("Talked") ? data.getLong("Talked") : -1;
+        boolean advice=lesson>=result && lesson>interrupted && lesson<=now && lesson-result<=1200
+                && now-lesson<2*TURN_TICKS+80 && data.getBoolean("Listener");
+        if (now-result>=80 && !advice && (together<result || together-result>1200 || now-together>=80)) return null;
+        String level=row.getString("Level");
+        if (!level.equals(practice.getString("World")) || !level.equals(mob.level().dimension().location().toString())) return null;
+        boolean steady=practice.getInt("Turns")>(success?1:0) || practice.getInt("Proved")>=(success?3:2);
+        int cues=WORK | (steady ? STEADY : 0) | confidence(mob);
+        // Read just this craft's decaying preference and latest verified
+        // disappointment. A correction resolves it for the NEXT obstacle.
+        // A preference alone must never create or replay a work event.
+        double interest=NpcLifeMap.inclination(mob,topic);
+        long refuted=practice.getLong("RefutedAt");
+        boolean letDown=practice.hasUUID("Refuted") && practice.contains("RefutedAt")
+                && practice.contains("StuckAt") && refuted>=practice.getLong("StuckAt")
+                && refuted>=0 && refuted<=result && now-refuted<24000;
+        if (interest<0 || letDown) cues|=SOOTHE;
+        else if (success && steady && interest>=.25) cues|=PERSIST;
+        if (success) {
+            // A long struggle can still show in the shoulders after the result
+            // checks out. A nearby friend alone is not evidence that a tip worked.
+            long stuck=practice.getLong("StuckAt");
+            if (practice.contains("StuckAt") && stuck>=0 && stuck<=at
+                    && practice.contains("Recovery") && practice.getLong("Recovery")==at-stuck) {
+                if (at-stuck>=2*TURN_TICKS) cues|=TENSE;
+                if (practice.contains("AssistedAt") && practice.getLong("AssistedAt")==at)
+                    cues|=ACKNOWLEDGE|WARMTH;
+            }
+            return new Work("PRIDE",at,cues);
+        }
+        if (!practice.contains("StuckAt") || practice.getLong("StuckAt")!=at || practice.getInt("Missed")<=0) return null;
+        if (practice.getInt("Missed")>=2 && result>at) {
+            var id=mob.getUUID();
+            var prior=retries.get(id);
+            if (prior==null || prior.stuck!=at || prior.at>result || !prior.topic.equals(topic)) {
+                prior=new Retry(topic,at,result);
+                retries.put(id,prior);
+            }
+            at=prior.at;
+            cues|=PERSIST|TENSE;
+        }
+        // Support can arrive while the obstacle still exists. The work must
+        // remain doubtful until a separate, verified success is recorded.
+        long support=together>=at && together<=now && together-result<=1200 && level.equals(data.getString("GroupWorld"))
+                ? together : -1;
+        if (advice && data.hasUUID("TalkPeer") && data.contains("Tips")) {
+            // Only the pupil with this exact, still unused suggestion settles
+            // after the reply. A casual visit or a different lesson cannot do it.
+            var tip=data.getCompound("Tips").getCompound(topic);
+            if (tip.hasUUID("Who") && tip.getUUID("Who").equals(data.getUUID("TalkPeer"))
+                    && tip.contains("At") && tip.getLong("At")==lesson && level.equals(tip.getString("World"))) {
+                cues|=WARMTH;
+                if (now-lesson>=2*TURN_TICKS) support=Math.max(support,lesson+2*TURN_TICKS);
+            }
+        }
+        if (support>=at) {
+            at=support;
+            cues|=PERSIST|ACKNOWLEDGE|WARMTH;
+        }
+        if (at<=interrupted || now-at>=80) return null;
+        return new Work("DOUBT",at,cues|THINK);
+    }
+
+    private static int effort(int bits) {
+        return (bits & ((TALK|ANSWER|WORK)<<15 | 15<<11))==(WORK<<15)
+                ? (bits>>>15)&(WORK|STEADY|PERSIST|ACKNOWLEDGE|CAUTIOUS|DECISIVE) : 0;
+    }
+    static int decodedCues(int bits) { return (bits>>>15)&1023 | effort(bits); }
+    private static CustomPacketPayload.Type<Snapshot> snapshotType;
+    private static Function<PathfinderMob,NpcSocial> residents;
+
+    private static int index(String[] entries, String key) {
+        for (int i=0;i<entries.length;i++) if (entries[i].equals(key)) return i;
+        return 0;
+    }
+
+    public static void register(IEventBus bus, String namespace, Function<PathfinderMob,NpcSocial> lookup) {
+        residents = lookup;
+        snapshotType = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(namespace, "expression"));
+        bus.addListener((RegisterPayloadHandlersEvent event) -> event.registrar("1").playToClient(
+                snapshotType, StreamCodec.ofMember(Snapshot::encode, Snapshot::decode),
+                (packet, context) -> context.enqueueWork(() -> Client.receive(packet))));
+        NeoForge.EVENT_BUS.addListener(ResidentPose::startTracking);
+        NeoForge.EVENT_BUS.addListener(ResidentPose::tick);
+    }
+
+    private record Snapshot(int entity,UUID id,int bits,int elapsed,int motion) implements CustomPacketPayload {
+        @Override public Type<Snapshot> type() { return snapshotType; }
+
+        private void encode(FriendlyByteBuf buffer) {
+            buffer.writeVarInt(entity);
+            buffer.writeUUID(id);
+            buffer.writeInt(bits & Integer.MAX_VALUE);
+            buffer.writeVarInt(elapsed);
+            buffer.writeByte(motion);
+        }
+
+        private static Snapshot decode(FriendlyByteBuf buffer) {
+            int entity = buffer.readVarInt();
+            UUID id = buffer.readUUID();
+            int bits = buffer.readInt();
+            return new Snapshot(entity, id, bits < 0 ? bits & BASE : bits,
+                    buffer.readVarInt(), buffer.readUnsignedByte());
+        }
+    }
+
+    // A thread-confined weak map avoids retaining old levels or matching a recycled network ID.
+    private static final class Client {
+        static final WeakHashMap<LivingEntity,Arrival> states=new WeakHashMap<>();
+        static void receive(Snapshot s) {
+            var level=net.minecraft.client.Minecraft.getInstance().level;
+            if (level!=null && level.getEntity(s.entity) instanceof LivingEntity e && e.getUUID().equals(s.id)) {
+                // Entity equality uses the numeric network ID. A reused ID must not inherit a face.
+                var old=states.remove(e);
+                states.put(e,new Arrival(s,e,old!=null && old.owner.get()==e ? old : null));
+            }
+        }
+    }
+    // One cached sample per resident tick, even when multiple passes render the same model.
+    private static final class Arrival {
+        final Snapshot value;
+        final WeakReference<LivingEntity> owner;
+        final int tick,prior,changed,priorAge;
+        final NpcGaze previousGaze;
+        final Sightline sightline;
+        int sampled=-1, lastNear=-1;
+        int nextLook;
+        Impression impression=Impression.NONE;
+        ResidentPose pose;
+
+        Arrival(Snapshot value,LivingEntity actor,Arrival old) {
+            this.value=value;
+            owner=old==null?new WeakReference<>(actor):old.owner;
+            tick=actor.tickCount;
+            if (old!=null) lastNear=old.lastNear;
+            if (old!=null && (old.value.bits&value.bits&(TALK<<15))!=0
+                    && ((old.value.bits^value.bits)&(ANSWER<<15))==0
+                    && Math.abs(old.value.motion+tick-old.tick-value.motion)<=5) {
+                impression=old.impression;
+                nextLook=old.nextLook;
+            }
+            if (old!=null && lastNear>=0 && lastNear>=tick-4 && (old.value.bits&value.bits&(TALK<<15))!=0
+                    && (old.value.bits>>>25)!=0 && (value.bits>>>25)!=0 && value.motion>=old.value.motion) {
+                if ((old.value.bits>>>25)==(value.bits>>>25)) sightline=old.sightline;
+                else {
+                    var before=old.sample(tick);
+                    sightline=before.hasBearing()?new Sightline(tick,before.partnerYaw(tick,true),
+                            before.partnerYaw(tick,false)):null;
+                }
+            } else sightline=null;
+            // The existing wire flags also tell us when a line was interrupted.
+            // Ignore the facing sector and gesture epoch when blending.
+            boolean changed=old!=null && (effort(old.value.bits)!=effort(value.bits)
+                    || effort(value.bits)!=0 && old.value.elapsed>value.elapsed || ((old.value.bits^value.bits)
+                    &(FEATURES|15<<11|(TALK|ANSWER)<<15|(proposal(value.bits)?63<<25:0)))!=0);
+            boolean sameBoundary=changed && old.changed==tick;
+            this.prior=old==null?value.bits:changed && !sameBoundary?old.value.bits:old.prior;
+            this.changed=old==null?tick-32:changed?tick:old.changed;
+            // Hold the outgoing clock at the interruption. A cue update must neither
+            // replay a flinch nor substitute the new mood's age for the old one.
+            this.priorAge=old==null?value.elapsed:changed && !sameBoundary
+                    ?old.value.elapsed+Math.max(0,tick-old.tick):old.priorAge;
+            // Preserve the actual interpolated landmarks through rapid changes,
+            // not an unsampled destination. Nothing is derived for distant or
+            // newly tracked actors. Two packets in one tick share the boundary.
+            if (old==null) previousGaze=null;
+            else if (!changed || old.tick==tick) previousGaze=old.previousGaze;
+            else if (lastNear>=0 && lastNear>=tick-4)
+                previousGaze=NpcGaze.sample(old.sample(tick),actor.getUUID().hashCode(),tick,0);
+            else previousGaze=null;
+        }
+
+        ResidentPose sample(int now) {
+            if (sampled!=now || pose==null) {
+                int dt=Math.max(0,now-tick);
+                sampled=now;
+                int transition=Math.max(0,now-changed);
+                pose=unpack(value.bits,value.elapsed+dt,value.motion+dt,prior,transition,priorAge,
+                        transition<36?previousGaze:null,sightline!=null && now-sightline.tick<6?sightline:null);
+                if (impression!=Impression.NONE && pose.inConversation()) pose=pose.withImpression(impression);
+            }
+            return pose;
+        }
+
+        ResidentPose near(LivingEntity actor) {
+            lastNear=actor.tickCount;
+            var listening=sample(lastNear);
+            if (!listening.listening() || !listening.hasBearing() || listening.scanning()
+                    || impression!=Impression.NONE || lastNear<nextLook || listening.gestureAge>15) return listening;
+            // At most three local checks per exchange. Do not query the world
+            // in idle crowds, distant passes, or for an already recognised cue.
+            nextLook=lastNear+6;
+            ResidentPose speaker=null;
+            float yaw=0;
+            for (var entity:actor.level().getEntities(actor,actor.getBoundingBox().inflate(4))) {
+                if (!(entity instanceof LivingEntity peer) || actor.distanceToSqr(peer)>16
+                        || !peer.isAlive() || peer.isSleeping() || peer.isInvisible()) continue;
+                var entry=Client.states.get(peer);
+                if (entry==null || entry.owner.get()!=peer || (entry.value.bits&(TALK<<15))==0) continue;
+                double x=peer.getX()-actor.getX(), z=peer.getZ()-actor.getZ();
+                if (x*x+z*z<.0625) continue;
+                float angle=(float)Math.toDegrees(Math.atan2(-x,z));
+                var other=entry.sample(peer.tickCount);
+                if (!listening.facesSpeaker(other,angle) || !actor.hasLineOfSight(peer)) continue;
+                if (speaker!=null) return listening; // Ambiguous crossing conversations.
+                speaker=other;
+                yaw=angle;
+            }
+            if (speaker==null) return listening;
+            pose=listening.observing(speaker,yaw);
+            impression=pose.impression;
+            return pose;
+        }
+    }
+
+    public static ResidentPose read(LivingEntity who) {
+        return readForAnimation(who,0);
+    }
+
+    /** Stagger distant actors over four ticks. A fresh update is always visible immediately. */
+    public static int coarseTick(int now,int id,int arrival) {
+        return Math.max(arrival,now-((now+id)&3));
+    }
+
+    // A distant model or a HUD read must not pay for sampling the outgoing
+    // near-field face and body whenever the server updates the public pose.
+    static ResidentPose readForAnimation(LivingEntity who,int detail) {
+        if (!who.level().isClientSide) {
+            if (!(who instanceof PathfinderMob actor) || residents==null) return CALM;
+            var mind=residents.apply(actor);
+            if (mind==null) return CALM;
+            var state=state(actor,mind);
+            int bits=state.bits;
+            long now=actor.level().getGameTime();
+            long start=state.onset;
+            return unpack(bits,start<0 ? elapsed(actor,mind) : (int)Math.min(32000,now-start),publicMotion(actor,mind,bits));
+        }
+        var entry=Client.states.get(who);
+        if (entry==null || entry.owner.get()!=who) return CALM;
+        if (detail==1) return entry.sample(coarseTick(who.tickCount,who.getId(),entry.tick));
+        if (detail==2) return entry.near(who);
+        return entry.sample(who.tickCount);
+    }
+
+    private static String key(int bits) {
+        int id=bits&31;
+        return id<MOODS.length?MOODS[id]:"CALM";
+    }
+
+    static ResidentPose unpack(int bits,int age,int motion) {
+        return unpack(bits,age,motion,bits,32,age,null,null);
+    }
+
+    private static ResidentPose unpack(int bits,int age,int motion,int prior,int transition,int priorAge,NpcGaze previousGaze,
+                                       Sightline sightline) {
+        int cues=decodedCues(bits);
+        String gesture=GESTURES[(bits>>>11)&7];
+        boolean spoken=(bits&(1<<14))!=0;
+        boolean paired=(cues&TALK)!=0;
+        if (motion>=(paired?TURN_TICKS*2:36)) {
+            cues&=~(TALK|ANSWER);
+            if ((cues&WORK)==0) cues&=~SOOTHE;
+            spoken=false;
+            gesture="NONE";
+        } else if (!paired && (cues&ANSWER)!=0) {
+            // ANSWER is otherwise unused outside a paired exchange. Older clients
+            // see a silent NONE; no plan, destination or new packet field is sent.
+            gesture="PROPOSE";
+        } else if (paired) {
+            // Paired turns share a clock, so the solo gesture's six epoch bits can carry
+            // a public facing instead. Keep the real beat for both sides of the exchange.
+            cues|=(bits>>>25&63)<<10;
+            boolean responding=motion>=TURN_TICKS;
+            motion%=TURN_TICKS;
+            if (responding!=((cues&ANSWER)!=0)) {
+                spoken=false;
+                gesture="NOD";
+            }
+        }
+        if (!paired) cues&=~ANSWER;
+        return new ResidentPose(key(bits),((bits>>>5)&15)/15f,Math.max(age,0),Math.min(2,(bits>>>9)&3),
+                gesture,Math.min(motion,255),spoken,cues,prior,transition,priorAge,previousGaze,sightline);
+    }
+
+    static NpcSocial resident(PathfinderMob actor) {
+        return residents==null?null:residents.apply(actor);
+    }
+
+    static void act(PathfinderMob self,String gesture,boolean spoken) {
+        if (residents==null || self.level().isClientSide || self.isSleeping()) return;
+        var social=residents.apply(self);
+        if (social==null) return;
+        if ("TURN".equals(social.visibleGesture)) {
+            // Acknowledge() and the visit itself can produce multiple social gestures this tick.
+            if (motionAge(self,social)==0 && !"FLINCH".equals(gesture) && !"POINT".equals(gesture)) return;
+            NpcConversation.interrupt(social);
+        }
+        if (!spoken && motionAge(self,social)<24 && !"FLINCH".equals(gesture)) {
+            // Polling a blocked job should not restart the same point or glance every AI step.
+            if (gesture.equals(social.visibleGesture)) return;
+            if (social.voiced) {
+                if ("THANK".equals(gesture)) social.visibleGesture=gesture;
+                return;
+            }
+        }
+        social.gestureAt=self.level().getGameTime();
+        social.visibleGesture=gesture;
+        social.voiced=spoken;
+    }
+
+    private static int motionAge(PathfinderMob self,NpcSocial s) {
+        var now=self.level().getGameTime();
+        return s.gestureAt<0 || now<s.gestureAt ? 255 : (int)Math.min(255,now-s.gestureAt);
+    }
+    private static int proposalAge(PathfinderMob actor,long now) {
+        var root=actor.getPersistentData();
+        if (!root.contains("AstraDeliberation")) return 255;
+        var d=root.getCompound("AstraDeliberation");
+        if (!d.contains("Proposal")) return 255;
+        var plan=d.getCompound("Proposal");
+        long at=plan.getLong("Time");
+        if (!plan.contains("Time") || at>now || now-at>=36 || plan.getInt("Options")<2
+                || d.contains("ReflectionAt") && d.getLong("ReflectionAt")>at
+                || !plan.getString("World").equals(actor.level().dimension().location().toString())) return 255;
+        return (int)(now-at);
+    }
+
+    private static boolean proposal(int bits) {
+        return (bits&((TALK|ANSWER)<<15))==(ANSWER<<15);
+    }
+    private static int publicMotion(PathfinderMob self,NpcSocial s,int bits) {
+        // A solo gesture has six epoch bits. The validated age is under 36
+        // ticks, so subtraction modulo 64 also works at the wrap boundary.
+        return proposal(bits)?((int)self.level().getGameTime()-(bits>>>25))&63:motionAge(self,s);
+    }
+    private static int elapsed(PathfinderMob self,NpcSocial s) {
+        return (int)Math.max(0,Math.min(32000,self.level().getGameTime()-s.visibleSince));
+    }
+
+    private record Display(int bits,long onset) {}
+    private static final WeakHashMap<NpcSocial,Long> interruptedWork=new WeakHashMap<>();
+
+    private static Display state(PathfinderMob self,NpcSocial s) {
+        var book=s.expressionBook();
+        long now=self.level().getGameTime();
+        String mood=NpcExpression.visibleMood(self,s,book,now);
+        // Use the same learned sociability as visits and conversation. Send only its public style.
+        int sociable=s.character.sociable();
+        int style=sociable<40?0:sociable>=65 || s.veteran()?2:1;
+        int cues=NpcExpression.cues(self,s,book,now,mood,style);
+        int turn="TURN".equals(s.visibleGesture)?NpcConversation.turn(s,now):0;
+        int motion=motionAge(self,s);
+        if (turn!=0) {
+            cues=addressed(cues,(turn&WARMTH)!=0);
+            turn&=~WARMTH;
+        } else if (s.voiced && motion<36) cues=NpcConversation.replyCues(s,cues);
+        if (motion<36 && (self.isSleeping() || (mood.equals("FEAR") || mood.equals("ANGER"))
+                && !s.visibleGesture.equals("FLINCH") && !s.visibleGesture.equals("POINT"))) {
+            // Drop a stale greeting even if the actor recovers before its nominal end.
+            s.gestureAt=Long.MIN_VALUE;
+            s.visibleGesture="NONE";
+            s.voiced=false;
+            motion=255;
+        }
+        boolean thanks="THANK".equals(s.visibleGesture) && motion<36 && (cues&SCAN)==0;
+        if (thanks) cues|=WARMTH;
+        boolean thinking="PONDER".equals(s.visibleGesture) && motion<36 && (cues&SCAN)==0;
+        if (thinking) cues|=THINK;
+        if (motion<30 && "LOOK".equals(s.visibleGesture) && s.veteran() && !s.voiced
+                && !mood.equals("LOSS") && !mood.equals("LEARNED")) cues|=SCAN;
+        long onset=NpcExpression.onset(self,book,mood,now);
+        // The native reaction already owns the gesture when present. A
+        // shared life record can also come from cross-mod aid or a save.
+        if (onset<0 && (cues&(SCAN|GRIEF))==0 && !self.isSleeping() && self.isAlive()
+                && self.getPersistentData().contains("AstraLifeMap")
+                && (mood.equals("CALM") || mood.equals("JOY") || mood.equals("TIRED") || mood.equals("DELAY"))) {
+            var data=self.getPersistentData().getCompound("AstraLifeMap");
+            long interrupted=interruptedWork.getOrDefault(s,-1L);
+            long loss=loss(self,data,now);
+            long helped=data.contains("Aided") ? data.getLong("Aided") : -1;
+            long together=data.contains("Together") ? data.getLong("Together") : -1;
+            if (loss>=0) cues|=GRIEF;
+            if (helped>=loss && helped>interrupted && helped<=now && now-helped<140) {
+                mood="HELP";
+                onset=helped;
+            } else if (loss>=0 && together>=loss && together>interrupted && together<=now
+                    && now-together<260 && NpcLifeMap.supported(self)) {
+                mood="COMFORT";
+                cues|=WARMTH;
+                onset=together;
+            } else if (loss>=0) {
+                mood="LOSS";
+                onset=loss;
+            }
+        }
+        int proposal=turn==0 && motion>=36 && (cues&(SCAN|GRIEF))==0 && !self.isSleeping()
+                && (mood.equals("CALM") || mood.equals("DOUBT") || mood.equals("THINKING")) ? proposalAge(self,now) : 255;
+        if ((cues&SCAN)!=0 || self.isSleeping() || !self.isAlive()) {
+            var data=self.getPersistentData();
+            if (data.contains("AstraLifeMap") || data.contains("AstraStopHistory") || data.contains("AstraFallbacks"))
+                interruptedWork.put(s,now);
+        } else if ((cues&GRIEF)==0 && proposal>=36) {
+            long interrupted=interruptedWork.getOrDefault(s,-1L);
+            var work=work(self,now,interrupted);
+            if (work==null && turn==0 && motion>=36) work=detour(self,now,interrupted);
+            if (work!=null && (mood.equals("CALM") || mood.equals("JOY") || mood.equals("PRIDE")
+                    || mood.equals("DOUBT") || mood.equals("THINKING") || mood.equals("RELIEVED")) && work.at>=onset) {
+                if (turn!=0 || motion<36 && s.voiced) cues|=work.social();
+                else if (motion>=36) {
+                    mood=work.mood;
+                    onset=work.at;
+                    cues|=work.effort();
+                }
+            }
+        }
+        int power=NpcExpression.power(book,mood,now,style);
+        int bits=index(MOODS,mood) | power<<5 | style<<9 | (cues|turn)<<15 | Integer.MIN_VALUE;
+        if (motion<(turn==0?36:TURN_TICKS*2) && !self.isSleeping()) {
+            String action=thanks?"NOD":thinking?"LOOK":turn==0?s.visibleGesture:(turn&SOOTHE)!=0?"COMFORT":
+                    (turn&ANSWER)!=0 || style<2?"NOD":"WAVE";
+            bits |= index(GESTURES,action)<<11 | (s.voiced?1<<14:0);
+            if (turn==0 && (bits&(15<<11))!=0) bits |= ((int)s.gestureAt&63)<<25;
+        } else if (proposal<36) bits |= (ANSWER<<15) | ((int)(now-proposal)&63)<<25;
+        return new Display(bits,onset);
+    }
+
+    private static void startTracking(PlayerEvent.StartTracking event) {
+        if (!(event.getTarget() instanceof PathfinderMob m) || !(event.getEntity() instanceof ServerPlayer p)
+                || p.connection==null || p instanceof net.neoforged.neoforge.common.util.FakePlayer) return;
+        var s=residents.apply(m);
+        if (s!=null) update(m,s,p);
+    }
+
+    private static void tick(EntityTickEvent.Post event) {
+        if (!(event.getEntity() instanceof PathfinderMob m) || ((m.getId()+m.tickCount)&3)!=0
+                || !(m.level() instanceof ServerLevel level) || level.players().isEmpty() || !m.isAlive()) return;
+        var s=residents.apply(m);
+        if (s!=null) update(m,s,null);
+    }
+
+    private static void update(PathfinderMob m,NpcSocial s,ServerPlayer initial) {
+        var state=state(m,s);
+        int bits=state.bits;
+        long now=m.level().getGameTime();
+        long onset=state.onset;
+        boolean restart=onset>=0 && onset!=s.visibleSince;
+        if (bits==s.visibleState && !restart && initial==null) return;
+        long since=s.visibleSince;
+        if (restart || ((bits^s.visibleState)&31)!=0 || s.visibleState==0)
+            since=onset>=0 ? onset : now-(s.visibleState==0?100:0);
+        int motion=publicMotion(m,s,bits);
+        // Clients already expire a solo gesture locally. Only an early interruption or a change
+        // to a persistent cue requires another transmission.
+        if (initial==null && !restart && motion>=36 && s.gestureAt>=0 && (bits&(TALK<<15))==0
+                && effort(bits)==effort(s.visibleState) && ((bits^s.visibleState)&(FEATURES|((TALK|ANSWER)<<15)))==0) {
+            s.visibleState=bits;
+            return;
+        }
+        var packet=new Snapshot(m.getId(),m.getUUID(),bits,(int)Math.max(0,Math.min(32000,now-since)),motion);
+        // A new viewer must not consume a pending change owed to existing viewers.
+        if (initial==null || s.visibleState==0) {
+            s.visibleState=bits;
+            s.visibleSince=since;
+        }
+        if (initial!=null) PacketDistributor.sendToPlayer(initial,packet);
+        else PacketDistributor.sendToPlayersTrackingEntity(m,packet);
+    }
+}
