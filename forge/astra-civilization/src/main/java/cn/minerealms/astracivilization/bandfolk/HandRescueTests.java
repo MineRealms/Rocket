@@ -477,6 +477,40 @@ public final class HandRescueTests {
         interruptRoof(test, Interruption.RELOAD);
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_roof_over_gap", timeoutTicks = 440)
+    public static void keepsTheWorkStandOutOfAnotherRepair(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
+        var home = chunk.getBlockAt(8, 281, 8);
+        for (var p : BlockPos.betweenClosed(home.offset(-5, -1, -5), home.offset(5, -1, 5)))
+            level.setBlockAndUpdate(p, Blocks.SMOOTH_STONE.defaultBlockState());
+        var town = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        town.rememberFootprint(List.of(new BoundingBox(home.getX() - 5, home.getY() - 2, home.getZ() - 5,
+                home.getX() + 5, home.getY() + 10, home.getZ() + 5)));
+        var roof = home.west().above(8);
+        level.setBlockAndUpdate(roof.west(), Blocks.OAK_PLANKS.defaultBlockState());
+        level.setBlockAndUpdate(roof, Blocks.OAK_PLANKS.defaultBlockState());
+        // The builder is standing in the broken fence, the nearest spot to raise a stand for the roof.
+        var worker = resident(test, home);
+        worker.setHomeVillage(town.id);
+        worker.getInventory().addItem(new ItemStack(Items.OAK_PLANKS));
+        level.setBlockAndUpdate(home, Blocks.OAK_FENCE.defaultBlockState());
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "FenceMiner"));
+        player.setGameMode(GameType.CREATIVE);
+        test.assertTrue(player.gameMode.destroyBlock(roof) && player.gameMode.destroyBlock(home), "Could not open both gaps");
+        var raised = new boolean[1];
+        test.onEachTick(() -> {
+            NpcEmergency.prune(level);
+            if (level.isEmptyBlock(roof) && worker.getPersistentData().getInt("AstraRescueStone") == 3) raised[0] = true;
+        });
+        test.succeedWhen(() -> {
+            test.assertTrue(raised[0] && level.getBlockState(roof).is(Blocks.OAK_PLANKS), "The roof was not repaired from a stand: raised=" + raised[0]
+                    + ", roof=" + level.getBlockState(roof) + ", fence=" + level.getBlockState(home) + ", at " + worker.position() + " "
+                    + worker.getPersistentData());
+            test.assertTrue(level.getBlockState(home).is(Blocks.OAK_FENCE), "The stand made the broken fence look repaired");
+        });
+    }
+
     private enum Interruption { ANOTHER_BUILDER, DANGER, RELOAD }
 
     private static void interruptRoof(GameTestHelper test, Interruption event) {

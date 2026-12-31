@@ -95,6 +95,8 @@ public final class VillageAutonomyTests {
     @AfterBatch(batch = "bandfolk_roof_fuse") public static void endRoofFuse(ServerLevel level) { restore(level); }
     @BeforeBatch(batch = "bandfolk_roof_reload") public static void roofReload(ServerLevel level) { enable(level); }
     @AfterBatch(batch = "bandfolk_roof_reload") public static void endRoofReload(ServerLevel level) { restore(level); }
+    @BeforeBatch(batch = "bandfolk_roof_over_gap") public static void roofOverGap(ServerLevel level) { enable(level); }
+    @AfterBatch(batch = "bandfolk_roof_over_gap") public static void endRoofOverGap(ServerLevel level) { restore(level); }
     @BeforeBatch(batch = "bandfolk_opening_mid_jump") public static void openingMidJump(ServerLevel level) { enable(level); }
     @AfterBatch(batch = "bandfolk_opening_mid_jump") public static void endOpeningMidJump(ServerLevel level) { restore(level); }
     @BeforeBatch(batch = "bandfolk_escape_redirect") public static void escapeRedirect(ServerLevel level) { enable(level); }

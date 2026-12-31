@@ -260,6 +260,7 @@ public final class NpcEmergency {
     private NpcRescue lift;
     private BlockPos liftBase;
     private int liftHeight;
+    private int standCorrections;
     private boolean descending;
     private final NpcFuse fuse;
 
@@ -887,6 +888,7 @@ public final class NpcEmergency {
             if (mob.getPersistentData().contains(STAND)) return false;
             // Use only the responder's finite reusable reserve, never the materials for the order.
             lift = new NpcRescue(mob, List::of, () -> false, inClaim);
+            standCorrections = 0;
             var nearby = new LinkedHashSet<BlockPos>();
             var pos = job.pos.atY(mob.getBlockY());
             for (var base : BlockPos.betweenClosed(pos.offset(-2, 0, -2), pos.offset(2, 0, 2))) {
@@ -903,6 +905,13 @@ public final class NpcEmergency {
                 return true;
             }
         }
+        if (liftBase != null && liftHeight == 0 && !mob.blockPosition().equals(liftBase) && standCorrections++ < 3) {
+            // The walk can end a block off the base. Correct it, or an open roof waits out a needless retry delay.
+            var path = mob.getNavigation().createPath(liftBase, 0);
+            if (path == null || !path.canReach() || !mob.getNavigation().moveTo(path, 1)) return false;
+            approachPath = mob.getNavigation().getPath();
+            return true;
+        }
         return liftBase != null && mob.blockPosition().equals(liftBase.above(liftHeight))
                 && NpcSpatial.footing(level, mob.blockPosition())
                 && reachableFromStand(level, job, inClaim, mob.blockPosition()) && lift.stepUp(level);
@@ -910,8 +919,11 @@ public final class NpcEmergency {
 
     private boolean reachableFromStand(ServerLevel level, Incident job, Predicate<BlockPos> inClaim, BlockPos base) {
         int available = lift.blocksAvailable();
+        var board = incidents(level);
         for (int rise = 1; rise <= available; rise++) {
             var next = base.above(rise);
+            // A step standing in another gap makes that repair look finished, and nobody returns to it.
+            if (board != null && board.jobs.containsKey(next.below())) break;
             if (!level.hasChunkAt(next) || !level.getWorldBorder().isWithinBounds(next)
                     || !inClaim.test(next.below()) || !level.isEmptyBlock(next.below())
                     || !level.isEmptyBlock(next) || !level.isEmptyBlock(next.above())) break;
