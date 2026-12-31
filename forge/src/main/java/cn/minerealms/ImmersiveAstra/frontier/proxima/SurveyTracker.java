@@ -95,7 +95,9 @@ final class SurveyTracker extends Item {
             }
             targets = HolderSet.direct(holder);
         }
-        var match = targets == null ? null : level.getChunkSource().getGenerator()
+        // The generator itself ignores this setting and would sample every candidate for nothing.
+        boolean generated = level.getServer().getWorldData().worldGenOptions().generateStructures();
+        var match = targets == null || !generated ? null : level.getChunkSource().getGenerator()
                 .findNearestMapStructure(level, targets, player.blockPosition(), 6, false);
         if (match == null) {
             player.displayClientMessage(Component.translatable("proxima.immersiveastra.no_site"), true);
