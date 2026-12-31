@@ -139,7 +139,179 @@ public final class Factory180Tests {
         Machines.blend(t);
     }
 
+
+    @GameTest(template="job_yard",batch="neo_factory251_checks")
+    public static void retestOnlyMeasuredFaultsAndPriceTheNextCheck(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Factory258Checks.diagnosis(t);
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory252_chain",timeoutTicks=2400)
+    public static void finalAllowanceMustReachARealDelivery(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.budget(t);
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory258_load",timeoutTicks=1400)
+    public static void concurrentAlloyLoadsAcrossTwoRealGenerators(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.loads(t);
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory258_air")
+    public static void priceBothResupplyTripsAndElectrolysis(GameTestHelper t) {
+        Factory258AirChecks.run(t);
+    }
+
+    @GameTest(template="job_yard",batch="neo_factory258_coolant",timeoutTicks=4500)
+    public static void signPreloadedCoolantAndRecoveredGasOnTheSameTicket(GameTestHelper t) {
+        if (!CrewOrders.gt()) {t.succeed();return;}
+        Machines.coolant(t);
+    }
+
     private static final class Machines {
+        static void coolant(GameTestHelper t) {
+            var s=new Factory160Tests.Site(t,274);
+            var level=s.l;
+            var team=s.team;
+            var box=s.box;
+            var at=s.pad.east(3).above();
+            level.setBlockAndUpdate(at,com.gregtechceu.gtceu.data.machine.GTMultiMachines.VACUUM_FREEZER.defaultBlockState());
+            var controller=(com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine)
+                    MetaMachine.getMachine(level,at);
+            controller.setFrontFacing(Direction.WEST);
+            for (int x=0;x<=2;x++) for (int y=-1;y<=1;y++) for (int z=-1;z<=1;z++) {
+                if (x<2 && y==0 && z==0) continue;
+                level.setBlockAndUpdate(at.offset(x,y,z),
+                        com.gregtechceu.gtceu.data.block.GTBlocks.CASING_ALUMINIUM_FROSTPROOF.get().defaultBlockState());
+            }
+            level.setBlockAndUpdate(at.south(),GTMachines.ITEM_IMPORT_BUS[2].defaultBlockState());
+            level.setBlockAndUpdate(at.north(),GTMachines.ITEM_EXPORT_BUS[2].defaultBlockState());
+            level.setBlockAndUpdate(at.below(),GTMachines.ENERGY_INPUT_HATCH[5].defaultBlockState());
+            level.setBlockAndUpdate(at.above(),GTMachines.AUTO_MAINTENANCE_HATCH.defaultBlockState());
+            level.setBlockAndUpdate(at.south().below(),GTMachines.FLUID_IMPORT_HATCH[2].defaultBlockState());
+            level.setBlockAndUpdate(at.north().below(),GTMachines.FLUID_EXPORT_HATCH[2].defaultBlockState());
+            for (var p:java.util.List.of(at.south(),at.north(),at.south().below(),at.north().below()))
+                MetaMachine.getMachine(level,p).setFrontFacing(Direction.WEST);
+            var supply=(com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine)
+                    MetaMachine.getMachine(level,at.below());
+            var in=(com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine)
+                    MetaMachine.getMachine(level,at.south().below());
+            var out=(com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine)
+                    MetaMachine.getMachine(level,at.north().below());
+            var helium=com.gregtechceu.gtceu.data.material.GTMaterials.Helium;
+            var coolant=helium.getFluid(com.gregtechceu.gtceu.api.fluid.store.FluidStorageKeys.LIQUID,1000);
+            in.tank.setFluidInTank(0,coolant.copy());
+            supply.energyContainer.setEnergyStored(supply.energyContainer.getEnergyCapacity());
+            var hot=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:hot_naquadah_alloy_ingot"));
+            var cold=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:naquadah_alloy_ingot"));
+            t.assertTrue(hot!=Items.AIR && cold!=Items.AIR,"Missing wet freezer material");
+            box.setItem(0,new ItemStack(hot,2));
+            CrewOrders.bind(team.workOrder,"机器",level,at,Direction.WEST);
+            team.workOrder.getCompound("机器").putUUID("Issuer",team.commander);
+            var logic=controller.getRecipeLogic();
+            int[] phase={0};
+            UUID[] ticket={null};
+            long[] fuel={3_000_000};
+            t.onEachTick(()->{
+                if (!controller.isFormed()) return;
+                if (phase[0]==0) {
+                    in.setOwnerUUID(UUID.randomUUID());
+                    CrewOrders.submit(level,team,team.commander,new ItemStack(cold),1,0,1);
+                    phase[0]=1;
+                }
+                var j=s.job();
+                var lot=j.getCompound("Lot");
+                var receipt=j;
+                if (phase[0]==1 && j.contains("FactoryTrace")) {
+                    t.assertTrue(box.countItem(hot)==2 && !receipt.hasUUID("Ticket") && in.tank.getFluidInTank(0).getAmount()==1000,
+                            "Drew from foreign hatch "+j);
+                    in.setOwnerUUID(team.commander);
+                    phase[0]=2;
+                }
+                if (phase[0]==2 && receipt.hasUUID("Ticket") && logic.getProgress()>=2) {
+                    t.assertTrue(lot.getList("Hatches",10).size()==2 && in.tank.getFluidInTank(0).getAmount()==500
+                            && out.tank.isEmpty(),"Expected two signed hatches "+lot);
+                    ticket[0]=receipt.getUUID("Ticket");
+                    logic.setWorkingEnabled(false);
+                    phase[0]=3;
+                }
+                if (phase[0]==3 && j.getCompound("StalledLot").contains("Balance")) {
+                    t.assertTrue(!j.getCompound("StalledLot").getBoolean("Conflict") && s.sink.isEmpty(),"False coolant imbalance "+j);
+                    s.reload();
+                    phase[0]=4;
+                    return;
+                }
+                if (phase[0]==4) {
+                    t.assertTrue(receipt.hasUUID("Ticket") && ticket[0].equals(receipt.getUUID("Ticket")),"Lost wet ticket");
+                    logic.setWorkingEnabled(true);
+                    phase[0]=5;
+                }
+                if (fuel[0]>0) fuel[0]-=supply.energyContainer.changeEnergy(Math.min(8192,fuel[0]));
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                var gas=out.tank.getFluidInTank(0);
+                t.assertTrue(phase[0]==5 && !j.getBoolean("Active") && j.getInt("Cycles")==1 && s.sink.countItem(cold)==1
+                        && box.countItem(hot)==1 && in.tank.getFluidInTank(0).getAmount()==500
+                        && gas.getAmount()==250 && gas.getFluid()==helium.getFluid(250).getFluid()
+                        && j.getString("BatchEvidence").contains("逐仓实耗 500 mB，回收 250 mB"),
+                        "Wet freezer phase="+phase[0]+" formed="+controller.isFormed()+" "+j);
+                com.mojang.logging.LogUtils.getLogger().info("BAND258_COOLANT_OK version=neo liquid=500 gas=250 sold=1 reload=1 denied=1");
+                s.done();
+            });
+        }
+
+        static void loads(GameTestHelper t) {
+            Factory258Checks.load(t,GTMachines.ALLOY_SMELTER[1].defaultBlockState(),GTMachines.COMBUSTION[1].defaultBlockState());
+        }
+
+        static void budget(GameTestHelper t) {
+            var s=new Factory160Tests.Site(t,282);
+            var level=s.l;
+            var team=s.team;
+            var box=s.box;
+            var wire=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:copper_single_wire")));
+            var bits=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:copper_nugget"));
+            var press=s.pad.east(2).north();
+            var mill=s.pad.east(2);
+            level.setBlockAndUpdate(press,GTMachines.COMPRESSOR[1].defaultBlockState());
+            level.setBlockAndUpdate(mill,GTMachines.WIREMILL[1].defaultBlockState());
+            var first=(SimpleTieredMachine)MetaMachine.getMachine(level,press);
+            var last=(SimpleTieredMachine)MetaMachine.getMachine(level,mill);
+            last.getCircuitInventory().setStackInSlot(0,com.gregtechceu.gtceu.common.item.behavior.IntCircuitBehaviour.stack(1));
+            for (var machine:java.util.List.of(first,last)) {
+                var key=machine==last?"机器32":"机器";
+                CrewOrders.bind(team.workOrder,key,level,machine.getPos(),Direction.UP);
+                team.workOrder.getCompound(key).putUUID("Issuer",team.commander);
+                machine.energyContainer.setEnergyStored(machine.energyContainer.getEnergyCapacity());
+            }
+            box.setItem(0,new ItemStack(bits,9));
+            CrewOrders.submit(level,team,team.commander,wire,2,0,1);
+            var id=s.job().getUUID("Id");
+            boolean[] held={false};
+            long[] charge={6400};
+            t.onEachTick(()->{
+                var j=s.job();
+                if (!held[0] && j.getCompound("FactoryTrace").getCompound("Causes").getBoolean("Limit")) {
+                    t.assertTrue(box.countItem(bits)==9 && first.importItems.isEmpty() && j.getInt("Cycles")==0
+                            && !s.lead.getPersistentData().contains(CrewOrders.BAG),"Spent the final allowance upstream "+j);
+                    held[0]=true;
+                    s.reload();
+                    box.setItem(1,new ItemStack(Items.COPPER_INGOT));
+                }
+                if (held[0] && charge[0]>0) charge[0]-=last.energyContainer.changeEnergy(Math.min(32,charge[0]));
+            });
+            t.succeedWhen(()->{
+                var j=s.job();
+                t.assertTrue(held[0] && !j.getBoolean("Active") && id.equals(j.getUUID("Id")) && j.getInt("Cycles")==1
+                        && box.countItem(bits)==9 && box.countItem(Items.COPPER_INGOT)==0 && s.sink.countItem(wire.getItem())==2
+                        && first.importItems.isEmpty() && first.exportItems.isEmpty(),"Reserve or delivery "+j);
+                com.mojang.logging.LogUtils.getLogger().info("BAND252_CHAIN_OK version=neo mill=32 nuggets=9 ingot=1 wires=2 cycles=1");
+                s.done();
+            });
+        }
+
         static void blend(GameTestHelper t) {
             var level=t.getLevel();
             var at=t.absolutePos(new BlockPos(4,1,4)).atY(285);

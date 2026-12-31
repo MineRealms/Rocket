@@ -141,7 +141,7 @@ public final class EuropaRenderer<T extends Mob> extends MobRenderer<T, EuropaRe
                 // A second quick contraction interrupts the usual slow wave
                 // when alarmed. Keep the leader's crown on the rigid head.
                 float phase = age * .16f + (mob.getUUID().hashCode() & 31);
-                float pulse = acting.near() ? Mth.sin(phase) * .045f
+                float pulse = acting.near() && !mob.isSleeping() ? Mth.sin(phase) * .045f
                         + Mth.sin(phase * 3) * .087f * acting.tension() : 0;
                 float lift = pulse + .095f * acting.spread() + .032f*acting.accent()
                         + .104f*acting.intake() - .069f*acting.acknowledge();
@@ -151,8 +151,13 @@ public final class EuropaRenderer<T extends Mob> extends MobRenderer<T, EuropaRe
                 bell.y = -.32f * acting.tension();
                 bell.zRot = .051f*acting.orient();
                 if (!busy) {
-                    limbs[0].zRot += lift;
-                    limbs[1].zRot -= lift;
+                    // The bell contracts first. The two trailing limbs
+                    // catch the wave as the body settles back into place.
+                    float trail = acting.trailing();
+                    limbs[0].zRot += lift + .21f*trail;
+                    limbs[1].zRot -= lift + .21f*trail;
+                    limbs[0].yRot += .14f*trail;
+                    limbs[1].yRot -= .14f*trail;
                 }
             } else {
                 float strike = mob.getAttackAnim(0) * .8f;

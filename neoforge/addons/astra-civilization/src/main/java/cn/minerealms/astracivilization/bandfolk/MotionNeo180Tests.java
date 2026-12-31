@@ -8,6 +8,26 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class MotionNeo180Tests {
+    @GameTest(template="hand_meadow",batch="motion259_detour",timeoutTicks=170)
+    public static void repeatedFailureColoursOnlyItsOwnDetour(GameTestHelper t) {
+        Motion160Tests.failedStopAndVerifiedDetour(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion259_interrupt")
+    public static void staggeredExpressionSurvivesInterruption(GameTestHelper t) {
+        Motion160Tests.independentEyeJawAndShoulderRecovery(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion259_care")
+    public static void wearyHelperComfortsMourner(GameTestHelper t) {
+        Motion180Checks.care(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion259_afterthought")
+    public static void mixedExpressionsTrailTheGesture(GameTestHelper t) {
+        Motion180Checks.afterthoughts(t);
+    }
+
     @GameTest(template="hand_meadow",batch="motion180_retry")
     public static void repeatedSetbackTurnsIntoResolve(GameTestHelper t) {
         Motion180Checks.persist(t);

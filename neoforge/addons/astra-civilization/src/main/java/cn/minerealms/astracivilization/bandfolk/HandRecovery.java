@@ -193,6 +193,7 @@ final class HandRecovery {
                 hand.getLookControl().setLookAt(patient, 30, 30);
                 hand.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
                 needed.consume(dose);
+                cn.minerealms.astracivilization.storage.ResidentPose.treated(hand,patient);
                 stopSeeking();
                 return true;
             }

@@ -19,7 +19,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 final class CrewOrders {
     static final List<String> SOURCES=List.of("原料箱","仓库","仓库2","仓库3");
-    static final List<String> MACHINES=List.of("机器","机器2","机器3","机器4","机器5","机器6","机器7","机器8");
+    static final List<String> MACHINES=java.util.stream.IntStream.rangeClosed(1,32)
+            .mapToObj(i->i==1?"机器":"机器"+i).toList();
     static final List<String> SITES;
     static {
         var list=new ArrayList<>(SOURCES);

@@ -22,6 +22,10 @@ public final class NpcErrand {
     // Short, advisory queue for the approach to a container. A second worker
     // can still reach the only medicine chest. Never save a lease to disk.
     private record Claim(WeakReference<Mob> actor, int priority, long until) {}
+    // Counter suggestions are tentative. They influence the next conversation
+    // only, never a real pickup, and never survive unload or restart.
+    private record Diversion(WeakReference<Mob> actor,String need,long until) {}
+    private static final Map<ServerLevel,Map<Long,Diversion>> OFFERS=new WeakHashMap<>();
     private static final Map<ServerLevel,Map<Long,Claim>> LANES=new WeakHashMap<>();
 
     private static Claim ahead(Mob m,BlockPos pos) {
@@ -214,8 +218,70 @@ public final class NpcErrand {
         return witnesses<2?0:spread*.2/witnesses;
     }
 
+    // Repeated failures at the same part of different days can inform a
+    // choice even if that counter was working in the meantime. Keep the
+    // calendar separate from the short retry timer. Never defer medical work.
+    private static final String SHIFTS="AstraRecurringDelays";
+    private static void shift(Mob actor,BlockPos at,String need,boolean path,boolean ok) {
+        if (!need.equals(FETCH) && !need.equals(STORE)) return;
+        var data=actor.getPersistentData();
+        if (ok && !data.contains(SHIFTS)) return;
+        long clock=actor.level().getDayTime(),now=actor.level().getGameTime();
+        int slot=Math.floorMod(clock,24000)/3000;
+        long day=Math.floorDiv(clock,24000L);
+        var rows=data.getList(SHIFTS,10);
+        String world=actor.level().dimension().location().toString();
+        CompoundTag old=null;
+        for (int i=rows.size()-1;i>=0;i--) {
+            var e=rows.getCompound(i);
+            long age=now-e.getLong("When");
+            if (age<0 || age>=MEMORY) {rows.remove(i);continue;}
+            if (e.getLong("At")!=at.asLong() || e.getInt("Slot")!=slot || e.getBoolean("Path")!=path
+                    || !need.equals(e.getString("Need")) || !world.equals(e.getString("World"))) continue;
+            if (!ok && (day<=e.getLong("Day") || age<1200)) return;
+            old=e;
+            rows.remove(i);
+            break;
+        }
+        if (ok) {
+            // A direct counterexample in the same shift is stronger than a habit.
+            if (rows.isEmpty()) data.remove(SHIFTS);
+            return;
+        }
+        var entry=old==null?new CompoundTag():old;
+        entry.putLong("At",at.asLong());
+        entry.putLong("Day",day);
+        entry.putLong("When",now);
+        entry.putString("World",world);
+        entry.putString("Need",need);
+        entry.putInt("Slot",slot);
+        entry.putBoolean("Path",path);
+        entry.putInt("Days",Math.min(5,entry.getInt("Days")+1));
+        while (rows.size()>=8) rows.remove(0);
+        rows.add(entry);
+        data.put(SHIFTS,rows);
+    }
+
+    private static double recurring(Mob actor,BlockPos at,String need) {
+        var data=actor.getPersistentData();
+        if (CARE.equals(need) || !data.contains(SHIFTS)) return 0;
+        long now=actor.level().getGameTime();
+        int slot=Math.floorMod(actor.level().getDayTime(),24000)/3000;
+        double cost=0;
+        for (var raw:data.getList(SHIFTS,10)) {
+            var r=(CompoundTag)raw;
+            long age=now-r.getLong("When");
+            if (age<0 || age>=MEMORY || r.getLong("At")!=at.asLong() || r.getInt("Slot")!=slot
+                    || r.getInt("Days")<2 || !r.getString("Need").equals(need)
+                    || !actor.level().dimension().location().toString().equals(r.getString("World"))) continue;
+            cost=Math.max(cost,Math.min(4,r.getInt("Days")-1)*(1-age/(double)MEMORY));
+        }
+        return cost;
+    }
+
     public static double experience(Mob actor,BlockPos at,String need) {
-        return history(actor,at,need)+delay(actor,at,need);
+        // Do not charge for the same failed trip twice.
+        return Math.max(history(actor,at,need),recurring(actor,at,need))+delay(actor,at,need);
     }
 
     private static double history(Mob actor,BlockPos at,String need) {
@@ -359,46 +425,80 @@ public final class NpcErrand {
         if (lane==null || lane.priority!=1) return false;
         var peer=lane.actor.get();
         if (peer==null || !peer.getUUID().equals(hint.getUUID("Peer"))) return false;
-        var other=active(peer,need);
+        var other=active(peer,hint.contains("Task")?hint.getString("Task"):need);
+        var to=BlockPos.of(hint.getLong("Use"));
         return other!=null && other.getLong("At")==hint.getLong("Lane")
-                && !defer(worker,BlockPos.of(hint.getLong("Use")),need);
+                && worker.level().hasChunkAt(to) && worker.isWithinRestriction(to) && !defer(worker,to,need);
+    }
+
+    private static boolean suggested(ServerLevel level,BlockPos target,long now) {
+        var offers=OFFERS.get(level);
+        if (offers==null) return false;
+        var suggestion=offers.get(target.asLong());
+        if (suggestion==null) return false;
+        var worker=suggestion.actor.get();
+        if (worker!=null && worker.isAlive() && worker.level()==level && !worker.isRemoved()
+                && !worker.isSleeping() && !worker.isOnFire() && worker.getTarget()==null
+                && worker.getHealth()>worker.getMaxHealth()*.3f && suggestion.until>now) {
+            var job=active(worker,suggestion.need);
+            if (job!=null && job.contains("Split") && job.getCompound("Split").getLong("Use")==target.asLong()
+                    && activeSplit(worker,job,suggestion.need,now)) return true;
+        }
+        offers.remove(target.asLong());
+        return false;
     }
 
     private static boolean splitQueue(Mob a,Mob b,long now) {
-        if (!(a.level() instanceof ServerLevel level) || !a.hasLineOfSight(b) || !b.hasLineOfSight(a)) return false;
+        if (!(a.level() instanceof ServerLevel level)) return false;
         for (String need:List.of(FETCH,STORE)) {
             var ra=active(a,need);
-            var rb=active(b,need);
-            if (ra==null || rb==null || ra.getLong("At")!=rb.getLong("At")
-                    || ra.contains("Failed") || rb.contains("Failed")) continue;
+            if (ra==null || ra.contains("Failed")) continue;
             var stop=BlockPos.of(ra.getLong("At"));
             var lease=ahead(a,stop);
             if (lease==null || lease.priority!=1) continue;
             var first=lease.actor.get();
             if (first!=a && first!=b) continue;
+            var rb=active(b,need);
+            String task=need;
+            if (rb==null || rb.getLong("At")!=stop.asLong()) {
+                task=need.equals(FETCH)?STORE:FETCH;
+                rb=active(b,task);
+            }
+            if (rb==null || rb.getLong("At")!=stop.asLong() || rb.contains("Failed")) continue;
             var next=first==a?b:a;
             var row=first==a?rb:ra;
-            if (activeSplit(next,row,need,now) || !familiar(next,need,stop.asLong(),now)) continue;
-            // Compare waiting at a known occupied counter with walking to a
-            // verified alternative. Do not divert somebody who is almost done.
-            if (stop.closerToCenterThan(next.position(),1.5)) continue;
-            double wait=effort(next,stop,need)+Math.min(6,Math.max(0,lease.until-now)/12d);
+            String waiting=first==a?task:need;
+            String busy=first==a?need:task;
+            if (activeSplit(next,row,waiting,now) || !familiar(next,waiting,stop.asLong(),now)
+                    || stop.closerToCenterThan(next.position(),1.5) || !a.hasLineOfSight(b) || !b.hasLineOfSight(a)) continue;
+            double wait=effort(next,stop,waiting)+Math.min(6,Math.max(0,lease.until-now)/12d);
             BlockPos best=null;
             for (var raw:next.getPersistentData().getList(FAMILIAR,10)) {
                 var mark=(CompoundTag)raw;
                 var at=BlockPos.of(mark.getLong("At"));
-                if (at.equals(stop) || !need.equals(mark.getString("Need"))
+                if (at.equals(stop) || !waiting.equals(mark.getString("Need"))
                         || !row.getString("World").equals(mark.getString("World"))
-                        || !familiar(next,need,at.asLong(),now) || !familiar(first,need,at.asLong(),now)
+                        || !familiar(next,waiting,at.asLong(),now) || !familiar(first,busy,at.asLong(),now)
                         || !level.hasChunkAt(at) || !next.isWithinRestriction(at)
-                        || !at.closerToCenterThan(next.position(),32) || ahead(next,at)!=null) continue;
-                double detour=effort(next,at,need)+1;
+                        || !at.closerToCenterThan(next.position(),32) || ahead(next,at)!=null || suggested(level,at,now)) continue;
+                double detour=effort(next,at,waiting)+1;
                 if (detour<wait) {wait=detour;best=at;}
             }
             if (best==null) continue;
+            var offers=OFFERS.computeIfAbsent(level,k->new LinkedHashMap<>());
+            if (offers.size()>=MAX_LEASES) {
+                var iter=offers.values().iterator();
+                for (int i=0;i<16 && iter.hasNext();i++) {
+                    var v=iter.next();
+                    if (v.until<=now || v.actor.get()==null) iter.remove();
+                }
+                if (offers.size()>=MAX_LEASES) continue;
+            }
+            offers.put(best.asLong(),new Diversion(new WeakReference<>(next),waiting,now+80));
             var hint=new CompoundTag();
             hint.putLong("Lane",stop.asLong());
             hint.putLong("Use",best.asLong());
+            hint.putString("Task",busy);
             hint.putLong("Since",now);
             hint.putUUID("Peer",first.getUUID());
             row.put("Split",hint);
@@ -624,7 +724,36 @@ public final class NpcErrand {
         return null;
     }
 
+    // A real delivery can shorten a collector's wait. Taking goods out can
+    // similarly free space for a porter. Never transmit a new position, clear
+    // a route failure, claim contents or re-open a failed job twice per receipt.
+    private static boolean receipt(Mob listener,Mob peer,long now) {
+        if (!listener.getPersistentData().contains(KEY) || !peer.getPersistentData().contains("AstraCounterReceipt")
+                || listener.isSilent() || peer.isSilent() || listener.isInvisible() || peer.isInvisible()
+                || listener.isOnFire() || peer.isOnFire()) return false;
+        var last=peer.getPersistentData().getCompound("AstraCounterReceipt");
+        long stamp=last.getLong("When"),pos=last.getLong("At");
+        if (stamp>now || now-stamp>=160) return false;
+        String need=STORE.equals(last.getString("Need"))?FETCH:STORE;
+        var job=active(listener,need);
+        if (job==null || !job.contains("Failed") || !job.getString("World").equals(last.getString("World"))
+                || !familiar(listener,need,pos,now)) return false;
+        for (var raw:job.getList("Failed",10)) {
+            var f=(CompoundTag)raw;
+            if (f.getLong("At")!=pos || f.getBoolean("Path") || !f.contains("When")
+                    || stamp<=f.getLong("When") || f.getLong("Retry")<=now || f.contains("Heard")) continue;
+            var at=BlockPos.of(pos);
+            if (!listener.level().hasChunkAt(at) || !listener.isWithinRestriction(at)
+                    || !listener.hasLineOfSight(peer) || !peer.hasLineOfSight(listener)) return false;
+            f.putLong("Retry",now);
+            f.putLong("Heard",stamp);
+            return true;
+        }
+        return false;
+    }
+
     static boolean discuss(Mob pupil,Mob mentor,long now) {
+        if (receipt(pupil,mentor,now)) return true;
         if (!pupil.getPersistentData().contains(FAMILIAR) || !mentor.getPersistentData().contains(RECOVERIES)
                 || !pupil.getPersistentData().contains(KEY)) return false;
         for (String need:List.of(CARE,FETCH,STORE)) {
@@ -749,7 +878,11 @@ public final class NpcErrand {
             if (now-f.getLong("Retry")<1200) misses=f.getInt("Misses");
             failed.remove(i);
         }
-        if (!path) outcome(m,pos,need,true,true);
+        if (!path) {
+            outcome(m,pos,need,true,true);
+            shift(m,pos,need,true,true);
+        }
+        shift(m,pos,need,path,false);
         outcome(m,pos,need,path,false);
         r.remove("Pair");
         r.remove("Split");
@@ -761,6 +894,7 @@ public final class NpcErrand {
         var note=new CompoundTag();
         note.putLong("At",pos.asLong());
         note.putBoolean("Path",path);
+        note.putLong("When",now);
         note.putInt("Misses",Math.min(5,misses+1));
         note.putLong("Retry",now+((path?40L:100L)<<Math.min(3,misses)));
         while (failed.size()>=4) failed.remove(0);
@@ -792,8 +926,18 @@ public final class NpcErrand {
                 && m.distanceToSqr(at.getCenter())<=16) {
             outcome(m,at,need,true,true);
             outcome(m,at,need,false,true);
+            shift(m,at,need,true,true);
+            shift(m,at,need,false,true);
             learnPace(m,at,need,r);
             served(m,need,at);
+            if (STORE.equals(need) || FETCH.equals(need)) {
+                var receipt=new CompoundTag();
+                receipt.putLong("When",m.level().getGameTime());
+                receipt.putLong("At",at.asLong());
+                receipt.putString("World",r.getString("World"));
+                receipt.putString("Need",need);
+                m.getPersistentData().put("AstraCounterReceipt",receipt);
+            }
             review(m,r,at,need,true);
             consolidate(m,need,at,r);
         }
@@ -816,8 +960,10 @@ public final class NpcErrand {
                 var f=failed.getCompound(failed.size()-1);
                 why="，上次在 "+BlockPos.of(f.getLong("At")).toShortString()
                         +(f.getBoolean("Path")?" 走不通":" 没能完成存取");
-                if (f.getLong("Retry")>actor.level().getGameTime()) why+="，先看其他可用仓口";
+                if (f.contains("Heard")) why+="，同伴刚在这里办过货，复查一下";
+                else if (f.getLong("Retry")>actor.level().getGameTime()) why+="，先看其他可用仓口";
             }
+            if (recurring(actor,dest,key)>0) why+="，这时段有几天都不顺，顺路复查别的仓口";
             if (actor.getPersistentData().contains(RECOVERIES)) {
                 for (var raw:actor.getPersistentData().getList(RECOVERIES,10)) {
                     var record=(CompoundTag)raw;

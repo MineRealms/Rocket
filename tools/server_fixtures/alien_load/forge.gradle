@@ -17,6 +17,10 @@ gradle.afterProject { p ->
             systemProperty 'astra.residentPlayerCount', observers.toString()
             systemProperty 'astra.decisionTrial', p.providers.gradleProperty('decisionTrial').getOrElse('false')
             systemProperty 'astra.residentTrial', 'true'
+            def lanes=p.providers.gradleProperty('plantLanes').getOrElse('8').toInteger()
+            if (!(lanes in [8,16,24,32])) throw new GradleException("Use 8,16,24,32 GT lanes")
+            systemProperty 'astra.plantLanes', lanes.toString()
+            systemProperty 'astra.repeatPlant', p.providers.gradleProperty('repeatPlant').getOrElse('false')
             systemProperty 'astra.busyPlant', p.providers.gradleProperty('busyPlant').getOrElse('false')
             systemProperty 'astra.marketWeek', p.providers.gradleProperty('marketWeek').getOrElse('false')
             systemProperty 'astra.contractTrial', p.providers.gradleProperty('contractTrial').getOrElse('false')

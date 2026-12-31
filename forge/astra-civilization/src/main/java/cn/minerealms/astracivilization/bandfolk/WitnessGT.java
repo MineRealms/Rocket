@@ -117,15 +117,24 @@ final class WitnessGT {
                 && mill.energyContainer.getEnergyStored()>0;
     }
 
-    private record Part(Ingredient ingredient,int count) {}
+    static LessonRecipe.Part part(Object content) {
+        if (!(content instanceof Ingredient ingredient)) return null;
+        int n=ingredient instanceof com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient sized?sized.getAmount():1;
+        return new LessonRecipe.Part(ingredient,n);
+    }
 
     static boolean accepts(ServerLevel l,Band b,String key,Map<String,Integer> debit) {
         var face=Direction.from3DDataValue(b.workOrder.getCompound(key).getInt("Face"));
         var input=FactoryGT.port(l,pos(b,key),face);
-        if (input==null) return false;
-        for (var part:debit.entrySet()) {
+        if (input==null || debit.size()>input.getSlots()) return false;
+        var used=new BitSet();
+        for (var part:new TreeMap<>(debit).entrySet()) {
             var item=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(part.getKey())),part.getValue());
-            if (!net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(input,item,true).isEmpty()) return false;
+            if (item.isEmpty()) return false;
+            int i=0;
+            while (i<input.getSlots() && (used.get(i) || !input.insertItem(i,item,true).isEmpty())) i++;
+            if (i==input.getSlots()) return false;
+            used.set(i);
         }
         return true;
     }
@@ -137,7 +146,7 @@ final class WitnessGT {
         return new ObservedLine.Form(entry.tagPrefix(),entry.material(),count);
     }
 
-    private static com.gregtechceu.gtceu.api.recipe.GTRecipe recipe(ServerLevel l,SimpleTieredMachine machine,String id) {
+    static com.gregtechceu.gtceu.api.recipe.GTRecipe recipe(ServerLevel l,SimpleTieredMachine machine,String id) {
         var name=ResourceLocation.tryParse(id);
         if (machine==null || name==null) return null;
         var holder=l.getRecipeManager().byKey(name).orElse(null);
@@ -207,48 +216,8 @@ final class WitnessGT {
         return new ObservedLine.Pattern(source,target,keys);
     }
 
-    // Ambiguous overlapping tags are matched by bounded search; no input unit
-    // can satisfy two ingredients and an unmatched amount invalidates the event.
-    private static boolean fit(List<Part> parts,int index,Map<String,Integer> available,int[] budget) {
-        if (--budget[0]<0) return false;
-        if (index==parts.size()) return available.values().stream().allMatch(value->value==0);
-        var need=parts.get(index);
-        if (need.count<1 || need.count>64) return false;
-        for (var item:available.entrySet()) {
-            int n=item.getValue();
-            var name=ResourceLocation.tryParse(item.getKey());
-            if (name==null || n<need.count || !need.ingredient.test(new ItemStack(BuiltInRegistries.ITEM.get(name),need.count))) continue;
-            item.setValue(n-need.count);
-            if (fit(parts,index+1,available,budget)) return true;
-            item.setValue(n);
-        }
-        return false;
-    }
-
     static boolean matches(ServerLevel l,Band b,String key,String id,Map<String,Integer> debit,String output,int n) {
-        var machine=machine(l,b,key);
-        var name=ResourceLocation.tryParse(output);
-        if (machine==null || name==null || n<=0 || debit.isEmpty() || debit.size()>7) return false;
-        var product=new ItemStack(BuiltInRegistries.ITEM.get(name));
-        if (product.isEmpty()) return false;
-        var parts=new ArrayList<Part>();
-        var r=recipe(l,machine,id);
-        if (r==null) return false;
-        var cap=com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP;
-        var products=r.getOutputContents(cap);
-        if (products.size()!=1 || products.get(0).chance<=0 || products.get(0).chance!=products.get(0).maxChance
-                || !(products.get(0).content instanceof Ingredient out) || out.getItems().length!=1
-                || !CrewOrder.same(product,out.getItems()[0]) || n!=out.getItems()[0].getCount()) return false;
-        var circuit=machine.getCircuitInventory();
-        for (var raw:r.getInputContents(cap)) {
-            if (!(raw.content instanceof Ingredient part)) return false;
-            if (raw.chance==0) {
-                if (circuit==null || circuit.getSlots()==0 || !part.test(circuit.getStackInSlot(0))) return false;
-                continue;
-            }
-            if (raw.chance!=raw.maxChance || parts.size()>=7) return false;
-            parts.add(new Part(part,part instanceof com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient s?s.getAmount():1));
-        }
-        return fit(parts,0,new HashMap<>(debit),new int[]{128});
+        var recipe=LessonRecipe.read(l,machine(l,b,key),id);
+        return recipe!=null && recipe.matches(debit,output,n,Map.of(),Map.of());
     }
 }

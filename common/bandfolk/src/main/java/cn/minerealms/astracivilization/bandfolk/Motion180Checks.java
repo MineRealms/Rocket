@@ -62,14 +62,19 @@ final class Motion180Checks {
             t.assertTrue(!ResidentPose.read(courier).relieved(),"A new destination counted as an arrival");
             NpcErrand.finish(courier,alt,NpcErrand.STORE);
             var done=ResidentPose.read(courier);
-            t.assertTrue(done.relieved() && done.tense() && done.age()==0 && !done.sharingRelief(),
+            t.assertTrue(done.waryRelief() && done.age()==0 && !done.sharingRelief() && !done.workingThrough()
+                            && frame(done,32).feeling().concern()>.4f && frame(done,32).feeling().smile()>.4f,
                     "Verified detour failed to release the held breath "+done);
+            var missed=book.getList("AstraStopHistory",10).getCompound(0);
+            missed.putBoolean("Path",true);
+            t.assertTrue(!ResidentPose.read(courier).waryRelief(),"Borrowed an unrelated path failure");
+            missed.putBoolean("Path",false);
             t.runAfterDelay(5,()->{
                 var copy=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
                 copy.load(courier.saveWithoutId(new CompoundTag()));
                 var saved=copy.getPersistentData().getList("AstraFallbacks",10).copy();
                 var after=ResidentPose.read(copy);
-                t.assertTrue(after.relieved() && after.age()>=5
+                t.assertTrue(after.waryRelief() && after.age()>=5
                                 && saved.equals(copy.getPersistentData().getList("AstraFallbacks",10)),
                         "Tracking rewrote the stop or reset the event clock "+after);
                 copy.setHealth(1);
@@ -81,6 +86,88 @@ final class Motion180Checks {
                 t.succeed();
             });
         });
+    }
+
+    static void care(GameTestHelper t) {
+        var medic=worker(t,3);
+        var patient=worker(t,5);
+        var other=worker(t,7);
+        long now=t.getLevel().getGameTime();
+        var book=new CompoundTag();
+        var chapters=new CompoundTag();
+        var lost=new CompoundTag();
+        lost.putUUID("Who",other.getUUID());
+        lost.putString("Level",t.getLevel().dimension().location().toString());
+        lost.putLong("At",now+1);
+        chapters.put("离别",lost);
+        book.put("Chapters",chapters);
+        patient.getPersistentData().put("AstraLifeMap",book);
+        t.assertTrue(!ResidentPose.read(patient).grieving(),"A future loss changed the face");
+        lost.putLong("At",now);
+        t.assertTrue(ResidentPose.read(patient).grieving(),"An older chapter was ignored");
+        medic.setHealth(medic.getMaxHealth()*.44f);
+        NpcLifeMap.aided(medic,patient,25);
+        var before=book.copy();
+        var checked=ResidentPose.read(medic);
+        var comforted=ResidentPose.read(patient);
+        t.assertTrue(checked.mood().equals("HELP") && checked.fatigued() && !checked.scanning()
+                        && comforted.mood().equals("COMFORT") && comforted.grieving() && comforted.grateful()
+                        && frame(checked,42).lid(1)>.9f && frame(checked,58).motion().right()>.9f
+                        && frame(comforted,50).motion().fold()>.65f && frame(comforted,50).feeling().swallow()>.9f
+                        && frame(comforted,65).feeling().smile()>.45f && frame(comforted,65).feeling().concern()>.5f
+                        && book.equals(before),"Missing fatigue or mixed grief after aid "+checked+" "+comforted);
+        t.runAfterDelay(6,()->{
+            var copy=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+            copy.load(patient.saveWithoutId(new CompoundTag()));
+            var later=ResidentPose.read(copy);
+            t.assertTrue(later.age()>=6 && later.grieving() && later.grateful()
+                    && !later.speaking(),"Loading restarted the recovery "+later);
+            copy.setHealth(1);
+            t.assertTrue(ResidentPose.read(copy).scanning(),"Aid hid a new emergency");
+            copy.setHealth(copy.getMaxHealth());
+            t.assertTrue(!ResidentPose.read(copy).mood().equals("COMFORT"),"Interrupted care resumed");
+            t.succeed();
+        });
+    }
+
+    static void afterthoughts(GameTestHelper t) {
+        int wary=4|1024;
+        var cautious=new ResidentPose("RELIEVED",1,0,1,"NONE",255,false,wary|16384,0,36);
+        var bold=new ResidentPose("RELIEVED",1,0,1,"NONE",255,false,wary|32768,0,36);
+        var helper=new ResidentPose("HELP",1,0,1,"NONE",255,false,32,0,36);
+        var comfort=new ResidentPose("COMFORT",1,0,1,"NONE",255,false,3,0,36);
+        var look=frame(cautious,32);
+        var hold=frame(cautious,38);
+        var release=frame(cautious,47);
+        t.assertTrue(look.x()<-.85f && look.follow()>0 && look.feeling().concern()>.9f
+                        && look.feeling().smile()>.5f && hold.follow()<-.8f && hold.motion().fold()>.65f
+                        && hold.motion().left()>frame(bold,38).motion().left()+.4f
+                        && release.motion().exhale()>.4f && !frame(cautious,59).motion().usesArms()
+                        && change("RELIEVED",38,4,null).motion().fold()==0,
+                "The last check arrived too early or paid no attention to confidence");
+        t.assertTrue(frame(helper,42).motion().lift()<0 && frame(helper,47).x()>.58f
+                        && frame(helper,52).follow()>.45f && frame(helper,58).motion().lean()>.1f
+                        && change("HELP",42,0,null).lid(1)<.6f
+                        && frame(comfort,40).x()>.55f && frame(comfort,50).y()>.6f
+                        && frame(comfort,63).x()<0 && change("COMFORT",50,2,null).motion().fold()==0
+                        && change("FEAR",9,12,null).accent().squeeze()<-.7f
+                        && change("ANGER",9,12,null).accent().squeeze()>.6f,
+                "An alert helper, weary helper and bereaved recipient shared one response");
+        for (var pose:new ResidentPose[]{cautious,bold,helper,comfort}) {
+            for (int tick=0;tick<96;tick++) {
+                var a=frame(pose,tick,1,1,1);
+                var mirror=frame(pose,tick,1,0,1);
+                t.assertTrue(a.equals(frame(pose,tick+1)) && a.x()==-mirror.x()
+                                && a.motion().right()==mirror.motion().left() && Math.abs(a.eyeX(a.x(),1))<=1,
+                        "A second glance skipped or flipped at "+tick);
+            }
+            var active=frame(pose,42);
+            var alarm=change("FEAR",4,12,active);
+            t.assertTrue(change("FEAR",0,12,active).motion().equals(active.motion())
+                            && alarm.motion().fold()==0 && alarm.feeling().smile()==0,
+                    "An alarm retained the last gesture");
+        }
+        t.succeed();
     }
 
     static void accents(GameTestHelper t) {

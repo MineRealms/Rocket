@@ -172,6 +172,9 @@ public final class NpcSupplyLesson {
             }
         }
         data.remove(TRANSIT); // Pre-upgrade single-leg observation, not yet a confirmed delivery.
+        // A partial reversal is still an open mistake. Do not interpret an
+        // onward deposit of the remainder as a second, legitimate shelf.
+        if (leg!=null && leg.getBoolean("Rewinding") && delta>=0) return;
         if (leg!=null && leg.contains("To") && (leg.contains("PartialOverflow")
                 || delta>0 && leg.getLong("To")!=at.asLong())) {
             // Only a balanced load is evidence. Once a second shelf is
@@ -207,16 +210,26 @@ public final class NpcSupplyLesson {
             leg.putLong("PartialOverflow",at.asLong());
             leg.putInt("Remainder",remainder);
         } else if (delta<0 && leg!=null && leg.contains("To")) {
-            // The player changed their mind midway. Only rewind a partial
-            // delivery to an initially empty shelf when both counts return
-            // exactly to their previous values. Never reset the trip clock.
+            // Rewind only the observed deposit on an initially empty shelf.
+            // Every intermediate withdrawal must reconcile
+            // both totals. The first withdrawal locks the rest to this box.
             long[] mistakes=leg.getLongArray("Corrected");
+            int given=leg.getInt("Given"),remaining=given+delta;
             if (mistakes.length>=2 || at.asLong()!=leg.getLong("To") || !leg.getBoolean("Isolated")
-                    || -delta!=leg.getInt("Given") || event.before().getOrDefault(item,0)!=-delta
-                    || held!=leg.getInt("BeforeDrop")) return;
+                    || !shelfType(box).equals(leg.getString("PrimaryType")) || remaining<0
+                    || leg.getInt("StockBefore")+given!=event.before().getOrDefault(item,0)
+                    || held+remaining!=leg.getInt("BeforeDrop")) return;
+            if (remaining>0) {
+                leg.putBoolean("Rewinding",true);
+                leg.putInt("Given",remaining);
+                leg.putInt("Total",held);
+                legs.add(leg);
+                return;
+            }
             long[] updated=Arrays.copyOf(mistakes,mistakes.length+1);
             updated[mistakes.length]=at.asLong();
             leg.putLongArray("Corrected",updated);
+            leg.remove("Rewinding");
             leg.remove("To");
             leg.remove("BeforeDrop");
             leg.remove("Given");
@@ -363,13 +376,20 @@ public final class NpcSupplyLesson {
                 || row.contains("Origin") && row.getLong("Origin")==pos;
     }
 
-    private static Set<BlockPos> rotations(BlockPos delta) {
-        var turns=new LinkedHashSet<BlockPos>();
-        for (int i=0;i<4;i++) {
-            turns.add(delta);
-            delta=new BlockPos(-delta.getZ(),delta.getY(),delta.getX());
+    // Unordered horizontal distances cover the four rotations and their
+    // reflections. Never flatten two floors into a single position. A new
+    // mezzanine must still have the same footprint and a unique live pair.
+    private record Footprint(int shortSide,int longSide,int rise) {
+        static Footprint of(BlockPos a,BlockPos b) {
+            int x=Math.abs(a.getX()-b.getX()),z=Math.abs(a.getZ()-b.getZ());
+            return new Footprint(Math.min(x,z),Math.max(x,z),b.getY()-a.getY());
         }
-        return turns;
+        boolean matches(BlockPos a,BlockPos b) {
+            var next=of(a,b);
+            if (next.shortSide!=shortSide || next.longSide!=longSide) return false;
+            return rise==next.rise || longSide>0 && Math.abs(next.rise)<=4
+                    && (rise==0 || Integer.signum(rise)==Integer.signum(next.rise));
+        }
     }
 
     // Match an ordered pair only inside the caller's current set of permitted
@@ -388,7 +408,7 @@ public final class NpcSupplyLesson {
         boolean paired=false;
         var teachers=new HashMap<UUID,String>();
         var pairs=new HashMap<BlockPos,BlockPos>();
-        Set<BlockPos> offsets=Set.of();
+        Footprint footprint=null;
         for (var raw:data.getList(DEST,10)) {
             var row=(CompoundTag)raw;
             long age=mob.level().getGameTime()-row.getLong("At");
@@ -403,12 +423,12 @@ public final class NpcSupplyLesson {
             if (!row.contains("Overflow")) continue;
             var first=BlockPos.of(row.getLong("To"));
             var second=BlockPos.of(row.getLong("Overflow"));
-            var offset=second.subtract(first);
+            var offset=Footprint.of(first,second);
             if (first.equals(second) || pairs.containsValue(first) || pairs.containsKey(second)) return null;
             if (example==null) {
                 example=row;
-                offsets=rotations(offset);
-            } else if (!offsets.contains(offset)
+                footprint=offset;
+            } else if (!footprint.equals(offset)
                     || !example.getString("PrimaryType").equals(row.getString("PrimaryType"))
                     || !example.getString("OverflowType").equals(row.getString("OverflowType"))) return null;
             if (pairs.containsKey(first)?!pairs.get(first).equals(second):pairs.containsValue(second)) return null;
@@ -422,9 +442,8 @@ public final class NpcSupplyLesson {
         // a primary. Read at most the permitted candidates, once per site.
         var checked=new HashMap<BlockPos,Container>();
         BlockPos choice=null;
-        for (var pos:sites) for (var offset:offsets) {
-            var backup=pos.offset(offset);
-            if (!sites.contains(backup) || pairs.containsValue(pos) || pairs.containsKey(backup)
+        for (var pos:sites) for (var backup:sites) {
+            if (pos.equals(backup) || !footprint.matches(pos,backup) || pairs.containsValue(pos) || pairs.containsKey(backup)
                     || !paired && (exact.getLong("To")!=pos.asLong() || exact.getLong("Overflow")!=backup.asLong())) continue;
             if (pairs.containsKey(pos)?!pairs.get(pos).equals(backup):pairs.containsValue(backup)) continue;
             if (rows.stream().anyMatch(row->avoided(row,pos.asLong()) || avoided(row,backup.asLong()))) continue;

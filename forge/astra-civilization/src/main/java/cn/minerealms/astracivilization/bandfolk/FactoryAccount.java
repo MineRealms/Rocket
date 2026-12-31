@@ -103,6 +103,7 @@ final class FactoryAccount {
         boolean started=done || logic.getProgress()>0 || logic.getDuration()>0;
         var stall=w.job.getCompound("StalledLot");
         boolean paused=stall.hasUUID("Ticket") && stall.getUUID("Ticket").equals(tag.getUUID("Ticket"));
+        if (!FactoryLiquid.verifyHatches(port,lot,started,done)) return false;
         if (!paused && !done) return true;
         var machine=(MetaMachine)port.machine;
         var input=read(machine,tag,true);

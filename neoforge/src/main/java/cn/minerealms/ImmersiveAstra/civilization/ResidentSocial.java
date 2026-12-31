@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeMerchant;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.storage.NpcFood;
+import cn.minerealms.ImmersiveAstra.storage.ResidentPose;
 import java.util.Comparator;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -73,6 +74,7 @@ record ResidentSocial(PathfinderMob self) {
             if (memory.bond(self.getUUID()) <= 0) continue;
             memory.record(self, "Loss", 0);
             memory.book().putLong("GriefUntil", level.getGameTime() + 2400);
+            ResidentPose.mourn(peer);
         }
     }
 
@@ -83,6 +85,7 @@ record ResidentSocial(PathfinderMob self) {
     void aidedBy(PathfinderMob medic) {
         record(medic, "Aid", 3);
         new ResidentSocial(medic).record(self, "Treated", 1);
+        ResidentPose.treated(medic,self);
     }
 
     private boolean available(long now) {
@@ -124,6 +127,7 @@ record ResidentSocial(PathfinderMob self) {
         if (grieving) data.putLong("GriefUntil", Math.max(now, data.getLong("GriefUntil") - 400));
         data.putLong("TalkAfter", now + 400);
         record(peer.self, grieving ? "Comfort" : "Chat", 1);
+        if (grieving) ResidentPose.comforted(self);
         self.getLookControl().setLookAt(peer.self, 30, 30);
     }
 

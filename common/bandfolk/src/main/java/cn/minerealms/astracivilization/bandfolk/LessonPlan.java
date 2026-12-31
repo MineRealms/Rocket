@@ -103,7 +103,7 @@ final class LessonPlan {
     private final Map<ObservedLine.Form,List<String>> stockedForms=new HashMap<>();
     private final Set<String> blocked=new LinkedHashSet<>();
     private int lookups=128,branches=384,compared;
-    private boolean limited;
+    private boolean limited,preview;
 
     private LessonPlan(ServerLevel level,Band band,HandEntity hand) {
         this.level=level;
@@ -126,6 +126,22 @@ final class LessonPlan {
         if (methods.containsKey(output)) return methods.get(output);
         var options=new ArrayList<Step>();
         methods.put(output,options);
+        // An exact on-site example may need manual loading and unloading.
+        // Keep these routes out of all automatic planners and receipts.
+        if (preview) for (var course:courses) {
+            var tried=new HashSet<String>();
+            for (var raw:course.getList("Operations",10)) {
+                var example=(CompoundTag)raw;
+                if (!LessonRecipe.manual(example) || !output.equals(example.getString("Made"))) continue;
+                String key=example.getString("Key"),recipe=example.getString("Recipe");
+                if (!sites.contains(key) || !tried.add(key+"/"+recipe)
+                        || NpcRehearsal.confidence(course,key+"/"+recipe,level.getGameTime())<=0
+                        || !WitnessGT.powered(level,WitnessGT.machine(level,band,key),recipe)
+                        || !LessonRecipe.fits(level,band,key,example)) continue;
+                options.add(new Step(new ObservedLine.Match(course,-4,key,example),key,recipe,ObservedLine.debit(example),
+                        output,example.getInt("Amount")));
+            }
+        }
         for (var key:sites) for (var recipe:WitnessGT.producing(level,band,key,output)) {
             for (var teacher:teachers) {
                 if (--lookups<0) {limited=true;return options;}
@@ -138,9 +154,10 @@ final class LessonPlan {
         options.sort(Comparator.comparingDouble(this::score));
         // Equivalent conversions consume exactly the same stock. Keep the
         // strongest available machine for each, before multiplying siblings.
-        record Conversion(UUID teacher,Map<String,Integer> inputs,int units) {}
+        record Conversion(UUID teacher,Map<String,Integer> inputs,int units,CompoundTag tools,CompoundTag side) {}
         var seen=new HashSet<Conversion>();
-        options.removeIf(option->!seen.add(new Conversion(option.match.teacher(),option.inputs,option.units)));
+        options.removeIf(option->!seen.add(new Conversion(option.match.teacher(),option.inputs,option.units,
+                option.match.example().getCompound("Retained"),option.match.example().getCompound("Byproducts"))));
         return options;
     }
 
@@ -185,8 +202,10 @@ final class LessonPlan {
     private record Batch(Step step,int runs,int extra) implements Task {
         String describe() {
             var actions=step.match.course().getCompound("Preparation").getCompound(step.match.source());
-            return (step.analogy()?"类推 ":"")+(step.match.source().equals(step.key)?"":"换机 ")
+            return (step.match.course().contains(LessonVariant.KEY)?"换型 ":step.analogy()?"类推 ":"")
+                    +(step.match.source().equals(step.key)?"":"换机 ")
                     +step.key+" "+runs+" 批 "+step.product+" ×"+(runs*step.units)+(extra>0?"，余 "+extra:"")
+                    +(LessonRecipe.manual(step.match.example())?"，需人工操作":"")
                     +(actions.getBoolean("Cleared")?"，输出已空，跳过清理":"")
                     +(actions.getBoolean("Circuit")?"，电路已符，跳过调机":"");
         }
@@ -196,6 +215,7 @@ final class LessonPlan {
         final Deque<Task> pending=new ArrayDeque<>();
         final List<Batch> batches=new ArrayList<>();
         final Map<String,Integer> used=new TreeMap<>(),surplus=new HashMap<>(),missing=new TreeMap<>();
+        final Map<String,Integer> fixtures=new TreeMap<>(),side=new TreeMap<>();
         UUID teacher;
         int total,unfilled;
         boolean split;
@@ -206,6 +226,8 @@ final class LessonPlan {
             pending.addAll(from.pending);
             batches.addAll(from.batches);
             used.putAll(from.used);
+            fixtures.putAll(from.fixtures);
+            side.putAll(from.side);
             surplus.putAll(from.surplus);
             missing.putAll(from.missing);
             teacher=from.teacher;
@@ -218,7 +240,8 @@ final class LessonPlan {
         int reserve(String item,int quantity,int inventory) {
             int extra=Math.min(quantity,surplus.getOrDefault(item,0));
             if (extra>0) surplus.merge(item,-extra,Integer::sum);
-            int take=Math.min(quantity-extra,inventory-used.getOrDefault(item,0));
+            int free=inventory-used.getOrDefault(item,0)-fixtures.getOrDefault(item,0);
+            int take=Math.min(quantity-extra,Math.max(0,free));
             if (take>0) used.merge(item,take,Integer::sum);
             return quantity-extra-take;
         }
@@ -236,7 +259,7 @@ final class LessonPlan {
             for (var batch:batches) {
                 var course=batch.step.match.course();
                 steps.add(batch.describe());
-                if (sources.add(course)) for (var raw:course.getList("Operations",10)) {
+                if (sources.add(course)) for (var raw:LessonVariant.methods(course)) {
                     String made=((CompoundTag)raw).getString("Made");
                     if (used.containsKey(made)) saved.put(made,used.get(made));
                 }
@@ -244,6 +267,8 @@ final class LessonPlan {
             return "依据 "+sources.size()+" 次示范，合计 "+total+" 批。"
                     +(split?"按库存分批换料，每批沿用完整配方。":"")
                     +(used.isEmpty()?"":"可用 "+used+"。")
+                    +(fixtures.isEmpty()?"":"全程复用，备齐后原数退库 "+fixtures+"。")
+                    +(side.isEmpty()?"":"另收副产物退库 "+side+"。")
                     +(saved.isEmpty()?"":"已有中间件，跳过对应加工 "+saved+"。")
                     +(missing.isEmpty()?"":"待补或另行加工 "+missing+"。")+steps;
         }
@@ -251,6 +276,20 @@ final class LessonPlan {
 
     private boolean schedule(Route route,Step step,int runs,int extra,List<String> path,int limit) {
         if (runs<1 || runs>limit-route.total || step.inputs.values().stream().anyMatch(n->(long)n*runs>1_000_000)) return false;
+        var example=step.match.example();
+        for (var part:NpcRehearsal.items(example,"Retained").entrySet()) {
+            String id=part.getKey();
+            int prior=route.fixtures.getOrDefault(id,0);
+            if (part.getValue()<=prior) continue;
+            int free=stock.getOrDefault(id,0)-route.used.getOrDefault(id,0);
+            int missing=part.getValue()-Math.max(prior,free);
+            if (missing>0) {
+                route.unfilled+=missing;
+                route.missing.merge(id,missing,Integer::sum);
+            }
+            route.fixtures.put(id,part.getValue());
+        }
+        NpcRehearsal.items(example,"Byproducts").forEach((id,n)->route.side.merge(id,n*runs,Integer::sum));
         route.teacher=step.match.teacher();
         route.total+=runs;
         route.score+=score(step)*runs;
@@ -384,6 +423,7 @@ final class LessonPlan {
         if (warehouse==null || !WitnessGT.authorized(l,b,"交付箱")
                 || !l.mayInteract(p,BlockPos.of(b.workOrder.getCompound("仓库").getLong("At")))) return "请核对仓库和交付箱授权";
         var plan=new LessonPlan(l,b,h);
+        plan.preview=true;
         for (int i=0;i<warehouse.getContainerSize();i++) {
             var item=warehouse.getItem(i);
             if (WitnessGT.plain(item)) plan.stock.merge(BuiltInRegistries.ITEM.getKey(item.getItem()).toString(),item.getCount(),Integer::sum);

@@ -194,9 +194,10 @@ public final class AlienTerritory {
     }
 
     public static void emergencyBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        if (!level.getServer().isSameThread()) return;
         if (after.isAir())
             NpcEmergency.observeLoss(level, pos, before, after, AlienTerritory::noteHouseDamage);
-        if (!NpcEmergency.isNewHazard(before, after)) return;
+        if (!NpcEmergency.isNewHazard(before, after) || !NpcEmergency.liveChange(level, pos)) return;
         var area = new AABB(pos).inflate(NpcSight.VIEW_RANGE);
         Set<AlienSettlementLaw.District> districts = new HashSet<>();
         for (var mob : level.getEntitiesOfClass(PathfinderMob.class, area, LivingEntity::isAlive)) {

@@ -488,7 +488,28 @@ public final class NpcLifeMap {
     private static final class Clock {
         int tick, checkpoint=Integer.MIN_VALUE;
         long started;
-        int searches, surveys, visits, recovery;
+        int searches, surveys, visits, recovery, routines;
+        // A chunk can restore many adults with the same entity age. Only
+        // carry a time slot for an optional conversation, never an entity or
+        // inventory action. The slot is consumed once and expires in 12 ticks.
+        final int[] retryId=new int[512], retryAt=new int[512];
+
+        boolean visit(int id,int phase) {
+            int index=(id*0x9e3779b9)>>>23;
+            if (phase!=0 && (retryId[index]!=id || retryAt[index]!=tick)) return false;
+            retryAt[index]=0;
+            if (tick>=12 && tick!=checkpoint && visits<limit()
+                    && System.nanoTime()-started<32_000_000L) {
+                visits++;
+                return true;
+            }
+            int next=1+Math.floorMod(id*31+tick,6);
+            if (phase+next<=12 && retryAt[index]<=tick) {
+                retryId[index]=id;
+                retryAt[index]=tick+next;
+            }
+            return false;
+        }
         int allowance=18;
         void end(int current,long end) {
             if (current!=tick || started==0) return;
@@ -509,10 +530,10 @@ public final class NpcLifeMap {
         int limit() {
             if (tick==checkpoint) return 0;
             if (tick<=10) return 1;
-            if (tick<80) return 2+tick/16;
+            if (tick<80) return Math.min(allowance,2+tick/16);
             int ahead=checkpoint-tick;
             int regular=Math.floorMod(-tick,6000);
-            if (ahead>0 && ahead<=5 || regular>0 && regular<=5) return 3;
+            if (ahead>0 && ahead<=5 || regular>0 && regular<=5) return Math.min(allowance,3);
             int elapsed=tick-checkpoint;
             return elapsed>0 && elapsed<8 ? Math.min(allowance,4+elapsed*2) : allowance;
         }
@@ -523,6 +544,7 @@ public final class NpcLifeMap {
         var clock=CLOCK.get();
         if (tick<clock.tick) {
             clock.checkpoint=Integer.MIN_VALUE;
+            java.util.Arrays.fill(clock.retryAt,0);
             clock.allowance=18;
             clock.recovery=0;
         }
@@ -531,6 +553,7 @@ public final class NpcLifeMap {
         clock.searches=0;
         clock.surveys=0;
         clock.visits=0;
+        clock.routines=0;
         if (tick%6000==0) clock.checkpoint=tick;
     }
 
@@ -548,7 +571,12 @@ public final class NpcLifeMap {
         var c=CLOCK.get();
         if (now!=c.tick) return true;
         if (now==c.checkpoint || now+1==c.checkpoint) return false;
-        return c.allowance>=6 || Math.floorMod(mob.getId()+now/20,3)==0;
+        // Only the idle supply/household sweep. Active treatment, combat
+        // and ongoing transactions use separate paths. Leave a rotating
+        // fraction of the budget for actors later in the entity tick list.
+        int limit=c.limit();
+        if (limit<8 && Math.floorMod((mob.getId()>>>4)+now/20,3)!=0) return false;
+        return c.routines++<limit*4 && System.nanoTime()-c.started<35_000_000L;
     }
 
     // Sample only an active trip between the normal one-second memories.
@@ -598,15 +626,12 @@ public final class NpcLifeMap {
 
     public static boolean visitDue(Mob m,int interval) {
         int phase=Math.floorMod(m.tickCount+m.getId(),interval);
-        if (phase>8 || !(m.level() instanceof ServerLevel server)) return false;
+        if (phase>12 || !(m.level() instanceof ServerLevel server)) return false;
         int tick=server.getServer().getTickCount();
         var clock=CLOCK.get();
-        if (tick==clock.tick && (tick<12 || m.tickCount<6)) return false;
-        if (phase==0) return tick!=clock.checkpoint && !busy(server)
-                && (tick!=clock.tick || clock.visits++<clock.limit());
-        // Spread postponed visits over 8 frames. Never replay a transaction.
-        return tick-phase==clock.checkpoint && phase==1+Math.floorMod(m.getUUID().hashCode(),8)
-                && !busy(server) && (tick!=clock.tick || clock.visits++<clock.limit());
+        if (tick!=clock.tick) return phase==0 && !busy(server);
+        if (m.tickCount<6) return false;
+        return clock.visit(m.getId(),phase);
     }
 
     public static void tick(Mob mob) {

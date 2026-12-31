@@ -38,6 +38,17 @@ public final class Imitation180Tests {
         RehearsalChecks180.overflow(t,TeachingMenus180.teacher(t.getLevel(),UUID.randomUUID()),true);
     }
 
+    @GameTest(template="hand_meadow",batch="teaching254_storage",timeoutTicks=500)
+    public static void mirroredShelfUpstairs(GameTestHelper t) {
+        RehearsalChecks180.overflow(t,TeachingMenus180.teacher(t.getLevel(),UUID.randomUUID()),false,true);
+    }
+
+    @GameTest(template="hand_meadow",batch="teaching253_inputs",timeoutTicks=2400)
+    public static void retainMoldAndReturnSideOutput(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        IndustrialChecks180.start(t,false,false,true);
+    }
+
     @GameTest(template="hand_meadow",batch="teaching180_resume",timeoutTicks=2400)
     public static void resumeAndDeliver(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
@@ -62,6 +73,8 @@ final class TeachingPlatform180 {
     static BlockState press(int tier) { return GTMachines.COMPRESSOR[tier].defaultBlockState(); }
     static BlockState alloy() { return GTMachines.ALLOY_SMELTER[1].defaultBlockState(); }
     static BlockState wiremill(int tier) { return GTMachines.WIREMILL[tier].defaultBlockState(); }
+    static BlockState extruder() { return GTMachines.EXTRUDER[2].defaultBlockState(); }
+    static BlockState lathe() { return GTMachines.LATHE[3].defaultBlockState(); }
     static void issue(ServerLevel l,BandData.Band b,HandEntity h,net.minecraft.world.item.ItemStack goal) {
         CrewOrders.start(b,b.commander,h,null,goal,2);
         var job=b.workOrder.getCompound("Job");

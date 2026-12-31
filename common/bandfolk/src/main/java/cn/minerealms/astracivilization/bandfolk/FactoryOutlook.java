@@ -99,6 +99,15 @@ final class FactoryOutlook {
         if (lot.contains("Roll")) note+="，基础概率 "+lot.getInt("Roll")+"/"+lot.getInt("RollMax")
                 +(actual==0?"，同票完工未命中，已计一批，复盘库存和批次余额后再决定补产":"，按实收结算");
         if (lot.contains("Blend")) note+="，已核对 "+lot.getList("Blend",10).size()+" 种预装介质余量";
+        if (lot.contains("Hatches")) {
+            long used=0,returned=0;
+            for (var raw:lot.getList("Hatches",10)) {
+                var row=(CompoundTag)raw;
+                if (row.getBoolean("Out")) returned+=row.getInt("Change");
+                else used+=row.getInt("Change");
+            }
+            note+="，逐仓实耗 "+used+" mB，回收 "+returned+" mB";
+        }
         if (lot.contains("Flow")) note+="；"+lot.getString("Flow");
         job.putString("BatchEvidence",note);
     }

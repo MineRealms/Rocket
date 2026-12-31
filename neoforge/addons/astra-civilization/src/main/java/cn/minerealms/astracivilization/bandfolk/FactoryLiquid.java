@@ -67,6 +67,7 @@ final class FactoryLiquid {
                 var contents=machine.importFluids.getFluidInTank(i);
                 if (FluidStack.isSameFluidSameComponents(contents,fluid)) {
                     if (Integer.MAX_VALUE-before<contents.getAmount()) return new ListTag();
+                    if (before==0) entry.putInt("Slot",i);
                     before+=contents.getAmount();
                 }
             }

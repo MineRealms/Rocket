@@ -282,6 +282,21 @@ final class FactoryTrace {
     // a real, stocked specimen through an otherwise free registered face.
     // The handlers receive copies with simulate=true. A rejection applies
     // to this variant and face, never to every member of an ingredient tag.
+    // Price a field check in observed neighbour/permission probes. Rechecking
+    // both sides of a suspected common cut answers three questions at once.
+    // Unvisited branches age ahead of repeated walks, even after a reload.
+    private static double probeCost(Site site,CompoundTag history,CompoundTag retest,long now) {
+        var old=history.getCompound(site.name);
+        long age=now-old.getLong("When");
+        boolean known=age>=0 && age<=600 && old.getString("Recipe").equals(site.rule.id);
+        int cost=known?Math.max(1,Math.min(128,old.getInt("Probes"))):12;
+        int benefit=1;
+        if (site.supply instanceof FactoryEvidence.Grid grid && retest.contains("Stop") && !retest.contains("Verified")
+                && (grid.consumer().asLong()==retest.getLong("A") || grid.consumer().asLong()==retest.getLong("B")))
+            benefit+=2;
+        return cost/(double)benefit-(known?Math.min(120,age/2):history.isEmpty()?0:128);
+    }
+
     private String check(Route route,CompoundTag trace,long now,boolean surveyed) {
         var evidence=new FactoryEvidence();
         var excluded=new StringJoiner("、");
@@ -294,17 +309,21 @@ final class FactoryTrace {
         }
         if (surveyed && route.grounded()) excluded.add("本路线账面缺料");
         int tests=0,accepted=0;
+        var tried=new ArrayList<Sample>();
         if (surveyed) for (var sample:route.samples) {
             var site=sample.site;
             if (site.faults.containsKey("Input") || site.faults.containsKey("Busy") || site.faults.containsKey("Feed")) continue;
-            if (++tests>6) break;
+            if (tried.stream().anyMatch(s->s.site==site && ItemStack.matches(s.stack,sample.stack))) continue;
+            if (tests>=6) break;
+            tests++;
+            tried.add(sample);
             if (site.inlet.test(sample.stack.copyWithCount(1))) accepted++;
             else route.faults.putIfAbsent("Filter/"+site.name,site.name+" 输入面试放拒收 "+sample.stack.getHoverName().getString());
         }
         // Deep checks run only for the selected route, never for the
         // dozens of speculative recipes visited during catalogue lookup.
         var low=new CompoundTag();
-        int walks=0;
+        var pending=new LinkedHashMap<String,Site>();
         for (var site:route.stages) {
             if (site.inlet!=null && !site.faults.containsKey("Build")) {
                 for (String kind:List.of("Power","Switch","Busy","Input","Feed","Output","Fixed","Voltage")) {
@@ -317,14 +336,39 @@ final class FactoryTrace {
                 evidence.condition(id,route.faults.getOrDefault(id,""),route.faults.containsKey(id));
             }
             if (!site.faults.containsKey("Power")) continue;
-            if (!low.contains(site.name) && site.supply!=null && walks++<4) {
-                String detail=site.supply.apply(site.rule.voltage);
-                if (site.supply instanceof FactoryEvidence.Grid grid) evidence.read(grid,site.rule.voltage,surveyed?stock:null);
-                route.faults.computeIfPresent("Power/"+site.name,(key,text)->text+"，"+detail);
-            }
+            if (site.supply!=null) pending.putIfAbsent(site.name,site);
             FactoryRecovery.low(trace,site.name,site.rule.id,now);
             low.putString(site.name,site.rule.id);
         }
+        var history=trace.getCompound("WalkHistory");
+        var costs=new CompoundTag();
+        var retest=trace.getCompound("Retest");
+        var ordered=new ArrayList<>(pending.values());
+        ordered.sort(Comparator.comparingDouble(s->probeCost(s,history,retest,now)));
+        int walks=0,probes=0;
+        var sequence=new StringJoiner(" → ");
+        for (var site:ordered) {
+            if (walks>=4 || probes>=144) {
+                if (history.contains(site.name)) costs.put(site.name,history.getCompound(site.name).copy());
+                continue;
+            }
+            String detail=site.supply.apply(site.rule.voltage);
+            if (site.supply instanceof FactoryEvidence.Grid grid) evidence.read(grid,site.rule.voltage,surveyed?stock:null);
+            route.faults.computeIfPresent("Power/"+site.name,(key,text)->text+"，"+detail);
+            int cost=site.supply instanceof FactoryEvidence.Grid power?power.effort():1;
+            var row=new CompoundTag();
+            row.putLong("When",now);
+            row.putInt("Probes",cost);
+            row.putString("Recipe",site.rule.id);
+            costs.put(site.name,row);
+            probes+=cost;
+            walks++;
+            sequence.add(site.name+"（"+cost+" 次）");
+        }
+        trace.put("WalkHistory",costs);
+        trace.putString("InspectionOrder","先核对开关、槽位与电路，模拟试放 "+tests+" 项"
+                +(walks==0?"":"，按复测价值和上次探查开销巡线 "+sequence)
+                +(walks<pending.size()?"，余 "+(pending.size()-walks)+" 路下轮优先":""));
         evidence.save(trace,now);
         trace.put("Low",low);
         return (excluded.length()>0?root.name+" 可排除"+excluded+"。":"")
@@ -397,6 +441,7 @@ final class FactoryTrace {
         trace.remove("Fallback");
         trace.remove("Compared");
         trace.remove("Investigation");
+        trace.remove("InspectionOrder");
         trace.remove("Checks");
         trace.remove("Findings");
         trace.remove("Cascade");
@@ -422,7 +467,7 @@ final class FactoryTrace {
             trace.remove("Outage");
             trace.remove("Affected");
             trace.remove("Evidence");
-            trace.remove("ObservedFaults");
+            trace.remove("WalkHistory");
             trace.remove("LastOption");
             trace.remove("Response");
             trace.remove("Measured");
@@ -480,7 +525,7 @@ final class FactoryTrace {
             if (facts.size()<16) facts.putString(shorten(key,192),shorten(fault.getValue(),140));
             if (type.equals("Power")) stages.add(key.substring(split+1));
         }
-        String reason=route.verifiedMix?"已试算各输入的独立份额。":"";
+        String reason=trace.getString("InspectionOrder")+"。"+(route.verifiedMix?"已试算各输入的独立份额。":"");
         if (!first.isEmpty()) reason+="先查 "+first+"。";
         if (stages.size()>1) reason+=stages.size()+" 处储能不足，逐台复测入电和实际推进。";
         else if (stages.size()==1) reason+="按输入面、供电线路、电源和燃料顺序检查。";

@@ -1,0 +1,167 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.machine.SimpleGeneratorMachine;
+import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
+import com.gregtechceu.gtceu.common.blockentity.CableBlockEntity;
+import java.util.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.state.BlockState;
+
+/** Shared fixtures. Only the rig touches generator buffers, machines or
+ * inventories. Wait for real GT recipe starts and two complete outputs. */
+final class Factory258Checks {
+    private Factory258Checks() {}
+
+    static void load(GameTestHelper t,BlockState alloy,BlockState source) {
+        var level=t.getLevel();
+        var hub=t.absolutePos(new BlockPos(4,1,4)).atY(283);
+        var owner=UUID.randomUUID();
+        var mills=new ArrayList<SimpleTieredMachine>();
+        var tin=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:tin_ingot"));
+        var bronze=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:bronze_ingot"));
+        for (var side:List.of(Direction.NORTH,Direction.SOUTH,Direction.UP)) {
+            var at=hub.relative(side);
+            level.setBlockAndUpdate(at,alloy);
+            var m=(SimpleTieredMachine)MetaMachine.getMachine(level,at);
+            m.setFrontFacing(Direction.WEST);
+            mills.add(m);
+            if (side==Direction.UP) continue;
+            m.energyContainer.setEnergyStored(m.energyContainer.getEnergyCapacity());
+            m.importItems.setStackInSlot(0,new ItemStack(Items.COPPER_INGOT,3));
+            m.importItems.setStackInSlot(1,new ItemStack(tin));
+        }
+        var generators=new ArrayList<SimpleGeneratorMachine>();
+        for (var side:List.of(Direction.EAST,Direction.WEST)) {
+            var at=hub.relative(side);
+            level.setBlockAndUpdate(at,source);
+            var m=(SimpleGeneratorMachine)MetaMachine.getMachine(level,at);
+            m.setFrontFacing(side.getOpposite());
+            generators.add(m);
+        }
+        level.setBlockAndUpdate(hub,BuiltInRegistries.BLOCK.get(ResourceLocation.parse("gtceu:tin_hex_cable")).defaultBlockState());
+        var cable=(CableBlockEntity)level.getBlockEntity(hub);
+        for (var side:Direction.values()) if (side!=Direction.DOWN) cable.setConnection(side,true,false);
+        boolean[] sampled={false};
+        long[] feed={32_768};
+        var newcomer=mills.get(2);
+        t.onEachTick(()->{
+            if (sampled[0]) {
+                for (var gen:generators) if (feed[0]>0)
+                    feed[0]-=gen.energyContainer.changeEnergy(Math.min(32,feed[0]));
+                return;
+            }
+            if (!mills.get(0).getRecipeLogic().isWorking() || !mills.get(1).getRecipeLogic().isWorking()) return;
+            var logic=mills.get(0).getRecipeLogic();
+            if (logic.getProgress()<1) return;
+            long demand=logic.getLastRecipe().getInputEUt().getTotalEU();
+            int duration=logic.getDuration();
+            newcomer.energyContainer.setEnergyStored(demand);
+            var cold=new FactoryDispatch(level,owner,p->true);
+            mills.forEach(cold::register);
+            cold.register(mills.get(0));
+            var alarm=cold.waitFor(newcomer,demand,duration);
+            t.assertTrue(alarm.contains("共享供电端 2 处，2 条在制线") && alarm.contains("可用 "+demand+" EU")
+                    && newcomer.importItems.isEmpty(),"Bad shared grid "+alarm+" "+new FactoryPower(level,newcomer,owner,p->true).apply(demand));
+            var hidden=new FactoryDispatch(level,owner,p->!p.equals(hub.east()));
+            mills.forEach(hidden::register);
+            t.assertTrue(hidden.waitFor(newcomer,demand,duration).isEmpty(),"Guessed capacity through hidden feed");
+            newcomer.energyContainer.setEnergyStored(newcomer.energyContainer.getEnergyCapacity());
+            t.assertTrue(cold.waitFor(newcomer,demand,2).isEmpty()
+                    && !cold.waitFor(newcomer,demand,2,newcomer.energyContainer.getEnergyStored()).isEmpty(),
+                    "Ignored usable buffer or spent reserve");
+            newcomer.energyContainer.setEnergyStored(0);
+            for (var gen:generators) gen.energyContainer.setEnergyStored(gen.energyContainer.getEnergyCapacity());
+            var live=new FactoryDispatch(level,owner,p->true);
+            mills.forEach(live::register);
+            var sources=new FactoryPower(level,newcomer,owner,p->true).sources();
+            long available=sources.values().stream().mapToLong(Long::longValue).sum()-2*demand;
+            t.assertTrue(sources.size()==2 && sources.values().stream().allMatch(v->v>0)
+                    && (available<=0 || live.waitFor(newcomer,available,2).isEmpty())
+                    && !live.waitFor(newcomer,Math.max(1,available+1),2).isEmpty()
+                    && newcomer.energyContainer.getEnergyStored()==0,
+                    "Missed alternate generator or changed storage "+sources);
+            sampled[0]=true;
+        });
+        t.succeedWhen(()->{
+            t.assertTrue(sampled[0] && newcomer.importItems.isEmpty() && newcomer.exportItems.isEmpty(),"No concurrent starts");
+            for (var line:mills.subList(0,2)) {
+                var lot=line.exportItems.getStackInSlot(0);
+                t.assertTrue(line.importItems.isEmpty() && lot.is(bronze) && lot.getCount()==4,"Missing real bronze lot "+lot
+                        +" progress="+line.getRecipeLogic().getProgress()+"/"+line.getRecipeLogic().getDuration()
+                        +" EU="+line.energyContainer.getEnergyStored()+" supplied="+(32_768-feed[0]));
+            }
+            var idle=new FactoryDispatch(level,owner,p->true);
+            mills.forEach(idle::register);
+            t.assertTrue(idle.waitFor(newcomer,32,500).isEmpty(),"Phantom load after completion");
+            for (var side:Direction.values()) if (side!=Direction.DOWN) level.removeBlock(hub.relative(side),false);
+            level.removeBlock(hub,false);
+            com.mojang.logging.LogUtils.getLogger().info("BAND258_GRID_OK sources=2 running=2 bronze=8 reserve=held hidden=unknown");
+        });
+    }
+
+    static void diagnosis(GameTestHelper t) {
+        var history=new CompoundTag();
+        var initial=new FactoryEvidence();
+        initial.condition("Switch/A","开关关闭",true);
+        initial.condition("Tank/B","燃料仓空",true);
+        initial.save(history,1);
+        var partial=new FactoryEvidence();
+        partial.condition("Switch/A","",false);
+        partial.save(history,21);
+        t.assertTrue(history.getString("Findings").contains("已排除 开关关闭")
+                && !history.getString("Findings").contains("燃料仓空")
+                && history.getCompound("ObservedFaults").contains("Tank/B"),"Lost or exposed a hidden fault "+history);
+        var restored=history.copy();
+        var repeat=new FactoryEvidence();
+        repeat.condition("Tank/B","",false);
+        repeat.save(restored,41);
+        t.assertTrue(restored.getString("Findings").contains("已排除 燃料仓空")
+                && restored.getCompound("ObservedFaults").isEmpty(),"Skipped original unresolved condition");
+        repeat.save(history,1202);
+        t.assertTrue(!history.getString("Findings").contains("已排除"),"Expired evidence certified repair");
+
+        var order=new CompoundTag();
+        order.putUUID("Id",UUID.randomUUID());
+        var seen=new ArrayList<Integer>();
+        var chain=List.of(Items.BUCKET,Items.IRON_INGOT,Items.IRON_NUGGET,Items.COPPER_INGOT,Items.GOLD_INGOT,Items.GOLD_NUGGET);
+        var trace=new FactoryTrace(List.of(new FactoryTrace.Stock(new ItemStack(chain.get(5)),1)),target->{
+            int i=chain.indexOf(target.getItem());
+            if (i<0 || i>=5) return List.of();
+            var raw=new ItemStack(chain.get(i+1));
+            var input=new FactoryTrace.Input(1,new ItemStack[]{raw},s->s.is(raw.getItem()));
+            var recipe=new FactoryTrace.Rule("stage"+i,1,10,4,4,List.of(input),List.of());
+            return List.of(new FactoryTrace.Site("工位"+i,recipe,Map.of("Power","缺电"),v->{seen.add(i);return "复查";},s->true));
+        });
+        trace.diagnose(order,new ItemStack(chain.get(0)),1,5,100,"");
+        var record=order.getCompound("FactoryTrace");
+        t.assertTrue(seen.equals(List.of(0,1,2,3)) && record.getString("InspectionOrder").contains("余 1 路"),"Walk limit "+seen);
+        record.getCompound("WalkHistory").getCompound("工位0").putInt("Probes",80);
+        seen.clear();
+        trace.diagnose(order.copy(),new ItemStack(chain.get(0)),1,5,120,"");
+        t.assertTrue(seen.equals(List.of(4,1,2,3)),"Unvisited and inexpensive tests not first "+seen);
+
+        int[] stock={2};
+        var one=new FactoryOutlook.Quote(1,100,1,0,0,0);
+        var last=new FactoryScenario(one,1,100,10,stock,new int[]{1});
+        var pre=new FactoryScenario(one,2,100,10,stock,new int[]{1});
+        last.tank(4,0,false,300,200);
+        pre.tank(4,0,false,300,200);
+        last.include(pre);
+        last.include(null); // An external delivery cannot authorise overspending another branch.
+        var line=new FactoryPower.Supply(BlockPos.ZERO,32);
+        t.assertTrue(FactoryDispatch.defer(line,line,24,16,559,70)
+                && !FactoryDispatch.defer(line,line,24,16,560,70),"Failed exact shared deficit 8 EU/t × 70");
+        t.assertTrue(last.blocked(stock,1).contains("余 1 批") && last.blocked(stock,2).contains("100 mB")
+                && last.blocked(new int[]{1},2).contains("透支") && stock[0]==2,"Overcommitted intermediate "+last.describe(stock,1));
+        com.mojang.logging.LogUtils.getLogger().info("BAND251_CHECKS_OK unseen=1 cleared=2 repriced={} budget=held",seen);
+        t.succeed();
+    }
+}

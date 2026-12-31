@@ -31,7 +31,8 @@ public final class FactoryGT {
 
     public record Batch(Ingredient input,int amount,ItemStack output,String id,long voltage,int ticks) {}
     record Formula(List<SizedIngredient> inputs,ItemStack product,String id,long voltage,int ticks,SizedFluidIngredient liquid,
-                   List<SizedFluidIngredient> blend,int chance,int maximum,net.minecraft.nbt.ListTag extras) {
+                   List<SizedFluidIngredient> blend,int chance,int maximum,net.minecraft.nbt.ListTag extras,
+                   List<SizedFluidIngredient> discharge) {
         boolean uncertain() {return chance<maximum;}
         boolean advanced() {return uncertain() || !blend.isEmpty();}
         double expected() {return product.getCount()*(double)chance/maximum;}
@@ -64,7 +65,8 @@ public final class FactoryGT {
         for (var holder:manager.getAllRecipesFor(type)) {
             var r=holder.value();
             var outputs=r.getOutputContents(ItemRecipeCapability.CAP);
-            if (outputs.isEmpty() || outputs.size()>6 || r.outputs.size()!=1 || !r.inputs.containsKey(ItemRecipeCapability.CAP)
+            if (outputs.isEmpty() || outputs.size()>6 || !r.inputs.containsKey(ItemRecipeCapability.CAP)
+                    || r.outputs.keySet().stream().anyMatch(k->k!=ItemRecipeCapability.CAP && k!=FluidRecipeCapability.CAP)
                     || r.inputs.keySet().stream().anyMatch(k->k!=ItemRecipeCapability.CAP && k!=FluidRecipeCapability.CAP)
                     || !r.conditions.isEmpty()
                     || !r.tickOutputs.isEmpty() || r.tickInputs.size()!=1 || r.duration<1
@@ -106,17 +108,26 @@ public final class FactoryGT {
     static List<Formula> orders(ServerLevel l,SimpleTieredMachine m,ItemStack target,Set<String> reasons,boolean advanced) {
         var circuit=m.getCircuitInventory();
         var setting=circuit==null || circuit.getSlots()==0?ItemStack.EMPTY:circuit.getStackInSlot(0);
-        return orders(l,m.getRecipeType(),m.getOverclockVoltage(),m.exportItems.getSlots(),setting,target,reasons,advanced);
+        return orders(l,m.getRecipeType(),m.getOverclockVoltage(),m.exportItems.getSlots(),setting,target,reasons,advanced,false);
     }
 
     static List<Formula> orders(ServerLevel l,GTRecipeType type,long limit,int slots,ItemStack setting,
-                                ItemStack target,Set<String> reasons,boolean advanced) {
+                                ItemStack target,Set<String> reasons,boolean advanced,boolean multi) {
         var recipes=candidates(l,type,target);
         var result=new ArrayList<Formula>();
         for (var recipe:recipes) {
             if (result.size()==24) break;
             var outputs=recipe.getOutputContents(ItemRecipeCapability.CAP);
-            if (outputs.size()>slots) continue;
+            if (outputs.size()>slots || !multi && recipe.outputs.size()!=1) continue;
+            var discharge=new ArrayList<SizedFluidIngredient>();
+            var liquidOutputs=recipe.getOutputContents(FluidRecipeCapability.CAP);
+            if (liquidOutputs.size()>4) continue;
+            for (var entry:liquidOutputs) {
+                if (entry.chance<=0 || entry.chance!=entry.maxChance || !(entry.content instanceof SizedFluidIngredient f)
+                        || f.amount()<=0) break;
+                discharge.add(f);
+            }
+            if (liquidOutputs.size()!=discharge.size()) continue;
             var roll=outputs.stream().filter(out->outputs.size()==1 || out.chance<out.maxChance).findFirst().orElseThrow();
             if (!advanced && roll.chance!=roll.maxChance) continue;
             var out=(SizedIngredient)roll.content;
@@ -157,7 +168,7 @@ public final class FactoryGT {
                     extras.add(other.getItems()[0].copyWithCount(other.count()).save(l.registryAccess()));
                 }
                 result.add(new Formula(List.copyOf(raw),product,recipe.id.toString(),eu,recipe.duration,liquid,
-                        List.copyOf(blend),roll.chance,roll.maxChance,extras));
+                        List.copyOf(blend),roll.chance,roll.maxChance,extras,List.copyOf(discharge)));
             }
         }
         return result;

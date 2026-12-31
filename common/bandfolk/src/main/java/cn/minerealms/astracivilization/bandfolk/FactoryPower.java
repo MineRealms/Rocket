@@ -4,6 +4,8 @@ import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.SimpleGeneratorMachine;
 import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
+import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
+import com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine;
 import com.gregtechceu.gtceu.common.blockentity.CableBlockEntity;
 import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
 import com.gregtechceu.gtceu.common.machine.electric.TransformerMachine;
@@ -18,7 +20,7 @@ import net.minecraft.server.level.ServerLevel;
  * unloaded chunks). Limit both expanded nodes and calls into land protection. */
 final class FactoryPower implements FactoryEvidence.Grid {
     private final ServerLevel level;
-    private final SimpleTieredMachine machine;
+    private final MetaMachine machine;
     private final UUID owner;
     private final Predicate<BlockPos> allowed;
     private final Map<BlockPos,FactoryEvidence.Generator> generators=new LinkedHashMap<>();
@@ -47,6 +49,20 @@ final class FactoryPower implements FactoryEvidence.Grid {
 
     private record Feed(BlockPos source,long voltage,boolean live,String detail) {}
     private long ceiling=Long.MAX_VALUE;
+    private final Map<BlockPos,Long> ratings=new LinkedHashMap<>();
+    private boolean transformed;
+    // A supply is only an upper bound. Deduplicate physical outputs, including
+    // sources seen on two hatches. Never sum both sides of a transformer.
+    Map<BlockPos,Long> sources() {
+        if (!checked) read();
+        if (partial || !stops.isEmpty() || feeds.isEmpty() || ratings.size()>8) return Map.of();
+        if (transformed) {
+            var one=supply();
+            if (one==null || !ratings.containsKey(one.source())) return Map.of();
+            return Map.of(one.source(),Math.min(one.ceiling(),ratings.get(one.source())));
+        }
+        return Map.copyOf(ratings);
+    }
     record Supply(BlockPos source,long ceiling) {}
 
     Supply supply() {
@@ -59,6 +75,7 @@ final class FactoryPower implements FactoryEvidence.Grid {
         return checked && !partial && cleared.contains(id) && !stops.containsKey(id);
     }
     boolean receiving() {return checked && recent>0;}
+    @Override public int effort() {return Math.max(1,96-probes);}
     // Voltage/current limits apply only to the contiguous cable span. Keep
     // the final consumer's voltage distinct from the transformer's input.
     private record Span(BlockPos at,long limit,long amps,long loss,long output,int wires,int stages,String path) {
@@ -67,7 +84,7 @@ final class FactoryPower implements FactoryEvidence.Grid {
         }
     }
 
-    FactoryPower(ServerLevel level,SimpleTieredMachine machine,UUID owner,Predicate<BlockPos> allowed) {
+    FactoryPower(ServerLevel level,MetaMachine machine,UUID owner,Predicate<BlockPos> allowed) {
         this.level=level;
         this.machine=machine;
         this.owner=owner;
@@ -87,10 +104,26 @@ final class FactoryPower implements FactoryEvidence.Grid {
         checked=true;
         var start=machine.getPos();
         if (!visible(start) || MetaMachine.getMachine(level,start)!=machine) {partial=true;return;}
-        recent=machine.energyContainer.getInputPerSec();
         var queue=new ArrayDeque<Span>();
-        queue.add(new Span(start,machine.energyContainer.getInputVoltage(),Long.MAX_VALUE,0,0,0,0,""));
         visited.add(start);
+        if (machine instanceof SimpleTieredMachine mill) {
+            recent=mill.energyContainer.getInputPerSec();
+            queue.add(new Span(start,mill.energyContainer.getInputVoltage(),Long.MAX_VALUE,0,0,0,0,""));
+        } else if (machine instanceof WorkableElectricMultiblockMachine multi && multi.isFormed()
+                && multi.getEnergyContainer()!=null && multi.getParts().size()<=32) {
+            for (var part:multi.getParts()) {
+                if (!(part instanceof EnergyHatchPartMachine hatch)) continue;
+                var at=hatch.getPos();
+                if (!visible(at) || MetaMachine.getMachine(level,at)!=hatch || !part.hasController(start)
+                        || part.getControllers().size()!=1 || part.getControllers().first()!=multi
+                        || queue.size()>=4 || !visited.add(at)) {partial=true;return;}
+                var energy=hatch.energyContainer;
+                if (energy.getInputVoltage()<=0) continue;
+                recent=Math.max(recent,energy.getInputPerSec());
+                queue.add(new Span(at,energy.getInputVoltage(),Long.MAX_VALUE,0,0,0,0,"能源仓 "+at.toShortString()+" → "));
+            }
+            if (queue.isEmpty()) {partial=true;return;}
+        } else {partial=true;return;}
         while (!queue.isEmpty() && segments-->0 && probes>0) {
             var span=queue.removeFirst();
             var current=level.getBlockEntity(span.at);
@@ -148,13 +181,13 @@ final class FactoryPower implements FactoryEvidence.Grid {
                     obstruction("Loss/"+at.asLong()+"/"+span.at.asLong(),name+" 额定线损已达输出电压",true);
                     continue;
                 }
-                // An upper bound, never a promise of available power. Keep the
-                // bottleneck through transformations and never add parallel feeds.
-                ceiling=Math.min(ceiling,(long)Math.min(Long.MAX_VALUE,(double)volts*out.getOutputAmperage()));
+                long rating=volts>Long.MAX_VALUE/out.getOutputAmperage()?Long.MAX_VALUE:volts*out.getOutputAmperage();
+                ceiling=Math.min(ceiling,rating);
                 cleared.add("Rating/"+at.asLong()+"/"+span.at.asLong());
                 cleared.add("Loss/"+at.asLong()+"/"+span.at.asLong());
                 long end=span.output==0?volts:span.output;
                 if (source instanceof TransformerMachine transformer) {
+                    transformed=true;
                     String path=name+"（"+transformer.energyContainer.getInputVoltage()+" → "+volts+" V）";
                     if (out.getEnergyStored()>0) feeds.add(new Feed(at,end,true,path+" 有储能，复查出线负载"));
                     if (span.stages>=3) {partial=true;continue;}
@@ -181,6 +214,10 @@ final class FactoryPower implements FactoryEvidence.Grid {
                                 logic.isWorkingEnabled(),busy,charged,valves,stock->FactoryAdvice.fuelStock(level,generator,stock)));
                     charged|=logic.isWorking();
                 }
+                // A disabled or empty generator with no buffer has no power
+                // to offer this tick. Keep the physical source in the set.
+                long offered=source instanceof SimpleGeneratorMachine && !charged?0:rating;
+                ratings.merge(at,offered,Math::max);
                 feeds.add(new Feed(at,end,charged,detail));
             }
         }

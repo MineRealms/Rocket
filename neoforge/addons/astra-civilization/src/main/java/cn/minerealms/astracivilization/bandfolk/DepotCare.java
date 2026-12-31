@@ -35,6 +35,10 @@ final class DepotCare {
             base.remove("Checked");
             base.remove("Air");
             base.remove("Recovery");
+            base.remove("Runway");
+            base.remove("FluidTrend");
+            base.remove("ApproachAt");
+            base.remove("ApproachSeconds");
             base.putBoolean("Suspended",true);
         }
         return null;
@@ -87,12 +91,14 @@ final class DepotCare {
             }
         }
         base.putLong("Checked",now);
-        var forecast=LifeSupportPlan.forecast(base,state,now,base.getInt("ApproachSeconds"));
+        long age=now-base.getLong("ApproachAt");
+        int travel=age>=0 && age<=60?base.getInt("ApproachSeconds"):0;
+        var forecast=LifeSupportPlan.forecast(base,state,now,travel);
         base.putString("Supplies",forecast.warning());
         base.putBoolean("FuelWatch",forecast.preparePower());
         base.putBoolean("LiquidFirst",forecast.prepareFluid() && forecast.fluidCycles()<forecast.powerCycles());
         base.putString("FluidWatch",forecast.prepareFluid()?forecast.fluid():"");
-        if (forecast.imminent()) {
+        if (forecast.late(travel)) {
             base.putBoolean("Suspended",true);
             base.remove("Recovery");
         }
@@ -117,7 +123,7 @@ final class DepotCare {
         if (base.contains("值守站")) {
             var point=CrewOrders.site(level,band,base.getCompound("值守站"));
             if (point!=null) {
-                int lead=Math.min(18,Math.max(0,hand.blockPosition().distManhattan(point)-2)/3);
+                int lead=Math.min(18,hand.blockPosition().distManhattan(point)/3);
                 if (level.getGameTime()!=base.getLong("ApproachAt") || lead<base.getInt("ApproachSeconds")) {
                     base.putLong("ApproachAt",level.getGameTime());
                     base.putInt("ApproachSeconds",lead);
@@ -144,9 +150,12 @@ final class DepotCare {
                 // treat. A genuine outage still overrides a prior forecast.
                 boolean first=live.getBoolean("Known") && power && live.getInt("Power")>=live.getInt("MinPower")
                         && !liquid.isEmpty() && (!live.getString("Need").isEmpty() || base.getBoolean("LiquidFirst"));
-                if (first && supply(level,station,box,false,liquid)
-                        || supply(level,station,box,!live.getBoolean("Known") || power,
-                        live.getBoolean("Known")?liquid:null)) {
+                boolean served;
+                if (!live.getBoolean("Known")) served=supply(level,station,box,true,null);
+                else if (first) served=supply(level,station,box,false,liquid) || supply(level,station,box,true,"");
+                else served=power && supply(level,station,box,true,"")
+                        || !liquid.isEmpty() && supply(level,station,box,false,liquid);
+                if (served) {
                     base.remove("Checked");
                     return true;
                 }

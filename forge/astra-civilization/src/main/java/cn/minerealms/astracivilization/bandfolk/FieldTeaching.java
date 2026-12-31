@@ -129,7 +129,7 @@ final class FieldTeaching {
         if (Set.of("取消","开始","忘记","合成","流程","连续","推断","观察","建造","调机","试车","签收","清除工艺").contains(mode))
             watching.remove(p);
         var lesson=watching.get(p);
-        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库按提示取足关箱 → 每台保持界面打开，逐批投入、取净，做完该机全部批次再关界面 → 存交付箱关箱 → 教学 预览、教学 确认。工序间可以查看其他箱子，不能更改示范物料。教学 推断 可乱序列出工位，目标样品决定工序。主办须能看清全程，教学 取消 可退出。多原料合流用 教学 观察，允许分次取料、同箱退旧取新、误放中间件后 30 秒内分次取回原数和空看登记机箱，同机可连做，等出料后取净再换机，中断可在原机续看，可先交一批再加工余料，回原箱补齐，最多64批。确认后手持目标用 教学 推演 [数量]，按库存和登记设备比较整条路线。有旧货请单独取净关窗，首次加工前可在界面调好电路。本地移址或跨世界可重新登记同编号工位，由原示范者手持成品用 教学 迁移，原工厂须仍加载且获授权，换机须满足原配方、电压、相对接口和电路。关机台界面、取净成品后可用 教学 暂存，两天内手持原样品用 教学 续学。已完成的多级、多方块或流体订单可在换单前用 教学 签收";
+        if (mode.equals("流程说明")) return "手持最终成品，教学 流程 [机器名] 或 教学 连续 机器 机器2 [机器3 …]。仓库按提示取足关箱 → 每台保持界面打开，逐批投入、取净，做完该机全部批次再关界面 → 存交付箱关箱 → 教学 预览、教学 确认。工序间可以查看其他箱子，不能更改示范物料。教学 推断 可乱序列出工位，目标样品决定工序。主办须能看清全程，教学 取消 可退出。多原料合流用 教学 观察，允许分次取料、同箱退旧取新、误放中间件后 30 秒内分次取回原数和空看登记机箱，同机可连做，等出料后取净再换机，中断可在原机续看，可先交一批再加工余料，回原箱补齐，最多64批。确认后手持目标用 教学 推演 [数量]，按库存和登记设备比较整条路线。有旧货请单独取净关窗，首次加工前可在界面调好电路。可复用模具从仓库取出，连做后把模具和确定性副产物退回，需人工操作。本地移址或跨世界可重新登记同编号工位，由原示范者手持成品用 教学 迁移，原工厂须仍加载且获授权，换机须满足原配方、电压、相对接口和电路。单料连续工序换材质或线规时，手持新成品用 教学 迁移 原成品ID，例如 教学 迁移 gtceu:copper_single_wire。按新配方设置电路。关机台界面、取净成品后可用 教学 暂存，两天内手持原样品用 教学 续学。已完成的多级、多方块或流体订单可在换单前用 教学 签收";
         boolean novel=Set.of("流程","连续","推断","观察","合成","建造","调机","试车","签收","技能","复盘","推演","迁移","清除工艺").contains(mode);
         if (!mode.equals("暂存") && !mode.equals("续学") && !novel && !(lesson!=null && (mode.equals("确认") || mode.equals("预览")))) return HaulLesson.command(p,b,args);
         var book=b.workOrder;
@@ -143,7 +143,7 @@ final class FieldTeaching {
         if (mode.equals("迁移")) {
             if (!ModList.get().isLoaded("gtceu")) return "需要 GTCEu";
             if (lesson!=null || new FieldTeaching(p,b,h,mode).witness(p)!=h) return "请结束当前示范并让空闲主办在场";
-            return ObservedLine.migrate(p,b,h);
+            return ObservedLine.migrate(p,b,h,args);
         }
         if (mode.equals("签收")) return ModList.get().isLoaded("gtceu")?SignedProcess.confirm(p,b,h):"需要 GTCEu";
         if (mode.equals("试车")) return ModList.get().isLoaded("gtceu")?MethodTrial.teachReceipt(p,b,h):"需要 GTCEu";

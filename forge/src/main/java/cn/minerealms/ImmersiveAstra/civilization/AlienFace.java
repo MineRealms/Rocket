@@ -270,6 +270,15 @@ public final class AlienFace {
         return Math.max(gaze.feeling().swallow(),Math.max(gaze.response().inhale(),gaze.regulation().brace()));
     }
     public float acknowledge() { return frame.attention().response().nod(); }
+    /** A signed trailing contraction. The chin and shoulders are already
+     * interpolated, including across interruptions and shared model passes. */
+    public float trailing() {
+        if (!near() || machine || style==null) return 0;
+        var g=frame.attention();
+        var motion=g.motion();
+        return Mth.clamp(1.22f*motion.exhale() + .38f*g.feeling().smile()
+                - .69f*motion.fold() - .52f*g.feeling().swallow() - .38f*g.accent().breath(),-1,1);
+    }
     public float gaze() { return dx; }
     /** Asymmetry for paired appendages. The eyes orient before the feelers,
      * fins and gills; the leading side then yields to the approaching torso. */

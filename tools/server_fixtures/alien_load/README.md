@@ -117,3 +117,12 @@
 
 - 负载按 0、20、80、100、300 名居民递增。观察者没有独立网络连接。每个 300 人窗口有 1,180 个采样刻。用 `CHECKPOINT110 phase=0 tier=4` 对齐每次自然保存的 `Bandfolk checkpoint files`、`Bandfolk autosave` 和 `Bandfolk committed level.dat`。记录整刻、序列化、复制、世界保存与后台 I/O 的耗时，异步时间和主线程时间不能相加。
 - 采样后为每个居民准备两次同类故障及恢复证据。重启改用不同地点的同类任务，确认能够提前考虑第二处故障，抵达后又能撤销错误推测。要求看到 `DECISION130_RELOAD learnedRoads=300` 和 `DECISION140_RELOAD patterns=300`，并复核跨星球签收和撤权测试。
+
+### 多组并发洗矿和长测
+
+在上述隔离的试验服上附加 `-PbusyPlant=true -PplantLanes=16 -PrepeatPlant=true -PresidentSoakSeconds=1810`。
+`plantLanes` 可选 8、16、24、32，每 8 条用独立队伍、库存和供电，分散搭台，允许同时加工。
+默认只运行一次。开启重复后以 3600 刻为间隔，按目标秒数每 180 秒安排一轮，最多 120 轮。
+每轮重新签发真实洗矿订单、断电、读回工单、恢复供电、核对水桶与交货，再释放场地。
+核对 `ALIEN_PLANT_OK` 的 delivered 和 round，以及 `ALIEN_SOAK_END`、重启前后的账目。
+这里测试的是多组工厂共服负荷，试验台搭建、拆除和等待期间并非全部机器始终运行。

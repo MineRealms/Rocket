@@ -296,10 +296,18 @@ public final class NpcEmergency {
         return after.getFluidState().is(FluidTags.WATER) ? Kind.WATER : null;
     }
 
+    // WorldGenRegion also fires ServerLevel.onBlockStateChange from generation
+    // workers. Reading the level there can request the very chunk the server
+    // is waiting for. Only observe changes in fully available live chunks.
+    public static boolean liveChange(ServerLevel level, BlockPos pos) {
+        return level.getServer().isSameThread() && !level.restoringBlockSnapshots
+                && level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null;
+    }
+
     public static void trackHazard(ServerLevel level, BlockPos pos, BlockState before, BlockState after,
                                    Predicate<BlockPos> inClaim) {
         var kind = hazard(before, after);
-        if (kind == null || !inClaim.test(pos)) return;
+        if (kind == null || !liveChange(level, pos) || !inClaim.test(pos)) return;
         var fluid = after.getFluidState();
         if (kind == Kind.TNT || kind == Kind.FIRE || fluid.isSource()) {
             record(level, pos, before, after, kind);
@@ -310,7 +318,8 @@ public final class NpcEmergency {
         for (var direction : Direction.values()) {
             if (direction == Direction.DOWN) continue;
             var neighbor = pos.relative(direction);
-            if (level.hasChunkAt(neighbor) && level.getFluidState(neighbor).is(fluidTag) && !inClaim.test(neighbor)) {
+            var chunk = level.getChunkSource().getChunkNow(neighbor.getX() >> 4, neighbor.getZ() >> 4);
+            if (chunk != null && chunk.getFluidState(neighbor).is(fluidTag) && !inClaim.test(neighbor)) {
                 record(level, pos, before, after, kind);
                 return;
             }

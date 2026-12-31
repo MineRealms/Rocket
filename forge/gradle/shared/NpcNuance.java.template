@@ -216,10 +216,58 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         }
     }
 
+    /** A single afterthought on the original event clock. Eyes and head are
+     * signed relative to the leading side. A lowered chin can overlap the
+     * next fixation, a concerned brow can outlast a reassuring smile. */
+    record Afterthought(float eyes,float head,float dip,float concern,float smile,float reach,float release) {
+        static final Afterthought STILL=new Afterthought(0,0,0,0,0,0,0);
+
+        static Afterthought at(ResidentPose p,int seed,float phase) {
+            if (phase<=26 || phase>=94 || p.scanning() || p.speaking() || p.inConversation()
+                    || p.proposing() || !p.gesture().equals("NONE") && !p.gesture().equals("NOD")
+                    && !p.gesture().equals("COMFORT")) return STILL;
+            boolean quiet=p.style()==0;
+            float t=phase-((seed>>>23)&7)*.22f-(quiet?2:p.style()==2?0:1);
+            if (p.waryRelief()) {
+                // The familiar shoulder loosens first. Look back across the
+                // load before uncurling the hand that was guarding it.
+                if (t<=26 || t>=54) return STILL;
+                float guard=p.cautious()?1:p.decisive()?.48f:.78f;
+                float u=t-(p.cautious()?3:p.decisive()?0:1);
+                return new Afterthought(-guard*pulse(t,28,30,34,39),-guard*pulse(t,31,35,37,45),
+                        guard*pulse(t,30,35,38,45),guard*pulse(t,26,31,37,50),
+                        (quiet?.34f:.58f)*pulse(t,26,30,34,43),
+                        guard*pulse(t,31,37,39,48),pulse(u,37,43,44,51));
+            }
+            if (p.mood().equals("HELP")) {
+                // Check the patient again. A weary helper's lids fall and
+                // the wrist sinks before they reach out a second time.
+                if (t<=31 || t>=82) return STILL;
+                float tired=p.fatigued()?1:p.tense()?.46f:0;
+                float u=t-9*tired;
+                return new Afterthought(.66f*pulse(u,33,36,41,47),.51f*pulse(u,36,41,45,53),
+                        tired*pulse(t,34,40,43,51),.82f*pulse(t,31,36,45,64),
+                        (quiet?.42f:.7f)*pulse(u,42,49,53,69),
+                        pulse(u,39,46,50,65),.61f*pulse(u,50,56,58,71));
+            }
+            if (!p.grieving() || !p.grateful() || !(p.mood().equals("COMFORT")
+                    || p.mood().equals("RESCUE") || p.mood().equals("KEPT"))) return STILL;
+            // After accepting comfort the eyes drop to the hand on the chest.
+            // Hold it there through the second swallow, then look up again.
+            if (t<=34 || t>=89) return STILL;
+            float u=t-(quiet?6:0);
+            return new Afterthought(.64f*pulse(t,35,38,47,56)-.42f*pulse(u,55,58,61,67),
+                    .54f*pulse(t,39,45,50,62)-.35f*pulse(u,59,65,67,78),
+                    pulse(t,38,47,51,63),.93f*pulse(t,34,40,56,80),
+                    .39f*pulse(t,34,38,41,50)+(quiet?.31f:.54f)*pulse(u,56,64,68,82),
+                    pulse(t,40,48,57,78),pulse(u,53,62,65,81));
+        }
+    }
+
     static Motion motion(ResidentPose p, int seed, float partial, float clock,
                          NpcGaze.Voice voice, NpcGaze.Response response, NpcGaze.Regulation regulation,
                          Attempt attempt,NpcGaze.Reaction reaction,NpcGaze.Feeling feeling,SecondLook look,
-                         Recovery recovery,NpcGaze.Accent accent) {
+                         Recovery recovery,Afterthought echo,NpcGaze.Accent accent) {
         float dt = p.transitionAge()+partial;
         var last = p.previousGaze();
         if (last!=null && dt==0) return last.motion();
@@ -491,12 +539,12 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             case "FRIEND","JOY","DELIVERY" -> {
                 if (p.grieving()) break;
                 float greet = pulse(t,4,10,15,25);
-                float echo = pulse(t,15,20,22,34);
-                roll = side*(.083f*greet-.06f*echo);
-                near = .88f*greet+.32f*echo;
+                float repeat = pulse(t,15,20,22,34);
+                roll = side*(.083f*greet-.06f*repeat);
+                near = .88f*greet+.32f*repeat;
                 far = .66f*pulse(t,6,13,17,30);
                 open = .28f*greet;
-                lift = .19f*echo;
+                lift = .19f*repeat;
             }
             case "TIRED" -> {
                 // The chin sinks after the lids, then catches itself. Leave a
@@ -597,6 +645,24 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             near=Math.max(near,1.19f*hand);
             fold=Math.max(fold,.76f*hand);
             open+=.17f*hand-.14f*catchBreath;
+        }
+        if (echo!=Afterthought.STILL) {
+            boolean attend=p.mood().equals("HELP");
+            float dip=echo.dip, reach=echo.reach, relax=echo.release;
+            pitch+=.21f*dip-.13f*reach*(1-dip)-.11f*relax;
+            roll+=side*(.13f*echo.head-.071f*relax);
+            turn+=side*(.16f*echo.head-.07f*reach);
+            lean+=(attend?.14f:-.056f)*reach+.058f*dip;
+            lift+=(attend?-.42f:.29f)*dip-.31f*relax;
+            exhale=Math.max(exhale,(attend?.27f:.46f)*relax);
+            open+=.16f*relax-.15f*dip;
+            if (attend) {
+                far=Math.max(far,1.06f*reach);
+                open+=.21f*reach;
+            } else {
+                near=Math.max(near,1.16f*reach);
+                fold=Math.max(fold,.73f*reach);
+            }
         }
         if (last!=null && !p.scanning() && !paired && (p.prior()&(ResidentPose.SCAN<<15))!=0) {
             // Only someone who saw the alarm sees the breath held and released.

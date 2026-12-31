@@ -80,6 +80,26 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
         greet(mob,null);
     }
 
+    // Called after the native social/medical code has verified the action.
+    // Advancing a visual clock must never award practice, trust or supplies.
+    public static void mourn(PathfinderMob observer) {
+        if (observer.level() instanceof ServerLevel level && resident(observer))
+            state(observer).lossAt=level.getGameTime();
+    }
+
+    public static void comforted(PathfinderMob observer) {
+        if (observer.level() instanceof ServerLevel level && resident(observer))
+            state(observer).comfortAt=level.getGameTime();
+    }
+
+    public static void treated(PathfinderMob helper,PathfinderMob patient) {
+        if (helper!=patient && helper.level() instanceof ServerLevel level && level==patient.level()
+                && resident(helper) && resident(patient)) {
+            state(helper).helpAt=level.getGameTime();
+            state(patient).rescueAt=level.getGameTime();
+        }
+    }
+
     private static void greet(PathfinderMob mob,ServerPlayer player) {
         if (mob.level().isClientSide || !resident(mob) || !mob.isAlive() || mob.isSleeping()) return;
         state(mob).greet(mob,player!=null && NpcLifeMap.trust(mob,player.getUUID())>=2);

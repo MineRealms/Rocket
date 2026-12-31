@@ -22,7 +22,7 @@ import static cn.minerealms.astracivilization.bandfolk.FactoryLine.same;
 
 /** A short-lived view of the attached GT parts. An adjacent, shared, unowned
  * by this controller, or unloaded bus never stands in for a signed part.
- * Only deterministic solid recipes can run on this pair of isolated buses. */
+ * Wet recipes require independent, preloaded and individually signed tanks. */
 final class FactoryMulti {
     final WorkableElectricMultiblockMachine machine;
     final IItemHandler input;
@@ -30,12 +30,14 @@ final class FactoryMulti {
     private final ItemBusPartMachine inlet,outlet;
     private final ServerLevel level;
     private final String ports;
+    final FactoryHatches tanks;
 
     private FactoryMulti(ServerLevel level,WorkableElectricMultiblockMachine machine,
                          ItemBusPartMachine inlet,ItemBusPartMachine outlet,String ports) {
         this.level=level;
         this.machine=machine;
         this.ports=ports;
+        tanks=new FactoryHatches(level,machine);
         this.inlet=inlet;
         this.outlet=outlet;
         input=FactoryGT.port(level,inlet.getPos(),inlet.getFrontFacing());
@@ -81,7 +83,7 @@ final class FactoryMulti {
                 else if (bus.getInventory().getHandlerIO()==IO.OUT && outlet==null) outlet=bus;
                 else return null;
             } else if (part instanceof FluidHatchPartMachine hatch) {
-                if (!hatch.tank.isEmpty() || hatch.getCircuitInventory()!=null && !hatch.getCircuitInventory().isEmpty()) return null;
+                if (hatch.getCircuitInventory()!=null && !hatch.getCircuitInventory().isEmpty()) return null;
             } else if (!(part instanceof EnergyHatchPartMachine)) return null;
         }
         if (inlet==null || outlet==null) return null;
@@ -94,11 +96,11 @@ final class FactoryMulti {
 
     List<FactoryGT.Formula> recipes(ItemStack target,Set<String> reasons) {
         return FactoryGT.orders(level,machine.getRecipeType(),machine.getOverclockVoltage(),
-                outlet.getInventory().getSlots(),ItemStack.EMPTY,target,reasons,false).stream()
-                .filter(r->r.liquid()==null && !r.advanced()).toList();
+                outlet.getInventory().getSlots(),ItemStack.EMPTY,target,reasons,true,true).stream()
+                .filter(r->!r.uncertain() && r.extras().isEmpty()).toList();
     }
 
-    FactoryGuide.Station<com.gregtechceu.gtceu.api.recipe.GTRecipeType> station(String key) {
+    FactoryGuide.Station<com.gregtechceu.gtceu.api.recipe.GTRecipeType> station(String key,FactoryPower supply) {
         var issues=new LinkedHashMap<String,String>();
         var logic=machine.getRecipeLogic();
         if (!logic.isWorkingEnabled()) issues.put("Switch","工作开关已关闭");
@@ -107,7 +109,7 @@ final class FactoryMulti {
         if (!inlet.getInventory().isEmpty()) issues.put("Feed","核查输入总线余料");
         if (!emptyOutput()) issues.put("Output","清空输出总线");
         return new FactoryGuide.Station<>(machine.getRecipeType(),key+" "+machine.getPos().toShortString(),
-                machine.getOverclockVoltage(),energy(),0,ItemStack.EMPTY,issues,null,
+                machine.getOverclockVoltage(),energy(),0,ItemStack.EMPTY,issues,supply,
                 item->net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(input,item,true).isEmpty());
     }
 
@@ -171,11 +173,14 @@ final class FactoryMulti {
                 && r.product().getCount()==goal.getCount() && r.ticks()==lot.getInt("BaseTime")
                 && r.voltage()==lot.getLong("EU")).findFirst().orElse(null);
         String issue=recipe==null?"配方已变":line.check(recipe);
-        if (!issue.isEmpty() || !FactoryPlan.matches(w,lot,recipe) || !FactoryPlan.fits(w,line.input,w.cargo())) {
+        if (!issue.isEmpty() || !FactoryPlan.matches(w,lot,recipe) || !FactoryPlan.fits(w,line.input,w.cargo())
+                || !lot.getList("Hatches",10).equals(line.tanks.quote(recipe))) {
             w.stage("退库");
-            w.why("多方块投料前复查未通过，"+(issue.isEmpty()?"核对余料和总线过滤":issue));
+            w.why("多方块投料前复查未通过，"+(issue.isEmpty()?"核对预装介质、回收仓和总线过滤":issue));
             return;
         }
+        String delay=FactoryAdvice.dispatch(w,false).waitFor(line.machine,recipe.voltage(),recipe.ticks());
+        if (!delay.isEmpty()) {w.why(delay);return;}
         FactoryPlan.submit(w,lot,at,recipe,goal,line.energy(),line.input,null);
     }
 
@@ -206,7 +211,8 @@ final class FactoryMulti {
         var expected=stack(level,tag,"Output");
         if (line==null || !line.matches(tag) || tag.getBoolean("Done") || tag.getBoolean("Mismatch")
                 || expected.isEmpty() || done!=tag.getBoolean("Started")
-                || !done && !recipeMatches(logic,tag) || !line.exact(done?expected:ItemStack.EMPTY))
+                || !done && !recipeMatches(logic,tag) || !line.exact(done?expected:ItemStack.EMPTY)
+                || !line.tanks.matches(tag.getList("Hatches",10),true,done))
             tag.putBoolean("Mismatch",true);
         else tag.putBoolean(done?"Done":"Started",true);
         FactoryGT.mark(level,machine.getPos(),tag);
@@ -232,10 +238,14 @@ final class FactoryMulti {
             FactoryOutlook.observe(lot,energy(),logic.getProgress(),logic.isWorkingEnabled(),logic.isWorking(),now);
             FactoryTrace.running(w.job,lot,ticket,now,energy(),logic.isWorkingEnabled(),logic.isWorking(),logic.getProgress(),
                     logic.isWaiting() && logic.getWaitingReason()!=null?logic.getWaitingReason().getString():"");
+            FactoryTrace.recheckPower(w.job,lot,ticket,now,energy(),
+                    ()->new FactoryPower(level,machine,w.team.commander,p->p.closerToCenterThan(w.actor.position(),48)
+                            && CrewSpace.mayUse(level,p,w.team.commander)).apply(lot.getLong("EU")));
         }
         boolean started=done || logic.getDuration()>0 || logic.getProgress()>0;
         boolean balanced=done?exact(goal):emptyOutput() && (started?
                 inlet.getInventory().isEmpty() && recipeMatches(logic,tag):FactoryYield.waitingInputs(level,tag,inlet.getInventory()));
+        balanced&=tanks.matches(tag.getList("Hatches",10),started,done);
         var stall=w.job.getCompound("StalledLot");
         if (stall.hasUUID("Ticket") && ticket.equals(stall.getUUID("Ticket"))) {
             stall.putString("Balance","多方块实投 "+lot.getInt("Debited")+" 件，输入总线 "+inlet.getPos().toShortString()
@@ -244,7 +254,7 @@ final class FactoryMulti {
         }
         if (!balanced) {
             lot.putBoolean("BalanceConflict",true);
-            w.why("总线实物或在制配方变化，锁定原批");
+            w.why("总线实物、进出液余量或在制配方变化，锁定原批");
             return;
         }
         if (!done || logic.isWaiting() || logic.isWorking() || logic.getProgress()>0) {

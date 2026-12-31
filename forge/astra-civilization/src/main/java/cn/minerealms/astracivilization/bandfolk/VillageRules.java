@@ -327,6 +327,7 @@ public final class VillageRules {
     }
 
     public static void emergencyBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        if (!level.getServer().isSameThread()) return;
         if (after.isAir() && level.dimension() == Level.OVERWORLD)
             NpcEmergency.observeLoss(level, pos, before, after, VillageRules::noteHouseDamage);
         if (NpcEmergency.isNewHazard(before, after))

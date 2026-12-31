@@ -498,6 +498,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     @Override public void die(DamageSource source) {
         boolean notifyVillage = !level().isClientSide && !dead && isVillageLord();
+        UUID crew = commander;
+        boolean witnessed = !level().isClientSide && !dead && (crew!=null || homeVillage!=null);
         if (!level().isClientSide && !dead && level().getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT))
             valuables.removeAllItems().forEach(this::spawnAtLocation);
         if (!level().isClientSide && !dead && commander != null) {
@@ -507,6 +509,14 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             BandService.died(this);
         }
         super.die(source);
+        if (witnessed && dead) {
+            for (var peer:level().getEntitiesOfClass(HandEntity.class,getBoundingBox().inflate(12),
+                    p -> p!=this && p.isAlive() && !p.isSleeping() && !p.isNoAi()
+                            && (crew!=null ? crew.equals(p.commander()) : p.commander()==null
+                            && homeVillage!=null && homeVillage.equals(p.homeVillage()))
+                            && p.hasLineOfSight(this)))
+                cn.minerealms.astracivilization.storage.ResidentPose.mourn(peer);
+        }
         if (notifyVillage && dead) VillageRules.lordDied(this, source.getEntity());
     }
 

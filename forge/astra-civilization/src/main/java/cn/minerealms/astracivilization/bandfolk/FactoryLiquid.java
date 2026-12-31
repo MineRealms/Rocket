@@ -8,6 +8,86 @@ import net.minecraftforge.fluids.FluidStack;
  * order, before the first debit and between trips to distinct hatches. */
 final class FactoryLiquid {
     private FactoryLiquid() {}
+    static void budget(IndustryPort port,com.gregtechceu.gtceu.api.recipe.GTRecipe recipe,FactoryScenario plan) {
+        var cap=com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability.CAP;
+        for (boolean output:new boolean[]{false,true}) {
+            var entries=output?recipe.getOutputContents(cap):recipe.getInputContents(cap);
+            for (var entry:entries) {
+                if (!(entry.content instanceof com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient need)
+                        || need.getStacks().length!=1 || entry.chance<=0 || entry.chance!=entry.maxChance) continue;
+                long amount=0;
+                int count=0,slot=0;
+                long at=0;
+                for (var handler:(output?port.drains:port.sources).entrySet()) {
+                    var tank=handler.getValue();
+                    for (int i=0;i<tank.getTanks();i++) {
+                        var held=tank.getFluidInTank(i);
+                        if (!held.isFluidEqual(need.getStacks()[0]) && !(output && held.isEmpty())) continue;
+                        amount=output?tank.getTankCapacity(i)-held.getAmount():held.getAmount();
+                        at=handler.getKey().asLong();
+                        slot=i;
+                        count++;
+                    }
+                }
+                // A routed, filtered or split supply needs a new live survey.
+                if (count==1) plan.tank(at,slot,output,amount,need.getAmount());
+            }
+        }
+    }
+
+    // Single-tank hatches can be matched to a deterministic recipe before
+    // starting. Other layouts retain their existing aggregate verification.
+    static ListTag hatches(IndustryPort port,com.gregtechceu.gtceu.api.recipe.GTRecipe recipe) {
+        var rows=new ListTag();
+        var used=new java.util.HashSet<Long>();
+        var cap=com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability.CAP;
+        for (boolean out:new boolean[]{false,true}) {
+            var terms=out?recipe.getOutputContents(cap):recipe.getInputContents(cap);
+            for (var term:terms) {
+                if (term.chance<=0 || term.chance!=term.maxChance || rows.size()>=8
+                        || !(term.content instanceof com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient need)
+                        || need.getStacks().length!=1 || need.getAmount()<=0) return null;
+                var medium=new FluidStack(need.getStacks()[0],need.getAmount());
+                var row=new CompoundTag();
+                for (var entry:(out?port.drains:port.sources).entrySet()) {
+                    var tank=entry.getValue();
+                    if (tank.getTanks()!=1) return null;
+                    var held=tank.getFluidInTank(0);
+                    if (!held.isEmpty() && !held.isFluidEqual(medium)) continue;
+                    if (out?tank.getTankCapacity(0)-held.getAmount()<need.getAmount():held.getAmount()<need.getAmount()) continue;
+                    if (!row.isEmpty() || !used.add(entry.getKey().asLong())) return null;
+                    row.putLong("Port",entry.getKey().asLong());
+                    row.putBoolean("Out",out);
+                    row.putInt("Before",held.getAmount());
+                    row.putInt("Capacity",tank.getTankCapacity(0));
+                    row.putInt("Change",need.getAmount());
+                    row.put("Medium",medium.writeToNBT(new CompoundTag()));
+                }
+                if (row.isEmpty()) return null;
+                rows.add(row);
+            }
+        }
+        return rows;
+    }
+
+    static boolean verifyHatches(IndustryPort port,CompoundTag lot,boolean started,boolean done) {
+        if (!lot.contains("Hatches")) return true;
+        for (var raw:lot.getList("Hatches",10)) {
+            var row=(CompoundTag)raw;
+            boolean out=row.getBoolean("Out");
+            var at=net.minecraft.core.BlockPos.of(row.getLong("Port"));
+            var tank=(out?port.drains:port.sources).get(at);
+            if (tank==null || tank.getTanks()!=1 || tank.getTankCapacity(0)!=row.getInt("Capacity")) return false;
+            var fluid=FluidStack.loadFluidStackFromNBT(row.getCompound("Medium"));
+            int delta=row.getInt("Change");
+            long expected=(long)row.getInt("Before")+(out?(done?delta:0):(started?-delta:0));
+            var actual=tank.getFluidInTank(0);
+            if (fluid.isEmpty() || fluid.getAmount()!=delta || expected!=actual.getAmount()
+                    || !actual.isEmpty() && !actual.isFluidEqual(fluid)) return false;
+        }
+        return true;
+    }
+
     static ListTag snapshot(IndustryPort port) {
         var tanks=new ListTag();
         for (var handler:port.tanks(true)) for (int i=0;i<handler.getTanks();i++) {

@@ -77,8 +77,14 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 && gesture.equals("NONE") && (doubtful() || mood.equals("PRIDE"));
     }
     public boolean practiced() { return workingThrough() && (cues & STEADY)!=0; }
-    public boolean cautious() { return (cues&CAUTIOUS)!=0 && workingThrough(); }
-    public boolean decisive() { return (cues&DECISIVE)!=0 && workingThrough(); }
+    /** A silent double check after a verified diversion, distinct from the
+     * pride of completing a job. The slot still belongs to a speaking turn. */
+    public boolean waryRelief() {
+        return relieved() && tense() && (cues&WORK)!=0 && !inConversation() && !speaking
+                && !scanning() && gesture.equals("NONE");
+    }
+    public boolean cautious() { return (cues&CAUTIOUS)!=0 && (workingThrough() || waryRelief()); }
+    public boolean decisive() { return (cues&DECISIVE)!=0 && (workingThrough() || waryRelief()); }
     public boolean regrouping() { return doubtful() && (cues & PERSIST)!=0 && workingThrough(); }
     public boolean acceptingSupport() { return (cues & ACKNOWLEDGE)!=0 && regrouping(); }
     /** During a verified success the same gesture slot gives credit to the helper. */
@@ -207,6 +213,11 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     private record Retry(String topic,long stuck,long at) {}
     private static final WeakHashMap<UUID,Retry> retries=new WeakHashMap<>();
 
+    private static int confidence(PathfinderMob mob) {
+        int courage=NpcLifeMap.courage(mob);
+        return courage<45 ? CAUTIOUS : courage>=60 ? DECISIVE : 0;
+    }
+
     // A missed stop has its own clock even when the larger job continues.
     // Inspect only the latest result in each ordered log. No searches, block
     // access, or new flags in the save or on the wire. Never mime a routine
@@ -216,7 +227,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         if (!root.contains("AstraStopHistory") && !root.contains("AstraFallbacks")) return null;
         long missed=-1, solved=-1;
         net.minecraft.nbt.CompoundTag stop=null;
-        if (root.contains("AstraStopHistory") && root.contains("AstraErrands")) {
+        if (root.contains("AstraStopHistory")) {
             var log=root.getList("AstraStopHistory",10);
             if (!log.isEmpty()) {
                 stop=log.getCompound(log.size()-1);
@@ -232,11 +243,21 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                         && (NpcErrand.FETCH.equals(last.getString("Need")) || NpcErrand.STORE.equals(last.getString("Need")))
                         && last.getInt("Trials")>0 && last.contains("Blocked") && last.contains("Use")
                         && last.getLong("Blocked")!=last.getLong("Use")
-                        && mob.level().dimension().location().toString().equals(last.getString("World")))
-                    return new Work("RELIEVED",solved,TENSE);
+                        && mob.level().dimension().location().toString().equals(last.getString("World"))) {
+                    // finish() has retired the live job. Only its own repeated
+                    // setback can linger. A successful alternative used many
+                    // times is not in itself evidence of a difficult journey.
+                    boolean repeated=stop!=null && missed>interrupted && solved-missed<=1200 && stop.getInt("Count")>=2
+                            && stop.contains("At") && stop.getLong("At")==last.getLong("Blocked")
+                            && stop.contains("Path") && last.contains("Path")
+                            && stop.getBoolean("Path")==last.getBoolean("Path")
+                            && stop.getString("World").equals(last.getString("World"))
+                            && stop.getString("Need").equals(last.getString("Need"));
+                    return new Work("RELIEVED",solved,TENSE | (repeated ? WORK|confidence(mob) : 0));
+                }
             }
         }
-        if (stop==null || missed<=interrupted || missed<=solved || missed>now || now-missed>=55
+        if (stop==null || !root.contains("AstraErrands") || missed<=interrupted || missed<=solved || missed>now || now-missed>=55
                 || !stop.contains("At") || stop.getInt("Count")<1) return null;
         String need=stop.getString("Need");
         if (!NpcErrand.STORE.equals(need) && !NpcErrand.FETCH.equals(need)) return null;
@@ -255,6 +276,23 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         if (stop.getInt("Count")==1 || note.getInt("Misses")<2)
             return now-missed<28 ? new Work("THINKING",missed,THINK) : null;
         return path ? new Work("DOUBT",missed,THINK|TENSE) : new Work("EMBARRASSED",missed,SHY|TENSE);
+    }
+
+    // A recent loss can already have been displaced as the headline. Check
+    // only its two possible chapter keys. A reminder never renews the clock.
+    static long loss(PathfinderMob mob,net.minecraft.nbt.CompoundTag data,long now) {
+        if (data==null || !data.contains("Chapters")) return -1;
+        var chapters=data.getCompound("Chapters");
+        return Math.max(loss(mob,chapters,"亲人离世",now),loss(mob,chapters,"离别",now));
+    }
+
+    private static long loss(PathfinderMob mob,net.minecraft.nbt.CompoundTag chapters,String key,long now) {
+        if (!chapters.contains(key)) return -1;
+        var row=chapters.getCompound(key);
+        long at=row.getLong("At");
+        return row.hasUUID("Who") && !mob.getUUID().equals(row.getUUID("Who"))
+                && row.contains("At") && at>=0 && at<=now && now-at<2400
+                && mob.level().dimension().location().toString().equals(row.getString("Level")) ? at : -1;
     }
 
     static Work work(PathfinderMob mob,long now,long interrupted) {
@@ -318,8 +356,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         String level=row.getString("Level");
         if (!level.equals(practice.getString("World")) || !level.equals(mob.level().dimension().location().toString())) return null;
         boolean steady=practice.getInt("Turns")>(success?1:0) || practice.getInt("Proved")>=(success?3:2);
-        int courage=NpcLifeMap.courage(mob);
-        int cues=WORK | (steady ? STEADY : 0) | (courage<45 ? CAUTIOUS : courage>=60 ? DECISIVE : 0);
+        int cues=WORK | (steady ? STEADY : 0) | confidence(mob);
         // Read just this craft's decaying preference and latest verified
         // disappointment. A correction resolves it for the NEXT obstacle.
         // A preference alone must never create or replay a work event.
@@ -679,6 +716,30 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         if (motion<30 && "LOOK".equals(s.visibleGesture) && s.veteran() && !s.voiced
                 && !mood.equals("LOSS") && !mood.equals("LEARNED")) cues|=SCAN;
         long onset=NpcExpression.onset(self,book,mood,now);
+        // The native reaction already owns the gesture when present. A
+        // shared life record can also come from cross-mod aid or a save.
+        if (onset<0 && (cues&(SCAN|GRIEF))==0 && !self.isSleeping() && self.isAlive()
+                && self.getPersistentData().contains("AstraLifeMap")
+                && (mood.equals("CALM") || mood.equals("JOY") || mood.equals("TIRED") || mood.equals("DELAY"))) {
+            var data=self.getPersistentData().getCompound("AstraLifeMap");
+            long interrupted=interruptedWork.getOrDefault(s,-1L);
+            long loss=loss(self,data,now);
+            long helped=data.contains("Aided") ? data.getLong("Aided") : -1;
+            long together=data.contains("Together") ? data.getLong("Together") : -1;
+            if (loss>=0) cues|=GRIEF;
+            if (helped>=loss && helped>interrupted && helped<=now && now-helped<140) {
+                mood="HELP";
+                onset=helped;
+            } else if (loss>=0 && together>=loss && together>interrupted && together<=now
+                    && now-together<260 && NpcLifeMap.supported(self)) {
+                mood="COMFORT";
+                cues|=WARMTH;
+                onset=together;
+            } else if (loss>=0) {
+                mood="LOSS";
+                onset=loss;
+            }
+        }
         int proposal=turn==0 && motion>=36 && (cues&(SCAN|GRIEF))==0 && !self.isSleeping()
                 && (mood.equals("CALM") || mood.equals("DOUBT") || mood.equals("THINKING")) ? proposalAge(self,now) : 255;
         if ((cues&SCAN)!=0 || self.isSleeping() || !self.isAlive()) {

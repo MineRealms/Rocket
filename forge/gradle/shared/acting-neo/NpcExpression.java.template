@@ -12,6 +12,9 @@ final class NpcExpression {
     int published = -1;
     long since = -1, motionAt = -1, publishedSince = -1, publishedMotion = -1;
     private long greeting = -1, safeAt = -1, interrupted = -1, checkAt = -1, lastLesson = -1;
+    // Native social actions without a shared life chapter. Retain only the
+    // visible onset, never a patient, visitor or new gameplay memory.
+    long lossAt=-1, comfortAt=-1, helpAt=-1, rescueAt=-1;
     private int bearing;
     private boolean familiar;
     private String previous = "";
@@ -37,7 +40,10 @@ final class NpcExpression {
 
     private long recent(CompoundTag d, String event, long now, int duration) {
         if (d == null || !d.contains(event)) return -1;
-        long at = d.getLong(event);
+        return recent(d.getLong(event),now,duration);
+    }
+
+    private long recent(long at,long now,int duration) {
         return at > interrupted && at >= 0 && at <= now && now - at < duration ? at : -1;
     }
 
@@ -60,7 +66,6 @@ final class NpcExpression {
                 || !mob.level().dimension().location().toString().equals(row.getString("Level"))) return null;
         return switch (reason) {
             case "独立完成", "异地实践" -> "LEARNED";
-            case "亲人离世", "离别" -> "LOSS";
             default -> null;
         };
     }
@@ -119,8 +124,26 @@ final class NpcExpression {
             if (supported) cues |= ResidentPose.WARMTH;
             var data = mob.getPersistentData();
             var d = data.contains("AstraLifeMap") ? data.getCompound("AstraLifeMap") : null;
-            long aided = recent(d, "Aided", now, 140);
-            long comfort = supported ? recent(d, "Together", now, 260) : -1;
+            long loss=ResidentPose.loss(mob,d,now);
+            if (data.contains("AstraResidentSocial")) {
+                // A visit shortens this deadline. On reload a shortened
+                // deadline may age the pose but must never replay the loss.
+                long end=data.getCompound("AstraResidentSocial").getLong("GriefUntil");
+                if (end>now && end-now<=2400)
+                    loss=Math.max(loss,lossAt>=0 && lossAt<=now && now-lossAt<2400 ? lossAt : Math.max(0,end-2400));
+            } else if (lossAt>=0 && lossAt<=now && now-lossAt<2400) loss=Math.max(loss,lossAt);
+            long aided = Math.max(recent(d, "Aided", now, 140),recent(helpAt,now,140));
+            long rescued=recent(rescueAt,now,200);
+            long comfort = Math.max(supported ? recent(d, "Together", now, 260) : -1,recent(comfortAt,now,260));
+            if (loss>=0 && loss<=now && now-loss<2400) {
+                cues |= ResidentPose.GRIEF;
+                if (comfort<loss) {
+                    comfort=-1;
+                    cues &= ~ResidentPose.WARMTH;
+                }
+                if (aided<loss) aided=-1;
+                if (rescued<loss) rescued=-1;
+            } else loss=-1;
             long talk = recent(d, "Talked", now, 2*ResidentPose.TURN_TICKS);
             long important = recent(d, "ImportantAt", now, 80);
             if (talk >= 0 && !lesson(mob, d, talk, now)) {
@@ -130,27 +153,32 @@ final class NpcExpression {
             }
             var work = d == null ? null : ResidentPose.work(mob, now, interrupted);
             String reaction = work == null ? chapter(mob, d, important) : work.mood();
-            if (reaction==null && talk<0 && comfort<0 && aided<0) {
+            if (reaction==null && talk<0 && comfort<0 && aided<0 && rescued<0
+                    && (greeting<0 || greeting>now || now-greeting>=36)) {
                 work=ResidentPose.detour(mob,now,interrupted);
                 if (work!=null) reaction=work.mood();
             }
-            // A recent loss colours the response even when a companion's
-            // help takes precedence over its main gesture.
-            if ("LOSS".equals(reaction)) cues |= ResidentPose.GRIEF;
             if (safeAt >= 0 && safeAt <= now && now - safeAt < 60) {
                 mood = "RELIEVED";
                 onset = safeAt;
+            } else if (rescued>=0 && rescued>=aided && rescued>=comfort) {
+                mood="RESCUE";
+                onset=rescued;
+                cues|=ResidentPose.WARMTH;
             } else if (aided >= 0 && aided >= comfort) {
                 mood = "HELP";
                 onset = aided;
-            } else if (comfort >= 0 && (work == null || work.at() < comfort || talk >= 0)) {
+            } else if (comfort >= 0 && (loss>=0 || work == null || work.at() < comfort || talk >= 0)) {
                 mood = "COMFORT";
+                cues |= ResidentPose.WARMTH;
                 onset = comfort;
+            } else if (loss>=0) {
+                mood="LOSS";
+                onset=loss;
             } else if (reaction != null && talk < 0) {
                 mood = reaction;
                 onset = work == null ? important : work.at();
                 if (reaction.equals("LEARNED") || reaction.equals("DOUBT")) cues |= ResidentPose.THINK;
-                if (work!=null && reaction.equals("RELIEVED")) cues|=work.effort();
             } else if (health < .5f || tension >= 78) mood = "TIRED";
             else if (mob instanceof AbstractVillager trader && trader.isTrading()) mood = "FRIEND";
             else if (tension >= 60) mood = "DELAY";
@@ -168,14 +196,14 @@ final class NpcExpression {
                 gesture = style == 2 ? "WAVE" : "NOD";
                 voiced = !mob.isSilent();
                 motionAt = greeting;
-            } else if (onset >= 0 && now - onset < 36 && (mood.equals("HELP") || mood.equals("COMFORT"))) {
+            } else if (onset >= 0 && now - onset < 36 && (mood.equals("HELP") || mood.equals("COMFORT") || mood.equals("RESCUE"))) {
                 gesture = mood.equals("HELP") ? "COMFORT" : "NOD";
                 motionAt = onset;
             }
-            if (work != null && (cues & ResidentPose.GRIEF) == 0 && !mood.equals("RELIEVED")
+            if (work != null && (cues & ResidentPose.GRIEF) == 0 && !mood.equals("RESCUE")
                     && !mood.equals("HELP") && !mood.equals("COMFORT")) {
                 if (voiced) cues |= work.social();
-                else if (gesture.equals("NONE") && mood.equals(work.mood())) cues |= work.effort();
+                else if (gesture.equals("NONE") && mood.equals(work.mood()) && work.at()==onset) cues |= work.effort();
             }
         }
         if (onset >= 0) since = onset;

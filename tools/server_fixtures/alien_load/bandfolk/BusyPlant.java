@@ -7,31 +7,46 @@ import net.minecraft.server.level.ServerLevel;
 public final class BusyPlant {
     private BusyPlant() {}
 
-    private static ParallelPlantChecks plant;
-    private static int ticks;
-    private static boolean done;
+    private static final int LANES=Integer.getInteger("astra.plantLanes",8);
+    private static final int ROUNDS=Boolean.getBoolean("astra.repeatPlant")
+            ? Math.max(1,Math.min(120,Integer.getInteger("astra.residentSoakSeconds",0)/180)):1;
+    private static final ParallelPlantChecks[] lines=new ParallelPlantChecks[LANES/8];
+    private static int ticks,round,age;
 
     public static boolean step(ServerLevel level) {
         if (!Boolean.getBoolean("astra.residentTrial") || !level.getServer().isSameThread())
             throw new IllegalStateException("BusyPlant requires the isolated resident trial server");
-        if (done) return true;
+        if (round>=ROUNDS) return true;
+        // Keep all groups present concurrently, but spread allocation of the
+        // fixture pads and teardown over different ticks. No shared forced chunk.
+        if (++age<round*3600) return false;
         try {
-            if (plant==null) {
-                plant=new ParallelPlantChecks(level,new BlockPos(184,245,184));
-                plant.open();
-                com.mojang.logging.LogUtils.getLogger().info("ALIEN_PLANT_BEGIN lanes=8 pos=184,245,184");
+            ++ticks;
+            boolean ready=true;
+            for (int i=0;i<lines.length;i++) {
+                if (ticks==1+5*i) {
+                    lines[i]=new ParallelPlantChecks(level,new BlockPos(184+32*i,245,184));
+                    lines[i].open();
+                }
+                var plant=lines[i];
+                if (plant==null) {
+                    if (ticks<=5*i) ready=false;
+                    continue;
+                }
+                if (ticks>2450) throw new AssertionError("Plant "+i+" timeout: "+plant.report());
+                if (plant.step()) {
+                    plant.release();
+                    lines[i]=null;
+                } else ready=false;
             }
-            if (++ticks>2200) throw new AssertionError("Busy plant timeout: "+plant.report());
-            if (!plant.step()) return false;
-            done=true;
+            if (!ready) return false;
+            com.mojang.logging.LogUtils.getLogger().info("ALIEN_PLANT_OK elapsed={} released=true delivered={} round={}/{}",
+                    ticks,LANES,++round,ROUNDS);
+            ticks=0;
+            return round>=ROUNDS;
         } catch (RuntimeException | Error failure) {
-            if (plant!=null) plant.release();
-            plant=null;
+            for (var plant:lines) if (plant!=null) plant.release();
             throw failure;
         }
-        plant.release();
-        plant=null;
-        com.mojang.logging.LogUtils.getLogger().info("ALIEN_PLANT_OK elapsed={} released=true delivered=8",ticks);
-        return true;
     }
 }

@@ -15,7 +15,11 @@ import net.minecraft.nbt.CompoundTag;
 final class FactoryScenario {
     private record Load(long cost,long stored) {}
     private final Map<Long,Load> power=new HashMap<>();
-    private final long[] use;
+    private final long[] use,firstUse;
+    private long firstRuns=1;
+    private final Map<Tank,Draw> tanks=new LinkedHashMap<>();
+    private record Tank(long at,int slot,boolean output) {}
+    private record Draw(long available,long first,long total) {}
     private final long repeats;
     private long runs,ticks,energy,fluid;
     private boolean outside;
@@ -32,7 +36,11 @@ final class FactoryScenario {
         fluid=product(runs,quote.fluidPerLot());
         power.put(at,new Load(energy,Math.max(0,stored)));
         use=new long[stock.length];
-        for (int i=0;i<use.length;i++) use[i]=product(repeats,stock[i]-free[i]);
+        firstUse=new long[stock.length];
+        for (int i=0;i<use.length;i++) {
+            firstUse[i]=Math.max(0,stock[i]-free[i]);
+            use[i]=product(repeats,firstUse[i]);
+        }
     }
 
     private static long product(long a,long b) {
@@ -45,6 +53,9 @@ final class FactoryScenario {
     void include(FactoryScenario child) {
         if (child==null) {outside=true;return;}
         outside|=child.outside;
+        firstRuns=add(firstRuns,child.runs);
+        for (int i=0;i<use.length;i++) firstUse[i]=add(firstUse[i],child.use[i]);
+        child.tanks.forEach((key,d)->draw(key,new Draw(d.available,d.total,product(repeats,d.total))));
         rollback=Math.max(rollback,child.rollback);
         unknownLeg|=child.unknownLeg;
         travel=add(travel,product(repeats,child.travel));
@@ -60,6 +71,35 @@ final class FactoryScenario {
         for (int i=0;i<use.length;i++) use[i]=add(use[i],product(repeats,child.use[i]));
         child.power.forEach((at,load)->power.merge(at,new Load(product(repeats,load.cost),load.stored),
                 (a,b)->new Load(add(a.cost,b.cost),Math.min(a.stored,b.stored))));
+    }
+
+    // One terminal lot can require several batches at each upstream step.
+    // Never spend the last allowance on an intermediate the order cannot
+    // convert. Repeated *terminal* lots remain estimates, not reservations.
+    String blocked(int[] stock,int left) {
+        // Unpriced external work cannot cancel a proven shortfall in the
+        // steps already priced. Do not charge a batch for an unknown step.
+        if (firstRuns<=1) return "";
+        if (firstRuns>left) return "首批交货连同上游预计需 "+firstRuns+" 批，余 "+left+" 批，先补中间件，暂不领料";
+        for (int i=0;i<firstUse.length;i++) if (firstUse[i]>stock[i])
+            return "首批上游会透支同一批可领库存 "+(firstUse[i]-stock[i])+" 件，保留原料";
+        long gap=fluidGap(true);
+        return gap>0?"首批共用仓口余量不足 "+gap+" mB，先核对供液和回收空间":"";
+    }
+
+    // Bind a preloaded reagent or free discharge space to a physical tank.
+    // Shared hatches contribute one balance even across several controllers.
+    void tank(long at,int slot,boolean output,long available,long amount) {
+        if (amount>0) draw(new Tank(at,slot,output),new Draw(Math.max(0,available),amount,product(repeats,amount)));
+    }
+
+    private void draw(Tank key,Draw draw) {
+        tanks.merge(key,draw,(a,b)->new Draw(Math.min(a.available,b.available),add(a.first,b.first),add(a.total,b.total)));
+    }
+    private long fluidGap(boolean first) {
+        long n=0;
+        for (var draw:tanks.values()) n=add(n,Math.max(0,(first?draw.first:draw.total)-draw.available));
+        return n;
     }
 
     // A 1,000 mB bucket can supply ten 100 mB cycles. Credit the
@@ -169,8 +209,8 @@ final class FactoryScenario {
     // cycle allowance. An unmodelled external offer keeps its usual price.
     static boolean prefer(FactoryScenario a,double cost,FactoryScenario b,double previous,int[] available,int left) {
         if (a!=null && b!=null && !a.outside && !b.outside) {
-            boolean complete=a.runs<=left && a.missing(available)==0;
-            boolean prior=b.runs<=left && b.missing(available)==0;
+            boolean complete=a.runs<=left && a.missing(available)==0 && a.fluidGap(false)==0;
+            boolean prior=b.runs<=left && b.missing(available)==0 && b.fluidGap(false)==0;
             if (complete!=prior) return complete;
         }
         return cost<previous;
@@ -179,13 +219,15 @@ final class FactoryScenario {
     // Only a preference: future supply, actual GT yields and overclocking
     // can change the outcome. Replan after the first real cycle.
     double penalty(int[] stock,int left) {
-        return (runs>left?600:0)+Math.min(480,missing(stock)*24.0)
+        return (runs>left?600:0)+(fluidGap(false)>0?320:0)+Math.min(480,missing(stock)*24.0)
                 +Math.min(240,160.0*gap()/Math.max(1,energy));
     }
 
     String describe(int[] stock,int left) {
         return "按原方案重复约 "+runs+" 批"+(runs>left?"（余 "+left+" 批，可能超限）":"")
                 +"，基础 "+ticks+" 刻 / "+energy+" EU，需补电 "+gap()+" EU"
+                +(firstRuns>1?"，首批交货含上游 "+firstRuns+" 批":"")
+                +(fluidGap(false)>0?"，预装介质或回收空间预计差 "+fluidGap(false)+" mB":"")
                 +(fluid>0?"，注液 "+fluid+" mB":"")
                 +(missing(stock)>0?"，原仓位预计缺 "+missing(stock)+" 件":"")
                 +(outside?"，另计外部供货":"")
@@ -212,6 +254,7 @@ final class FactoryScenario {
         detail(changes,"停等风险",selected.delay,other.delay," 刻");
         detail(changes,"补电",selected.gap(),other.gap()," EU");
         detail(changes,"缺货",selected.missing(stock),other.missing(stock)," 件");
+        detail(changes,"仓口缺额",selected.fluidGap(false),other.fluidGap(false)," mB");
         if (changes.length()==0) return "。两者测算相同，再按工位经验、其他成本和登记顺序选择";
         return "。与备选相比，"+changes;
     }

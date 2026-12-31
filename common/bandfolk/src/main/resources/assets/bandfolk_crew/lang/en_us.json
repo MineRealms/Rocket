@@ -1,6 +1,6 @@
 {
   "bandfolk.crew.orders.help": "Use /ia crew 蓝图 to plan a line. Register storage with 仓库, a work chest with 协作箱, a delivery chest with 交付箱 and a machine with 机器. Hold a sample and try /ia crew 协作 16, 联产 16 32, 推演 4, 并线 8 16, 流体 1000 4, 补货 16 or 月球 16. Other options include 主办, 协办, 补给 工具箱 1, 保留 备件箱 1, 进度 (progress), 登船 (board) and 取消 (cancel).",
-  "bandfolk.crew.orders.neo_help": "Use 基地 for bases, 工厂 for factories and 互助 for mutual aid. Aim at a hire to assign 主办 or 协办. Aim at a container for 仓库, 原料箱, 交付箱 or 成品仓, or at a machine input for 机器 through 机器8. Hold a sample and try 联产 16 32 or 常备 格雷 8 16. More options include 保留 仓库 1, 推演 4, 进度 (progress), 复盘, 心声, 教学, 巡检, 暂停 (pause), 继续 (resume) and 撤单 (cancel).",
+  "bandfolk.crew.orders.neo_help": "Use 基地 for bases, 工厂 for factories and 互助 for mutual aid. Aim at a hire to assign 主办 or 协办. Aim at a container for 仓库, 原料箱, 交付箱 or 成品仓, or at a machine input for 机器 through 机器32. Hold a sample and try 联产 16 32 or 常备 格雷 8 16. More options include 保留 仓库 1, 推演 4, 进度 (progress), 复盘, 心声, 教学, 巡检, 暂停 (pause), 继续 (resume) and 撤单 (cancel).",
   "bandfolk.crew.orders.gt": "GTCEu is required.",
   "bandfolk.crew.orders.idle": "Move closer and aim at an idle resident.",
   "bandfolk.crew.orders.adult": "Wait for an adult resident to wake up before speaking.",

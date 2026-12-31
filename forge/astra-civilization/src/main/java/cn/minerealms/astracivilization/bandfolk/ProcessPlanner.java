@@ -346,10 +346,10 @@ final class ProcessPlanner {
                 faults.add(p.key+" 需先关闭自动输出才能按票核验");
                 return null;
             }
-            String delay=dispatch.waitFor(m,eu,r.duration);
-            FactoryScenario.inspect(w.job,p.at.asLong(),"共享负载 "+r.id,delay,w.now);
-            if (!delay.isEmpty()) {faults.add(p.key+" "+delay);return null;}
         }
+        String delay=dispatch.waitFor(p.machine,eu,r.duration,FactoryOffice.minimum(w,p,0));
+        FactoryScenario.inspect(w.job,p.at.asLong(),"共享负载 "+r.id,delay,w.now);
+        if (!delay.isEmpty()) {faults.add(p.key+" "+delay);return null;}
         // Constrained inputs first so that a broad tag doesn't take a unique material.
         ingredients.sort(Comparator.comparingInt(i->i.getItems().length));
         var free=pool.clone();
@@ -435,6 +435,8 @@ final class ProcessPlanner {
                 }
             }
         }
+        if (reagents.isEmpty() && rows.stream().noneMatch(row->((CompoundTag)row).contains("mB")))
+            FactoryLiquid.budget(p,r,scenario);
         var destination=path.size()>1?w.site("仓库"):w.site(fluid?w.job.getString("Tank"):"交付箱");
         int wait=FactoryDelays.risk(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),r.id.toString(),w.now);
         String title=fluid?liquid.getDisplayName().getString():target.getHoverName().getString();
@@ -488,7 +490,11 @@ final class ProcessPlanner {
                 cost+=(upstream.cost()*reagent.amount()+100)/useful;
             }
             next.lot().putInt("Depth",Math.max(path.size()+1,next.lot().getInt("Depth")));
-            if (path.size()==1) cost+=(scenario.penalty(available,left())+scenario.exposure(supplies))/useful;
+            if (path.size()==1) {
+                String blocked=scenario.blocked(pool,left());
+                if (!blocked.isEmpty()) {faults.add(p.key+" "+blocked);return null;}
+                cost+=(scenario.penalty(available,left())+scenario.exposure(supplies))/useful;
+            }
             return new Option(next.lot(),cost,next.steps()+" → "+name,scenario);
         }
         if (rows.isEmpty() || rows.size()>7) return null;
@@ -526,6 +532,11 @@ final class ProcessPlanner {
                 needs.add(new FluidStack(variants[0],input.getAmount()).writeToNBT(new CompoundTag()));
             }
             if (needs.size()==r.getInputContents(FLUID).size()) lot.put("LiquidNeeds",needs);
+        }
+        if (!fluid && !(p.machine instanceof SimpleTieredMachine)
+                && rows.stream().noneMatch(row->((CompoundTag)row).contains("mB"))) {
+            var hatches=FactoryLiquid.hatches(p,r);
+            if (hatches!=null && !hatches.isEmpty()) lot.put("Hatches",hatches);
         }
         lot.putLongArray("Locks",p.locks.stream().mapToLong(Long::longValue).toArray());
         lot.putInt("Depth",path.size());

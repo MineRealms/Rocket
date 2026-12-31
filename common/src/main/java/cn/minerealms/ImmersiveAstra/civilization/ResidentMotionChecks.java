@@ -40,9 +40,27 @@ final class ResidentMotionChecks {
             NpcErrand.depart(mob,alt,NpcErrand.STORE);
             NpcErrand.finish(mob,alt,NpcErrand.STORE);
             var recovered=ResidentPose.read(mob);
-            test.assertTrue(recovered.relieved() && recovered.tense() && sample(recovered,24).accent().breath()<-.75f
+            test.assertTrue(recovered.relieved() && recovered.tense() && !recovered.waryRelief()
+                            && sample(recovered,24).accent().breath()<-.75f
                             && sample(recovered,30).accent().tilt()>.7f && sample(recovered,50).accent()==NpcGaze.Accent.STILL,
                     "No release and last look for "+id+" "+recovered);
+            // A previous failed stop is retained even though the active job
+            // has been retired. Substitute an older repeated sample without
+            // bypassing the server's actual arrival check.
+            var missed=mob.getPersistentData().getList("AstraStopHistory",10).getCompound(0);
+            missed.putInt("Count",2);
+            var checkedAgain=ResidentPose.read(mob);
+            var concern=sample(checkedAgain,34);
+            var hand=sample(checkedAgain,40);
+            test.assertTrue(checkedAgain.waryRelief() && !checkedAgain.workingThrough()
+                            && concern.x()<-.31f && concern.feeling().concern()>.4f && concern.feeling().smile()>.28f
+                            && hand.motion().fold()>.2f && hand.motion().left()>.32f
+                            && sample(checkedAgain,59).motion()==cn.minerealms.ImmersiveAstra.storage.NpcNuance.Motion.STILL,
+                    "No delayed check or recovery for "+id+" "+checkedAgain);
+            missed.putString("World","test:elsewhere");
+            test.assertTrue(!ResidentPose.read(mob).waryRelief(),"Another world's failures followed "+id);
+            missed.putString("World",level.dimension().location().toString());
+            missed.putInt("Count",1);
             NpcLifeMap.learn(mob,"HAUL",false,24);
             var setback=ResidentPose.read(mob);
             test.assertTrue(setback.workingThrough() && setback.doubtful()

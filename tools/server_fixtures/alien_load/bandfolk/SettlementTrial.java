@@ -17,6 +17,9 @@ import net.minecraftforge.common.util.FakePlayer;
 public final class SettlementTrial {
     private static final UUID OWNER=new UUID(44118,1);
     private static final BlockPos C=new BlockPos(-1288,224,1288), DEPOT=C.north(5), FAR=C.south(2), NEAR=C.north(2);
+    // The builder can place four bricks before the miner returns. Keep the
+    // eruption inside the same hazard radius, away from both ore and stores.
+    private static final BlockPos VENT=DEPOT.east(2).north(2);
     private final ServerLevel level;
     private final BandData.Band band=new BandData.Band(OWNER);
     private final CompoundTag town,line;
@@ -79,14 +82,14 @@ public final class SettlementTrial {
         if (++ticks>3050) throw new IllegalStateException("settlement timeout "+status());
         if (!town.getBoolean("Done") && line.getInt("Placed")!=0) throw new IllegalStateException("industry before charter");
         if (!diverted && town.getString("Shortage").contains("转采收")) {
-            if (stock.countItem(Items.COAL)!=1 || !level.isEmptyBlock(DEPOT.east(2))) throw new IllegalStateException("early depletion");
+            if (stock.countItem(Items.COAL)!=1 || !level.isEmptyBlock(DEPOT.east(2))) throw new IllegalStateException("early depletion "+level.getBlockState(DEPOT.east(2))+" "+status());
             diverted=true;
             buffer.setItem(0,new ItemStack(Items.COAL,2));
             LogUtils.getLogger().info("SETTLEMENT18_REDIRECT_OK seam=0 mined=1 substitute=collector");
         }
         if (!stopped && risk==0 && town.getInt("Placed")>=4) {
             if (town.getLong("Center")!=FAR.asLong()) throw new IllegalStateException("ore not considered");
-            var vent=DEPOT.east(2);
+            var vent=VENT;
             for (var side:Direction.values()) if (side!=Direction.UP)
                 level.setBlockAndUpdate(vent.relative(side),Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(vent,Blocks.LAVA.defaultBlockState());
@@ -100,7 +103,7 @@ public final class SettlementTrial {
             }
             if (ticks-risk>=105) {
                 if (snapshot!=town.getInt("Placed")) throw new IllegalStateException("building in hazard");
-                level.setBlockAndUpdate(DEPOT.east(2),Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(VENT,Blocks.STONE.defaultBlockState());
                 cleared=true;
                 LogUtils.getLogger().info("SETTLEMENT18_DISASTER_OK pausedAt={} noProgressTicks=60",snapshot);
             }

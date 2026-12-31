@@ -1,19 +1,23 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
+import com.gregtechceu.gtceu.api.machine.feature.IRecipeLogicMachine;
+import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
 import java.util.*;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
-/** One planning pass. A load is counted only when the other registered
- * machine is actually running from the same sole observed source. */
+/** One planning pass. Only metered, running machines on an authorised
+ * physical network can delay a start. All readings expire with this pass. */
 final class FactoryDispatch {
     private final ServerLevel level;
     private final UUID owner;
     private final Predicate<BlockPos> allowed;
-    private final List<SimpleTieredMachine> active=new ArrayList<>();
-    private final Map<BlockPos,Optional<FactoryPower.Supply>> readings=new HashMap<>();
+    private record Load(MetaMachine machine,long rate,int remaining) {}
+    private final Map<BlockPos,Load> active=new LinkedHashMap<>();
+    private final Map<BlockPos,Map<BlockPos,Long>> readings=new HashMap<>();
 
     FactoryDispatch(ServerLevel level,UUID owner,Predicate<BlockPos> allowed) {
         this.level=level;
@@ -21,14 +25,17 @@ final class FactoryDispatch {
         this.allowed=allowed;
     }
 
-    void register(SimpleTieredMachine m) {
-        if (active.size()<8 && m.getRecipeLogic().isWorking() && !active.contains(m)
-                && allowed.test(m.getPos())) active.add(m);
+    void register(IRecipeLogicMachine device) {
+        if (!(device instanceof MetaMachine m) || active.size()>=32 || !allowed.test(m.getPos())) return;
+        var logic=device.getRecipeLogic();
+        if (!logic.isWorking() || logic.getLastRecipe()==null) return;
+        long rate=logic.getLastRecipe().getInputEUt().getTotalEU();
+        if (rate>0) active.putIfAbsent(m.getPos(),new Load(m,rate,Math.max(1,logic.getDuration()-logic.getProgress())));
     }
 
     // A switch reading alone cannot explain a downstream recovery.
     // Check both original branches, even if a different recipe now wins.
-    void retest(net.minecraft.nbt.CompoundTag job,SimpleTieredMachine m) {
+    void retest(net.minecraft.nbt.CompoundTag job,MetaMachine m) {
         var trace=job.getCompound("FactoryTrace");
         var root=trace.getCompound("Retest");
         if (!job.hasUUID("Id") || !trace.hasUUID("Order") || !trace.getUUID("Order").equals(job.getUUID("Id"))
@@ -50,36 +57,92 @@ final class FactoryDispatch {
         if (root.getBoolean("First") && root.getBoolean("Second")) root.putLong("Verified",now);
     }
 
-    private FactoryPower.Supply supply(SimpleTieredMachine m) {
-        return readings.computeIfAbsent(m.getPos(),at->Optional.ofNullable(
-                new FactoryPower(level,m,owner,allowed).supply())).orElse(null);
+    private Map<BlockPos,Long> sources(MetaMachine m) {
+        return readings.computeIfAbsent(m.getPos(),at->new FactoryPower(level,m,owner,allowed).sources());
     }
 
     static boolean defer(FactoryPower.Supply ours,FactoryPower.Supply other,long running,long demand,
                          long stored,int ticks) {
-        return ours!=null && other!=null && ours.source().equals(other.source()) && demand>0 && running>0
-                && ticks>0 && stored/demand<ticks && demand>ours.ceiling()-running;
+        return ours!=null && other!=null && ours.source().equals(other.source()) && demand>0 && running>0 && ticks>0
+                && depletion(List.of(new Load(null,running,ticks)),ours.ceiling(),demand,ticks)>stored;
     }
 
-    String waitFor(SimpleTieredMachine machine,long rate,int ticks) {
-        long stored=machine.energyContainer.getEnergyStored();
-        if (active.isEmpty() || rate<=0 || ticks<=0 || stored/rate>=ticks) return "";
-        var ours=supply(machine);
-        if (ours==null) return "";
-        long running=0;
-        for (var other:active) {
-            if (other==machine || !other.getRecipeLogic().isWorking()) continue;
-            var recipe=other.getRecipeLogic().getLastRecipe();
-            if (recipe==null) continue;
-            long load=recipe.getInputEUt().getTotalEU();
-            var peer=supply(other);
-            if (load<=0 || peer==null || !ours.source().equals(peer.source())) continue;
-            running=running>Long.MAX_VALUE-load?Long.MAX_VALUE:running+load;
-            if (defer(ours,peer,running,rate,stored,ticks))
-                return "共享供电端 "+ours.source().toShortString()+" 已有 "+running+" EU/t，新增 "+rate
-                        +" EU/t 超过线路上限 "+ours.ceiling()+" EU/t，本机储能仅够基础 "+stored/rate
-                        +" 刻。先让在制批次完成，待负载下降或储能补足再投料";
+    private static long add(long a,long b) {return Long.MAX_VALUE-a<b?Long.MAX_VALUE:a+b;}
+
+    String waitFor(IRecipeLogicMachine device,long rate,int ticks) {
+        return waitFor(device,rate,ticks,0);
+    }
+
+    String waitFor(IRecipeLogicMachine device,long rate,int ticks,long reserve) {
+        if (active.isEmpty() || rate<=0 || ticks<=0 || !(device instanceof MetaMachine machine)) return "";
+        long stored;
+        if (device instanceof SimpleTieredMachine m) stored=m.energyContainer.getEnergyStored();
+        else if (device instanceof WorkableElectricMultiblockMachine multi && multi.isFormed()
+                && multi.getEnergyContainer()!=null) stored=multi.getEnergyContainer().getEnergyStored();
+        else return "";
+        long usable=Math.max(0,stored-Math.max(0,reserve));
+        if (usable/rate>=ticks) return "";
+        var ours=sources(machine);
+        if (ours.isEmpty()) return "";
+        // Check the incoming line first, then connected groups. Include a
+        // peer's entire draw only when every verified alternate supply for
+        // that peer is included too. Duplicate hatches never add capacity.
+        var pool=new LinkedHashMap<>(ours);
+        var pending=new ArrayList<>(active.values());
+        pending.removeIf(load->load.machine==machine);
+        var running=new ArrayList<Load>();
+        for (int pass=0;pass<8;pass++) {
+            for (var it=pending.iterator();it.hasNext();) {
+                var load=it.next();
+                var other=sources(load.machine);
+                if (other.isEmpty() || !pool.keySet().containsAll(other.keySet())) continue;
+                other.forEach((at,n)->pool.merge(at,n,Math::max));
+                running.add(load);
+                it.remove();
+            }
+            if (!running.isEmpty()) {
+                long ceiling=0;
+                for (long output:pool.values()) ceiling=add(ceiling,output);
+                long draw=0;
+                for (var load:running) draw=add(draw,load.rate);
+                long deficit=depletion(running,ceiling,rate,ticks);
+                if (deficit>usable) return "共享供电端 "+pool.size()+" 处，"+running.size()+" 条在制线共 "+draw
+                        +" EU/t，新增 "+rate+" EU/t，当前可核实上限 "+ceiling+" EU/t。预计需动用本机储能 "
+                        +deficit+" EU，可用 "+usable+" EU"+(reserve>0?"，保留 "+reserve+" EU":"")
+                        +"。待在制批次完成或补电后复查";
+            }
+            int before=pool.size();
+            for (var load:pending) {
+                var other=sources(load.machine);
+                if (Collections.disjoint(pool.keySet(),other.keySet())) continue;
+                other.forEach((at,n)->pool.merge(at,n,Math::max));
+                if (pool.size()>8) return "";
+            }
+            if (pool.size()==before) break;
         }
         return "";
+    }
+
+    // Protect existing production first. Recompute free capacity whenever
+    // one batch finishes. Neither past inflow nor a future refill is promised.
+    private static long depletion(List<Load> running,long capacity,long rate,int ticks) {
+        int elapsed=0;
+        long need=0;
+        while (elapsed<ticks) {
+            int until=ticks;
+            long committed=0;
+            for (var load:running) if (load.remaining>elapsed) {
+                committed=add(committed,load.rate);
+                until=Math.min(until,load.remaining);
+            }
+            if (committed==0) break;
+            long gap=rate-Math.max(0,capacity-committed);
+            if (gap<=0) break;
+            int overlap=until-elapsed;
+            if (gap>Long.MAX_VALUE/overlap) return Long.MAX_VALUE;
+            need=add(need,gap*overlap);
+            elapsed=until;
+        }
+        return need;
     }
 }

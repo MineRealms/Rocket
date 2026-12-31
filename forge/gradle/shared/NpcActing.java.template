@@ -261,7 +261,8 @@ public final class NpcActing {
             if (quiet && (pose.speaking() || pose.listening() || pose.grateful())) {
                 shy = pose.layer(ResidentPose.SHY, blend) * pulse(beat, 0, 5, 19, 30);
             }
-            if (tired > 0 && watch < .4f && !pose.mood().equals("TIRED"))
+            if (tired > 0 && watch < .4f && !pose.mood().equals("TIRED")
+                    && !(pose.mood().equals("HELP") && age<80))
                 blink = Math.max(blink, tired * pulse(cycle % 109, 38, 43, 48, 55));
 
             // Anticipation, hold and recovery share one local clock. No packets for
@@ -664,7 +665,13 @@ public final class NpcActing {
             // The lower lid rises independently of the upper lid, so a
             // restrained smile need not flatten the raised inner brow.
             float tighten=gaze.accent().squeeze();
-            float lower = .39f*cheek + .2f*press + Math.max(0,tighten)*(.16f+.09f*leading);
+            // A smile can be confined to one cheek above a caught lip.
+            // The far inner corner stays raised while the near lid relaxes.
+            float mixed=feeling.concern()*feeling.smile();
+            float corner=Mth.clamp(side*gaze.curl()*2,-1,1);
+            inner-=mixed*.38f*(1-corner);
+            float lower = .39f*cheek + .2f*press + Math.max(0,tighten)*(.16f+.09f*leading)
+                    + .31f*mixed*(1+corner);
             // The lower lid scoops upward on a suppressed reaction. Both
             // eyes briefly widen on discovery, also behind spectacles.
             height-=.28f*tighten;

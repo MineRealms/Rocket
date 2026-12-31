@@ -11,7 +11,7 @@ final class FactoryReconcile {
     private FactoryReconcile() {}
 
     private static final java.util.List<String> TERMS=java.util.List.of("Blend","Roll","RollMax","Extras","Multi","TankRead","LiquidNeeds",
-            "Reagent","DemandMB","PriorMB","Inject","ExactOutput","YieldEach","Goal","Ports","Peers","Locks");
+            "Reagent","DemandMB","PriorMB","Inject","ExactOutput","YieldEach","Goal","Ports","Peers","Locks","Hatches");
 
     static void sign(CompoundTag lot,CompoundTag receipt) {
         receipt.putBoolean("Sealed",true);

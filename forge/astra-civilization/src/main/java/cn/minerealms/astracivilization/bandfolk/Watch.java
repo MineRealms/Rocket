@@ -242,7 +242,7 @@ final class Watch {
         if (energy<minimum*3 || soon || plan.preparePower()) record.putBoolean("ChargingStation",true);
         if (energy>=minimum*8 && !plan.preparePower()) record.remove("ChargingStation");
         if (soon || energy<2L*minimum || plan.preparePower()) brain.reserveCell(pos,stack->acceptsCell(name,pos,stack));
-        if (plan.imminent()) {
+        if (plan.late(travel)) {
             StationWatch.hold(book,level,pos,now);
             if (plan.preparePower() && plan.powerCycles()<=3 && !available.isEmpty()
                     && available.stream().noneMatch(m->ready(kit(m),"Cell")
@@ -265,6 +265,7 @@ final class Watch {
             airNeedsSupply=true;
             brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Supply",pos,()->fluid(name,pos,need));
         } else if (!crisis && plan.prepareFluid() && !job.contains("BaseRun")) {
+            airNeedsSupply=true;
             // Keep a healthy room in operation. A real outage preempts the trip.
             brain.propose(plan.fluidCycles()<=3+travel?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,plan.deadline(deadline,false,travel),"Supply",pos,
                     ()->fluid(name,pos,plan.fluid()));

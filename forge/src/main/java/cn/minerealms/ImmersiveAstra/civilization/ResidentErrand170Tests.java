@@ -140,6 +140,12 @@ public final class ResidentErrand170Tests {
                 moved.setItem(0,cargo.copyWithCount(64));
                 t.assertTrue(end.equals(NpcSupplyLesson.nextShelf(m,turned,cargo,null,local))
                         && extra.isEmpty(),"Rotated spill failed or modified stock "+m.getType());
+                var upper=end.above(3);
+                var levels=java.util.List.of(upper,rotated);
+                t.assertTrue(upper.equals(NpcSupplyLesson.nextShelf(m,levels,cargo,null,local))
+                        && NpcSupplyLesson.nextShelf(m,levels,cargo,null,pos->pos.equals(upper)?null:moved)==null
+                        && NpcSupplyLesson.nextShelf(m,java.util.List.of(rotated,end,upper),cargo,null,local)==null,
+                        "Floor ambiguous or not authorized "+m.getType());
                 primary.setItem(0,cargo.copyWithCount(64));
                 t.assertTrue(backup.equals(NpcSupplyLesson.nextShelf(m,layout,cargo,p.getUUID(),available)),
                         "No overflow after filling the primary "+m.getType());
@@ -167,7 +173,8 @@ public final class ResidentErrand170Tests {
         var extra=site.north();
         l.setBlockAndUpdate(extra,Blocks.BARREL.defaultBlockState());
         var secondSource=(Container)l.getBlockEntity(extra);
-        for (var pos:java.util.List.of(dest.east(2),dest.east(4))) l.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
+        for (var pos:java.util.List.of(dest.east(2),dest.east(4),dest.east(4).above(3)))
+            l.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
         int total=0;
         for (var type:BuiltInRegistries.ENTITY_TYPE) {
             var id=BuiltInRegistries.ENTITY_TYPE.getKey(type);
@@ -278,7 +285,10 @@ public final class ResidentErrand170Tests {
                     transferLeg(p,barrel,false,6,4);
                     transferLeg(p,other,true,6,1);
                     transferLeg(p,other,true,6,1);
-                    transferLeg(p,other,false,6,2);
+                    transferLeg(p,other,false,6,1);
+                    t.assertTrue(NpcSupplyLesson.destination(m,dest,new ItemStack(plank),actor)==0,
+                            "Partial correction counted as evidence "+id);
+                    transferLeg(p,other,false,6,1);
                     transferLeg(p,secondSource,true,6,4);
                     var sample=new ItemStack(plank);
                     t.assertTrue(NpcSupplyLesson.destination(m,extra,sample,actor)==(ambiguous?0:-5)
@@ -298,6 +308,7 @@ public final class ResidentErrand170Tests {
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT253_254 undo=1+1 otherFloor=true floorConflict=blocked permission=blocked total="+total);
         System.out.println("RESIDENT244 quarterTurn=true splitRemainder=true denied=true contradicted=true total="+total);
         System.out.println("RESIDENT235_236 overflow=true exception=true access=true total="+total);
         System.out.println("RESIDENT224_CORRECT restored=2 oldStock=blocked plankTypes=2 inferred=true total="+total);

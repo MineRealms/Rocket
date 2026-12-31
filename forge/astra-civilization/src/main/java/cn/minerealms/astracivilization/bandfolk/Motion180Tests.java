@@ -8,6 +8,16 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class Motion180Tests {
+    @GameTest(template="hand_meadow",batch="motion259_care")
+    public static void wearyHelperComfortsMourner(GameTestHelper t) {
+        Motion180Checks.care(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion259_afterthought")
+    public static void mixedExpressionsTrailTheGesture(GameTestHelper t) {
+        Motion180Checks.afterthoughts(t);
+    }
+
     @GameTest(template="hand_meadow",batch="motion180_retry")
     public static void repeatedSetbackTurnsIntoResolve(GameTestHelper t) {
         Motion180Checks.persist(t);

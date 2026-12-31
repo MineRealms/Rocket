@@ -22,6 +22,14 @@ final class FactoryPlan {
     private final FactorySourcing supplies;
     private final LessonPlan.Advice lesson;
     private int left() {return w.job.getInt("Limit")-w.job.getInt("Cycles");}
+
+    // As on Forge, only a discretionary automatic start is subject to the
+    // office floor. Re-read before arming. A paid ticket must be settled.
+    static long floor(FactoryLine w,SimpleTieredMachine machine) {
+        if (machine==null || !w.job.hasUUID("BaseRule") || w.job.getInt("Rank")==9) return 0;
+        int percent=Math.max(0,Math.min(90,w.team.workOrder.getCompound("Office").getInt("Floor")));
+        return (long)Math.ceil(machine.energyContainer.getEnergyCapacity()*(percent/100.0));
+    }
     private String describe(Plan plan) {
         if (plan==null) return "";
         return plan.steps.substring(0,Math.min(120,plan.steps.length()))+"，成本 "+Math.round(plan.cost)
@@ -42,7 +50,7 @@ final class FactoryPlan {
             var row=(CompoundTag)raw;
             if (row.getInt("Free")>0) stock.add(new Source(row.getString("From"),stack(w.l,row,"Item"),row.getInt("Free")));
         }
-        supplies=new FactorySourcing(w.actor,key->site(w.l,w.team,key));
+        supplies=new FactorySourcing(w.actor,w::at);
         stock.sort(Comparator.comparingDouble(s->supplies.cost(s.key,s.kind,s.free)));
         for (var row:stock) supplies.record(row.key,row.kind,row.free);
         available=stock.stream().mapToInt(Source::free).toArray();
@@ -113,7 +121,7 @@ final class FactoryPlan {
         Plan best=null,second=null;
         int feasible=0;
         for (String key:MACHINES) {
-            if (!w.team.workOrder.contains(key)) continue;
+            if (w.mark(key).isEmpty()) continue;
             if (probes--<=0) break;
             var pos=w.at(key);
             if (pos==null || !pos.closerToCenterThan(w.actor.position(),48) || !CrewSpace.mayUse(w.l,pos,w.team.commander)) continue;
@@ -145,20 +153,27 @@ final class FactoryPlan {
                         "储能不足 "+stored+" EU":"",w.l.getGameTime());
                 String obstacle=m==null?multi.check(recipe):FactoryGT.check(w.l,m,f,recipe);
                 if (!obstacle.isBlank()) {fault(key+" "+pos.toShortString()+" "+obstacle);continue;}
-                String delay=m==null?"":dispatch.waitFor(m,recipe.voltage(),recipe.ticks());
+                long reserve=floor(w,m);
+                if (stored<reserve) {fault(key+" 低于自动生产保电量 "+reserve+" EU，等待补电");continue;}
+                String delay=dispatch.waitFor(m==null?multi.machine:m,recipe.voltage(),recipe.ticks(),reserve);
                 FactoryScenario.inspect(w.job,pos.asLong(),"共享负载 "+recipe.id(),delay,w.l.getGameTime());
                 if (!delay.isEmpty()) {fault(key+" "+delay);continue;}
                 var input=m==null?multi.input:FactoryGT.input(w.l,m,f);
                 var rows=new ListTag();
                 var free=pool.clone();
-                var blend=recipe.blend().isEmpty()?new ListTag():FactoryLiquid.blend(w.l,m,recipe.blend());
-                if (blend.size()!=recipe.blend().size()) {
+                var hatches=multi==null?new ListTag():multi.tanks.quote(recipe);
+                if (hatches==null) {
+                    fault(key+" 逐仓核对预装介质、流向及回收余量，未投料");
+                    continue;
+                }
+                var blend=multi!=null || recipe.blend().isEmpty()?new ListTag():FactoryLiquid.blend(w.l,m,recipe.blend());
+                if (multi==null && blend.size()!=recipe.blend().size()) {
                     fault(key+" 混合介质不足或成分不明，逐罐核对配方、余量和输出隔离");
                     continue;
                 }
                 var liquid=FluidStack.EMPTY;
                 int inject=0,container=-1;
-                if (recipe.liquid()!=null) {
+                if (multi==null && recipe.liquid()!=null) {
                     var need=recipe.liquid();
                     liquid=FactoryLiquid.available(m,need);
                     if (liquid.isEmpty()) {
@@ -252,7 +267,22 @@ final class FactoryPlan {
                 double cost=extra+estimate.effort()+Math.max(1,recipe.ticks()*estimate.runs()+Math.min(60,Math.max(-60,learned)))
                         +Math.sqrt(pos.distToCenterSqr(w.actor.position()))+NpcLifeMap.cost(w.actor,"格雷/"+key);
                 var scenario=new FactoryScenario(estimate,pos.asLong(),stored,recipe.ticks(),pool,free);
-                if (!liquid.isEmpty()) scenario.singleReagent(liquid.getAmount(),FactoryLiquid.stored(m,liquid),container,inject);
+                if (!liquid.isEmpty()) {
+                    int storedFluid=FactoryLiquid.stored(m,liquid);
+                    if (inject>0) scenario.singleReagent(liquid.getAmount(),storedFluid,container,inject);
+                    else scenario.tank(pos.asLong(),0,false,storedFluid,liquid.getAmount());
+                }
+                for (int i=0;i<blend.size();i++) {
+                    var row=blend.getCompound(i);
+                    var kind=FluidStack.parseOptional(w.l.registryAccess(),row.getCompound("Need"));
+                    scenario.tank(pos.asLong(),row.getInt("Slot"),false,row.getInt("Before"),kind.getAmount());
+                }
+                for (var raw:hatches) {
+                    var row=(CompoundTag)raw;
+                    int before=row.getInt("Before");
+                    boolean out=row.getBoolean("Out");
+                    scenario.tank(row.getLong("Port"),0,out,out?row.getInt("Capacity")-before:before,row.getInt("Change"));
+                }
                 int wait=FactoryDelays.risk(w.team.workOrder,w.l.dimension().location().toString(),pos.asLong(),recipe.id(),w.l.getGameTime());
                 var destination=w.at(path.size()==1?"交付箱":"仓库");
                 double logistics=scenario.transport(key+" "+target.getHoverName().getString(),w.actor.blockPosition(),rows,
@@ -260,7 +290,11 @@ final class FactoryPlan {
                 // Price the whole repeated run. The real GT cycle may overclock.
                 cost+=logistics*estimate.runs()+estimate.eu()/64.0+extra*(estimate.runs()-1);
                 children.forEach(scenario::include);
-                if (path.size()==1) cost+=scenario.penalty(available,left())+scenario.exposure(supplies);
+                if (path.size()==1) {
+                    String blocked=scenario.blocked(pool,left());
+                    if (!blocked.isEmpty()) {fault(key+" "+blocked);continue;}
+                    cost+=scenario.penalty(available,left())+scenario.exposure(supplies);
+                }
                 int outage=FactoryTrace.outageRisk(w.job,key,pos,recipe.id(),w.l.getGameTime(),
                         stored,m==null?0:m.energyContainer.getInputPerSec(),recipe.voltage(),recipe.ticks());
                 cost+=outage;
@@ -280,6 +314,7 @@ final class FactoryPlan {
                     lot.put("Rows",rows);
                     if (multi!=null) {
                         multi.quote(lot);
+                        if (!hatches.isEmpty()) lot.put("Hatches",hatches);
                         name+="（多方块专用总线）";
                     }
                     var fixture=m==null?ItemStack.EMPTY:fixture(m);
@@ -422,7 +457,9 @@ final class FactoryPlan {
             w.why("介质余量、工位过滤或容量已变，退库重新选择");
             return;
         }
-        String delay=FactoryAdvice.dispatch(w,false).waitFor(m,recipe.voltage(),recipe.ticks());
+        long reserve=floor(w,m);
+        if (m.energyContainer.getEnergyStored()<reserve) {w.why("投料前储能低于保电量 "+reserve+" EU，等待补电");return;}
+        String delay=FactoryAdvice.dispatch(w,false).waitFor(m,recipe.voltage(),recipe.ticks(),reserve);
         if (!delay.isEmpty()) {w.why(delay);return;}
         submit(w,lot,at,recipe,goal,m.energyContainer.getEnergyStored(),input,m);
     }

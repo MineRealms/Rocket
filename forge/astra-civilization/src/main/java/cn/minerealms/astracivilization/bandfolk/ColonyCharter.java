@@ -124,6 +124,18 @@ final class ColonyCharter {
                 return;
             }
             int people=ColonyGrowth.population(level,band,point);
+            // Growth may have sampled an unloaded depot earlier in this 100-tick
+            // window. Reconcile this charter on its first live census, before
+            // PlanetNetwork reserves the inbound cargo. Reuse the current head
+            // count and authorized store. No extra scans of other settlements.
+            if (town.contains("Development") && !town.getBoolean("Done")) {
+                var plan=town.getCompound("Development");
+                if ((!plan.contains("Seen") || plan.getBoolean("Offline")) && plan.hasUUID("Issuer")
+                        && band.canManage(plan.getUUID("Issuer"))) {
+                    var item=ItemStack.of(town.getCompound("Sample"));
+                    if (!item.isEmpty()) ColonyGrowth.observe(town,plan,people,CrewOrder.count(box,item),now);
+                }
+            }
             int before=town.getInt("Census");
             town.putInt("Census",people);
             if (people>=town.getInt("Population") && before<town.getInt("Population")) town.putLong("After",now);

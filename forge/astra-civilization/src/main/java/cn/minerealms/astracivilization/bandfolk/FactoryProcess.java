@@ -82,7 +82,7 @@ final class FactoryProcess {
                 FactoryOutlook.observe(lot,p.energy,logic.getProgress(),logic.isWorkingEnabled(),logic.isWorking(),w.now);
                 FactoryTrace.running(job,lot,lot.getUUID("Ticket"),w.now,p.energy,logic.isWorkingEnabled(),logic.isWorking(),
                         logic.getProgress(),logic.isWaiting() && logic.getWaitingReason()!=null?logic.getWaitingReason().getString():"");
-                if (job.contains("StalledLot") && p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine mill)
+                if (job.contains("StalledLot") && p.machine instanceof com.gregtechceu.gtceu.api.machine.MetaMachine mill)
                     FactoryTrace.recheckPower(job,lot,lot.getUUID("Ticket"),w.now,p.energy,
                             ()->new FactoryPower(w.level,mill,w.band.commander,at->at.closerToCenterThan(w.hand.position(),48)
                                     && CrewSpace.mayUse(w.level,at,w.band.commander)).apply(0));
@@ -337,7 +337,7 @@ final class FactoryProcess {
                     || p.busy() || !CrewOrder.same(held,ItemStack.of(row)) || held.getCount()!=row.getInt("Qty")) {
                 issue(w,state,lot,"请复核能源、机器和余料"); return;
             }
-            if (!FactoryLiquid.matches(p,lot)) {
+            if (!FactoryLiquid.matches(p,lot) || !FactoryLiquid.verifyHatches(p,lot,false,false)) {
                 issue(w,state,lot,"输入罐在运输期间发生变化，请隔离外部管路");
                 return;
             }
@@ -350,9 +350,11 @@ final class FactoryProcess {
                     if (machine.isAutoOutputItems() && !w.job.contains("Trial") && !lot.contains("Carrier")) {
                         issue(w,state,lot,"自动输出会使本批实收无法核验");return;
                     }
-                    String delay=FactoryAdvice.dispatch(w,false).waitFor(machine,lot.getLong("EU"),lot.getInt("BaseTime"));
-                    if (!delay.isEmpty()) {w.pause(delay);return;}
                 }
+                long reserve=FactoryOffice.minimum(w,p,0);
+                if (p.energy<reserve) {w.pause("启动前储能低于保留量 "+reserve+" EU，等待补电");return;}
+                String delay=FactoryAdvice.dispatch(w,false).waitFor(p.machine,lot.getLong("EU"),lot.getInt("BaseTime"),reserve);
+                if (!delay.isEmpty()) {w.pause(delay);return;}
                 lot.putLong("Before",p.fluidOutput());
                 if (lot.contains("Carrier")) lot.putInt("PriorMB",FluidDelivery.output(p,FluidDelivery.outputKind(w,lot)));
                 lot.putLong("StartEU",p.energy);

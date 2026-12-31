@@ -114,9 +114,15 @@ final class FactoryAdvice {
             var at=w.at(key);
             if (at==null || !at.closerToCenterThan(w.actor.position(),48) || !CrewSpace.mayUse(w.l,at,w.team.commander)) continue;
             var m=FactoryGT.machine(w.l,at,w.team.commander);
-            if (m==null) continue;
-            grid.register(m);
-            if (review) grid.retest(w.job,m);
+            if (m!=null) {
+                grid.register(m);
+                if (review) grid.retest(w.job,m);
+            } else if (!w.job.hasUUID("BaseRule")) {
+                var line=FactoryMulti.open(w.l,at,w.team.commander);
+                if (line==null) continue;
+                grid.register(line.machine);
+                if (review) grid.retest(w.job,line.machine);
+            }
         }
         return grid;
     }
@@ -125,19 +131,20 @@ final class FactoryAdvice {
         var stations=new ArrayList<FactoryGuide.Station<GTRecipeType>>();
         String missing="";
         for (var key:CrewOrders.MACHINES) {
-            if (!w.team.workOrder.contains(key)) continue;
-            var pos=CrewOrders.site(w.l,w.team,key);
+            if (w.mark(key).isEmpty()) continue;
+            var pos=w.at(key);
             var m=pos==null || !pos.closerToCenterThan(w.actor.position(),48)?null:FactoryGT.machine(w.l,pos,w.team.commander);
             if (m==null && pos!=null && !w.job.hasUUID("BaseRule") && pos.closerToCenterThan(w.actor.position(),48)) {
                 var line=FactoryMulti.open(w.l,pos,w.team.commander);
                 if (line!=null) {
-                    stations.add(line.station(key));
+                    stations.add(line.station(key,new FactoryPower(w.l,line.machine,w.team.commander,
+                            at->at.closerToCenterThan(w.actor.position(),48) && CrewSpace.mayUse(w.l,at,w.team.commander))));
                     continue;
                 }
             }
             if (m==null || !CrewSpace.mayUse(w.l,pos,w.team.commander)) {missing=key+" 不在可查范围";continue;}
             var issues=new LinkedHashMap<String,String>();
-            var side=CrewOrders.face(w.team,key);
+            var side=w.side(key);
             if (!m.getRecipeLogic().isWorkingEnabled()) issues.put("Switch","工作开关已关闭");
             if (!FactoryGT.idle(m) || !FactoryGT.receipt(w.l,pos).isEmpty()) issues.put("Busy","等待原批结清");
             var inlet=FactoryGT.input(w.l,m,side);
@@ -149,7 +156,7 @@ final class FactoryAdvice {
             var supply=new FactoryPower(w.l,m,w.team.commander,at->at.closerToCenterThan(w.actor.position(),48)
                     && CrewSpace.mayUse(w.l,at,w.team.commander));
             stations.add(new FactoryGuide.Station<>(m.getRecipeType(),key+" "+pos.toShortString(),m.getOverclockVoltage(),
-                    m.energyContainer.getEnergyStored(),0,setting,issues,supply,item->inlet!=null
+                    m.energyContainer.getEnergyStored(),FactoryPlan.floor(w,m),setting,issues,supply,item->inlet!=null
                             && net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(inlet,item,true).isEmpty()));
         }
         new FactoryTrace(stock,guide(w.l,stations)).diagnose(w.job,w.goal,w.job.getInt("Target")-w.job.getInt("Count"),

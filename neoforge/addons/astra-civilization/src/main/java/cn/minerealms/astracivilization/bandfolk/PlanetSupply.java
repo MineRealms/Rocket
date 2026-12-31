@@ -15,7 +15,7 @@ import net.neoforged.neoforge.event.EventHooks;
 import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 
 final class PlanetSupply {
-    private static final String HELP="基地 采区/采集/采收/生产 下限 目标/扩产 线名 电压 缺货线/值守站/避难点/应急箱/仓库/解绑/机器/厂址/建设 平台或前哨/开拓 聚落或平台或前哨 到岗人数/移民 留守人数或关/供给或外运 保留/需求或入库 下限 目标/联运 开或关/状态/城务。工厂 开/关/撤销 编号";
+    private static final String HELP="基地 采区/采集/采收/生产 下限 目标/扩产 线名 电压 缺货线/值守站/避难点/应急箱/仓库/解绑/机器/厂址/建设 平台或前哨/开拓 聚落或平台或前哨 到岗人数/移民 留守人数或关/供给或外运 保留/需求或入库 下限 目标/联运 开或关/状态/城务。工厂 开/关/保电 0-90/撤销 编号";
     static final String BAG="BandfolkDepotCargo";
     private PlanetSupply() {}
 
@@ -85,6 +85,7 @@ final class PlanetSupply {
         if (op.equals("状态") || op.equals("城务")) {
             var report=new StringBuilder(office.getBoolean("Run")?"工厂开":"工厂关");
             report.append(office.getBoolean("Network")?" 联运开":" 联运关");
+            report.append(" 保电 ").append(office.getInt("Floor")).append("%");
             for (int i=0;i<rules.size();i++) {
                 var r=rules.getCompound(i);
                 report.append("\n").append(i+1).append(" ").append(r.getCompound("Depot").getString("World"))
@@ -104,6 +105,14 @@ final class PlanetSupply {
             return report.toString();
         }
         if (args[0].equals("工厂") || op.equals("联运")) {
+            if (op.equals("保电")) {
+                if (!band.canManage(player.getUUID()) || args.length!=3 || !amount(args[2])
+                        || Integer.parseInt(args[2])>90) return HELP;
+                office.putInt("Floor",Integer.parseInt(args[2]));
+                band.workOrder.put("Office",office);
+                BandData.get(level).setDirty();
+                return "基地自动生产保电 "+office.getInt("Floor")+"%，优先级 9 及已投料批次除外";
+            }
             boolean network=op.equals("联运");
             if (network && !band.commander.equals(player.getUUID())) return "只有队长能授权使用货船";
             if (!network && op.equals("撤销") && args.length==3 && amount(args[2])) {
@@ -323,6 +332,7 @@ final class PlanetSupply {
         spec.putUUID("Issuer",rule.getUUID("Issuer"));
         spec.putString("World",level.dimension().location().toString());
         spec.putUUID("BaseRule",rule.getUUID("Id"));
+        spec.putInt("Rank",rule.getInt("Rank"));
         spec.put("Product",item.save(level.registryAccess()));
         spec.putInt("Target",Math.min(4096,target));
         spec.putInt("Limit",256);

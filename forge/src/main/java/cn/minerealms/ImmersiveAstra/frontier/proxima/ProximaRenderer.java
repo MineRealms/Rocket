@@ -176,20 +176,23 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
                 feeler.zRot = -sweep + turn;
                 otherFeeler.zRot = sweep + turn;
                 float bend = .28f * acting.tension() - .25f * open + .24f*acting.acknowledge();
-                feeler.xRot = bend + .115f*orient;
-                otherFeeler.xRot = bend - .115f*orient;
+                // The leading feeler tracks a glance. Its partner stays
+                // tucked for the catch in the throat, opening on release.
+                float trail = acting.trailing();
+                feeler.xRot = bend + .115f*orient - .28f*trail*Math.max(0, orient);
+                otherFeeler.xRot = bend - .115f*orient + .28f*trail*Math.min(0, orient);
                 jaw.yRot = .16f * acting.speech() + .1f * acting.tension();
                 otherJaw.yRot = -jaw.yRot;
             } else if (cap != null) {
                 float unfurl = .14f * open + .018f * breath + .021f*accent
                         + .08f*acting.intake() - .061f*acting.acknowledge();
-                cap.zRot = .054f*orient;
+                cap.zRot = (.054f + .09f*acting.trailing())*orient;
                 cap.xScale = cap.zScale = 1 + unfurl;
                 cap.yScale = 1 - .58f * unfurl;
                 cap.y = -8 + Math.max(0, -.64f * open);
             } else {
                 crest.zRot = acting.gaze() * .075f + .064f*orient;
-                crest.xRot = -.12f * open + .016f * breath - .046f*accent
+                crest.xRot = -.12f * open + .016f * breath - .046f*accent - .13f*acting.trailing()
                         + .17f*acting.acknowledge() - .14f*acting.intake();
             }
         }

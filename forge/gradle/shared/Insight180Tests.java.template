@@ -913,4 +913,194 @@ public final class Insight180Tests {
         }
         t.succeed();
     }
+
+    @GameTest(template="hand_meadow",batch="closures255")
+    public static void twoClosedRoutesSurviveRecallAndReopenSeparately(GameTestHelper t) {
+        var l=t.getLevel();
+        var base=t.absolutePos(new BlockPos(2,1,2));
+        var p=new BlockPos((base.getX()&~15)+7,249,(base.getZ()&~15)+7);
+        var m=at(t,p);
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        var gates=java.util.List.of(p.east(2),p.south(2));
+        var saved=new java.util.HashMap<BlockPos,net.minecraft.world.level.block.state.BlockState>();
+        String need=NpcErrand.FETCH;
+        try {
+            for (var g:gates) {
+                for (int y=-1;y<=1;y++) saved.put(g.above(y),l.getBlockState(g.above(y)));
+                l.setBlock(g.below(),stone,2);
+                l.setBlock(g,net.minecraft.world.level.block.Blocks.OAK_DOOR.defaultBlockState(),2);
+                var d=g.equals(gates.get(0))?net.minecraft.core.Direction.EAST:net.minecraft.core.Direction.SOUTH;
+                m.setPos(Vec3.atBottomCenterOf(p));
+                var dest=p.relative(d,6);
+                NpcErrand.depart(m,dest,need);
+                for (int j:new int[]{2,4,5}) {
+                    m.setPos(Vec3.atBottomCenterOf(p.relative(d,j)));
+                    m.setOnGround(true);
+                    NpcLifeMap.tick(m);
+                }
+                NpcErrand.finish(m,dest,need);
+            }
+            m.setPos(Vec3.atBottomCenterOf(p));
+            m.setXRot(0);
+            for (var g:gates) {
+                boolean east=g.equals(gates.get(0));
+                m.setYRot(east?-90:0);
+                m.setYHeadRot(m.getYRot());
+                var dest=east?p.east(6):p.south(6);
+                NpcErrand.depart(m,dest,need);
+                l.setBlock(g,stone,2);
+                l.setBlock(g.above(),stone,2);
+                NpcErrand.fail(m,dest,need,true);
+            }
+            var d=m.getPersistentData();
+            var map=d.getCompound("AstraPassage").copy();
+            d.put("AstraPassage",map);
+            t.assertTrue(map.getLongArray("Closures").length==4 && NpcPassage.estimate(m,p.east(6))==6
+                    && NpcPassage.estimate(m,p.south(6))==6,"lost the first obstruction "+map);
+            m.setYRot(-90);
+            m.setYHeadRot(-90);
+            l.setBlock(p.east(2),saved.get(p.east(2)),2);
+            NpcLifeMap.tick(m);
+            t.assertTrue(NpcPassage.estimate(m,p.east(6))==6,"overhead obstruction ignored");
+            l.setBlock(p.east(2).above(),saved.get(p.east(2).above()),2);
+            NpcLifeMap.tick(m);
+            t.assertTrue(NpcPassage.estimate(m,p.east(6))<1 && NpcPassage.estimate(m,p.south(6))==6
+                    && NpcErrand.cost(m,p.south(6),need)>4,"cleared the wrong blocked destination");
+            map.putLong("ClosedGate",p.south(2).asLong());
+            map.putLong("SeenClosed",l.getGameTime());
+            map.remove("Closures");
+            m.setYRot(0);
+            m.setYHeadRot(0);
+            l.setBlock(p.south(2),saved.get(p.south(2)),2);
+            l.setBlock(p.south(2).above(),saved.get(p.south(2).above()),2);
+            NpcLifeMap.tick(m);
+            t.assertTrue(!map.contains("ClosedGate") && NpcPassage.estimate(m,p.south(6))<1,"old save did not recover");
+            System.out.println("GATE255 both=true overhead=true recovered=1+1 legacy=true");
+        } finally { saved.forEach((at,state)->l.setBlock(at,state,2)); }
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="shifts256")
+    public static void sameShiftOnDifferentDaysIsEvidenceNotAnOrder(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(3,1,3)).atY(247);
+        var m=at(t,p);
+        var stop=p.south(2);
+        var need=NpcErrand.FETCH;
+        for (int i=0;i<2;i++) {
+            NpcErrand.depart(m,stop,need);
+            NpcErrand.fail(m,stop,need,false);
+            NpcErrand.revise(m,stop,false);
+            if (i==0) {
+                var observation=m.getPersistentData().getList("AstraRecurringDelays",10).getCompound(0);
+                t.assertTrue(NpcErrand.experience(m,stop,need)==0,"single miss is not a routine");
+                observation.putLong("Day",observation.getLong("Day")-1);
+                observation.putLong("When",observation.getLong("When")-24000);
+            }
+        }
+        t.assertTrue(NpcErrand.experience(m,stop,need)>.9 && NpcErrand.experience(m,stop.above(),need)==0
+                && NpcErrand.experience(m,stop,NpcErrand.CARE)==0,"routine forgot scope");
+        var row=m.getPersistentData().getList("AstraRecurringDelays",10).getCompound(0);
+        int slot=row.getInt("Slot");
+        row.putInt("Slot",(slot+3)%8);
+        t.assertTrue(NpcErrand.experience(m,stop,need)==0,"different shift");
+        row.putInt("Slot",slot);
+        NpcErrand.finish(m,stop,need);
+        t.assertTrue(NpcErrand.experience(m,stop,need)==0,"direct evidence not learned");
+        System.out.println("SHIFT256 sameDay=false differentDay=true otherShift=false revised=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="crew257")
+    public static void threeCouriersCanSplitOppositeJobsWithoutTakingStock(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(3,1,3)).atY(246);
+        var a=at(t,p);
+        var b=at(t,p.east());
+        var c=at(t,p.east());
+        var busy=p.south(3);
+        var east=p.east(2);
+        var west=p.west(2);
+        for (var m:java.util.List.of(a,b,c)) for (var stop:java.util.List.of(busy,east,west)) {
+            String need=m==a?NpcErrand.STORE:NpcErrand.FETCH;
+            NpcErrand.depart(m,stop,need);
+            NpcErrand.finish(m,stop,need);
+        }
+        NpcErrand.depart(a,busy,NpcErrand.STORE);
+        NpcErrand.depart(b,busy,NpcErrand.FETCH);
+        NpcErrand.depart(c,busy,NpcErrand.FETCH);
+        t.assertTrue(NpcLifeMap.consult(b,a) && NpcLifeMap.consult(c,a),"no shared queue");
+        t.assertTrue(NpcErrand.cost(b,east,NpcErrand.FETCH)<-2 && NpcErrand.cost(c,west,NpcErrand.FETCH)<-2
+                && !NpcErrand.defer(a,east,NpcErrand.CARE),"competing requests lost access");
+        NpcErrand.finish(a,busy,NpcErrand.STORE);
+        t.assertTrue(NpcErrand.cost(b,east,NpcErrand.FETCH)==0 && NpcErrand.cost(c,west,NpcErrand.FETCH)==0,
+                "expired diversion");
+        System.out.println("TEAM257 store=1 fetch=2 destinations=3 priority=care");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="budget260",timeoutTicks=100)
+    public static void spreadDeferredVisitsWithoutDelayingTreatment(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(2,1,2)).atY(234);
+        var workers=new java.util.ArrayList<HandEntity>();
+        for (int i=0;i<32;i++) {
+            var m=at(t,p);
+            m.tickCount=120+Math.floorMod(-m.getId(),40);
+            workers.add(m);
+        }
+        var seen=new java.util.HashSet<Integer>();
+        int scheduled=t.getLevel().getServer().getTickCount();
+        NpcLifeMap.reserveSave(scheduled);
+        for (var worker:workers) {
+            t.assertTrue(!NpcLifeMap.visitDue(worker,40),"ambient visit during save");
+            t.assertTrue(!NpcLifeMap.survey(worker),"survey during save");
+        }
+        workers.get(0).setHealth(1);
+        t.assertTrue(NpcLifeMap.routine(workers.get(0)),"injury ignored during save");
+        for (int i=1;i<=12;i++) {
+            int delta=i;
+            t.runAfterDelay(i,()->{
+                int n=0;
+                for (var worker:workers) {
+                    worker.tickCount++;
+                    if (!NpcLifeMap.visitDue(worker,40)) continue;
+                    t.assertTrue(seen.add(worker.getId()),"one delayed visit replayed twice");
+                    n++;
+                }
+                t.assertTrue(n<=18,"unbounded post-save burst");
+                if (delta==12) {
+                    t.assertTrue(!seen.isEmpty(),"deferred visits never resumed");
+                    System.out.println("BUDGET260 resumed="+seen.size()+" unique=true injury=true");
+                    t.succeed();
+                }
+            });
+        }
+    }
+
+    @GameTest(template="hand_meadow",batch="receipts257")
+    public static void porterReopensStockCheckButNotTheRoad(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(3,1,3)).atY(243);
+        var carrier=at(t,p);
+        var buyer=at(t,p.east());
+        var stop=p.south(2);
+        String need=NpcErrand.FETCH;
+        NpcErrand.depart(buyer,stop,need);
+        NpcErrand.finish(buyer,stop,need);
+        NpcErrand.depart(buyer,stop,need);
+        NpcErrand.fail(buyer,stop,need,false);
+        NpcErrand.fail(buyer,stop,need,true);
+        double before=NpcErrand.cost(buyer,stop,need);
+        t.runAfterDelay(2,()->{
+            NpcErrand.depart(carrier,stop,NpcErrand.STORE);
+            NpcErrand.finish(carrier,stop,NpcErrand.STORE);
+            t.assertTrue(NpcLifeMap.consult(buyer,carrier),"missed fresh receipt");
+            double after=NpcErrand.cost(buyer,stop,need);
+            t.assertTrue(after<before && after>4,"receipt cleared a road closure");
+            NpcErrand.revise(buyer,stop,true);
+            t.assertTrue(NpcErrand.cost(buyer,stop,need)<0,"still waiting on old stock");
+            NpcErrand.fail(buyer,stop,need,false);
+            NpcLifeMap.consult(buyer,carrier);
+            t.assertTrue(NpcErrand.cost(buyer,stop,need)>4,"repeated hearsay beat direct observation");
+            System.out.println("RECEIPT257 recheck=true routeStillClosed=true replay=false");
+            t.succeed();
+        });
+    }
 }

@@ -54,8 +54,11 @@ record LifeSupportPlan(int powerCycles,int fluidCycles,String fluid,boolean prep
         var prior=history.getCompound("Runway");
         long gap=now-prior.getLong("At");
         int power=state.getInt("Power"), min=state.getInt("MinPower");
+        // The planned refill may change from oxygen to water before the
+        // actual mode switches. Only a real load change resets this meter.
+        String mode=state.getInt("WaterPerCycle")>0?"水":"氧气";
         boolean same=prior.contains("At") && gap>=0 && gap<=60 && prior.getInt("Load")==min
-                && power<=prior.getInt("Power") && base.fluid.equals(prior.getString("Mode"));
+                && power<=prior.getInt("Power") && mode.equals(prior.getString("Mode"));
         int rate=same?prior.getInt("Rate"):0;
         if (!same || gap>=20) {
             var next=new CompoundTag();
@@ -69,11 +72,15 @@ record LifeSupportPlan(int powerCycles,int fluidCycles,String fluid,boolean prep
             next.putInt("Rate",rate);
             next.putInt("Load",min);
             next.putInt("Power",power);
-            next.putString("Mode",base.fluid);
+            next.putString("Mode",mode);
             history.put("Runway",next);
         }
         int seconds=rate>min?Math.min(base.powerCycles,Math.max(0,power)/rate):base.powerCycles;
         int travel=Math.max(0,Math.min(18,approachSeconds));
+        // One worker may have to fetch another item. Count a return trip
+        // and one control cycle. A second trip is only priced if the first
+        // shortage actually triggers a dispatch.
+        int again=travel*3+1;
         // A depot can draw water or oxygen independently of power (irrigation,
         // visitors, a second machine). A refill invalidates only that resource.
         int fluid=base.fluidCycles;
@@ -101,7 +108,7 @@ record LifeSupportPlan(int powerCycles,int fluidCycles,String fluid,boolean prep
                 int storedOxygen=Math.max(0,state.getInt("Oxygen"));
                 int gas=storedOxygen/Math.max(oxygen,rate(trend,"Oxygen",storedOxygen,now));
                 fluid=gas;
-                if (electrolysis && gas<=12+travel) {
+                if (electrolysis && gas<=12+again) {
                     // Price the compulsory switch using the stock that will
                     // actually be left at switch-over, including external loads.
                     kind="水";
@@ -115,8 +122,10 @@ record LifeSupportPlan(int powerCycles,int fluidCycles,String fluid,boolean prep
                 }
             }
         }
-        return new LifeSupportPlan(seconds,fluid,kind,
-                seconds<=7+travel,fluid<=12+travel);
+        boolean cell=seconds<=7+travel,liquid=fluid<=12+travel;
+        boolean both=cell || liquid;
+        return new LifeSupportPlan(seconds,fluid,kind,cell || both && seconds<=7+again,
+                liquid || both && fluid<=12+again);
     }
 
     private static int rate(CompoundTag trend,String key,int units,long now) {
@@ -148,10 +157,16 @@ record LifeSupportPlan(int powerCycles,int fluidCycles,String fluid,boolean prep
         return preparePower && powerCycles<=3 || prepareFluid && fluidCycles<=3;
     }
 
+    boolean late(int travel) {
+        int lead=Math.max(0,Math.min(18,travel));
+        return imminent() || preparePower && powerCycles<=lead || prepareFluid && fluidCycles<=lead;
+    }
+
     String warning() {
         if (!preparePower && !prepareFluid) return "";
         return "按当前负载提前准备"+(preparePower?" 备用电源（约 "+powerCycles+" 秒）":"")
                 +(prepareFluid?" "+fluid+"（约 "+fluidCycles+" 秒）":"")
+                +(preparePower && prepareFluid?"，先补"+(powerCycles<=fluidCycles?"电":"液")+"，再核对另一项余量":"")
                 +(imminent()?"，优先保障供氧，无补给时撤至安全点":"");
     }
 }

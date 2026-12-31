@@ -120,6 +120,12 @@ final class FactoryAdvice {
                     com.gregtechceu.gtceu.api.machine.SimpleTieredMachine m) {
                 grid.register(m);
                 if (review) grid.retest(w.job,m);
+            } else if (com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(w.level,at) instanceof
+                    com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine multi) {
+                var port=IndustryPort.open(w,key);
+                if (port==null || !port.error.isEmpty()) continue;
+                grid.register(multi);
+                if (review) grid.retest(w.job,multi);
             }
         }
         return grid;
@@ -135,7 +141,7 @@ final class FactoryAdvice {
             if (p.inputs.isEmpty()) issues.put("Input","重新登记可用输入面");
             if (!p.emptyInput()) issues.put("Feed","核查输入余料");
             if (p.outputOccupied() || p.outputs.isEmpty()) issues.put("Output","核查输出面，腾空产物槽");
-            var supply=p.machine instanceof com.gregtechceu.gtceu.api.machine.SimpleTieredMachine m
+            var supply=p.machine instanceof com.gregtechceu.gtceu.api.machine.MetaMachine m
                     ?new FactoryPower(w.level,m,w.band.commander,at->at.closerToCenterThan(w.hand.position(),48)
                         && CrewSpace.mayUse(w.level,at,w.band.commander)):null;
             stations.add(new FactoryGuide.Station<>(p.machine.getRecipeType(),p.key+" "+p.at.toShortString(),p.voltage,

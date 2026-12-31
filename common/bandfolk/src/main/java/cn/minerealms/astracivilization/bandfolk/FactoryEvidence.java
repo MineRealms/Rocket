@@ -9,6 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 final class FactoryEvidence {
     interface Grid extends java.util.function.LongFunction<String> {
         BlockPos consumer();
+        default int effort() {return 1;}
         Map<BlockPos,Generator> generators();
         boolean onlyIdleSource(BlockPos source,long required);
         Map<String,String> stops();
@@ -28,7 +29,7 @@ final class FactoryEvidence {
     private final Map<String,Set<BlockPos>> fuelStops=new LinkedHashMap<>();
 
     void condition(String id,String label,boolean failed) {
-        if (measured.size()>=64) return;
+        if (!measured.contains(id) && (measured.size()>=192 || failed && faults.size()>=48)) return;
         measured.add(id);
         if (failed) faults.putIfAbsent(id,label);
     }
@@ -120,24 +121,37 @@ final class FactoryEvidence {
                     +"先复查发电与两端入电，各机开关和物料另验");
         }
         var previous=trace.getCompound("ObservedFaults");
-        long age=now-trace.getLong("Measured");
-        if (trace.contains("Measured") && age>=0 && age<1200) {
-            var clear=new StringJoiner("、");
-            for (var id:previous.getAllKeys()) {
-                if (measured.contains(id) && !faults.containsKey(id)) clear.add(previous.getString(id));
-            }
-            if (clear.length()>0) parts.add("本次逐项复测已排除 "+clear+"，未据此确认完工");
-        }
+        var last=trace.getCompound("FaultSeen");
+        var seen=new CompoundTag();
         var current=new CompoundTag();
+        var clear=new StringJoiner("、");
+        var untested=new ArrayList<String>();
+        for (var id:previous.getAllKeys()) {
+            long age=now-(last.contains(id)?last.getLong(id):trace.getLong("Measured"));
+            if (age<0 || age>=1200 || faults.containsKey(id)) continue;
+            if (!measured.contains(id)) untested.add(id);
+            else if (clear.length()<220) clear.add(previous.getString(id));
+        }
+        if (clear.length()>0) parts.add("本次逐项复测已排除 "+clear+"，未据此确认完工");
         var remain=new StringJoiner("、");
         for (var fault:faults.entrySet()) {
             if (current.size()>=16) break;
             String label=fault.getValue();
             current.putString(fault.getKey(),label.substring(0,Math.min(112,label.length())));
+            seen.putLong(fault.getKey(),now);
             if (remain.length()<320) remain.add(label);
         }
         if (remain.length()>0) parts.add("仍需处理 "+remain);
         if (faults.size()>1) parts.add("只解除一项仍有 "+(faults.size()-1)+" 项待查");
+        // A hidden branch remains unresolved. Never display old locations,
+        // fuel sources or stock labels while the observer has no access.
+        for (var id:untested) {
+            if (current.size()>=16) break;
+            current.putString(id,previous.getString(id));
+            seen.putLong(id,last.contains(id)?last.getLong(id):trace.getLong("Measured"));
+        }
+        if (!untested.isEmpty()) parts.add("另有 "+untested.size()+" 项未复测，保留待查");
+        trace.put("FaultSeen",seen);
         trace.put("ObservedFaults",current);
         String details=parts.toString();
         trace.putString("Findings",details.substring(0,Math.min(640,details.length())));
