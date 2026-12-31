@@ -1,0 +1,121 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+
+/** Lit TNT one NPC has heard, and its run to a safe distance. */
+public final class NpcFuse {
+    public static final int RANGE = 30;
+    private static final int SAFE_DISTANCE = 14;
+    private final PathfinderMob mob;
+    private final List<PrimedTnt> fuses = new ArrayList<>();
+    private Path escapePath;
+    private long nextEscapePlan;
+    private Vec3 plannedAgainst;
+
+    public NpcFuse(PathfinderMob mob) { this.mob = mob; }
+
+    public static <T extends PathfinderMob> List<T> listeners(ServerLevel level, PrimedTnt tnt, Class<T> type) {
+        return level.getEntitiesOfClass(type, tnt.getBoundingBox().inflate(RANGE),
+                mob -> mob.isAlive() && mob.distanceToSqr(tnt) <= RANGE * RANGE);
+    }
+
+    public void heard(PrimedTnt tnt) {
+        if (!fuses.contains(tnt)) fuses.add(tnt);
+        nextEscapePlan = 0;
+    }
+
+    public boolean live() {
+        fuses.removeIf(tnt -> !tnt.isAlive() || tnt.level() != mob.level() || tnt.distanceToSqr(mob) > RANGE * RANGE);
+        return !fuses.isEmpty();
+    }
+
+    public boolean evading() { return plannedAgainst != null; }
+
+    public void flee(ServerLevel level) {
+        if (mob.isSleeping()) mob.stopSleeping();
+        Vec3 danger = null;
+        double closest = Double.POSITIVE_INFINITY;
+        for (var tnt : fuses) {
+            double distance = mob.distanceToSqr(tnt);
+            if (distance < closest) {
+                closest = distance;
+                danger = tnt.position();
+            }
+        }
+        if (danger == null) return;
+        brake(level);
+        var navigation = mob.getNavigation();
+        if (closest >= SAFE_DISTANCE * SAFE_DISTANCE) {
+            navigation.stop();
+            escapePath = null;
+            plannedAgainst = danger;
+            return;
+        }
+        long now = level.getGameTime();
+        if (plannedAgainst != null && plannedAgainst.distanceToSqr(danger) < 9
+                && (now < nextEscapePlan || escapePath != null && navigation.getPath() == escapePath && !navigation.isDone()))
+            return;
+        nextEscapePlan = now + 5;
+        plannedAgainst = danger;
+        var escape = escape(danger, closest);
+        if (escape != null && navigation.moveTo(escape, 1.65)) {
+            escapePath = navigation.getPath();
+            return;
+        }
+        Vec3 away = mob.position().subtract(danger).multiply(1, 0, 1).normalize();
+        if (away.lengthSqr() < .01) away = mob.getViewVector(0).multiply(1, 0, 1).normalize();
+        var destination = mob.position().add(away.scale(3));
+        if (navigation.moveTo(destination.x, destination.y, destination.z, 1.65)) escapePath = navigation.getPath();
+    }
+
+    // At this speed a mob slides about a block past the last node, which may lie on the rim of a roof or bridge.
+    private void brake(ServerLevel level) {
+        var motion = mob.getDeltaMovement();
+        if (!mob.onGround() || motion.horizontalDistanceSqr() < .0004) return;
+        var ahead = mob.getBoundingBox().move(motion.x * 2, 0, motion.z * 2);
+        if (level.noCollision(mob, ahead) && level.noCollision(mob, ahead.expandTowards(0, -mob.getMaxFallDistance() - .1, 0)))
+            mob.setDeltaMovement(0, motion.y, 0);
+    }
+
+    // A path toward an unreachable spot still counts as a success for vanilla and may end after a few steps.
+    private Path escape(Vec3 danger, double closest) {
+        Path best = null;
+        double farthest = closest;
+        for (int i = 0; i < 3; i++) {
+            var spot = refuge(danger, closest);
+            var path = spot == null ? null : mob.getNavigation().createPath(spot.x, spot.y, spot.z, 1);
+            if (path == null || path.getEndNode() == null) continue;
+            double distance = Vec3.atBottomCenterOf(path.getEndNode().asBlockPos()).distanceToSqr(danger);
+            if (distance <= farthest) continue;
+            if (path.canReach()) return path;
+            farthest = distance;
+            best = path;
+        }
+        return best;
+    }
+
+    private Vec3 refuge(Vec3 danger, double closest) {
+        // Most samples with a tall search box land in thin air on upper floors, bridges and platforms.
+        Vec3 spot = DefaultRandomPos.getPosAway(mob, 16, 1, danger);
+        if (spot == null) spot = DefaultRandomPos.getPosAway(mob, 16, 5, danger);
+        // Cornered against a wall or an edge: slip out sideways.
+        for (int i = 0; spot == null && i < 5; i++) {
+            var side = DefaultRandomPos.getPos(mob, 16, 1);
+            if (side != null && side.distanceToSqr(danger) > Math.max(36, closest + 9)) spot = side;
+        }
+        return spot;
+    }
+
+    public void stop() {
+        plannedAgainst = null;
+        if (escapePath != null && mob.getNavigation().getPath() == escapePath) mob.getNavigation().stop();
+        escapePath = null;
+    }
+}

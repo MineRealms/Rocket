@@ -223,6 +223,49 @@ public final class HandFollowTests {
         swimToLeader(test, new BlockPos(5, -8, 0));
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_fuse", timeoutTicks = 260)
+    public static void handsRunFromLitTntAndReturnToTheirLeader(GameTestHelper test) {
+        var level = test.getLevel();
+        int siteY = level.getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 14;
+        var start = new BlockPos(6, siteY, 5);
+        floor(test, start.offset(-18, -1, -12), start.offset(18, -1, 12));
+        // The runners leave the structure's own chunk and would freeze outside it.
+        var forced = net.minecraft.world.level.ChunkPos.rangeClosed(
+                        new net.minecraft.world.level.ChunkPos(test.absolutePos(start.offset(-18, 0, -12))),
+                        new net.minecraft.world.level.ChunkPos(test.absolutePos(start.offset(18, 0, 12))))
+                .filter(chunk -> level.setChunkForced(chunk.x, chunk.z, true)).toList();
+        var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
+        var villager = (HandEntity) test.spawn(EntityType.VILLAGER, start.south(2));
+        var owner = player(test, "FuseCaptain", start.north(2));
+        recruit(test, hand, owner);
+        level.addNewPlayer(owner);
+        Runnable cleanup = () -> {
+            if (!owner.isRemoved()) level.removePlayerImmediately(owner, Entity.RemovalReason.DISCARDED);
+            forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+        };
+        test.runAfterDelay(259, cleanup);
+        // Inside the search box, outside the hearing distance.
+        var distant = fuse(test, start.offset(20, 20, 20));
+        var near = new PrimedTnt[1];
+        test.startSequence().thenIdle(10).thenExecute(() -> {
+            test.assertTrue(!hand.fuse.live() && !villager.fuse.live(), "A fuse out of earshot raised the alarm");
+            distant.discard();
+            near[0] = fuse(test, start.south());
+        }).thenIdle(45).thenExecute(() -> {
+            // A failed assertion must not leave the TNT behind to explode in a later run.
+            near[0].discard();
+            for (var runner : new HandEntity[]{hand, villager})
+                test.assertTrue(runner.fuse.evading() && runner.distanceToSqr(near[0]) > 6 * 6
+                                && runner.getY() > near[0].getY() - 1,
+                        "Stayed beside lit TNT or fell: " + runner.position() + ", fuse at " + near[0].position());
+        }).thenWaitUntil(() -> test.assertTrue(!hand.fuse.evading() && !villager.fuse.evading()
+                        && hand.distanceToSqr(owner) < 25,
+                "The hired hand did not go back to its leader: " + hand.position() + " evading " + hand.fuse.evading()
+                        + ", leader " + owner.position() + ", villager " + villager.position() + " evading "
+                        + villager.fuse.evading() + " alive " + villager.isAlive() + " ticking "
+                        + level.isPositionEntityTicking(villager.blockPosition()))).thenExecute(cleanup).thenSucceed();
+    }
+
     private static PrimedTnt fuse(GameTestHelper test, BlockPos pos) {
         var at = test.absoluteVec(Vec3.atBottomCenterOf(pos));
         var tnt = new PrimedTnt(test.getLevel(), at.x, at.y, at.z, null);

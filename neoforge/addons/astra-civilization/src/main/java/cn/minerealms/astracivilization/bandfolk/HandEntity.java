@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcFuse;
 import cn.minerealms.astracivilization.storage.NpcLifeMap;
 import java.util.Locale;
 import java.util.UUID;
@@ -68,6 +69,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     final HandBrain brain = new HandBrain(this);
     final HandRecovery recovery = new HandRecovery(this);
     private final VillageFarming farming = new VillageFarming(this);
+    final NpcFuse fuse = new NpcFuse(this);
 
     public HandEntity(EntityType<? extends Villager> type, Level level) {
         super(type, level);
@@ -219,6 +221,21 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         if (commander == null || !isInWater()) swimFollowing(false);
         recovery.tickRest();
+        if (fuse.live()) {
+            if (!fuse.evading()) {
+                brain.stopScavenging();
+                if (commander != null) jobs.interrupt(this);
+                else jobs.stopStoring(this);
+                recovery.stopSeeking();
+                getBrain().stopAll(level, this);
+                getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            }
+            farming.pause();
+            fuse.flee(level);
+            brain.usePathDoors();
+            return;
+        }
+        if (fuse.evading()) fuse.stop();
         if (commander == null) {
             if (!surveyedHome) {
                 identifyVillage();

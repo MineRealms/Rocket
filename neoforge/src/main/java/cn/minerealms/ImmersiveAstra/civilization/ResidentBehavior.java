@@ -14,6 +14,7 @@ import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.NpcSight;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
 import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
+import cn.minerealms.ImmersiveAstra.storage.NpcFuse;
 import cn.minerealms.ImmersiveAstra.storage.NpcKitchen;
 import cn.minerealms.ImmersiveAstra.storage.NpcMeals;
 import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
@@ -49,6 +50,7 @@ import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
@@ -66,13 +68,16 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 @EventBusSubscriber(modid = Astra.MOD_ID)
@@ -100,6 +105,7 @@ public final class ResidentBehavior {
     private final Role role;
     private final BooleanSupplier active;
     private final NpcAid<PathfinderMob> aid;
+    final NpcFuse fuse;
     private SimpleContainer supplies;
     private int useAgain, recoveredAfter, lastInjury;
     private UUID trespasser;
@@ -120,9 +126,11 @@ public final class ResidentBehavior {
         this.role = role;
         this.active = active;
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
+        fuse = new NpcFuse(mob);
     }
 
     public void install(GoalSelector goals, int carePriority) {
+        goals.addGoal(-2, new AvoidBlast());
         if (role == Role.TERRITORY_ONLY) return;
         if (role == Role.CIVILIAN || role == Role.CLERK || role == Role.MACHINE) {
             goals.addGoal(1, new Defend());
@@ -325,7 +333,7 @@ public final class ResidentBehavior {
 
     boolean free() {
         return (active() || ExchangeSecurity.staff(mob)) && !busy && !aid.assigned()
-                && (farming == null || !farming.working());
+                && (farming == null || !farming.working()) && !fuse.live();
     }
 
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
@@ -350,6 +358,28 @@ public final class ResidentBehavior {
     public static void traded(net.neoforged.neoforge.event.entity.player.TradeWithVillagerEvent event) {
         var memory = social(event.getAbstractVillager());
         if (memory != null && event.getEntity() instanceof ServerPlayer player) memory.traded(player);
+    }
+
+    @SubscribeEvent
+    public static void hearFuse(EntityJoinLevelEvent event) {
+        if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level)
+                || !(event.getEntity() instanceof PrimedTnt tnt)) return;
+        for (var resident : NpcFuse.listeners(level, tnt, PathfinderMob.class)) {
+            var mind = of(resident);
+            if (mind != null) mind.fuse.heard(tnt);
+        }
+    }
+
+    @SubscribeEvent
+    public static void hearExplosion(ExplosionEvent.Detonate event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        var center = event.getExplosion().center();
+        for (var resident : level.getEntitiesOfClass(PathfinderMob.class, new AABB(center, center).inflate(NpcFuse.RANGE),
+                other -> other.isAlive() && of(other) != null)) {
+            if (resident.distanceToSqr(center) > NpcFuse.RANGE * NpcFuse.RANGE) continue;
+            if (resident.isSleeping()) resident.stopSleeping();
+            resident.getLookControl().setLookAt(center.x, center.y, center.z, 30, 30);
+        }
     }
 
     @SubscribeEvent
@@ -506,6 +536,15 @@ public final class ResidentBehavior {
             }
         }
         return moved;
+    }
+
+    private final class AvoidBlast extends Goal {
+        AvoidBlast() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+        @Override public boolean canUse() { return active() && fuse.live(); }
+        @Override public boolean canContinueToUse() { return canUse(); }
+        @Override public boolean requiresUpdateEveryTick() { return true; }
+        @Override public void tick() { fuse.flee((ServerLevel) mob.level()); }
+        @Override public void stop() { fuse.stop(); }
     }
 
     private final class SuppliesRun extends Goal {

@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcFuse;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -9,6 +10,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ClipContext;
@@ -18,8 +20,10 @@ import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 
@@ -181,6 +185,23 @@ public final class VillageRules {
     @SubscribeEvent public static void playerTick(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer player && player.tickCount % 40 == 0)
             refreshPermit(player);
+    }
+
+    @SubscribeEvent public static void hearFuse(EntityJoinLevelEvent event) {
+        if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level)
+                || !(event.getEntity() instanceof PrimedTnt tnt)) return;
+        for (var hand : NpcFuse.listeners(level, tnt, HandEntity.class)) hand.fuse.heard(tnt);
+    }
+
+    @SubscribeEvent public static void hearExplosion(ExplosionEvent.Detonate event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
+        var center = event.getExplosion().center();
+        var area = new AABB(center, center).inflate(NpcFuse.RANGE);
+        for (var hand : level.getEntitiesOfClass(HandEntity.class, area, HandEntity::isAlive)) {
+            if (hand.distanceToSqr(center) > NpcFuse.RANGE * NpcFuse.RANGE) continue;
+            if (hand.isSleeping()) hand.stopSleeping();
+            hand.getLookControl().setLookAt(center.x, center.y, center.z, 30, 30);
+        }
     }
 
     private static void refreshPermit(ServerPlayer player) {

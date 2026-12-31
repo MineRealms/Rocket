@@ -1,6 +1,5 @@
 package @PACKAGE@;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
@@ -34,7 +33,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.PathfinderMob;
-import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.InventoryCarrier;
@@ -68,7 +66,7 @@ import @PACKAGE@.NpcTask.Outcome;
 import @PACKAGE@.NpcTask.Reason;
 
 public final class NpcEmergency {
-    public static final int EXPLOSION_RANGE = 30;
+    public static final int EXPLOSION_RANGE = NpcFuse.RANGE;
     private static final int RESPONSE_RANGE = NpcSight.VIEW_RANGE;
     private static final double WORK_REACH_SQUARED = 4.5 * 4.5;
     private static final int CREW_RADIUS_SQUARED = 25;
@@ -263,10 +261,7 @@ public final class NpcEmergency {
     private BlockPos liftBase;
     private int liftHeight;
     private boolean descending;
-    private final List<PrimedTnt> fuses = new ArrayList<>();
-    private Path escapePath;
-    private long nextEscapePlan;
-    private Vec3 plannedAgainst;
+    private final NpcFuse fuse;
 
     public NpcEmergency(PathfinderMob mob) {
         this(mob, () -> mob instanceof InventoryCarrier carrier ? List.of(carrier.getInventory()) : List.of());
@@ -274,6 +269,7 @@ public final class NpcEmergency {
 
     public NpcEmergency(PathfinderMob mob, Supplier<List<Container>> supplies) {
         this.mob = mob;
+        this.fuse = new NpcFuse(mob);
         this.task = new NpcTask(mob);
         this.supplies = supplies;
     }
@@ -782,61 +778,18 @@ public final class NpcEmergency {
 
     public boolean isUrgent() { return assigned != null && assigned.kind.urgent(); }
 
-    public void heardFuse(PrimedTnt tnt) {
-        if (!fuses.contains(tnt)) fuses.add(tnt);
-        nextEscapePlan = 0;
-    }
+    public void heardFuse(PrimedTnt tnt) { fuse.heard(tnt); }
 
-    public boolean hasLiveFuse() {
-        fuses.removeIf(tnt -> !tnt.isAlive() || tnt.level() != mob.level()
-                || tnt.distanceToSqr(mob) > EXPLOSION_RANGE * EXPLOSION_RANGE);
-        return !fuses.isEmpty();
-    }
+    public boolean hasLiveFuse() { return fuse.live(); }
 
-    public boolean isEvading() { return plannedAgainst != null; }
+    public boolean isEvading() { return fuse.evading(); }
 
     public void fleeBlast(ServerLevel level) {
         stop();
-        if (mob.isSleeping()) mob.stopSleeping();
-        Vec3 danger = null;
-        double closest = Double.POSITIVE_INFINITY;
-        for (var tnt : fuses) {
-            double distance = mob.distanceToSqr(tnt);
-            if (distance < closest) {
-                closest = distance;
-                danger = tnt.position();
-            }
-        }
-        if (danger == null) return;
-        var navigation = mob.getNavigation();
-        if (closest >= 14 * 14) {
-            navigation.stop();
-            escapePath = null;
-            plannedAgainst = danger;
-            return;
-        }
-        long now = level.getGameTime();
-        if (plannedAgainst != null && plannedAgainst.distanceToSqr(danger) < 9
-                && (now < nextEscapePlan || escapePath != null && navigation.getPath() == escapePath && !navigation.isDone()))
-            return;
-        nextEscapePlan = now + 5;
-        plannedAgainst = danger;
-        Vec3 destination = DefaultRandomPos.getPosAway(mob, 16, 5, danger);
-        if (destination != null && navigation.moveTo(destination.x, destination.y, destination.z, 1.65)) {
-            escapePath = navigation.getPath();
-            return;
-        }
-        Vec3 away = mob.position().subtract(danger).multiply(1, 0, 1).normalize();
-        if (away.lengthSqr() < .01) away = mob.getViewVector(0).multiply(1, 0, 1).normalize();
-        destination = mob.position().add(away.scale(3));
-        if (navigation.moveTo(destination.x, destination.y, destination.z, 1.65)) escapePath = navigation.getPath();
+        fuse.flee(level);
     }
 
-    public void stopEvading() {
-        plannedAgainst = null;
-        if (escapePath != null && mob.getNavigation().getPath() == escapePath) mob.getNavigation().stop();
-        escapePath = null;
-    }
+    public void stopEvading() { fuse.stop(); }
 
     public boolean advance(ServerLevel level, Predicate<BlockPos> inClaim) {
         if (descending) return lowerStand(level, inClaim);

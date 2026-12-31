@@ -76,6 +76,7 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
     VenusResident(EntityType<? extends VenusResident> type, Level level) {
         super(type, level);
         setCanPickUpLoot(true);
+        resident.install(goalSelector, 5);
         goalSelector.addGoal(3, new ResidentRest(this,
                 () -> restTime(level()) && getTarget() == null && !isTrading(), resident::claimBed));
         goalSelector.addGoal(5, supplies.storeRun());
