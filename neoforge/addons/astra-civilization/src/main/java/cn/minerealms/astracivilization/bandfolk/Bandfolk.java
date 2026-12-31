@@ -39,6 +39,7 @@ public final class Bandfolk {
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     public static final DeferredHolder<Item, Item> LEDGER = ITEMS.register("ledger", BandLedger::new);
     public static final DeferredHolder<Item, Item> SEAL = ITEMS.register("seal", BandSeal::new);
+    public static final DeferredHolder<Item, Item> RECALL_STAFF = ITEMS.register("recall_staff", CrewRecall::new);
     public static final DeferredHolder<MobEffect, MobEffect> HIRING_RIGHT = EFFECTS.register("hiring_right",
             () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0x43BD84) {});
     public static final DeferredHolder<EntityType<?>, EntityType<RebelEntity>> REBEL = ENTITIES.register("rebel",
@@ -49,7 +50,7 @@ public final class Bandfolk {
             () -> IMenuTypeExtension.create((id, inventory, buffer) -> new HandEquipmentMenu(id, inventory, null)));
     private static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("bandfolk", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.bandfolk")).icon(() -> LEDGER.get().getDefaultInstance())
-            .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); })
+            .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); out.accept(RECALL_STAFF.get()); })
             .build());
 
     public Bandfolk(net.neoforged.bus.api.IEventBus bus, ModContainer context) {
@@ -82,6 +83,8 @@ public final class Bandfolk {
         NeoForge.EVENT_BUS.addListener(ModCommands::register);
         NeoForge.EVENT_BUS.addListener(CrewOrders::register);
         NeoForge.EVENT_BUS.addListener(CrewOrders::refresh);
+        NeoForge.EVENT_BUS.addListener(CrewRecall::tick);
+        NeoForge.EVENT_BUS.addListener(CrewRecall::stopped);
     }
 
 }

@@ -27,6 +27,118 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class HandFollowTests {
+    @GameTest(template = "hand_meadow", batch = "bandfolk_recall_land")
+    public static void recallStaffReturnsOnlyAssignedFollowers(GameTestHelper test) {
+        var level = test.getLevel();
+        int y = level.getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 15;
+        var home = new BlockPos(5, y, 5);
+        floor(test, home.offset(-4, -1, -3), home.offset(5, -1, 3));
+        var captain = player(test, "RecallCaptain", home);
+        var outsider = player(test, "RecallVisitor", home.north());
+        var lost = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, home.east(12));
+        var staying = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, home.east(13));
+        var team = recruit(test, lost, captain);
+        var member = new BandData.Member("Waiting guard", BandData.Profession.WARDEN, BandData.TradeTheme.GEAR);
+        member.personalOrder = BandData.Order.STAY;
+        var data = BandData.get(level);
+        data.addHand(team, staying.getUUID(), member);
+        staying.syncBand(team, member);
+        var staff = Bandfolk.RECALL_STAFF.get();
+        outsider.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
+        captain.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
+        // A hand that is not in the entity lookup yet is queued instead of recalled at once.
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(level.getEntity(lost.getUUID()) == lost
+                && level.getEntity(staying.getUUID()) == staying, "The hands have not entered the entity lookup"))
+                .thenExecute(() -> {
+            test.assertTrue(!staff.use(level, outsider, InteractionHand.MAIN_HAND).getResult().consumesAction(),
+                    "A visitor recalled another player's hand");
+            var stayAt = staying.position();
+            test.assertTrue(staff.use(level, captain, InteractionHand.MAIN_HAND).getResult().consumesAction()
+                            && lost.distanceToSqr(captain) <= 25 && staying.position().equals(stayAt),
+                    "The staff did not recall the lost follower alone");
+            var saved = BandData.load(data.save(new net.minecraft.nbt.CompoundTag()));
+            test.assertTrue(saved.forHand(lost.getUUID()).hands.get(lost.getUUID()).lastSeen
+                            .equals(GlobalPos.of(level.dimension(), lost.blockPosition())),
+                    "The recalled follower's location did not survive saving");
+        }).thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_recall_water", timeoutTicks = 120)
+    public static void recallStaffUsesAClearSubmergedLanding(GameTestHelper test) {
+        var level = test.getLevel();
+        int y = level.getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 15;
+        var home = new BlockPos(5, y, 5);
+        for (var pos : BlockPos.betweenClosed(home.offset(-4, -2, -4), home.offset(4, 3, 4))) {
+            boolean wall = pos.getY() < y - 1 || Math.abs(pos.getX() - home.getX()) == 4
+                    || Math.abs(pos.getZ() - home.getZ()) == 4;
+            test.setBlock(pos, wall ? Blocks.STONE : Blocks.WATER);
+        }
+        var captain = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "RecallDiver")) {
+            @Override public boolean isInWater() { return true; }
+        };
+        captain.setPos(Vec3.atBottomCenterOf(test.absolutePos(home)));
+        var lost = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, home.east(12));
+        var team = recruit(test, lost, captain);
+        var id = lost.getUUID();
+        var staff = Bandfolk.RECALL_STAFF.get();
+        captain.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
+        test.assertTrue(staff.use(level, captain, InteractionHand.MAIN_HAND).getResult().consumesAction()
+                && level.getBlockState(lost.blockPosition()).is(Blocks.WATER)
+                && level.getBlockState(lost.blockPosition().above()).is(Blocks.WATER)
+                && lost.distanceToSqr(captain) < 25 && team.hands.containsKey(id),
+                "The staff did not recall the hand to a clear submerged landing");
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_recall_unloaded", timeoutTicks = 1200)
+    public static void recallStaffFindsASavedHandAfterItsChunkUnloads(GameTestHelper test) {
+        var level = test.getLevel();
+        var remote = level.getServer().getLevel(Level.NETHER);
+        test.assertTrue(remote != null, "The unloaded-follower test needs the Nether");
+        int y = level.getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 15;
+        var home = new BlockPos(5, y, 5);
+        floor(test, home.offset(-4, -1, -3), home.offset(4, -1, 3));
+        var caller = player(test, "RecallAfterUnload", home);
+        var anchor = new BlockPos(204, 112, 122);
+        var chunk = new ChunkPos(anchor);
+        remote.setChunkForced(chunk.x, chunk.z, true);
+        // Entities tick only once the two surrounding rings exist. An idle test server outruns their generation.
+        ChunkPos.rangeClosed(chunk, 2).forEach(near -> remote.getChunk(near.x, near.z));
+        remote.setBlockAndUpdate(anchor, Blocks.AIR.defaultBlockState());
+        remote.setBlockAndUpdate(anchor.above(), Blocks.AIR.defaultBlockState());
+        remote.setBlockAndUpdate(anchor.below(), Blocks.STONE.defaultBlockState());
+        var original = (HandEntity)EntityType.VILLAGER.create(remote);
+        original.setInvulnerable(true);
+        original.setPersistenceRequired();
+        original.setPos(Vec3.atBottomCenterOf(anchor));
+        test.assertTrue(remote.addFreshEntity(original), "Could not stage an eventually unloaded follower");
+        var team = recruit(test, original, caller);
+        var id = original.getUUID();
+        var member = team.hands.get(id);
+        var staff = Bandfolk.RECALL_STAFF.get();
+        caller.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
+        test.startSequence().thenWaitUntil(() ->
+                test.assertTrue(member.lastSeen != null && member.lastSeen.dimension().equals(Level.NETHER),
+                        "The hand's last known chunk was not recorded"))
+                .thenExecute(() -> {
+                    remote.save(null, true, false);
+                    remote.setChunkForced(chunk.x, chunk.z, false);
+                })
+                .thenWaitUntil(() -> test.assertTrue(remote.getEntity(id) == null, "The remote chunk did not unload"))
+                .thenExecute(() -> test.assertTrue(staff.use(level, caller, InteractionHand.MAIN_HAND)
+                        .getResult().consumesAction(), "The wand could not queue a previously saved hand"))
+                .thenWaitUntil(() -> {
+                    // An idle test server runs many times faster than play, so a search can expire
+                    // before the disk has answered. A player would simply use the staff again.
+                    if (level.getGameTime() % 130 == 0 && !(level.getEntity(id) instanceof HandEntity))
+                        staff.use(level, caller, InteractionHand.MAIN_HAND);
+                    test.assertTrue(level.getEntity(id) instanceof HandEntity moved
+                            && moved.distanceToSqr(caller) < 25 && remote.getEntity(id) == null,
+                            "The wand did not bring back the unloaded hand");
+                })
+                .thenSucceed();
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_follow_offline", timeoutTicks = 180)
     public static void waitsForTheAbsentLeaderUntilOrderedBackToWork(GameTestHelper test) {
         int siteY = test.getLevel().getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 12;

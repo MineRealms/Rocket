@@ -266,9 +266,12 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             var data = BandData.get((ServerLevel)level());
             var band = data.owned(commander);
             var record = band == null ? null : band.hands.get(getUUID());
-            if (record != null && !getName().getString().equals(record.name)) {
-                record.name = getName().getString();
-                data.setDirty();
+            if (record != null) {
+                data.remember(this, record);
+                if (!getName().getString().equals(record.name)) {
+                    record.name = getName().getString();
+                    data.setDirty();
+                }
             }
         }
         brain.tick();
@@ -385,6 +388,16 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         setTheme(member.theme);
         brain.updateOrder(band.effectiveOrder(getUUID()));
+    }
+
+    @Override public void remove(RemovalReason reason) {
+        if (commander != null && level() instanceof ServerLevel level && reason == RemovalReason.UNLOADED_TO_CHUNK) {
+            var data = BandData.get(level);
+            var band = data.forHand(getUUID());
+            var member = band == null ? null : band.hands.get(getUUID());
+            if (member != null) data.remember(this, member);
+        }
+        super.remove(reason);
     }
 
     @Override public InteractionResult mobInteract(Player player, InteractionHand hand) {

@@ -6,9 +6,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -64,13 +66,19 @@ final class HandFollow {
     }
 
     boolean safeLanding(ServerLevel level, BlockPos pos) {
+        return safeLanding(hand, level, pos, false);
+    }
+
+    static boolean safeLanding(HandEntity hand, ServerLevel level, BlockPos pos, boolean swim) {
         if (!level.isInWorldBounds(pos.above()) || !level.getWorldBorder().isWithinBounds(pos)
                 || !level.hasChunksAt(pos.offset(-1, -1, -1), pos.offset(1, 2, 1))) return false;
+        var box = hand.getDimensions(Pose.STANDING).makeBoundingBox(Vec3.atBottomCenterOf(pos));
+        if (swim) return level.getFluidState(pos).is(FluidTags.WATER)
+                && level.getFluidState(pos.above()).is(FluidTags.WATER) && level.noCollision(hand, box);
         var floor = level.getBlockState(pos.below());
         if (floor.is(BlockTags.LEAVES) || !floor.getFluidState().isEmpty()
                 || !floor.isFaceSturdy(level, pos.below(), Direction.UP)
                 || WalkNodeEvaluator.getPathTypeStatic(new net.minecraft.world.level.pathfinder.PathfindingContext(level, hand), pos.mutable()) != PathType.WALKABLE) return false;
-        var box = hand.getBoundingBox().move(Vec3.atBottomCenterOf(pos).subtract(hand.position()));
         return level.noCollision(hand, box) && !level.containsAnyLiquid(box);
     }
 

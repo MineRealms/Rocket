@@ -174,11 +174,7 @@ final class HandBrain {
         if (leader != null) {
             var landing = follow.catchUpPosition(level, leader);
             if (landing != null) {
-                stopScavenging();
-                hand.recovery.stopSeeking();
-                hand.jobs.interrupt(hand);
-                stopVillageDefense();
-                follow.clearAssistance();
+                prepareTeleport();
                 hand.moveTo(landing.x, landing.y, landing.z, hand.getYRot(), hand.getXRot());
                 hand.setDeltaMovement(Vec3.ZERO);
                 hand.fallDistance = 0;
@@ -573,6 +569,14 @@ final class HandBrain {
 
     void assist(Band band, ServerPlayer player, LivingEntity target) {
         if (follow.offer(band, player, target)) nextDecision = 0;
+    }
+
+    void prepareTeleport() {
+        stopScavenging();
+        hand.recovery.stopSeeking();
+        hand.jobs.interrupt(hand);
+        stopVillageDefense();
+        follow.clearAssistance();
     }
 
     void stopAssisting() {
