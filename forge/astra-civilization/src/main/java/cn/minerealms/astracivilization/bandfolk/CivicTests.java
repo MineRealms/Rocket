@@ -64,6 +64,12 @@ public final class CivicTests {
     @GameTest(template="hand_meadow",batch="demand38")
     public static void marketAndTraining(GameTestHelper t) {
         var level=t.getLevel();
+        // Neighbours are found through the entity lookup, which a freshly loaded chunk does not serve yet.
+        t.startSequence().thenWaitUntil(()->t.assertTrue(level.isPositionEntityTicking(t.absolutePos(new BlockPos(3,3,4))),
+                "The market chunk is not ticking")).thenExecute(()->trade(t,level)).thenSucceed();
+    }
+
+    private static void trade(GameTestHelper t,net.minecraft.server.level.ServerLevel level) {
         level.setDayTime(3000);
         long town=UUID.randomUUID().getLeastSignificantBits();
         var buyer=hand(t,3,town);
@@ -89,6 +95,5 @@ public final class CivicTests {
         baker.mind.social.idle(level,HandEntity.class,h->null);
         t.assertTrue(baker.getInventory().countItem(Items.BREAD)==3 && baker.getInventory().countItem(Items.WHEAT)==0
                 && buyer.mind.report().contains("烘焙 1"),"No forecast batch or shared knowledge");
-        t.succeed();
     }
 }

@@ -366,6 +366,9 @@ public final class VillageOutpostTests {
         var center = test.absolutePos(BlockPos.ZERO).offset(7, 171, 7);
         for (var floor : BlockPos.betweenClosed(center.offset(-3, -1, -3), center.offset(3, -1, 3)))
             level.setBlockAndUpdate(floor, Blocks.DIRT.defaultBlockState());
+        // A neighbouring fixture may have built through this airspace.
+        for (var space : BlockPos.betweenClosed(center.offset(-3, 0, -3), center.offset(3, 2, 3)))
+            level.setBlockAndUpdate(space, Blocks.AIR.defaultBlockState());
         var cells = List.of(center.north(), center.east(), center.south());
         for (var pos : cells) level.setBlockAndUpdate(pos.below(2), Blocks.COARSE_DIRT.defaultBlockState());
         var farmer = (HandEntity) EntityType.VILLAGER.create(level);
@@ -547,6 +550,8 @@ public final class VillageOutpostTests {
         var donor = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, meeting);
         var neighbor = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, meeting.east());
         var visitor = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, meeting.south());
+        // The test drives the routine itself. Their own AI would eat the bread or start other work first.
+        for (var resident : new HandEntity[]{donor, neighbor, visitor}) resident.setNoAi(true);
         donor.setHomeVillage(village.id);
         neighbor.setHomeVillage(village.id);
         visitor.setHomeVillage(chunk + 1);

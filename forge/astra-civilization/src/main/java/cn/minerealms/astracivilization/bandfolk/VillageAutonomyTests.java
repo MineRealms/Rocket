@@ -12,8 +12,8 @@ public final class VillageAutonomyTests {
     private static Boolean prior;
 
     private static void enable(ServerLevel level) {
-        if (prior != null) throw new IllegalStateException("Overlapping village autonomy tests");
-        prior = BandConfig.get().legacyVillageAutonomy;
+        // "/test run" never calls @AfterBatch, so a single-test rerun finds the earlier setup in place.
+        if (prior == null) prior = BandConfig.get().legacyVillageAutonomy;
         BandConfig.get().legacyVillageAutonomy = true;
     }
 

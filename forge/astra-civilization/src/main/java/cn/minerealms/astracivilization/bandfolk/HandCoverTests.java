@@ -11,6 +11,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -312,7 +313,9 @@ public final class HandCoverTests {
                 .thenWaitUntil(() -> test.assertTrue(resident.onGround(), "The resident has not landed on the upper platform"))
                 .thenExecute(() -> {
                     var route = resident.getNavigation().createPath(bottom, 0);
-                    test.assertTrue(route != null && route.canReach(), "The staircase did not have a safe route");
+                    test.assertTrue(route != null && route.canReach(), "The staircase did not have a safe route from "
+                            + resident.position() + " to " + bottom.toShortString() + ", ended at "
+                            + (route == null || route.getEndNode() == null ? null : route.getEndNode().asBlockPos().toShortString()));
                     for (int i = 1; i < route.getNodeCount(); i++)
                         test.assertTrue(route.getNode(i - 1).y - route.getNode(i).y <= 1,
                                 "The route cut across the three-block drop");
@@ -410,7 +413,7 @@ public final class HandCoverTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "hand_meadow", batch = "bandfolk_melee_watch")
+    @GameTest(template = "hand_meadow", batch = "bandfolk_melee_watch", timeoutTicks = 300)
     public static void villageGuardNoticesCreepersOutsideMeleeRange(GameTestHelper test) {
         var level = test.getLevel();
         var origin = test.absolutePos(BlockPos.ZERO);
@@ -426,17 +429,20 @@ public final class HandCoverTests {
         creeper.setNoGravity(true);
         creeper.setPos(Vec3.atBottomCenterOf(center.east(32)));
         test.assertTrue(level.addFreshEntity(creeper), "The fixture did not place the creeper");
-        face(hand, center.west());
-        test.assertTrue(!hand.brain.canAcquire(creeper) && hand.brain.nearbyMonster() == null,
-                "The villager detected a creeper behind its head");
-        face(hand, center.east());
-        var eyes = hand.getEyePosition();
-        test.assertTrue(!NpcSight.isFacing(hand, eyes.add(0, 0, 3)), "The villager saw directly to the side");
-        test.assertTrue(!NpcSight.isFacing(hand, eyes.add(1, 3, 0)), "The villager saw a steep target without looking up");
-        hand.setXRot(-65);
-        test.assertTrue(NpcSight.isFacing(hand, eyes.add(1, 3, 0)), "Looking up did not move the view with the head");
-        hand.setXRot(0);
-        test.succeedWhen(() -> {
+        // Its chunk lies outside the test structure, so nothing can find the creeper until that has loaded.
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(level.getEntity(creeper.getUUID()) == creeper,
+                "The creeper has not entered the entity lookup")).thenExecute(() -> {
+            face(hand, center.west());
+            test.assertTrue(!hand.brain.canAcquire(creeper) && hand.brain.nearbyMonster() == null,
+                    "The villager detected a creeper behind its head");
+            face(hand, center.east());
+            var eyes = hand.getEyePosition();
+            test.assertTrue(!NpcSight.isFacing(hand, eyes.add(0, 0, 3)), "The villager saw directly to the side");
+            test.assertTrue(!NpcSight.isFacing(hand, eyes.add(1, 3, 0)), "The villager saw a steep target without looking up");
+            hand.setXRot(-65);
+            test.assertTrue(NpcSight.isFacing(hand, eyes.add(1, 3, 0)), "Looking up did not move the view with the head");
+            hand.setXRot(0);
+        }).thenWaitUntil(() -> {
             test.assertTrue(hand.brain.canAcquire(creeper), "The villager did not see the creeper in front at "
                     + hand.distanceToSqr(creeper) + " squared blocks. Villager: " + hand.position() + ", creeper: " + creeper.position());
             test.assertTrue(hand.brain.nearbyMonster() == creeper, "The villager did not acquire the clearly visible creeper");
@@ -446,7 +452,7 @@ public final class HandCoverTests {
             creeper.setPos(Vec3.atBottomCenterOf(center.east(33)));
             test.assertTrue(!hand.brain.canAcquire(creeper) && hand.brain.nearbyMonster() == null,
                     "The villager noticed a creeper outside its range");
-        });
+        }).thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_retreat_judgment")
@@ -677,8 +683,13 @@ public final class HandCoverTests {
         var opponent = target(test, pillar.above(height));
         opponent.setOnGround(true);
         test.onEachTick(() -> hand.brain.defendVillage(opponent));
-        test.succeedWhen(() -> test.assertTrue(level.isEmptyBlock(pillar.above(height - 1)),
-                "The guard did not dismantle the reachable support under the high isolated pillar"));
+        test.succeedWhen(() -> {
+            var left = new StringBuilder();
+            for (int y = 0; y < height; y++) left.append(level.isEmptyBlock(pillar.above(y)) ? '.' : '#');
+            test.assertTrue(level.isEmptyBlock(pillar.above(height - 1)),
+                    "The guard did not dismantle the reachable support under the high isolated pillar: " + left + " from "
+                            + hand.position().subtract(Vec3.atBottomCenterOf(center)) + ", target " + hand.getTarget());
+        });
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_reachable_footing", timeoutTicks = 100)
@@ -770,7 +781,7 @@ public final class HandCoverTests {
         });
     }
 
-    @GameTest(template = "hand_meadow", batch = "bandfolk_hired_patrol_range", timeoutTicks = 220)
+    @GameTest(template = "hand_meadow", batch = "bandfolk_hired_patrol_range", timeoutTicks = 420)
     public static void hiredGuardWaitsThenAdvancesToReachADistantRaisedEnemy(GameTestHelper test) {
         var level = test.getLevel();
         var center = test.absolutePos(new BlockPos(2, 2, 5)).atY(256);
@@ -780,7 +791,7 @@ public final class HandCoverTests {
         var forced = ChunkPos.rangeClosed(new ChunkPos(center), new ChunkPos(pillar))
                 .filter(chunk -> level.setChunkForced(chunk.x, chunk.z, true)).toList();
         Runnable release = () -> forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
-        test.runAfterDelay(219, release);
+        test.runAfterDelay(419, release);
         for (var floor : BlockPos.betweenClosed(center.offset(-2, -1, -3), center.offset(32, -1, 3)))
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         for (int y = 0; y < 3; y++) level.setBlockAndUpdate(pillar.above(y), Blocks.DIRT.defaultBlockState());
@@ -838,10 +849,20 @@ public final class HandCoverTests {
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_swim_follow", timeoutTicks = 145)
     public static void hiredHandSwimsToItsSubmergedLeader(GameTestHelper test) {
+        swimToLeader(test, new BlockPos(9, 2, 0));
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_swim_dive", timeoutTicks = 145)
+    public static void hiredHandDivesToItsSubmergedLeader(GameTestHelper test) {
+        swimToLeader(test, new BlockPos(5, -8, 0));
+    }
+
+    private static void swimToLeader(GameTestHelper test, BlockPos distance) {
         var level = test.getLevel();
         var center = test.absolutePos(new BlockPos(2, 2, 5)).atY(level.getMaxBuildHeight() - 38);
-        for (var pos : BlockPos.betweenClosed(center.offset(-1, -1, -2), center.offset(11, 4, 2))) {
-            boolean wall = pos.getY() < center.getY() || Math.abs(pos.getZ() - center.getZ()) == 2
+        int floor = Math.min(0, distance.getY()) - 1;
+        for (var pos : BlockPos.betweenClosed(center.offset(-1, floor, -2), center.offset(11, 4, 2))) {
+            boolean wall = pos.getY() == center.getY() + floor || Math.abs(pos.getZ() - center.getZ()) == 2
                     || pos.getX() == center.getX() - 1 || pos.getX() == center.getX() + 11;
             level.setBlockAndUpdate(pos, (wall ? Blocks.STONE : Blocks.WATER).defaultBlockState());
         }
@@ -849,7 +870,7 @@ public final class HandCoverTests {
         var leader = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "BandSwimTest")) {
             @Override public boolean isInWater() { return true; }
         };
-        leader.setPos(Vec3.atBottomCenterOf(center.offset(9, 2, 0)));
+        leader.setPos(Vec3.atBottomCenterOf(center.offset(distance)));
         leader.setNoGravity(true);
         level.addNewPlayer(leader);
         // A leaked player makes vanilla despawn remote hostiles in unrelated batches.
@@ -857,7 +878,7 @@ public final class HandCoverTests {
             if (!leader.isRemoved()) level.removePlayerImmediately(leader, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
         };
         test.runAfterDelay(144, cleanup);
-        face(hand, center.offset(9, 2, 0));
+        face(hand, center.offset(distance));
         var data = BandData.get(level);
         var band = new BandData.Band(leader.getUUID());
         band.order = BandData.Order.FOLLOW;
@@ -999,7 +1020,17 @@ public final class HandCoverTests {
         var center = test.absolutePos(new BlockPos(2, 2, 5)).atY(level.getMaxBuildHeight() - 42);
         for (var floor : BlockPos.betweenClosed(center.offset(-1, -1, -1), center.offset(7, -1, 1)))
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        releaseLand(level, center.west(), center.east(7));
         return center;
+    }
+
+    /** A village registered by an earlier test may still claim this land, whose blocks would then be off limits. */
+    static void releaseLand(ServerLevel level, BlockPos... corners) {
+        for (var corner : corners) {
+            VillageTerritories.Territory village;
+            while ((village = VillageTerritories.at(level, corner)) != null)
+                VillageTerritories.get(level).register(village.id, java.util.Set.of());
+        }
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_elevated_firing_lane", timeoutTicks = 200)

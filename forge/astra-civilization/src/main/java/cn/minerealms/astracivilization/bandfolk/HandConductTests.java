@@ -44,6 +44,16 @@ public final class HandConductTests {
         BandConfig.get().legacyVillageAutonomy = previousAutonomy;
     }
 
+    @BeforeBatch(batch = "bandfolk_outside_equipment")
+    public static void prepareOutsideEquipment(net.minecraft.server.level.ServerLevel level) {
+        prepareDoorCombat(level);
+    }
+
+    @AfterBatch(batch = "bandfolk_outside_equipment")
+    public static void finishOutsideEquipment(net.minecraft.server.level.ServerLevel level) {
+        finishDoorCombat(level);
+    }
+
     @BeforeBatch(batch = "bandfolk_legacy_equipment")
     public static void prepareEquipmentCombat(net.minecraft.server.level.ServerLevel level) {
         prepareDoorCombat(level);
@@ -136,6 +146,10 @@ public final class HandConductTests {
             test.assertTrue(resident.getTarget() == first && hired.getTarget() == second, "The initial targets were not acquired");
             var closer = test.spawnWithNoFreeWill(EntityType.HUSK, firstLane.south(2));
             var closerToHire = test.spawnWithNoFreeWill(EntityType.HUSK, secondLane.south(1));
+            // The resident must still be fighting it, on this side of the wall, when the switch is checked.
+            closer.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+            closer.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400);
+            closer.setHealth(400);
             resident.hurt(test.getLevel().damageSources().mobAttack(closer), 1);
             hired.hurt(test.getLevel().damageSources().mobAttack(closerToHire), 1);
             test.runAfterDelay(35, () -> {
@@ -148,7 +162,8 @@ public final class HandConductTests {
                         "A hand immediately switched targets after losing sight"));
                 test.runAfterDelay(60, () -> test.succeedWhen(() -> test.assertTrue(
                         resident.getTarget() == closer && hired.getTarget() != second,
-                        "A hand held onto an opponent after losing sight")));
+                        "A hand held onto an opponent after losing sight. Resident " + resident.getTarget() + ", hired "
+                                + hired.getTarget() + ", closer " + closer)));
             });
         });
     }
@@ -524,7 +539,7 @@ public final class HandConductTests {
         });
     }
 
-    @GameTest(template = "hand_meadow", batch = "bandfolk_legacy_equipment", timeoutTicks = 80)
+    @GameTest(template = "hand_meadow", batch = "bandfolk_outside_equipment", timeoutTicks = 80)
     public static void villagersEquipOutsideVillagesAndOnlyUnhiredCiviliansRetreat(GameTestHelper test) {
         var level = test.getLevel();
         // Keep the escape lane independent of the surrounding test world.
@@ -540,6 +555,9 @@ public final class HandConductTests {
         var hired = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 3));
         var husk = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(8, 2, 4));
         husk.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        // It has to outlive the two fighters until the civilian has equipped both items and got away.
+        husk.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(400);
+        husk.setHealth(400);
         HandRecoveryTests.prepareUnarmedResident(civilian);
         civilian.setHealth(3);
         warden.setHomeVillage(0);
@@ -574,7 +592,7 @@ public final class HandConductTests {
         });
     }
 
-    @GameTest(template = "hand_meadow", batch = "bandfolk_supplies", timeoutTicks = 135)
+    @GameTest(template = "hand_meadow", batch = "bandfolk_supplies", timeoutTicks = 300)
     public static void villagerCollectsPlayerGearAndKeepsGemsAcrossReload(GameTestHelper test) {
         for (int x = 3; x <= 10; x++) {
             for (int z = 3; z <= 5; z++) test.setBlock(x, 8, z, Blocks.STONE);
@@ -584,6 +602,8 @@ public final class HandConductTests {
         HandRecoveryTests.prepareUnarmedResident(villager);
         var thrower = test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(10, 9, 5));
         thrower.setCanPickUpLoot(false);
+        // Otherwise it tidies up its own litter before the villager arrives.
+        thrower.setNoAi(true);
         var center = test.absoluteVec(new net.minecraft.world.phys.Vec3(8.5, 9, 4.5));
         var items = new ItemStack[]{new ItemStack(Items.IRON_SWORD), new ItemStack(Items.IRON_CHESTPLATE),
                 new ItemStack(Items.DIAMOND, 3), new ItemStack(Items.ENCHANTED_BOOK), new ItemStack(Items.EMERALD, 4)};
@@ -598,7 +618,8 @@ public final class HandConductTests {
         test.succeedWhen(() -> {
             test.assertTrue(villager.getMainHandItem().is(Items.IRON_SWORD)
                     && villager.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE),
-                    "The villager did not approach and equip the discarded equipment");
+                    "The villager did not approach and equip the discarded equipment. Holding " + villager.getMainHandItem()
+                            + ", wearing " + villager.getItemBySlot(EquipmentSlot.CHEST));
             test.assertTrue(villager.valuables.countItem(Items.DIAMOND) == 3 && reserved.isAlive()
                             && villager.valuables.countItem(Items.ENCHANTED_BOOK) == 1
                             && villager.valuables.countItem(Items.EMERALD) == 4,

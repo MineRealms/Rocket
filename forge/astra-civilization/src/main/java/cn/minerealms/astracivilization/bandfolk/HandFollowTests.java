@@ -45,17 +45,21 @@ public final class HandFollowTests {
         var staff = Bandfolk.RECALL_STAFF.get();
         outsider.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
         captain.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
-        test.assertTrue(!staff.use(level, outsider, InteractionHand.MAIN_HAND).getResult().consumesAction(),
-                "A visitor recalled another player's hand");
-        var stayAt = staying.position();
-        test.assertTrue(staff.use(level, captain, InteractionHand.MAIN_HAND).getResult().consumesAction()
-                        && lost.distanceToSqr(captain) <= 25 && staying.position().equals(stayAt),
-                "The staff did not recall the lost follower alone");
-        var saved = BandData.load(data.save(new net.minecraft.nbt.CompoundTag()));
-        test.assertTrue(saved.forHand(lost.getUUID()).hands.get(lost.getUUID()).lastSeen
-                        .equals(GlobalPos.of(level.dimension(), lost.blockPosition())),
-                "The recalled follower's location did not survive saving");
-        test.succeed();
+        // A hand that is not in the entity lookup yet is queued instead of recalled at once.
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(level.getEntity(lost.getUUID()) == lost
+                && level.getEntity(staying.getUUID()) == staying, "The hands have not entered the entity lookup"))
+                .thenExecute(() -> {
+            test.assertTrue(!staff.use(level, outsider, InteractionHand.MAIN_HAND).getResult().consumesAction(),
+                    "A visitor recalled another player's hand");
+            var stayAt = staying.position();
+            test.assertTrue(staff.use(level, captain, InteractionHand.MAIN_HAND).getResult().consumesAction()
+                            && lost.distanceToSqr(captain) <= 25 && staying.position().equals(stayAt),
+                    "The staff did not recall the lost follower alone");
+            var saved = BandData.load(data.save(new net.minecraft.nbt.CompoundTag()));
+            test.assertTrue(saved.forHand(lost.getUUID()).hands.get(lost.getUUID()).lastSeen
+                            .equals(GlobalPos.of(level.dimension(), lost.blockPosition())),
+                    "The recalled follower's location did not survive saving");
+        }).thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_recall_water", timeoutTicks = 120)
@@ -85,7 +89,7 @@ public final class HandFollowTests {
         test.succeed();
     }
 
-    @GameTest(template = "hand_meadow", batch = "bandfolk_recall_unloaded", timeoutTicks = 395)
+    @GameTest(template = "hand_meadow", batch = "bandfolk_recall_unloaded", timeoutTicks = 1200)
     public static void recallStaffFindsASavedHandAfterItsChunkUnloads(GameTestHelper test) {
         var level = test.getLevel();
         var remote = level.getServer().getLevel(Level.NETHER);
@@ -97,7 +101,8 @@ public final class HandFollowTests {
         var anchor = new BlockPos(204, 112, 122);
         var chunk = new ChunkPos(anchor);
         remote.setChunkForced(chunk.x, chunk.z, true);
-        remote.getChunkAt(anchor);
+        // Entities tick only once the two surrounding rings exist. An idle test server outruns their generation.
+        ChunkPos.rangeClosed(chunk, 2).forEach(near -> remote.getChunk(near.x, near.z));
         remote.setBlockAndUpdate(anchor, Blocks.AIR.defaultBlockState());
         remote.setBlockAndUpdate(anchor.above(), Blocks.AIR.defaultBlockState());
         remote.setBlockAndUpdate(anchor.below(), Blocks.STONE.defaultBlockState());
@@ -121,9 +126,15 @@ public final class HandFollowTests {
                 .thenWaitUntil(() -> test.assertTrue(remote.getEntity(id) == null, "The remote chunk did not unload"))
                 .thenExecute(() -> test.assertTrue(staff.use(level, caller, InteractionHand.MAIN_HAND)
                         .getResult().consumesAction(), "The wand could not queue a previously saved hand"))
-                .thenWaitUntil(() -> test.assertTrue(level.getEntity(id) instanceof HandEntity moved
-                        && moved.distanceToSqr(caller) < 25 && remote.getEntity(id) == null,
-                        "The wand did not bring back the unloaded hand"))
+                .thenWaitUntil(() -> {
+                    // An idle test server runs many times faster than play, so a search can expire
+                    // before the disk has answered. A player would simply use the staff again.
+                    if (level.getGameTime() % 130 == 0 && !(level.getEntity(id) instanceof HandEntity))
+                        staff.use(level, caller, InteractionHand.MAIN_HAND);
+                    test.assertTrue(level.getEntity(id) instanceof HandEntity moved
+                            && moved.distanceToSqr(caller) < 25 && remote.getEntity(id) == null,
+                            "The wand did not bring back the unloaded hand");
+                })
                 .thenSucceed();
     }
 

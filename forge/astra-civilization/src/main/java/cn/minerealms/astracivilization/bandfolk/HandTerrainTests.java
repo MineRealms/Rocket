@@ -189,6 +189,7 @@ public final class HandTerrainTests {
     }
 
     static void assign(GameTestHelper test, FakePlayer owner, HandTerrain.Kind kind, BlockPos first, BlockPos last) {
+        HandCoverTests.releaseLand(test.getLevel(), first, last);
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
         test.assertTrue(BandService.action(owner, "terrain_kind", null, kind.name()), "Could not choose a terrain job");
         var seal = new ItemStack(Bandfolk.SEAL.get());
