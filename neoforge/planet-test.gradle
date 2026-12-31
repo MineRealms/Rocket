@@ -1,0 +1,106 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.util.zip.ZipFile
+
+// Apply only to a NeoForge GCYR development checkout, never the release build.
+gradle.beforeProject { p -> p.layout.buildDirectory.set(p.file('build/planet-qa')) }
+
+gradle.afterProject { p ->
+    if (p.name != '1.21.1-neoforge' || !p.plugins.hasPlugin('net.neoforged.moddev')) return
+    def repositoryPath = p.providers.gradleProperty('planetQaRepository').orNull
+    if (repositoryPath == null || repositoryPath.isBlank())
+        throw new GradleException('Set planetQaRepository to the Immersive Astra repository')
+    def repository = p.file(repositoryPath)
+    def fixture = new File(repository, 'neoforge/src/planetTest/java/qa/planet/PlanetTestSuite.java')
+    if (!fixture.isFile()) throw new GradleException('planetQaRepository does not contain the planet test suite')
+    def iaJars = p.fileTree(new File(repository, 'neoforge/versions/1.21.1-neoforge/build/libs')) {
+        include 'immersiveastra-neoforge-*.jar'
+        exclude '*-sources.jar', '*-javadoc.jar'
+    }.files
+    if (iaJars.size() != 1) throw new GradleException('Build exactly one NeoForge IA release jar before planet QA')
+    def fixtureJars = new LinkedHashSet(iaJars)
+    p.dependencies.add('localRuntime', p.files(iaJars))
+    if (p.providers.gradleProperty('planetAddons').getOrElse('false').toBoolean()) {
+        for (String addon : ['astra-civilization', 'astra-thief']) {
+            def jars = p.fileTree(new File(repository, 'neoforge/addons/' + addon + '/build/libs')) {
+                include addon + '-*.jar'
+                exclude '*-sources.jar', '*-javadoc.jar'
+            }.files
+            if (jars.size() != 1) throw new GradleException('Build exactly one NeoForge ' + addon + ' release jar before integration QA')
+            fixtureJars.addAll(jars)
+            p.dependencies.add('localRuntime', p.files(jars))
+        }
+    }
+    def modsPath = p.providers.gradleProperty('planetModsDir').orNull
+    if (modsPath != null) {
+        if (modsPath.isBlank() || !p.file(modsPath).isDirectory())
+            throw new GradleException('planetModsDir must name an existing directory of validated server dependencies')
+        p.dependencies.add('localRuntime', p.fileTree(p.file(modsPath)) { include '*.jar' })
+    }
+    p.sourceSets.main.java.srcDir new File(repository, 'neoforge/src/planetTest/java')
+    p.sourceSets.main.resources.srcDir new File(repository, 'neoforge/src/planetTest/resources')
+    p.tasks.named('processResources') {
+        inputs.files(fixtureJars)
+        inputs.file(new File(repository, 'neoforge/planet-test.gradle'))
+        doLast {
+            def resources = destinationDir
+            def parser = new JsonSlurper()
+            def presetFile = new File(resources, 'data/minecraft/worldgen/world_preset/flat.json')
+            def preset = parser.parse(presetFile, 'UTF-8')
+            // The game test server starts from this preset rather than data/*/dimension.
+            p.fileTree(resources) { include 'data/*/dimension/**/*.json' }.files.sort { it.path }.each { dimension ->
+                def parts = resources.toPath().relativize(dimension.toPath()).toString().replace('\\', '/').split('/')
+                def key = parts[1] + ':' + parts.drop(3).join('/').replaceAll(/\.json$/, '')
+                preset.dimensions[key] = parser.parse(dimension, 'UTF-8')
+            }
+            new ZipFile(iaJars.first()).withCloseable { archive ->
+                archive.entries().findAll { !it.directory && it.name ==~ /data\/[^\/]+\/dimension\/.+\.json/ }.each { entry ->
+                    def parts = entry.name.split('/')
+                    def key = parts[1] + ':' + parts.drop(3).join('/').replaceAll(/\.json$/, '')
+                    archive.getInputStream(entry).withCloseable { stream ->
+                        preset.dimensions[key] = parser.parse(stream, 'UTF-8')
+                    }
+                }
+            }
+            fixtureJars.each { fixtureJar ->
+                new ZipFile(fixtureJar).withCloseable { archive ->
+                    archive.entries().findAll { !it.directory && it.name ==~ /data\/[^\/]+\/structure\/.+\.nbt/ }.each { entry ->
+                        def parts = entry.name.split('/')
+                        def destination = new File(resources,
+                                'data/iaplanet/structure/' + parts[1] + '/' + parts.drop(3).join('/'))
+                        destination.parentFile.mkdirs()
+                        archive.getInputStream(entry).withCloseable { stream -> destination.bytes = stream.bytes }
+                    }
+                }
+            }
+            ['gcyr:mars', 'gcyr:proxima_centauri_b', 'immersiveastra:europa', 'immersiveastra:space'].each { key ->
+                if (!preset.dimensions.containsKey(key)) throw new GradleException('Planet QA dimension is missing: ' + key)
+            }
+            presetFile.setText(JsonOutput.prettyPrint(JsonOutput.toJson(preset)) + '\n', 'UTF-8')
+        }
+    }
+    // The init script is an executable test harness, not a distributable GCYR variant.
+    p.tasks.withType(Jar).configureEach { enabled = false }
+    def instance = p.providers.gradleProperty('gameTestInstance').getOrElse('planet-content')
+    if (!(instance ==~ /[A-Za-z0-9_-]+/)) throw new GradleException('gameTestInstance must be a simple directory name')
+    def directory = p.layout.buildDirectory.dir('gametests/' + instance)
+    p.neoForge.runs.create('planetTest') {
+        type = 'gameTestServer'
+        gameDirectory.set(directory)
+        systemProperty 'neoforge.enabledGameTestNamespaces', 'iaplanet'
+        jvmArgument '-Xmx' + p.providers.gradleProperty('planetTestHeap').getOrElse('4g')
+    }
+    p.tasks.matching { it.name == 'runPlanetTest' }.configureEach {
+        def launchedAt = 0L
+        doFirst { launchedAt = System.currentTimeMillis() }
+        doLast {
+            def logFile = directory.get().file('logs/latest.log').asFile
+            if (!logFile.isFile() || logFile.lastModified() < launchedAt)
+                throw new GradleException('Planet QA produced no current server log')
+            def log = logFile.getText('UTF-8')
+            def registered = log =~ /PLANET_QA_REGISTERED=(\d+)/
+            if (!registered.find() || !log.contains('All ' + registered.group(1) + ' required tests passed'))
+                throw new GradleException('Planet QA did not complete every registered test; inspect logs/latest.log')
+        }
+    }
+}

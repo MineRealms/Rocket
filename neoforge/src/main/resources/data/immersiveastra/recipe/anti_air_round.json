@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    { "item": "minecraft:gunpowder" },
+    { "item": "minecraft:iron_ingot" }
+  ],
+  "result": {
+    "id": "immersiveastra:anti_air_round",
+    "count": 2
+  }
+}

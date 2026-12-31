@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    { "item": "minecraft:gunpowder" },
+    { "item": "minecraft:copper_ingot" }
+  ],
+  "result": {
+    "id": "immersiveastra:ground_machine_gun_round",
+    "count": 4
+  }
+}

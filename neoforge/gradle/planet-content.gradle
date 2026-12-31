@@ -1,0 +1,85 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+// Keep shared authored assets and world generation tied to their Forge source.
+def legacyResources = rootProject.file('../forge/src/main/resources')
+def localResources = rootProject.file('src/main/resources')
+def families = ['proxima_', 'europa_', 'exchange_', 'interstellar_', 'elite_interstellar_', 'assassin_',
+                'space_fighter', 'space_bomber', 'aircraft_', 'mounted_', 'impact_bomb', 'star_pilot', 'rebel_']
+def structures = ['proxima_ant_nest', 'proxima_fungal_colony', 'europa_glass_colony',
+                  'interstellar_exchange', 'interstellar_raider_outpost']
+def extras = ['tags/worldgen/biome/raider_outposts.json', 'tags/worldgen/biome/raider_habitats.json',
+              'tags/worldgen/biome/proxima_caves.json', 'tags/entity_type/pursuit_magic.json',
+              'tags/entity_types/pursuit_magic.json', 'tags/entity_types/night_hostiles.json',
+              'tags/damage_type/pursuit_magic.json', 'forge/biome_modifier/raider_spawns.json',
+              'structures/drift_empty.nbt']
+def sourceTree = fileTree(legacyResources)
+def generated = tasks.register('generatePlanetContent') {
+    inputs.files(sourceTree)
+    inputs.files(fileTree(localResources))
+    def output = layout.buildDirectory.dir('generated/planetContent/resources')
+    outputs.dir(output)
+    doLast {
+        def root = output.get().asFile
+        delete root
+        sourceTree.files.sort { it.path }.each { source ->
+            def path = legacyResources.toPath().relativize(source.toPath()).toString().replace('\\', '/')
+            def name = source.name
+            def family = families.any { name.startsWith(it) }
+            def frontier = path.contains('/frontier/') || path.contains('/textures/entity/frontier/')
+            if (!family && !frontier && !extras.any { path.endsWith('/' + it) }) return
+            if (!(path.startsWith('assets/immersiveastra/') || path.startsWith('data/immersiveastra/'))) return
+            // GTCEu deposits already have native 1.21 definitions in the Neo source tree.
+            if (path.startsWith('data/immersiveastra/gtceu/')) return
+            if (path.startsWith('data/')) {
+                path = path.replace('/structures/', '/structure/').replace('/loot_tables/', '/loot_table/')
+                        .replace('/recipes/', '/recipe/').replace('/tags/blocks/', '/tags/block/')
+                        .replace('/tags/items/', '/tags/item/').replace('/tags/entity_types/', '/tags/entity_type/')
+                        .replace('/forge/biome_modifier/', '/neoforge/biome_modifier/')
+            }
+            if (new File(localResources, path).isFile()) return
+            // Surface crop geometry is already imported by the main asset list.
+            def dest = new File(root, path)
+            dest.parentFile.mkdirs()
+            if (source.name.endsWith('.json')) {
+                def data = new JsonSlurper().parse(source, 'UTF-8')
+                if (path.contains('/recipe/') && data.result instanceof Map && data.result.item != null) {
+                    data.result.id = data.result.remove('item')
+                }
+                if (path.contains('/neoforge/biome_modifier/') && data.type instanceof String)
+                    data.type = data.type.replace('forge:', 'neoforge:')
+                if (path.endsWith('/tags/damage_type/pursuit_magic.json')) {
+                    data.values.each { entry ->
+                        if (entry instanceof Map && entry.id == '#forge:is_magic') entry.id = '#neoforge:is_magic'
+                    }
+                }
+                dest.setText(JsonOutput.prettyPrint(JsonOutput.toJson(data)) + '\n', 'UTF-8')
+            } else dest.bytes = source.bytes
+        }
+        structures.each { id ->
+            ['structure/' + id + '.nbt', 'worldgen/structure/' + id + '.json',
+             'worldgen/template_pool/' + id + '.json'].each { entry ->
+                if (!new File(root, 'data/immersiveastra/' + entry).isFile()
+                        && !new File(localResources, 'data/immersiveastra/' + entry).isFile())
+                    throw new GradleException('Missing planetary content: ' + entry)
+            }
+            def sets = files(fileTree(new File(root, 'data/immersiveastra/worldgen/structure_set')),
+                    fileTree(new File(localResources, 'data/immersiveastra/worldgen/structure_set')))
+            if (!sets.any { set -> new JsonSlurper().parse(set, 'UTF-8').structures?.any {
+                it.structure == 'immersiveastra:' + id
+            } }) throw new GradleException('No natural structure set references ' + id)
+        }
+    }
+}
+tasks.named('processResources') {
+    from generated
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    doFirst {
+        // ProcessResources is a Copy task, so removed generated inputs can leave stale output.
+        ['fluid_veins', 'bedrock_ore_veins'].each { registry ->
+            delete new File(destinationDir, 'data/immersiveastra/gtceu/' + registry)
+        }
+    }
+}
+
+apply from: rootProject.file('gradle/verify-planet-content.gradle')

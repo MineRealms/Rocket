@@ -1,0 +1,193 @@
+import groovy.json.JsonSlurper
+
+def verifyPlanetContent = tasks.register('verifyPlanetContentResources') {
+    group = 'verification'
+    description = 'Verify the packaged natural structures and planetary ecology resource graph.'
+    dependsOn tasks.named('processResources')
+    inputs.dir(rootProject.file('../forge/src/main/resources/data/immersiveastra/worldgen/structure'))
+    inputs.files(tasks.named('processResources').map { it.outputs.files })
+    doLast {
+        def resources = tasks.named('processResources').get().destinationDir
+        def legacy = rootProject.file('../forge/src/main/resources/data/immersiveastra')
+        def problems = []
+        def parser = new JsonSlurper()
+        def jsonCache = [:]
+        def read = { String relative ->
+            if (!jsonCache.containsKey(relative)) {
+                def file = new File(resources, relative)
+                if (!file.isFile()) {
+                    problems.add('Missing resource: ' + relative)
+                    jsonCache[relative] = [:]
+                } else jsonCache[relative] = parser.parse(file, 'UTF-8')
+            }
+            jsonCache[relative]
+        }
+        def requireFile = { String relative, String owner ->
+            def exists = new File(resources, relative).isFile()
+            if (!exists) problems.add(owner + ' references missing ' + relative)
+            exists
+        }
+        def reference = { String registry, Object value, String owner ->
+            if (!(value instanceof String)) return
+            boolean tag = value.startsWith('#')
+            def id = tag ? value.substring(1) : value
+            if (!id.startsWith('immersiveastra:')) return
+            requireFile('data/immersiveastra/' + (tag ? 'tags/' : '') + registry + '/'
+                    + id.substring('immersiveastra:'.length()) + '.json', owner)
+        }
+        Closure members
+        members = { Object node, String key ->
+            def found = []
+            if (node instanceof Map) node.each { name, child ->
+                if (name == key) found.add(child)
+                found.addAll(members(child, key))
+            }
+            else if (node instanceof List) node.each { found.addAll(members(it, key)) }
+            found
+        }
+        def jsonFiles = { String folder ->
+            fileTree(new File(resources, 'data/immersiveastra/' + folder)).matching { include '**/*.json' }
+                    .files.sort { it.path }
+        }
+        ['gtceu/fluid_veins', 'gtceu/bedrock_ore_veins'].each { obsolete ->
+            if (!jsonFiles(obsolete).isEmpty()) problems.add('Packaged obsolete Forge GT registry: ' + obsolete)
+        }
+        def parse = { File file -> read(resources.toPath().relativize(file.toPath()).toString().replace('\\', '/')) }
+        def sourceStructures = fileTree(new File(legacy, 'worldgen/structure')).matching { include '*.json' }
+                .files.collect { it.name - '.json' }.toSet()
+        def packagedStructures = jsonFiles('worldgen/structure').collect { it.name - '.json' }.toSet()
+        def missing = sourceStructures - packagedStructures
+        if (!missing.isEmpty()) problems.add('Missing natural structures: ' + missing.sort().join(', '))
+        def natural = [] as Set
+        jsonFiles('worldgen/structure_set').each { file ->
+            def set = parse(file)
+            set.structures?.each { entry ->
+                reference('worldgen/structure', entry.structure, file.name)
+                if (!(entry.weight instanceof Number) || entry.weight <= 0)
+                    problems.add(file.name + ' has a nonpositive structure weight')
+                natural.add(entry.structure)
+            }
+            def placement = set.placement
+            if (placement?.type == 'minecraft:random_spread'
+                    && (!(placement.spacing instanceof Number) || !(placement.separation instanceof Number)
+                    || placement.spacing <= placement.separation || placement.separation < 0))
+                problems.add(file.name + ' has invalid spacing/separation')
+            reference('worldgen/structure_set', placement?.exclusion_zone?.other_set, file.name)
+        }
+        def visitedPools = [] as Set
+        Closure visitPool
+        visitPool = { String id, String owner ->
+            if (!id.startsWith('immersiveastra:') || !visitedPools.add(id)) return
+            def path = 'data/immersiveastra/worldgen/template_pool/' + id.substring(15) + '.json'
+            def pool = read(path)
+            reference('worldgen/template_pool', pool.fallback, path)
+            if (pool.fallback instanceof String) visitPool(pool.fallback, path)
+            pool.elements?.each { weighted ->
+                if (!(weighted.weight instanceof Number) || weighted.weight <= 0)
+                    problems.add(path + ' has a nonpositive element weight')
+            }
+            members(pool.elements, 'location').each { location ->
+                if (!(location instanceof String) || !location.startsWith('immersiveastra:')) return
+                def key = location.substring(15)
+                def template = 'data/immersiveastra/structure/' + key + '.nbt'
+                if (requireFile(template, path)) {
+                    def original = new File(legacy, 'structures/' + key + '.nbt')
+                    if (!original.isFile()) problems.add(path + ' has no authored template: ' + key)
+                    else if (!Arrays.equals(original.bytes, new File(resources, template).bytes))
+                        problems.add(template + ' differs from the shared authored Forge template')
+                }
+            }
+            members(pool.elements, 'processors').each { reference('worldgen/processor_list', it, path) }
+        }
+        sourceStructures.sort().each { id ->
+            def key = 'immersiveastra:' + id
+            if (!natural.contains(key)) problems.add(key + ' is absent from all natural structure sets')
+            def path = 'data/immersiveastra/worldgen/structure/' + id + '.json'
+            def structure = read(path)
+            if (structure.biomes instanceof List) structure.biomes.each { reference('worldgen/biome', it, path) }
+            else reference('worldgen/biome', structure.biomes, path)
+            reference('worldgen/template_pool', structure.start_pool, path)
+            if (structure.start_pool instanceof String) visitPool(structure.start_pool, path)
+            else problems.add(path + ' has no starting structure pool')
+        }
+        ['worldgen/biome', 'worldgen/structure', 'worldgen/template_pool', 'worldgen/structure_set'].each { registry ->
+            jsonFiles('tags/' + registry).each { file ->
+                parse(file).values?.each { entry ->
+                    if (!(entry instanceof Map) || entry.required != false)
+                        reference(registry, entry instanceof Map ? entry.id : entry, file.name)
+                }
+            }
+        }
+        jsonFiles('neoforge/biome_modifier').each { file ->
+            def modifier = parse(file)
+            if (modifier.type?.startsWith('forge:')) problems.add(file.name + ' uses a Forge modifier codec')
+            def biomes = modifier.biomes instanceof List ? modifier.biomes : [modifier.biomes]
+            biomes.each { reference('worldgen/biome', it, file.name) }
+            def features = modifier.features instanceof List ? modifier.features : [modifier.features]
+            features.each { reference('worldgen/placed_feature', it, file.name) }
+        }
+        jsonFiles('worldgen/placed_feature').each { file ->
+            reference('worldgen/configured_feature', parse(file).feature, file.name)
+        }
+        jsonFiles('worldgen/biome').each { file ->
+            def biome = parse(file)
+            biome.features?.flatten()?.each { reference('worldgen/placed_feature', it, file.name) }
+        }
+        ['proxima_cave_ant_scout': 'proxima_ant_scout', 'proxima_cave_fungal_guard': 'proxima_fungal_guard'].each { name, entity ->
+            def modifier = read('data/immersiveastra/neoforge/biome_modifier/' + name + '.json')
+            if (modifier.type != 'neoforge:add_spawns' || modifier.biomes != '#immersiveastra:proxima_caves'
+                    || modifier.spawners?.type != 'immersiveastra:' + entity
+                    || modifier.spawners?.minCount != 1 || modifier.spawners?.maxCount != 2)
+                problems.add(name + ' does not preserve underground colony spawns')
+        }
+        def europa = read('data/immersiveastra/dimension/europa.json')
+        if (europa.generator?.settings != 'immersiveastra:europa_ocean')
+            problems.add('Europa still uses the old dry terrain profile')
+        def ocean = read('data/immersiveastra/worldgen/noise_settings/europa_ocean.json')
+        if (ocean.default_fluid?.Name != 'minecraft:water' || ocean.sea_level != 50)
+            problems.add('Europa ocean water and sea level differ from the authored profile')
+        ['europa', 'europa_fractures', 'europa_ice_plain'].each { name ->
+            def biome = read('data/immersiveastra/worldgen/biome/' + name + '.json')
+            def predators = biome.spawners?.monster?.collect { it.type }?.toSet()
+            if (predators != ['immersiveastra:europa_giant_krill', 'immersiveastra:europa_super_jellyfish'].toSet())
+                problems.add(name + ' does not expose both marine predator spawns')
+            if (!biome.features?.flatten()?.contains('immersiveastra:europa_seafloor'))
+                problems.add(name + ' does not decorate the seafloor')
+        }
+        ['entity_type', 'damage_type'].each { registry ->
+            def tag = read('data/immersiveastra/tags/' + registry + '/pursuit_magic.json')
+            tag.values?.each { entry ->
+                def id = entry instanceof Map ? entry.id : entry
+                def namespace = id?.toString()?.replaceFirst('^#', '')?.tokenize(':')?.first()
+                if (!(namespace in ['minecraft', 'immersiveastra', 'neoforge'])
+                        && (!(entry instanceof Map) || entry.required != false))
+                    problems.add('pursuit_magic requires optional content: ' + id)
+                if (namespace == 'forge') problems.add('pursuit_magic still refers to the Forge tag namespace')
+            }
+        }
+        def loot = ['proxima_ant_queen': 'proxima_mind_controller', 'proxima_fungal_king': 'proxima_mycelial_scepter']
+        loot.each { entity, item ->
+            def table = read('data/immersiveastra/loot_table/entities/' + entity + '.json')
+            if (!members(table, 'name').contains('immersiveastra:' + item))
+                problems.add(entity + ' no longer drops ' + item)
+        }
+        ['data/immersiveastra/loot_table/chests/interstellar_raider_outpost.json',
+         'data/immersiveastra/tags/worldgen/biome/raider_outposts.json',
+         'data/immersiveastra/tags/worldgen/biome/raider_habitats.json',
+         'data/immersiveastra/neoforge/biome_modifier/raider_spawns.json'].each { requireFile(it, 'Raider encounters') }
+        jsonFiles('recipe').each { file ->
+            def recipe = parse(file)
+            if (recipe.result instanceof Map && recipe.result.containsKey('item'))
+                problems.add(file.name + ' uses the old ItemStack result format')
+            members(recipe, 'tag').each { tag ->
+                if (tag instanceof String && tag.startsWith('immersiveastra:'))
+                    reference('item', '#' + tag, file.name)
+            }
+        }
+        if (!problems.isEmpty()) throw new GradleException('Planet content validation failed:\n - ' + problems.unique().join('\n - '))
+        logger.lifecycle('Planet resources verified: {} natural structures, {} pools, Europa ocean, colony spawns, raid resources and optional magic tags.',
+                sourceStructures.size(), visitedPools.size())
+    }
+}
+
+tasks.named('check') { dependsOn verifyPlanetContent }
