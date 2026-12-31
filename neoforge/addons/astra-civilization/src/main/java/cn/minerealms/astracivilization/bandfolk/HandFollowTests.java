@@ -134,7 +134,9 @@ public final class HandFollowTests {
                         staff.use(level, caller, InteractionHand.MAIN_HAND);
                     test.assertTrue(level.getEntity(id) instanceof HandEntity moved
                             && moved.distanceToSqr(caller) < 25 && remote.getEntity(id) == null,
-                            "The wand did not bring back the unloaded hand");
+                            "The wand did not bring back the unloaded hand: here=" + level.getEntity(id) + " remote=" + remote.getEntity(id)
+                                    + " seen=" + member.lastSeen + " remoteLoaded=" + remote.hasChunk(chunk.x, chunk.z)
+                                    + " ticking=" + remote.isPositionEntityTicking(anchor) + " player=" + level.getPlayerByUUID(caller.getUUID()));
                 })
                 .thenSucceed();
     }

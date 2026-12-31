@@ -323,7 +323,9 @@ public final class HandCoverTests {
                         "Resident did not finish following the stairs down. Position: " + resident.position()))
                 .thenExecute(() -> resident.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(top, .8f, 0)))
                 .thenWaitUntil(() -> test.assertTrue(resident.blockPosition().equals(top) && resident.onGround(),
-                        "Resident did not climb back to the top. Position: " + resident.position()))
+                        "Resident did not climb back to the top. Position: " + resident.position()
+                                + " target=" + resident.getBrain().getMemory(MemoryModuleType.WALK_TARGET).map(goal -> goal.getTarget().currentBlockPosition())
+                                + " path=" + resident.getNavigation().getPath() + " running=" + resident.getBrain().getRunningBehaviors()))
                 .thenSucceed();
     }
 

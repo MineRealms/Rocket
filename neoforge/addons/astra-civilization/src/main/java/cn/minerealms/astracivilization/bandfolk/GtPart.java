@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import java.util.Arrays;
 import javax.annotation.Nullable;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -28,10 +29,11 @@ final class GtPart {
         int getAmount() { return amount; }
         boolean test(FluidStack stack) { return ingredient.test(stack); }
 
+        /** A 1.21 fluid tag also lists the flowing form. Only the source form can be stored or piped. */
         FluidStack[] getStacks() {
-            var fluids = ingredient.getStacks().clone();
-            for (int i = 0; i < fluids.length; i++) fluids[i] = fluids[i].copyWithAmount(amount);
-            return fluids;
+            return Arrays.stream(ingredient.getStacks())
+                    .filter(fluid -> fluid.getFluid().isSource(fluid.getFluid().defaultFluidState()))
+                    .map(fluid -> fluid.copyWithAmount(amount)).toArray(FluidStack[]::new);
         }
     }
 

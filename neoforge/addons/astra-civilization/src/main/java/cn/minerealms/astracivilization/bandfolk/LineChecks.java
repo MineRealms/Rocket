@@ -201,7 +201,7 @@ final class LineChecks {
         level.setBlockAndUpdate(wall,Blocks.IRON_BLOCK.defaultBlockState());
         t.assertTrue(LineWork.obstacles(level,band,issuer,plan).containsKey(wall),"Blocked preview was allowed");
         level.setBlockAndUpdate(wall,Blocks.AIR.defaultBlockState());
-        t.assertTrue(LineWork.obstacles(level,band,issuer,plan).isEmpty(),"Site unexpectedly blocked");
+        t.assertTrue(LineWork.obstacles(level,band,issuer,plan).isEmpty(),"Site unexpectedly blocked "+LineWork.obstacles(level,band,issuer,plan));
         LineOrders.start(band,issuer.getUUID(),hand,plan);
         var job=book.getCompound("Job");
         boolean[] seen=new boolean[4];

@@ -132,9 +132,10 @@ public final class ErrandGameTests {
             k.band.workOrder.put("Job",job);
             var before = k.band.workOrder.copy();
             CrewOrders.command(manager,"心声");
-            t.assertTrue(manager.received.contains("压力") && manager.received.contains("受伤")
-                    && manager.received.contains("心情") && manager.received.contains("朋友")
-                    && before.equals(k.band.workOrder), "Mind query affected work or failed: " + manager.received);
+            // The test server answers in English, an integrated server in the player's language.
+            for (var topic : List.of("压力|Stress", "心情|Mood", "朋友|Friends", "受伤|Hurt"))
+                t.assertTrue(java.util.regex.Pattern.compile(topic).matcher(manager.received).find(), "Mind report lacks " + topic + ": " + manager.received);
+            t.assertTrue(before.equals(k.band.workOrder), "Mind query affected work or failed: " + manager.received);
         }
         t.succeed();
     }

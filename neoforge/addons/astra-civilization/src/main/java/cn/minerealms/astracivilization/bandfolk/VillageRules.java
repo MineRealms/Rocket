@@ -568,7 +568,7 @@ public final class VillageRules {
         if (!(event.getEntity() instanceof ServerPlayer player) || !(stack.getItem() instanceof BucketItem)) return;
         var from = player.getEyePosition();
         var hit = player.serverLevel().clip(new ClipContext(from,
-                from.add(player.getViewVector(1).scale(player.blockInteractionRange())), ClipContext.Block.OUTLINE,
+                from.add(player.calculateViewVector(player.getXRot(), player.getYRot()).scale(player.blockInteractionRange())), ClipContext.Block.OUTLINE,
                 stack.is(Items.BUCKET) ? ClipContext.Fluid.SOURCE_ONLY : ClipContext.Fluid.NONE, player));
         if (hit.getType() != HitResult.Type.BLOCK || !denyBucket(player, stack, hit)) return;
         event.setCanceled(true);

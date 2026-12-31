@@ -356,7 +356,7 @@ final class GeneratorChecks {
             issuer.moveTo(carrier.position());
             Response.enlist(issuer,b,carrier,false);
             t.assertTrue(issuer.getInventory().countItem(diesel)==0 && Response.ready(
-                    carrier.saveWithoutId(new CompoundTag()).getCompound("ForgeData").getCompound(Response.KEY),"Supply"),
+                    carrier.saveWithoutId(new CompoundTag()).getCompound("NeoForgeData").getCompound(Response.KEY),"Supply"),
                     "Former administrator withdrew cargo or cargo missing on save");
             owner.moveTo(carrier.position());
             Response.enlist(owner,b,carrier,false);

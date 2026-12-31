@@ -254,7 +254,9 @@ public final class VillageOutpostTests {
                 "City walls in different chunks did not share a claim or the claim reached unbuilt terrain");
         test.succeedWhen(() -> {
             var residents = level.getEntitiesOfClass(HandEntity.class, AABB.of(box));
-            test.assertTrue(residents.size() == 44, "The city-state did not load its 44 adult residents: " + residents.size());
+            test.assertTrue(residents.size() == 44, "The city-state did not load its 44 adult residents: " + residents.size()
+                    + ", entity-ticking centre=" + level.isPositionEntityTicking(center) + " corner=" + level.isPositionEntityTicking(first)
+                    + ", loaded=" + level.areEntitiesLoaded(new ChunkPos(center).toLong()));
             long sentries = residents.stream().filter(hand -> hand.cityGuardPost() != null && hand.getOffhandItem().is(Items.BOW)).count();
             test.assertTrue(sentries == 4, "The city-state did not place four equipped gate wardens: " + sentries);
         });

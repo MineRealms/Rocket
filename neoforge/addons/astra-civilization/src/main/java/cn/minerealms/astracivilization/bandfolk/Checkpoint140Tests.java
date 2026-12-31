@@ -30,7 +30,7 @@ public final class Checkpoint140Tests {
             CheckpointFiles.begin();
             live.putInt("Count",1);
             data.setDirty();
-            CheckpointFiles.submit(data,target,t.getLevel().registryAccess());
+            data.save(target,t.getLevel().registryAccess());
             t.assertTrue(CheckpointFiles.submitted()==1 && !data.isDirty(),"No asynchronous snapshot");
             // Re-dirtying the same file must not force disk I/O on the tick thread.
             live.putInt("Count",9);
@@ -45,12 +45,13 @@ public final class Checkpoint140Tests {
             t.assertTrue(data.isDirty() && NbtIo.readCompressed(target.toPath(), net.minecraft.nbt.NbtAccounter.unlimitedHeap()).getCompound("data").getInt("Count")==9,
                     "Writer followed live storage or cleared a later edit");
             CheckpointFiles.begin();
-            CheckpointFiles.submit(data,target,t.getLevel().registryAccess());
+            data.save(target,t.getLevel().registryAccess());
             CheckpointFiles.end();
             live.putInt("Count",3);
             data.setDirty();
-            CheckpointFiles.submit(data,target,t.getLevel().registryAccess());
+            data.save(target,t.getLevel().registryAccess());
             CheckpointFiles.collect(true);
+            net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete();
             var saved=NbtIo.readCompressed(target.toPath(), net.minecraft.nbt.NbtAccounter.unlimitedHeap());
             t.assertTrue(saved.contains("DataVersion") && !data.isDirty() &&
                     saved.getCompound("data").getInt("Count")==3,"Manual flush lost newest value");

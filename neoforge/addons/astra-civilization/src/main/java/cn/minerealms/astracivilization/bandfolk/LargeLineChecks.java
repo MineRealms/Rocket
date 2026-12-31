@@ -65,7 +65,7 @@ final class LargeLineChecks {
         energy.loadWithComponents(cfg,level.registryAccess());
         var cutter=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:steel_wire_cutter"));
         depot.setItem(26,new ItemStack(cutter));
-        t.assertTrue(LineWork.obstacles(level,band,issuer,plan).isEmpty(),"Site unexpectedly blocked");
+        t.assertTrue(LineWork.obstacles(level,band,issuer,plan).isEmpty(),"Site unexpectedly blocked "+LineWork.obstacles(level,band,issuer,plan));
         LineOrders.start(band,issuer.getUUID(),worker,plan);
         var job=band.workOrder.getCompound("Job");
         boolean[] seen=new boolean[4];

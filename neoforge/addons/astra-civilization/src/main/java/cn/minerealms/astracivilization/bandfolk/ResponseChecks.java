@@ -163,7 +163,7 @@ public final class ResponseChecks {
     }
 
     static ItemStack cell() {
-        var stack=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:battery_mv_lithium")));
+        var stack=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:mv_lithium_battery")));
         var cap=stack.getCapability(GTCapability.CAPABILITY_ELECTRIC_ITEM);
         if (cap == null) throw new IllegalStateException("GT battery capability missing");
         if (cap.charge(40000,cap.getTier(),true,false)!=40000) throw new IllegalStateException("Cell not charged");

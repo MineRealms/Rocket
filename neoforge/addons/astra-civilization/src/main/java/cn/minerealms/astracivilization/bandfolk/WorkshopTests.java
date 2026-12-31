@@ -152,7 +152,7 @@ public final class WorkshopTests {
         Response.enlist(other,s.band,s.lead,false);
         var saved=s.lead.saveWithoutId(new CompoundTag());
         var team=BandData.load(BandData.get(s.level).save(NeoCivilCompat.REGISTRIES)).owned(s.band.commander);
-        t.assertTrue(Response.ready(saved.getCompound("ForgeData").getCompound(Response.KEY),"Supply")
+        t.assertTrue(Response.ready(saved.getCompound("NeoForgeData").getCompound(Response.KEY),"Supply")
                 && team.workOrder.getCompound("Responders").getUUID(s.lead.getStringUUID()).equals(s.lead.getUUID())
                 && s.owner.getMainHandItem().is(Items.WATER_BUCKET),"Kit duplicated, lost or stolen");
         Response.enlist(s.owner,s.band,s.lead,false);

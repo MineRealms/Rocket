@@ -30,7 +30,7 @@ public final class LedgerDispatchTests {
     public static void quickOrdersAndCorners(GameTestHelper t) {
         var level = t.getLevel();
         var data = BandData.get(level);
-        var user = new FakePlayer(level,new GameProfile(UUID.randomUUID(),"DispatchLead"));
+        var user = new MenuTestPlayer(level,new GameProfile(UUID.randomUUID(),"DispatchLead"));
         var own = new BandData.Band(user.getUUID());
         var crew = new BandData.Band(UUID.randomUUID());
         data.add(own);
@@ -73,7 +73,7 @@ public final class LedgerDispatchTests {
     public static void blueprintDispatch(GameTestHelper t) {
         var level=t.getLevel();
         var data=BandData.get(level);
-        var user=new FakePlayer(level,new GameProfile(UUID.randomUUID(),"LineDispatcher"));
+        var user=new MenuTestPlayer(level,new GameProfile(UUID.randomUUID(),"LineDispatcher"));
         var crew=new BandData.Band(UUID.randomUUID());
         data.add(new BandData.Band(user.getUUID()));
         data.add(crew);

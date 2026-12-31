@@ -586,7 +586,8 @@ public final class HandConductTests {
             test.assertTrue(civilian.getTarget() == null && civilian.distanceToSqr(husk) > originalDistance + 4,
                     "The wounded civilian did not move away from the threat");
             test.assertTrue(warden.getTarget() == husk && !warden.brain.shouldRetreat(husk, false),
-                    "An unhired wounded guard abandoned the fight");
+                    "An unhired wounded guard abandoned the fight: " + warden + " health=" + warden.getHealth()
+                            + " alive=" + warden.isAlive() + " target=" + warden.getTarget() + " running=" + warden.getBrain().getRunningBehaviors());
             test.assertTrue(hired.getTarget() == husk && husk.getHealth() < husk.getMaxHealth(),
                     "A wounded hired farmer stopped fighting");
         });
