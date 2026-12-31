@@ -1,6 +1,6 @@
 # Immersive Astra 文档
 
-[全仓待办](../TODO.md) · [工业进度](../WIP.md) · [实测与未覆盖范围](audit/p0-p2-ecb88c6e.md)
+[全仓待办](../TODO.md) · [当前问题报告（2026-12-31）](audit/current-issues-20261231.md) · [工业进度](../WIP.md) · [实测与未覆盖范围](audit/p0-p2-ecb88c6e.md)
 
 第一次玩，打开 [Forge 1.20.1 玩家手册](wiki/README.md)。第一次搭开发环境，先选 [Forge 1.20.1](38-development-runtime-bundle.md) 或 [NeoForge 1.21.1](../neoforge/README.md)。两版物品和可选联动的差异见[创造栏对照](creative-inventory.md)。
 
