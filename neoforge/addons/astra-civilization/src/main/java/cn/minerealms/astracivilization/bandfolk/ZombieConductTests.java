@@ -43,6 +43,12 @@ public final class ZombieConductTests {
         for (BlockPos roof : BlockPos.betweenClosed(new BlockPos(2, 12, 1), new BlockPos(7, 12, 26))) {
             test.setBlock(roof, Blocks.STONE);
         }
+        for (int z = 1; z <= 26; z++) {
+            for (int y = 9; y <= 11; y++) {
+                test.setBlock(1, y, z, Blocks.STONE);
+                test.setBlock(8, y, z, Blocks.STONE);
+            }
+        }
         var zombie = test.spawn(EntityType.HUSK, new BlockPos(4, 9, 2));
         zombie.setBaby(false);
         var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(4, 9, 23));

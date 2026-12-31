@@ -37,7 +37,7 @@ public final class NpcHazards {
         var state = level.getBlockState(pos);
         if (state.canBeReplaced() || bucket.is(Items.WATER_BUCKET)
                 && state.getBlock() instanceof LiquidBlockContainer container
-                && container.canPlaceLiquid(level, pos, state, Fluids.WATER)) return pos;
+                && container.canPlaceLiquid(null, level, pos, state, Fluids.WATER)) return pos;
         return pos.relative(hit.getDirection());
     }
 

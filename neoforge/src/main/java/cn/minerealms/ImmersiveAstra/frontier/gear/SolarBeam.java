@@ -13,7 +13,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-final class SolarBeam {
+public final class SolarBeam {
     static final int CAPACITY = 24;
     static final int CHARGE_INTERVAL = 12;
 
@@ -50,6 +50,20 @@ final class SolarBeam {
             previous = pos;
         }
         return previous;
+    }
+
+    public static boolean clearShot(ServerLevel level, LivingEntity shooter, Vec3 from, LivingEntity intended) {
+        var aim = intended.getBoundingBox().getCenter();
+        return from.distanceToSqr(aim) <= 32 * 32 && trace(level, shooter, from, aim).target() == intended;
+    }
+
+    public static boolean fireAt(ServerLevel level, LivingEntity shooter, LivingEntity intended) {
+        var from = shooter.getEyePosition();
+        if (from.distanceToSqr(intended.getBoundingBox().getCenter()) > 32 * 32) return false;
+        var hit = trace(level, shooter, from, intended.getBoundingBox().getCenter());
+        if (hit.target() != intended) return false;
+        fire(level, from, hit, level.damageSources().mobProjectile(shooter, shooter), shooter);
+        return true;
     }
 
     static void fire(ServerLevel level, Vec3 from, Hit hit, DamageSource damage, @Nullable LivingEntity ally) {

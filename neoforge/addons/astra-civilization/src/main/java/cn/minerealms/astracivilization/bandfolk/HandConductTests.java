@@ -337,6 +337,8 @@ public final class HandConductTests {
         var level = test.getLevel();
         var start = new BlockPos(4, 45, 5);
         var work = start.east(5);
+        for (var floor : BlockPos.betweenClosed(start.offset(-2, -1, -2), work.offset(2, -1, 6)))
+            test.setBlock(floor, Blocks.STONE);
         var owner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "StandbyCaptain"));
         var guard = hallwayHand(test, start);
         var farmer = hallwayHand(test, work);
@@ -370,7 +372,9 @@ public final class HandConductTests {
         test.runAfterDelay(45, () -> {
             test.assertTrue(guard.getTarget() == null && farmer.getTarget() == null
                             && skeleton.getHealth() == skeletonHealth && rebel.getHealth() == rebelHealth,
-                    "The guard or farmer chased a target while waiting or working");
+                    "The guard or farmer chased a target while waiting or working: guard=" + guard.getTarget()
+                            + ", farmer=" + farmer.getTarget() + ", skeletonHealth=" + skeleton.getHealth()
+                            + "/" + skeletonHealth + ", rebelHealth=" + rebel.getHealth() + "/" + rebelHealth);
             skeleton.setPos(guardPosition.add(0, 0, 1));
             rebel.setPos(farmerPosition.add(0, 0, 1));
             test.succeedWhen(() -> {
@@ -432,6 +436,7 @@ public final class HandConductTests {
         var warden = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 5));
         var hired = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 3));
         var husk = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(8, 2, 4));
+        husk.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         civilian.setProfession(BandData.Profession.FARMHAND);
         civilian.setHealth(3);
         warden.setHomeVillage(0);
@@ -459,7 +464,8 @@ public final class HandConductTests {
             test.assertTrue(warden.getTarget() == husk && !warden.brain.shouldRetreat(husk, false),
                     "An unhired wounded guard abandoned the fight");
             test.assertTrue(hired.getTarget() == husk && husk.getHealth() < husk.getMaxHealth(),
-                    "A wounded hired farmer stopped fighting");
+                    "A wounded hired farmer stopped fighting: target=" + hired.getTarget() + ", position=" + hired.position()
+                            + ", health=" + hired.getHealth() + ", husk=" + husk.position() + ", huskHealth=" + husk.getHealth());
         });
     }
 

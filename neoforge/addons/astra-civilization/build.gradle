@@ -1,7 +1,29 @@
 apply from: rootProject.file('../../forge/gradle/npc-food-neoforge.gradle')
+apply from: file('gradle/rebel-content.gradle')
+apply from: file('gradle/neo-civilization-storage.gradle')
+
+def rebelSight = tasks.register('generateRebelSight', Sync) {
+    from(rootProject.file('../../forge/gradle/shared')) {
+        include 'NpcSight.java.template'
+    }
+    into layout.buildDirectory.dir('generated/sources/rebelSight')
+    filteringCharset = 'UTF-8'
+    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: 'cn.minerealms.astracivilization.storage'])
+    rename { it.replace('.template', '') }
+}
+sourceSets.main.java.srcDir(rebelSight)
 
 neoForge.mods {
     bandfolk { sourceSet sourceSets.main }
+}
+
+neoForge.runs {
+    gameTestServer {
+        type = 'gameTestServer'
+        gameDirectory = layout.buildDirectory.dir('gametest')
+        systemProperty 'neoforge.enabledGameTestNamespaces', 'bandfolk'
+        jvmArgument '-Xmx4g'
+    }
 }
 
 repositories {

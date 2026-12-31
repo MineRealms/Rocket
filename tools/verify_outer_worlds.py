@@ -106,7 +106,7 @@ for name in name_order:
                     assert all(set(a).issubset(b) for a,b in zip(original['features'],section['features'], strict=True))
                     europa = json.loads((base/'dimension/europa.json').read_text())['generator']
                     assert europa['biome_source'] == regions
-                    assert europa['settings'] == ('immersiveastra:europa_ocean' if loader == 'forge' else 'immersiveastra:europa')
+                    assert europa['settings'] == 'immersiveastra:europa_ocean'
                 else:
                     assert section['spawners'] == {}
         assert load('worldgen/noise_settings/'+name)['noise_router']['temperature']['noise'] == 'immersiveastra:'+name
@@ -128,7 +128,7 @@ for name in name_order:
         assert settings['default_fluid']['Name'] == 'minecraft:water' and settings['sea_level'] == 50
         assert settings['noise_router']['temperature']['noise'] == 'immersiveastra:europa'
         assert settings['noise_router']['initial_density_without_jaggedness']['min_inclusive'] == -40
-        settings = load('worldgen/noise_settings/europa')  # NeoForge's existing dry profile
+        settings = load('worldgen/noise_settings/europa')  # The old unused dry profile is retained for old data packs.
     assert settings['default_fluid']['Name'] == 'minecraft:air'
     if name in orbit:
         assert dim['min_y'] == 0 and not dim['has_skylight']

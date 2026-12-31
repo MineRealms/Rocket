@@ -6,14 +6,16 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post;
 import cn.minerealms.astracivilization.bandfolk.BandData.Band;
 import cn.minerealms.astracivilization.bandfolk.BandData.Order;
 
@@ -58,30 +60,29 @@ final class HandFollow {
             int z = random.nextInt(7) - 3;
             if (Math.abs(x) < 2 && Math.abs(z) < 2) continue;
             var pos = center.offset(x, random.nextInt(3) - 1, z);
-            if (safeLanding(level, pos)) return Vec3.atBottomCenterOf(pos);
+            if (safeLanding(hand, level, pos, false)) return Vec3.atBottomCenterOf(pos);
         }
         return null;
     }
 
-    private boolean safeLanding(ServerLevel level, BlockPos pos) {
+    static boolean safeLanding(HandEntity hand, ServerLevel level, BlockPos pos, boolean swim) {
         if (!level.isInWorldBounds(pos.above()) || !level.getWorldBorder().isWithinBounds(pos)
                 || !level.hasChunksAt(pos.offset(-1, -1, -1), pos.offset(1, 2, 1))) return false;
+        var box = hand.getDimensions(Pose.STANDING).makeBoundingBox(Vec3.atBottomCenterOf(pos));
+        if (swim) return level.getFluidState(pos).is(FluidTags.WATER)
+                && level.getFluidState(pos.above()).is(FluidTags.WATER) && level.noCollision(hand, box);
         var floor = level.getBlockState(pos.below());
         if (floor.is(BlockTags.LEAVES) || !floor.getFluidState().isEmpty()
                 || !floor.isFaceSturdy(level, pos.below(), Direction.UP)
                 || WalkNodeEvaluator.getPathTypeStatic(hand, pos) != PathType.WALKABLE) return false;
-        var box = hand.getBoundingBox().move(Vec3.atBottomCenterOf(pos).subtract(hand.position()));
         return level.noCollision(hand, box) && !level.containsAnyLiquid(box);
     }
 
-    static void onDamage(LivingDamageEvent.Post event) {
-        handleDamage(event.getEntity(), event.getSource(), event.getNewDamage());
-    }
-
-    static void handleDamage(LivingEntity victim, net.minecraft.world.damagesource.DamageSource source, float amount) {
-        if (amount <= 0 || !(victim.level() instanceof ServerLevel level)
-                || source.is(DamageTypes.THORNS)
-                || !(source.getEntity() instanceof ServerPlayer player)) return;
+    static void onDamage(Post event) {
+        var victim = event.getEntity();
+        if (event.getNewDamage() <= 0 || !(victim.level() instanceof ServerLevel level)
+                || event.getSource().is(DamageTypes.THORNS)
+                || !(event.getSource().getEntity() instanceof ServerPlayer player)) return;
         notifyFollowers(level, player, victim);
     }
 
@@ -125,6 +126,10 @@ final class HandFollow {
                     && !FtbTeamsCompat.sameParty(player.serverLevel().getServer(), player.getUUID(), other.getUUID())
                     && player.canHarmPlayer(other);
         return target instanceof Mob;
+    }
+
+    @Nullable ServerPlayer issuer(LivingEntity target) {
+        return assistance != null && assistance.target() == target ? assistance.leader() : null;
     }
 
     void clearAssistance() {

@@ -25,24 +25,24 @@ public final class HandJobTradeTests {
         BlockPos pos=test.absolutePos(local);
         var barrel=BandService.container(level,GlobalPos.of(level.dimension(),pos));
         var custom=new ItemStack(Items.BREAD,7);
-        net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, custom, tag -> tag.putString("Batch", "R1"));
+        custom.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putString("Batch","R1");
         var resident=(HandEntity)EntityType.VILLAGER.create(level);
         resident.moveTo(pos.getX()+1.5,pos.getY(),pos.getZ()+0.5,0,0);
         var save=new CompoundTag();
-        save.put("HeldStack",custom.save(level.registryAccess()));
+        save.put("HeldStack",custom.save(NeoCivilCompat.REGISTRIES));
         var source=new CompoundTag();
         source.putString("Dimension",level.dimension().location().toString());
         source.putLong("Pos",pos.asLong());
         save.put("HaulSource",source);
         var work=new HandJobs();
-        work.load(save, test.getLevel().registryAccess());
+        work.load(save);
         var persisted=new CompoundTag();
-        work.save(persisted, test.getLevel().registryAccess());
+        work.save(persisted);
         var resumed=new HandJobs();
-        resumed.load(persisted, test.getLevel().registryAccess());
+        resumed.load(persisted);
         resumed.returnCargo(resident);
         resumed.returnCargo(resident);
-        test.assertTrue(barrel.countItem(Items.BREAD)==7 && ItemStack.isSameItemSameComponents(custom,barrel.getItem(0)),
+        test.assertTrue(barrel.countItem(Items.BREAD)==7 && NeoCivilCompat.same(custom,barrel.getItem(0)),
                 "resumed/interrupted delivery must return the exact tagged stack once");
         test.succeed();
     }
@@ -51,10 +51,10 @@ public final class HandJobTradeTests {
     public static void shipmentCapacityPreservesTagsAndRemainder(GameTestHelper test) {
         var bin=new SimpleContainer(2);
         var original=new ItemStack(Items.BREAD,63);
-        net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, original, tag -> tag.putString("Batch", "A"));
+        original.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putString("Batch","A");
         bin.setItem(0,original);
         var different=new ItemStack(Items.BREAD,5);
-        net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, different, tag -> tag.putString("Batch", "B"));
+        different.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().putString("Batch","B");
         bin.setItem(1,different);
         var cargo=original.copyWithCount(8);
         test.assertTrue(HandJobs.capacity(bin,cargo)==1,"different NBT must not provide space");

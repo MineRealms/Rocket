@@ -15,6 +15,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gameevent.GameEvent;
 
 final class SolarLaserItem extends Item {
     private static final String CHARGE = "SolarCharge";
@@ -50,6 +51,7 @@ final class SolarLaserItem extends Item {
         var from = player.getEyePosition();
         var hit = SolarBeam.trace(server, player, from, from.add(player.getLookAngle().scale(32)));
         SolarBeam.fire(server, from, hit, server.damageSources().playerAttack(player), player);
+        server.gameEvent(GameEvent.PROJECTILE_SHOOT, player.position(), GameEvent.Context.of(player));
         player.getCooldowns().addCooldown(this, 10);
         return InteractionResultHolder.consume(laser);
     }

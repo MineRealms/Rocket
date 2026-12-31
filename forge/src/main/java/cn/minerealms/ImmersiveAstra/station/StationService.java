@@ -348,6 +348,7 @@ public final class StationService {
             if(tool<0){s.failure="Deployment equipment missing";return;}storage.extractItem(tool,1,false);s.escrow=storage.serializeNBT();
             s.energy=400000;s.oxygen=3600;s.absorber=3600;
             StationTemplate.installLights(level,s);
+            StationInteriorService.ensureBase(level, s);
             s.compositeShell=true;s.status=StationData.Status.READY;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
         }
     }
@@ -361,6 +362,8 @@ public final class StationService {
         return false;
     }
     private static void resources(ServerLevel level,StationData.Station s){
+        StationInteriorService.ensureBase(level, s);
+        for (var annex : s.annexes) StationInteriorService.decorateAnnex(level, s, annex);
         var machine = MetaMachine.getMachine(level, s.core());
         if (machine instanceof StationMachine core && core.isFormed()) supplyFromParts(s, core);
         double power=CelestialService.photovoltaicPower(view(s),16+s.cabins.solar,.22);

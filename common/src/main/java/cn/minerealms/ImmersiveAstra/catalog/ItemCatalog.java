@@ -207,7 +207,6 @@ public final class ItemCatalog {
                 interstellar_banker_spawn_egg mercury_solar_clerk_spawn_egg mercury_drill_walker_spawn_egg
                 mercury_scree_beetle_spawn_egg mercury_rift_spider_spawn_egg corona_jelly_spawn_egg
                 """);
-        // Settlement crops, the Mars exchange and the Europa/Proxima expansion currently register on Forge only.
         // CreativeInventory resolves actual holders after registration.
         towns.add("europa_tempered_glass exchange_white_bricks");
         kit.add("""

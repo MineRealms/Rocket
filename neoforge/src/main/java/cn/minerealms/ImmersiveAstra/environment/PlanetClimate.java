@@ -30,6 +30,7 @@ import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
@@ -154,7 +155,8 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         }
         var expedition = expeditionProfile(player.level());
         if (expedition != null) {
-            boolean cabin = pressurizedCabin(player);
+            boolean cabin = pressurizedCabin(player) || cn.minerealms.ImmersiveAstra.frontier.europa.Europa
+                    .dryHabitat(player.serverLevel(), BlockPos.containing(player.getEyePosition()));
             ExpeditionHazards.tick(player, expedition.regime(), expedition.oxygen(), cabin);
             return;
         }
@@ -181,7 +183,34 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         else freeze(player);
     }
 
-    private static void freeze(ServerPlayer player) {
+    public static void tickExposedResident(LivingEntity resident) {
+        if (!(resident.level() instanceof ServerLevel level) || resident.tickCount % 10 != 0) return;
+        var suit = resident.getItemBySlot(EquipmentSlot.CHEST);
+        if (SpaceEnvironment.inSpace(level)) {
+            if (!suit.is(COLD_PROTECTION) && !suit.is(ORBITAL_INSULATION) && !(suit.getItem() instanceof EvaSuitItem)
+                    && !SpaceFields.heated(level, resident.blockPosition())) freeze(resident);
+            return;
+        }
+        var profile = profiles.get(level.dimension().location());
+        var regime = profile == null ? waterClimate(level) : profile.regime();
+        if (regime == Regime.TEMPERATE || !exposedResident(resident, profile)) return;
+        if (regime == Regime.HOT && !suit.is(HEAT_PROTECTION)) resident.igniteForSeconds(2);
+        if (regime == Regime.COLD && !suit.is(COLD_PROTECTION) && !SpaceFields.heated(level, resident.blockPosition()))
+            freeze(resident);
+    }
+
+    private static boolean exposedResident(LivingEntity resident, Profile profile) {
+        var level = (ServerLevel) resident.level();
+        if (StationSystems.breathable(level, resident.blockPosition())
+                || cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.thermalProtected(resident)) return false;
+        var climate = Habitats.local(level, resident.blockPosition());
+        if (climate != null && climate.temperate() && (climate.active() || climate.pressure() > 10)) return false;
+        return profile == null || profile.shelterDepth() == 0
+                || level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                resident.blockPosition().getX(), resident.blockPosition().getZ()) - resident.getEyeY() < profile.shelterDepth();
+    }
+
+    private static void freeze(LivingEntity player) {
         player.setTicksFrozen(Math.max(player.getTicksFrozen(), player.getTicksRequiredToFreeze() + 20));
     }
 

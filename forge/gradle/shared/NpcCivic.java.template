@@ -14,7 +14,7 @@ import net.minecraft.world.level.entity.EntityTypeTest;
  * Shared settlement facts, never a shadow inventory. Both optional jars may open the same
  * dimension file. Its runtime contract uses only SavedData, Supplier and game NBT classes.
  */
-final class NpcCivic {
+public final class NpcCivic {
     private static final String FILE="astra_civil_contacts_v1", BADGE="AstraCivicVisit";
     private static final int CAP=512, TECH=4, AGE=12000;
     private static final class Ledger extends SavedData implements Supplier<CompoundTag> {
@@ -26,6 +26,12 @@ final class NpcCivic {
     }
 
     private final PathfinderMob self;
+
+    /** Test and diagnostics hook; returns the shared dimension ledger without exposing entity references. */
+    public static CompoundTag debug(ServerLevel level) {
+        SavedData state=level.getDataStorage().computeIfAbsent(new SavedData.Factory<>(Ledger::new, (tag, provider) -> new Ledger(tag)), FILE);
+        return state instanceof Ledger ledger ? ledger.data : new CompoundTag();
+    }
     private Supplier<String> community=()->"";
     private boolean diplomat;
     private java.util.function.ObjIntConsumer<PathfinderMob> trade;

@@ -55,7 +55,7 @@ public final class BandServiceTests {
         test.assertTrue(data.canTransfer(band,b),"consenting member must be eligible");
         band.administrators.add(b);
         data.handOver(band,b);
-        var copy=BandData.load(data.save(new CompoundTag())); var restored=copy.owned(b);
+        var copy=BandData.load(data.save(NeoCivilCompat.REGISTRIES)); var restored=copy.owned(b);
         test.assertTrue(copy.wardAt(otherHalf).contains(restored),"guard index survives transfer and restart");
         test.assertTrue(restored==copy.forHand(hand) && copy.owned(a)==null && restored.playerMembers.contains(a),"authority survives restart");
         test.assertTrue(!restored.canManage(a) && !restored.isAdministrator(b),"Transfer retained the previous captain or duplicated the new captain's role");

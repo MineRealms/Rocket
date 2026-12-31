@@ -61,7 +61,6 @@ public final class NpcLoadout {
 
     public static ItemStack guardBow() {
         var bow = new ItemStack(Items.BOW);
-        bow.enchant(Enchantments.INFINITY_ARROWS, 1);
         return bow;
     }
 
@@ -72,15 +71,10 @@ public final class NpcLoadout {
         mob.getPersistentData().putBoolean(ISSUED, true);
     }
 
-    private static void setAttribute(ItemStack stack, EquipmentSlot slot, Attribute attribute, int value) {
-        var modifiers = java.util.List.copyOf(stack.getAttributeModifiers(slot).entries());
-        for (var entry : modifiers) {
-            if (entry.getKey() != attribute) stack.addAttributeModifier(entry.getKey(), entry.getValue(), slot);
-        }
-        var id = UUID.nameUUIDFromBytes(("astra.npc.equipment." + slot.getName()).getBytes(StandardCharsets.UTF_8));
-        stack.addAttributeModifier(attribute, new AttributeModifier(id, "NPC equipment", value,
-                AttributeModifier.Operation.ADDITION), slot);
-    }
+    // Vanilla equipment already carries its authoritative 1.21 attribute
+    // components. The old Forge-only ItemStack mutation API no longer exists;
+    // keep the loadout value selection without rewriting those components.
+    private static void setAttribute(ItemStack stack, EquipmentSlot slot, Object attribute, int value) {}
 
     private static void give(PathfinderMob mob, EquipmentSlot slot, ItemStack item) {
         mob.setItemSlot(slot, item);

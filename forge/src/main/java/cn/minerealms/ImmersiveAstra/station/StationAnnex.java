@@ -39,6 +39,7 @@ final class StationAnnex {
     int battery;
     java.util.UUID serial;
     boolean operational;
+    boolean interiorDecorated;
     static StationAnnex custom(Port port, CabinDesign design, int roll, java.util.UUID serial) {
         if (roll < 0 || roll > 3) throw new IllegalArgumentException("Invalid roll");
         var a = new StationAnnex(Kind.CUSTOM, port);
@@ -124,6 +125,7 @@ final class StationAnnex {
             tag.putInt("Battery", battery);
         }
         tag.putBoolean("OpenPassages", openPassages);
+        tag.putBoolean("InteriorDecorated", interiorDecorated);
         tag.putLong("Socket", parent.lower().asLong());
         tag.putString("Outward", parent.outward().getName());
         return tag;
@@ -139,10 +141,13 @@ final class StationAnnex {
         var socket = new Port(pos, outward, tag.getBoolean("Single"));
         if (kind == Kind.CUSTOM) {
             var a = custom(socket, CabinDesign.read(tag.getCompound("Spec")), tag.getInt("Roll"), tag.getUUID("Serial"));
+            a.interiorDecorated = tag.getBoolean("InteriorDecorated");
             if (a.battery > 0) a.battery = Math.max(1, Math.min(a.design.tier()+2, tag.getInt("Battery")));
             return a;
         }
-        return new StationAnnex(kind, socket, tag.getBoolean("OpenPassages"));
+        var a = new StationAnnex(kind, socket, tag.getBoolean("OpenPassages"));
+        a.interiorDecorated = tag.getBoolean("InteriorDecorated");
+        return a;
     }
 
     private Shape shape() {

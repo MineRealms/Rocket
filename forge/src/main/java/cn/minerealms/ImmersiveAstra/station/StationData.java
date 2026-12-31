@@ -19,6 +19,7 @@ public final class StationData extends SavedData {
         int capacity(){return cabins.capacity(8_000_000,annexes);}
         public UUID id,owner,mission,delivery,lander;
         public boolean archived, retired, teamOwned;
+        boolean interiorDecorated;
         private BlockPos retiredGround;
         boolean pristine;
         private StationData ledger;
@@ -136,6 +137,7 @@ public final class StationData extends SavedData {
             t.putBoolean("OpenPassages", openPassages);
             t.putBoolean("CompositeShell", compositeShell);
             t.putBoolean("SolarPedestals",solarPedestals);
+            t.putBoolean("InteriorDecorated", interiorDecorated);
             t.putInt("CompletedDecks", completedDecks);
             t.putDouble("Fuel",fuel);t.putDouble("Oxidizer",oxidizer);
             if(lander!=null)t.putUUID("Lander",lander);
@@ -212,6 +214,7 @@ public final class StationData extends SavedData {
                     : t.getBoolean("CylindricalHull") ? StationLayout.CYLINDRICAL : StationLayout.LEGACY;
             s.openPassages = t.getBoolean("OpenPassages");
             s.solarPedestals = t.getBoolean("SolarPedestals");
+            s.interiorDecorated = t.getBoolean("InteriorDecorated");
             s.compositeShell = t.contains("CompositeShell") ? t.getBoolean("CompositeShell")
                     : s.status != Status.BUILDING && s.delivery == null && s.shipmentCraft == null
                     && s.escrow.getList("Items", Tag.TAG_COMPOUND).isEmpty()

@@ -11,10 +11,10 @@ import net.minecraft.world.Container;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
@@ -33,8 +33,46 @@ public final class HandGuard {
         }
     }
 
+    // A nearby worker can see the stock as a manager closes a marked intake.
+    // No scan on tick, no private inventory reads, no work order or transfer.
+    @SubscribeEvent public static void watchedStock(PlayerContainerEvent.Close event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()
+                || !(event.getContainer() instanceof ChestMenu menu)) return;
+        var level = player.serverLevel();
+        HaulLesson.observe(player,menu,false);
+        var opened = menu.getContainer();
+        if (!(opened instanceof BlockEntity || opened instanceof CompoundContainer)) return;
+        for (var band : BandData.get(level).manageable(player.getUUID())) {
+            for (var marker : band.marks.entrySet()) {
+                var key = marker.getKey();
+                var pos = key.pos();
+                if (marker.getValue() != ChestMode.INTAKE || key.equals(band.strongbox)
+                        || key.dimension() != level.dimension() || !pos.closerToCenterThan(player.position(), 6)
+                        || !level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof Container half)
+                        || !(half == opened || opened instanceof CompoundContainer pair && pair.contains(half))) continue;
+                if (!CrewSpace.mayUse(level, pos, band.commander)) return;
+                var box = HandStorage.available(level, band, pos);
+                if (box == null || !opened.stillValid(player)) return;
+                level.getEntitiesOfClass(HandEntity.class, new net.minecraft.world.phys.AABB(pos).inflate(3),
+                        h -> h.isAlive() && !h.isSleeping() && !h.isTrading() && band.commander.equals(h.commander())
+                                && band.hands.containsKey(h.getUUID()) && band.effectiveOrder(h.getUUID()) == Order.WORK
+                                && cn.minerealms.astracivilization.storage.NpcSight.isFacing(h, pos.getCenter())
+                                && cn.minerealms.astracivilization.storage.NpcSight.isFacing(h, player.getEyePosition())
+                                && h.hasLineOfSight(player) && HandStorage.inReach(level, h, pos)
+                                && HandStorage.unlocks(level, pos, h))
+                        .stream().sorted(Comparator.comparingDouble(h -> pos.distToCenterSqr(h.position())))
+                        .limit(4).forEach(h -> {
+                            h.jobs.delivery.observe(level, h, band, pos, box);
+                            h.mind.sawStock(player.getUUID(), pos);
+                        });
+                return;
+            }
+        }
+    }
+
     @SubscribeEvent public static void opened(PlayerContainerEvent.Open event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
+        if (event.getContainer() instanceof ChestMenu observed) HaulLesson.observe(player,observed,true);
         var click = LAST_CLICK.remove(player);
         ServerLevel level = player.serverLevel();
         if (!(event.getContainer() instanceof ChestMenu menu)) {
@@ -67,34 +105,47 @@ public final class HandGuard {
         }
     }
 
-    @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void broken(BlockEvent.BreakEvent event) {
-        if (event.getPlayer() instanceof ServerPlayer player && event.getLevel() instanceof ServerLevel level
-                && !exempt(player) && level.getBlockEntity(event.getPos()) instanceof Container)
-            notifyAt(level, event.getPos(), player, BandConfig.get().wardBreakDurationTicks);
+    static Runnable watchMining(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player) {
+        if (exempt(player) || !(level.getBlockEntity(pos) instanceof Container)) return null;
+        return prepareAlert(level, pos, state, player, BandConfig.get().wardBreakDurationTicks);
     }
 
     static void notifyAt(ServerLevel level, BlockPos pos, ServerPlayer player, int duration) {
         if (exempt(player)) return;
+        var alert = prepareAlert(level, pos, level.getBlockState(pos), player, duration);
+        if (alert != null) alert.run();
+    }
+
+    private static Runnable prepareAlert(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player,
+                                         int duration) {
         var data = BandData.get(level);
         var owners = new LinkedHashSet<>(data.wardAt(GlobalPos.of(level.dimension(), pos)));
-        var state = level.getBlockState(pos);
         if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
             BlockPos half = pos.relative(ChestBlock.getConnectedDirection(state));
             owners.addAll(data.wardAt(GlobalPos.of(level.dimension(), half)));
         }
-        var village = owners.isEmpty() ? null : VillageTerritories.at(level, pos);
-        boolean witnessed = village == null || VillageRules.witnessed(level, village, pos, player);
+        if (owners.isEmpty()) return null;
+        var village = VillageTerritories.at(level, pos);
+        boolean witnessed = village != null && VillageRules.witnessed(level, village, pos, player);
+        var origin = GlobalPos.of(level.dimension(), pos.immutable());
+        var notifiedHands = new LinkedHashMap<Band, List<HandEntity>>();
         for (Band owner : owners) {
-            if (!BandfolkApi.isAlly(level, owner, player.getUUID())) alert(level, owner, player, pos, duration, witnessed);
+            if (BandfolkApi.isAlly(level, owner, player.getUUID())) continue;
+            for (UUID id : owner.hands.keySet()) {
+                if (level.getEntity(id) instanceof HandEntity hand && owner.commander.equals(hand.commander())
+                        && hand.isAlive() && (witnessed || VillageRules.canWitness(hand, player, pos)))
+                    notifiedHands.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(hand);
+            }
         }
+        return () -> notifiedHands.forEach((owner, hands) -> alert(level, owner, hands, player, origin, duration));
     }
     private static boolean exempt(ServerPlayer p) { return p.isSpectator() || p.isCreative() && BandConfig.get().wardCreative; }
-    private static void alert(ServerLevel level,Band band,ServerPlayer actor,BlockPos pos,int duration,boolean witnessed) {
+    private static void alert(ServerLevel level, Band band, List<HandEntity> hands, ServerPlayer actor,
+                              GlobalPos origin, int duration) {
         boolean notified=false;
-        for (UUID id:band.hands.keySet()) {
-            if(level.getEntity(id) instanceof HandEntity h && band.commander.equals(h.commander()) && h.isAlive())
-                if (witnessed || VillageRules.canWitness(h, actor, pos)) notified |= h.brain.markAngry(actor,duration);
+        for (var hand : hands) {
+            if (hand.isAlive() && !hand.isRemoved() && hand.level() == level && band.commander.equals(hand.commander()))
+                notified |= hand.brain.markAngry(actor, duration, origin);
         }
         if(notified) {
             actor.displayClientMessage(Component.translatable("hand.bandfolk.guard_alert"),true);

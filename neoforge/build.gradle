@@ -12,6 +12,7 @@ def common = repository.dir('common')
 base.archivesName = 'immersiveastra-neoforge'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 apply from: rootProject.file('../forge/gradle/npc-food-neoforge.gradle')
+apply from: rootProject.file('gradle/planet-content.gradle')
 neoForge {
     version = neoforge_version
     parchment {
@@ -80,6 +81,8 @@ def gtceuCompatibility = tasks.register('generateGtceuCompatibility', Sync) {
 sourceSets.main.java.source commonJava
 sourceSets.main.resources.srcDir common.dir('src/main/resources')
 sourceSets.test.java.srcDir common.dir('src/test/java')
+// Planet GameTests are shipped in the release jar; expose only their native-player helper.
+sourceSets.main.java.srcDir file('src/test/java/cn/minerealms/ImmersiveAstra/planet')
 tasks.named('compileJava') { source gtceuCompatibility }
 
 def assets = new File(legacy, 'src/main/resources/assets/immersiveastra')

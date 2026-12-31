@@ -46,7 +46,8 @@ public final class NpcLoot {
 
     public static boolean equipment(ItemStack stack) {
         var item = stack.getItem();
-        return Mob.getEquipmentSlotForItem(stack).isArmor() || item instanceof TieredItem || item instanceof TridentItem
+        var equip = net.minecraft.world.item.Equipable.get(stack);
+        return equip != null && equip.getEquipmentSlot().isArmor() || item instanceof TieredItem || item instanceof TridentItem
                 || item instanceof ArrowItem || item instanceof ShieldItem || item instanceof BowItem
                 || item instanceof CrossbowItem || item instanceof ShearsItem;
     }

@@ -117,6 +117,7 @@ public final class CabinPlatform {
     void finish(StationAnnex annex){
         StationService.keep(level.getServer(),s,false);
         wings.add(annex);
+        StationInteriorService.decorateAnnex(level, s, annex);
         s.revision++; StationService.keep(level.getServer(),s,true);
         var gate=StationTopology.gate(s,root.offset(annex.parent().lower()));
         if(gate!=null && s.openPassages && s.oxygen>0)StationTopology.cycle(level,s,gate,true);

@@ -204,7 +204,7 @@ public final class NpcCombat {
             return true;
         }
         if (mob.getTicksUsingItem() < 16) return true;
-        var shot = ProjectileUtil.getMobArrow(mob, arrows.copyWithCount(1), .9f);
+        var shot = ProjectileUtil.getMobArrow(mob, arrows.copyWithCount(1), .9f, weapon);
         if (infinite) shot.pickup = AbstractArrow.Pickup.DISALLOWED;
         var delta = aim.subtract(shot.position());
         if (delta.y > 8 || delta.horizontalDistanceSqr() > 18 * 18) {
@@ -232,7 +232,9 @@ public final class NpcCombat {
                 arrows.shrink(1);
                 supplies.get().forEach(Container::setChanged);
             }
-            weapon.hurtAndBreak(1, mob, npc -> npc.broadcastBreakEvent(bow));
+            weapon.hurtAndBreak(1, mob, bow == InteractionHand.MAIN_HAND
+                    ? net.minecraft.world.entity.EquipmentSlot.MAINHAND
+                    : net.minecraft.world.entity.EquipmentSlot.OFFHAND);
             mob.playSound(SoundEvents.ARROW_SHOOT, 1, 1);
             mob.swing(bow);
         }
@@ -425,7 +427,9 @@ public final class NpcCombat {
     }
 
     private static boolean infinite(ItemStack stack) {
-        return EnchantmentHelper.getItemEnchantmentLevel(Enchantments.INFINITY_ARROWS, stack) > 0;
+        return stack.getEnchantments().entrySet().stream()
+                .filter(entry -> entry.getKey().is(Enchantments.INFINITY))
+                .mapToInt(entry -> entry.getIntValue()).sum() > 0;
     }
 
     public void stopBow() {
@@ -465,8 +469,9 @@ public final class NpcCombat {
 
     private static float meleeDamage(LivingEntity attacker, LivingEntity victim) {
         var attack = attacker.getAttribute(Attributes.ATTACK_DAMAGE);
-        return attack == null ? 0 : CombatRules.getDamageAfterAbsorb((float) attack.getValue(),
-                victim.getArmorValue(), (float) victim.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+        return attack == null ? 0 : CombatRules.getDamageAfterAbsorb(victim, (float) attack.getValue(),
+                attacker.damageSources().mobAttack(attacker), victim.getArmorValue(),
+                (float) victim.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
     }
 
     public boolean retreatToSafety(ServerLevel level, LivingEntity danger, Predicate<BlockPos> allowed) {

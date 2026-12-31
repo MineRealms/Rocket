@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "thaumcraft:focus_direct", "required": false},
+    {"id": "thaumcraft:focus_explosion", "required": false},
+    {"id": "thaumcraft:focus_fireball", "required": false},
+    {"id": "thaumcraft:focus_indirect_magic", "required": false},
+    {"id": "thaumcraft:focus_mob_attack", "required": false},
+    {"id": "thaumcraft:focus_projectile", "required": false},
+    {"id": "tainted_magic:nightshade", "required": false},
+    {"id": "botania:relic_damage", "required": false},
+    {"id": "thaumictinkerer:cursed_spirit_blade", "required": false}
+  ]
+}

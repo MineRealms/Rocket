@@ -1,0 +1,15 @@
+{
+  "name": "immersiveastra:interstellar_exchange",
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "immersiveastra:interstellar_exchange",
+        "processors": "minecraft:empty",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

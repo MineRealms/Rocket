@@ -13,11 +13,13 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -25,6 +27,107 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class HandFollowTests {
+    @GameTest(template = "hand_meadow", batch = "bandfolk_recall_land")
+    public static void recallStaffReturnsOnlyAssignedFollowers(GameTestHelper test) {
+        var level = test.getLevel();
+        int y = level.getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 15;
+        var home = new BlockPos(5, y, 5);
+        floor(test, home.offset(-4, -1, -3), home.offset(5, -1, 3));
+        var captain = player(test, "RecallCaptain", home);
+        var outsider = player(test, "RecallVisitor", home.north());
+        var lost = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, home.east(12));
+        var staying = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, home.east(13));
+        var team = recruit(test, lost, captain);
+        var member = new BandData.Member("Waiting guard", BandData.Profession.WARDEN, BandData.TradeTheme.GEAR);
+        member.personalOrder = BandData.Order.STAY;
+        var data = BandData.get(level);
+        data.addHand(team, staying.getUUID(), member);
+        staying.syncBand(team, member);
+        var staff = Bandfolk.RECALL_STAFF.get();
+        outsider.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
+        captain.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
+        test.assertTrue(!staff.use(level, outsider, InteractionHand.MAIN_HAND).getResult().consumesAction(),
+                "A visitor recalled another player's hand");
+        var stayAt = staying.position();
+        test.assertTrue(staff.use(level, captain, InteractionHand.MAIN_HAND).getResult().consumesAction()
+                        && lost.distanceToSqr(captain) <= 25 && staying.position().equals(stayAt),
+                "The staff did not recall the lost follower alone");
+        var saved = BandData.load(data.save(new net.minecraft.nbt.CompoundTag()));
+        test.assertTrue(saved.forHand(lost.getUUID()).hands.get(lost.getUUID()).lastSeen
+                        .equals(GlobalPos.of(level.dimension(), lost.blockPosition())),
+                "The recalled follower's location did not survive saving");
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_recall_water", timeoutTicks = 120)
+    public static void recallStaffUsesAClearSubmergedLanding(GameTestHelper test) {
+        var level = test.getLevel();
+        int y = level.getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 15;
+        var home = new BlockPos(5, y, 5);
+        for (var pos : BlockPos.betweenClosed(home.offset(-4, -2, -4), home.offset(4, 3, 4))) {
+            boolean wall = pos.getY() < y - 1 || Math.abs(pos.getX() - home.getX()) == 4
+                    || Math.abs(pos.getZ() - home.getZ()) == 4;
+            test.setBlock(pos, wall ? Blocks.STONE : Blocks.WATER);
+        }
+        var captain = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "RecallDiver")) {
+            @Override public boolean isInWater() { return true; }
+        };
+        captain.setPos(Vec3.atBottomCenterOf(test.absolutePos(home)));
+        var lost = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, home.east(12));
+        var team = recruit(test, lost, captain);
+        var id = lost.getUUID();
+        var staff = Bandfolk.RECALL_STAFF.get();
+        captain.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
+        test.assertTrue(staff.use(level, captain, InteractionHand.MAIN_HAND).getResult().consumesAction()
+                && level.getBlockState(lost.blockPosition()).is(Blocks.WATER)
+                && level.getBlockState(lost.blockPosition().above()).is(Blocks.WATER)
+                && lost.distanceToSqr(captain) < 25 && team.hands.containsKey(id),
+                "The staff did not recall the hand to a clear submerged landing");
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_recall_unloaded", timeoutTicks = 395)
+    public static void recallStaffFindsASavedHandAfterItsChunkUnloads(GameTestHelper test) {
+        var level = test.getLevel();
+        var remote = level.getServer().getLevel(Level.NETHER);
+        test.assertTrue(remote != null, "The unloaded-follower test needs the Nether");
+        int y = level.getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 15;
+        var home = new BlockPos(5, y, 5);
+        floor(test, home.offset(-4, -1, -3), home.offset(4, -1, 3));
+        var caller = player(test, "RecallAfterUnload", home);
+        var anchor = new BlockPos(204, 112, 122);
+        var chunk = new ChunkPos(anchor);
+        remote.setChunkForced(chunk.x, chunk.z, true);
+        remote.getChunkAt(anchor);
+        remote.setBlockAndUpdate(anchor, Blocks.AIR.defaultBlockState());
+        remote.setBlockAndUpdate(anchor.above(), Blocks.AIR.defaultBlockState());
+        remote.setBlockAndUpdate(anchor.below(), Blocks.STONE.defaultBlockState());
+        var original = (HandEntity)EntityType.VILLAGER.create(remote);
+        original.setInvulnerable(true);
+        original.setPersistenceRequired();
+        original.setPos(Vec3.atBottomCenterOf(anchor));
+        test.assertTrue(remote.addFreshEntity(original), "Could not stage an eventually unloaded follower");
+        var team = recruit(test, original, caller);
+        var id = original.getUUID();
+        var member = team.hands.get(id);
+        var staff = Bandfolk.RECALL_STAFF.get();
+        caller.setItemInHand(InteractionHand.MAIN_HAND, staff.getDefaultInstance());
+        test.startSequence().thenWaitUntil(() ->
+                test.assertTrue(member.lastSeen != null && member.lastSeen.dimension().equals(Level.NETHER),
+                        "The hand's last known chunk was not recorded"))
+                .thenExecute(() -> {
+                    remote.save(null, true, false);
+                    remote.setChunkForced(chunk.x, chunk.z, false);
+                })
+                .thenWaitUntil(() -> test.assertTrue(remote.getEntity(id) == null, "The remote chunk did not unload"))
+                .thenExecute(() -> test.assertTrue(staff.use(level, caller, InteractionHand.MAIN_HAND)
+                        .getResult().consumesAction(), "The wand could not queue a previously saved hand"))
+                .thenWaitUntil(() -> test.assertTrue(level.getEntity(id) instanceof HandEntity moved
+                        && moved.distanceToSqr(caller) < 25 && remote.getEntity(id) == null,
+                        "The wand did not bring back the unloaded hand"))
+                .thenSucceed();
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_follow_offline", timeoutTicks = 180)
     public static void waitsForTheAbsentLeaderUntilOrderedBackToWork(GameTestHelper test) {
         int siteY = test.getLevel().getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 12;
@@ -128,7 +231,7 @@ public final class HandFollowTests {
         });
     }
 
-    @GameTest(template = "hand_meadow", batch = "bandfolk_follow_damage", timeoutTicks = 120)
+    @GameTest(template = "hand_meadow", batch = "bandfolk_follow_damage", setupTicks = 10, timeoutTicks = 120)
     public static void followsAPlayersAttackAgainstAnOtherwiseIdleMonster(GameTestHelper test) {
         var start = new BlockPos(6, 85, 5);
         floor(test, start.offset(-2, -1, -2), start.offset(3, -1, 2));
@@ -138,19 +241,173 @@ public final class HandFollowTests {
         test.assertTrue(BandService.quickFollowCombat(owner, hand.getId()) && band.followCombat,
                 "The captain could not enable follower combat");
         var skeleton = test.spawnWithNoFreeWill(EntityType.SKELETON, start.east(1));
+        var district = new ChunkPos(skeleton.blockPosition()).toLong();
+        var town = VillageTerritories.get(test.getLevel()).register(district, java.util.Set.of(district));
         skeleton.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        {
+            var nearby=test.getLevel().getEntities(owner,owner.getBoundingBox().inflate(6));
+            test.assertTrue(nearby.contains(hand) && nearby.contains(skeleton)
+                    && test.getLevel().isPositionEntityTicking(hand.blockPosition()),"Follower and target not indexed");
+        }
         test.assertTrue(skeleton.hurt(test.getLevel().damageSources().playerAttack(owner), 1),
                 "The captain could not hit the test skeleton");
         float healthAfterOwnerHit = skeleton.getHealth();
         test.succeedWhen(() -> {
             test.assertTrue(hand.getTarget() == skeleton && skeleton.getHealth() < healthAfterOwnerHit,
-                    "The following farmhand did not join its captain's attack");
+                    "The following farmhand did not join its captain's attack, target="+hand.getTarget()
+                            +", remaining="+skeleton.getHealth()+", ticks="+hand.tickCount);
             test.assertTrue(hand.getAttackAnim(1.0F) > 0, "The farmhand hit without advancing its arm swing");
+            test.assertTrue(!town.wanted.containsKey(owner.getUUID()) && !town.wanted.containsKey(hand.getUUID()),
+                    "Attacking a monster triggered a village alarm");
         });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_undirected_hit")
+    public static void undirectedDefenseDoesNotChargeCrew(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = new BlockPos(4, 110, 5);
+        floor(test, start.offset(-2, -1, -2), start.offset(3, -1, 2));
+        var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
+        var owner = player(test, "Defender", start.north());
+        recruit(test, hand, owner);
+        var resident = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, start.east());
+        long id = ChunkPos.asLong(resident.blockPosition());
+        var town = VillageTerritories.get(level).register(id, java.util.Set.of(id));
+        resident.setHomeVillage(id);
+        test.assertTrue(hand.hurt(level.damageSources().mobAttack(resident), 2)
+                        && resident.hurt(level.damageSources().mobAttack(hand), 2), "Defensive exchange failed");
+        test.assertTrue(town.wanted.isEmpty(), "An uncommanded defensive hit raised a warrant");
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_assault_melee", timeoutTicks = 110)
+    public static void orderedMeleeBlamesTheManagerOnly(GameTestHelper test) {
+        orderedAssault(test, false);
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_assault_arrow", timeoutTicks = 170)
+    public static void orderedArrowRemembersItsCaptain(GameTestHelper test) {
+        orderedAssault(test, true);
+    }
+
+    private static void orderedAssault(GameTestHelper test, boolean ranged) {
+        var level = test.getLevel();
+        var start = new BlockPos(3, ranged ? 131 : 122, 6);
+        floor(test, start.offset(-2, -1, -2), start.offset(12, -1, 2));
+        var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
+        var owner = player(test, "AssaultCaptain", start.north(2));
+        var manager = player(test, "AssaultAdmin", start.south(2));
+        var issuer = ranged ? owner : manager;
+        var innocent = ranged ? manager : owner;
+        var band = recruit(test, hand, owner);
+        band.playerMembers.add(manager.getUUID());
+        band.administrators.add(manager.getUUID());
+        band.followCombat = true;
+        var victim = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, start.east(ranged ? 10 : 1));
+        var district = new ChunkPos(victim.blockPosition()).toLong();
+        var towns = VillageTerritories.get(level);
+        var claim = new java.util.HashSet<Long>();
+        claim.add(district);
+        claim.add(ChunkPos.asLong(hand.blockPosition()));
+        var guardAt = start.east(2);
+        claim.add(ChunkPos.asLong(test.absolutePos(guardAt)));
+        var town = towns.register(district, claim);
+        var otherId = new ChunkPos(victim.blockPosition().east(48)).toLong();
+        var other = towns.register(otherId, java.util.Set.of(otherId));
+        victim.setHomeVillage(district);
+        victim.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        hand.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        hand.setYRot(-90);
+        hand.setYHeadRot(-90);
+        hand.setItemInHand(InteractionHand.MAIN_HAND, net.minecraft.world.item.Items.IRON_SWORD.getDefaultInstance());
+        if (ranged) {
+            var bow = net.minecraft.world.item.Items.BOW.getDefaultInstance();
+            bow.enchant(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                    .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.INFINITY), 1);
+            hand.setItemInHand(InteractionHand.OFF_HAND, bow);
+        }
+        level.addNewPlayer(owner);
+        level.addNewPlayer(manager);
+        // Issue the follow order through the damage listener without applying a direct
+        // player hit. Only the actual hand's damage can create this wanted entry.
+        strike(test, issuer, victim);
+        test.assertTrue(!town.wanted.containsKey(issuer.getUUID()) && !town.wanted.containsKey(hand.getUUID()),
+                "An order alone raised the alarm");
+        var fired = new boolean[1];
+        test.onEachTick(() -> {
+            if (!ranged || fired[0]) return;
+            var shots = level.getEntitiesOfClass(net.minecraft.world.entity.projectile.AbstractArrow.class,
+                    hand.getBoundingBox().inflate(12), arrow -> arrow.getOwner() == hand);
+            if (shots.isEmpty()) return;
+            var arrow = shots.get(0);
+            fired[0] = true;
+            band.followCombat = false;
+            hand.brain.stopAssisting();
+            var source = level.damageSources().arrow(arrow, hand);
+            test.assertTrue(cn.minerealms.astracivilization.storage.NpcCombat.orderIssuer(source, hand) == null,
+                    "An unintended target inherited a directed charge");
+        });
+        test.startSequence().thenWaitUntil(() -> {
+            test.assertTrue(victim.getLastHurtByMob() == hand && victim.getHealth() < victim.getMaxHealth(),
+                    "No real hit from the ordered hand, target=" + hand.getTarget() + ", fired=" + fired[0]);
+            test.assertTrue(town.wanted.getOrDefault(issuer.getUUID(), 0L) > level.getGameTime(),
+                    "The responsible player was not wanted");
+            test.assertTrue(town.wanted.getOrDefault(hand.getUUID(), 0L) > level.getGameTime(),
+                    "The hand that carried out the order was not wanted");
+        }).thenExecute(() -> {
+            try {
+                test.assertTrue(!ranged || fired[0], "Expected a real arrow");
+                test.assertTrue(!town.wanted.containsKey(innocent.getUUID()) && !other.wanted.containsKey(issuer.getUUID()),
+                        "The alarm spread to the wrong player or district");
+                test.assertTrue(!other.wanted.containsKey(hand.getUUID()) && town.wanted.size() == 2,
+                        "Anyone other than the actual issuer and attacker was charged");
+                var restored = VillageTerritories.load(towns.save(new net.minecraft.nbt.CompoundTag())).byId(district);
+                test.assertTrue(VillageTerritories.targetable(level, restored, hand), "Hand warrant lost on save");
+                // With the issuer out of the city a different resident can identify the attacker.
+                var guard = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, guardAt);
+                guard.setHomeVillage(district);
+                guard.setYHeadRot(90);
+                guard.setYRot(90);
+                guard.setXRot(0);
+                movePlayer(test, issuer, start.east(65));
+                test.assertTrue(town.contains(guard.blockPosition()) && VillageRules.canSeeSuspect(guard, hand),
+                        "Observer not in sight of the attacker inside the city " + guard.blockPosition() + " -> " + hand.blockPosition());
+                test.assertTrue(VillageRules.withinPursuit(guard, hand), "Guard rejected the attacker's warrant");
+                test.assertTrue(VillageRules.enemy(guard) == hand, "Guard could not select the attacker after the issuer left");
+                test.assertTrue(!VillageRules.withinPursuit(hand, hand), "Wanted hand joined its own pursuit");
+                var initial = hand.position();
+                hand.setPos(initial.add(64, 0, 0));
+                test.assertTrue(!VillageRules.withinPursuit(guard, hand), "Pursuit crossed the settlement boundary");
+                hand.setPos(initial);
+                restored.wanted.put(hand.getUUID(), level.getGameTime());
+                test.assertTrue(!VillageTerritories.targetable(level, restored, hand), "Expired hand warrant stayed active");
+                hand.hurt(level.damageSources().genericKill(), Float.MAX_VALUE);
+                test.assertTrue(!hand.isAlive() && !town.wanted.containsKey(hand.getUUID())
+                                && town.wanted.containsKey(issuer.getUUID()), "Death cleared the wrong warrant");
+                test.assertTrue(cn.minerealms.astracivilization.storage.NpcCombat.orderIssuer(
+                        level.damageSources().mobAttack(hand), victim) == null, "A follow-up defensive hit retained the order");
+            } finally {
+                level.removePlayerImmediately(owner, Entity.RemovalReason.DISCARDED);
+                level.removePlayerImmediately(manager, Entity.RemovalReason.DISCARDED);
+            }
+        }).thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_follow_pvp")
     public static void followsCurrentManagersCombatWithinTeamRules(GameTestHelper test) {
+        // The follower event queries the server's entity section. Allow the new
+        // test structure to enter the ticking set before posting damage events.
+        test.startSequence().thenWaitUntil(()->{
+            for (var p:java.util.List.of(new BlockPos(6,2,5),new BlockPos(4,2,5),new BlockPos(9,2,5))) {
+                var at=test.absolutePos(p);
+                test.assertTrue(test.getLevel().isPositionEntityTicking(at)
+                        && test.getLevel().areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(at).toLong()),
+                        "Waiting for the follower test section "+at);
+            }
+        }).thenExecute(()->managerCombat(test));
+    }
+
+    private static void managerCombat(GameTestHelper test) {
         var level = test.getLevel();
         var start = new BlockPos(6, 2, 5);
         var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
@@ -187,7 +444,11 @@ public final class HandFollowTests {
 
         strike(test, manager, outsider);
         hand.brain.tick();
-        test.assertTrue(hand.getTarget() == outsider, "Ceasefire blocked a manager's deliberate attack order");
+        test.assertTrue(hand.getTarget() == outsider, "Ceasefire blocked a manager's deliberate attack order; indexed="
+                +level.getEntitiesOfClass(HandEntity.class,manager.getBoundingBox().inflate(16)).contains(hand)
+                +" sight="+hand.hasLineOfSight(outsider)+" acquired="+hand.brain.canAcquire(outsider)
+                +" target="+hand.getTarget()+" manager="+band.canManage(manager.getUUID())
+                +" follow="+band.followCombat+" order="+band.effectiveOrder(hand.getUUID()));
 
         band.administrators.remove(manager.getUUID());
         strike(test, manager, outsider);
@@ -206,8 +467,9 @@ public final class HandFollowTests {
     }
 
     private static void strike(GameTestHelper test, Player attacker, LivingEntity victim) {
-        HandFollow.handleDamage(victim,
-                test.getLevel().damageSources().playerAttack(attacker), 1);
+        NeoForge.EVENT_BUS.post(new LivingDamageEvent.Pre(victim,
+                new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                        test.getLevel().damageSources().playerAttack(attacker), 1)));
     }
 
     private static FakePlayer player(GameTestHelper test, String name, BlockPos pos) {

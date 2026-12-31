@@ -26,8 +26,17 @@ subprojects {
             }
         }
         mavenCentral()
+        maven { url = 'https://maven.gtceu.com/' }
+        maven { url = 'https://api.modrinth.com/maven/' }
     }
-    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+    dependencies {
+        compileOnly("com.gregtechceu.gtceu:gtceu-1.21.1:7.5.2-20260226.183513-2") { transitive = false }
+        compileOnly('maven.modrinth:ldlib:mc1.21.1-1.0.35.a-neoforge') { transitive = false }
+    }
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-Xmaxerrs', '1000']
+    }
     tasks.named('processResources') {
         inputs.property 'version', project.version
         filesMatching('META-INF/neoforge.mods.toml') { expand mod_version: project.version }

@@ -34,9 +34,7 @@ final class VehicleKitItem extends Item {
         if (vehicle == null) return InteractionResult.FAIL;
         vehicle.setYRot(Direction.fromYRot(player.getYRot()).toYRot());
         vehicle.setPos(Vec3.atBottomCenterOf(pos));
-        vehicle.setIntegrity(stack.has(DataComponents.CUSTOM_DATA) && stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().contains("HullIntegrity")
-                ? stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getFloat("HullIntegrity") : ArmoredVehicle.MAX_INTEGRITY);
-        vehicle.setClimbing(stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getBoolean("ClimbMode"));
+        vehicle.readAdditionalSaveData(stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag());
         var box = vehicle.getBoundingBox();
         if (!server.getWorldBorder().isWithinBounds(box) || !server.noCollision(vehicle, box)
                 || !server.isUnobstructed(vehicle) || !server.addFreshEntity(vehicle)) {

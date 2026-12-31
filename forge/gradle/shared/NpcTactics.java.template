@@ -19,7 +19,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.level.entity.EntityTypeTest;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent.Post;
 
 /** Only changes the bow/melee transition for an already selected opponent. No target or movement writes. */
 public final class NpcTactics {
@@ -82,7 +82,7 @@ public final class NpcTactics {
     }
 
     /** Called after armor and absorption, only for teachers recognized by the owning mod. */
-    public static <T extends PathfinderMob> void observe(LivingDamageEvent event, Class<T> type, Predicate<T> trusted) {
+    public static <T extends PathfinderMob> void observe(Post event, Class<T> type, Predicate<T> trusted) {
         var victim = event.getEntity();
         var source = event.getSource();
         if (!(event.getAmount()>0) || !(victim.level() instanceof ServerLevel level)

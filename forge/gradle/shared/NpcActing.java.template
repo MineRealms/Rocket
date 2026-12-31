@@ -807,9 +807,9 @@ public final class NpcActing {
         }
 
         private void vertex(float x, float y, float z, float u, float v) {
-            buffer.vertex(head.pose(), x, y, z).color(red, green, blue, alpha)
-                    .uv(u, v).overlayCoords(overlay).uv2(light)
-                    .normal(head.normal(), 0, 0, -1).endVertex();
+            buffer.addVertex(head, x, y, z).setColor(red, green, blue, alpha)
+                    .setUv(u, v).setOverlay(overlay).setLight(light)
+                    .setNormal(head, 0, 0, -1);
         }
     }
 }

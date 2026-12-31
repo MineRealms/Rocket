@@ -2,6 +2,7 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -13,7 +14,8 @@ final class ZombieBuiltPlanks extends SavedData {
     private final LongOpenHashSet placed = new LongOpenHashSet();
 
     private static ZombieBuiltPlanks get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(new Factory<>(ZombieBuiltPlanks::new, (tag, access) -> ZombieBuiltPlanks.load(tag)), "bandfolk_built_planks");
+        return level.getDataStorage().computeIfAbsent(
+                new SavedData.Factory<>(ZombieBuiltPlanks::new, (tag, provider) -> ZombieBuiltPlanks.load(tag)), "bandfolk_built_planks");
     }
 
     static void updatePlacement(ServerLevel level, BlockSnapshot snapshot) {
@@ -37,12 +39,12 @@ final class ZombieBuiltPlanks extends SavedData {
                 && level.structureManager().getStructureWithPieceAt(pos, StructureTags.VILLAGE).isValid();
     }
 
-    @Override public CompoundTag save(CompoundTag tag, net.minecraft.core.HolderLookup.Provider access) { return save(tag); }
-
-    public CompoundTag save(CompoundTag tag) {
+    @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
         tag.putLongArray("Placed", placed.toLongArray());
         return tag;
     }
+
+    CompoundTag save(CompoundTag tag) { return save(tag, NeoCivilCompat.REGISTRIES); }
 
     private static ZombieBuiltPlanks load(CompoundTag tag) {
         var data = new ZombieBuiltPlanks();

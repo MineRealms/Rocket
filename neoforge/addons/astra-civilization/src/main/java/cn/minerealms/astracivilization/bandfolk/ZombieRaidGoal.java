@@ -209,7 +209,8 @@ public final class ZombieRaidGoal extends Goal {
 
     private void stopPursuit() {
         // A running vanilla target goal otherwise restores its cached target on its next tick.
-        zombie.targetSelector.getAvailableGoals().stream().filter(net.minecraft.world.entity.ai.goal.WrappedGoal::isRunning).filter(goal -> goal.getFlags().contains(Flag.TARGET))
+        zombie.targetSelector.getAvailableGoals().stream()
+                .filter(goal -> goal.getFlags().contains(Flag.TARGET) && goal.isRunning())
                 .forEach(WrappedGoal::stop);
         if (zombie.getTarget() != null) zombie.setTarget(null);
     }
@@ -217,6 +218,7 @@ public final class ZombieRaidGoal extends Goal {
     static void keepCurrentTarget(LivingChangeTargetEvent event) {
         if (!(event.getEntity() instanceof Zombie zombie) || zombie instanceof ZombifiedPiglin
                 || !(zombie.level() instanceof ServerLevel) || zombie.isNoAi()
+                || zombie.getPersistentData().getLong("immersiveastra:mind_control_until") > zombie.level().getGameTime()
                 || event.getNewAboutToBeSetTarget() == zombie.getTarget()) return;
         for (var wrapped : zombie.goalSelector.getAvailableGoals()) {
             if (wrapped.getGoal() instanceof ZombieRaidGoal raid
@@ -291,7 +293,7 @@ public final class ZombieRaidGoal extends Goal {
     static boolean isCrop(ServerLevel level, BlockPos pos, BlockState state) {
         if (state.isAir() || state.getBlock() instanceof ChestBlock || state.getDestroySpeed(level, pos) < 0) return false;
         return state.is(BlockTags.CROPS) || state.is(CROPS)
-                || state.is(net.minecraft.tags.BlockTags.CROPS);
+                || state.getBlock() instanceof net.minecraft.world.level.block.CropBlock;
     }
 
     public static void trampleCrop(Zombie zombie, ServerLevel level) {

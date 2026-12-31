@@ -25,7 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = Zombie.class, remap = false)
 abstract class BandfolkZombieMixin extends Monster {
-    @Unique private static final net.minecraft.resources.ResourceLocation BAND_FOLK_CHASE_SPEED = net.minecraft.resources.ResourceLocation.parse("bandfolk:band_folk_chase_speed");
+    @Unique private static final net.minecraft.resources.ResourceLocation BAND_FOLK_CHASE_SPEED =
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("bandfolk", "chase_speed");
     @Unique private boolean bandfolk$chasing;
     @Unique private boolean bandfolk$chasingAsBaby;
     @Unique private ZombieRaidGoal bandfolk$raidGoal;
@@ -43,12 +44,12 @@ abstract class BandfolkZombieMixin extends Monster {
         goalSelector.addGoal(0, bandfolk$raidGoal);
     }
 
-    @Inject(method = "setCanBreakDoors", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = {"setCanBreakDoors", "m_34336_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void bandfolk$keepDoorsIntact(boolean enabled, CallbackInfo callback) {
         if (enabled && !((Object)this instanceof ZombifiedPiglin)) callback.cancel();
     }
 
-    @Inject(method = "wantsToPickUp", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = {"wantsToPickUp", "m_7243_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void bandfolk$pickUpOnlyUsableGear(ItemStack stack, CallbackInfoReturnable<Boolean> callback) {
         if ((Object)this instanceof ZombifiedPiglin || (Object)this instanceof Drowned && stack.is(Items.NAUTILUS_SHELL))
             return;
@@ -56,7 +57,7 @@ abstract class BandfolkZombieMixin extends Monster {
             callback.setReturnValue(false);
     }
 
-    @Inject(method = "aiStep", at = @At("HEAD"), remap = false)
+    @Inject(method = {"aiStep", "m_8107_"}, at = @At("HEAD"), remap = false)
     private void bandfolk$equipAndSprint(CallbackInfo callback) {
         if (level().isClientSide || (Object)this instanceof ZombifiedPiglin || isNoAi()) return;
         if (bandfolk$raidGoal != null) bandfolk$raidGoal.trackTarget();
@@ -75,7 +76,7 @@ abstract class BandfolkZombieMixin extends Monster {
                 baby ? -0.20 : 0.20, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 
-    @Inject(method = "aiStep", at = @At("TAIL"), remap = false)
+    @Inject(method = {"aiStep", "m_8107_"}, at = @At("TAIL"), remap = false)
     private void bandfolk$trampleCrops(CallbackInfo callback) {
         if (level() instanceof ServerLevel level && !((Object)this instanceof ZombifiedPiglin)
                 && !isNoAi() && isAlive() && onGround() && (tickCount + getId()) % 3 == 0)

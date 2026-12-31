@@ -1,3 +1,25 @@
 neoForge.mods {
     astrathief { sourceSet sourceSets.main }
 }
+
+neoForge.runs {
+    gameTestServer {
+        type = 'gameTestServer'
+        gameDirectory = layout.buildDirectory.dir('gametest')
+        systemProperty 'neoforge.enabledGameTestNamespaces', 'astrathief'
+        jvmArgument '-Xmx4g'
+    }
+}
+
+tasks.named('processResources') {
+    from(rootProject.file('../../forge/astra-thief/src/main/resources')) {
+        include 'assets/astrathief/**', 'data/**'
+        eachFile { file ->
+            file.path = file.path.replace('/structures/', '/structure/').replace('/tags/blocks/', '/tags/block/')
+                    .replace('/tags/items/', '/tags/item/').replace('/tags/entity_types/', '/tags/entity_type/')
+                    .replace('/forge/biome_modifier/', '/neoforge/biome_modifier/')
+        }
+        exclude 'assets/astrathief/textures/entity/thief.png'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}

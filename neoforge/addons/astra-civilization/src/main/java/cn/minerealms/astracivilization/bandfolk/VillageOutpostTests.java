@@ -104,7 +104,10 @@ public final class VillageOutpostTests {
         var cache = new BlockPos(5, 4, 5);
         var abs = test.absolutePos(cache);
         long chunk = ChunkPos.asLong(abs);
-        var territory = VillageTerritories.get(level).register(chunk, Set.of(chunk));
+        var villageChunks = new java.util.HashSet<Long>();
+        villageChunks.add(chunk);
+        villageChunks.add(ChunkPos.asLong(test.absolutePos(new BlockPos(5, 8, 4))));
+        var territory = VillageTerritories.get(level).register(chunk, villageChunks);
         for (int x = 3; x <= 7; x++) {
             for (int z = 3; z <= 7; z++) {
                 for (int y = 4; y <= 11; y++) test.setBlock(x, y, z, y == 7 ? Blocks.STONE : Blocks.AIR);
@@ -261,7 +264,7 @@ public final class VillageOutpostTests {
                 test.assertTrue(VillageRules.canPursue(local, buyer) && !VillageRules.canPursue(worker, buyer)
                         && !VillageRules.canPursue(otherLord, buyer) && barrel.isEmpty(),
                         "Opening an empty village cabinet should alert only its unaffiliated residents");
-                var restoredVillage = VillageTerritories.load(data.save(new CompoundTag())).byId(village.id);
+                var restoredVillage = VillageTerritories.load(data.save(NeoCivilCompat.REGISTRIES)).byId(village.id);
                 test.assertTrue(restoredVillage.permits(buyer.getUUID()) && restoredVillage.wanted.containsKey(buyer.getUUID()),
                         "Village license or alarm did not survive a save/load");
 

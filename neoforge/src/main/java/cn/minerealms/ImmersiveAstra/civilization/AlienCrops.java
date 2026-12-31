@@ -50,16 +50,17 @@ public final class AlienCrops {
 
     public static void register(IEventBus bus) { BLOCKS.register(bus); ITEMS.register(bus); }
 
-    static NpcFarm.Profile profile(ResidentBehavior.Community community) {
+    static NpcFarm.Profile profile(ResidentBehavior.Community community, boolean raised) {
         return switch (community) {
             case LUNAR -> nativeBeds("cultivated_regolith", "dustroot_crop", "silvermoss_crop");
             case MARTIAN -> new NpcFarm.Profile(List.of(block("martian_lantern_crop"), block("martian_tuber_crop")),
                     block("martian_salt_marl").defaultBlockState(),
                     soil -> soil.is(block("martian_salt_marl")) || soil.is(block("martian_hydroponic_bed")));
-            case PROXIMA -> new NpcFarm.Profile(List.of(block("proxima_dusk_briar"), block("proxima_frost_colony")),
+            case PROXIMA, PROXIMA_FUNGI -> new NpcFarm.Profile(List.of(block("proxima_dusk_briar"), block("proxima_frost_colony")),
                     Blocks.ROOTED_DIRT.defaultBlockState(), soil -> soil.is(Blocks.ROOTED_DIRT));
-            case VENUS, VENUS_CHOIR -> planters(SULFUR_CRESS);
-            case MERCURY -> planters(PRISM_GRAIN);
+            case VENUS, VENUS_CHOIR -> planters(SULFUR_CRESS, raised);
+            case MERCURY -> planters(PRISM_GRAIN, raised);
+            case EUROPA -> planters(ICELEAF, raised);
         };
     }
 
@@ -67,9 +68,9 @@ public final class AlienCrops {
         var substrate = block(soil);
         return new NpcFarm.Profile(List.of(block(first), block(second)), substrate.defaultBlockState(), state -> state.is(substrate));
     }
-    private static NpcFarm.Profile planters(Plant plant) {
+    private static NpcFarm.Profile planters(Plant plant, boolean raised) {
         var soil = PLANTER.get();
-        return new NpcFarm.Profile(List.of(plant.crop().get()), soil.defaultBlockState(), state -> state.is(soil), true);
+        return new NpcFarm.Profile(List.of(plant.crop().get()), soil.defaultBlockState(), state -> state.is(soil), raised);
     }
     private static Block block(String path) {
         return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(Astra.MOD_ID, path));

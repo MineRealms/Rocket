@@ -58,6 +58,9 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.station.StationSystems.init(bus);
         cn.minerealms.ImmersiveAstra.station.DirectoryBridge.register(bus);
         cn.minerealms.ImmersiveAstra.civilization.Civilization.register(bus);
+        bus.addListener(cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior::exposeResidentsToThieves);
+        cn.minerealms.ImmersiveAstra.storage.ResidentPose.register(bus, MOD_ID,
+                cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior::expressionOwner);
         cn.minerealms.ImmersiveAstra.fauna.PlanetFauna.register(bus);
         cn.minerealms.ImmersiveAstra.venus.VenusContent.register(bus);
         cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.register(bus);
@@ -66,9 +69,12 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.frontier.biology.BioResources.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.banking.Banking.register(bus);
+        cn.minerealms.ImmersiveAstra.frontier.exchange.Exchange.register(bus);
+        cn.minerealms.ImmersiveAstra.frontier.raid.Raiders.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.mercury.MercuryFrontier.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.proxima.ProximaFrontier.register(bus);
+        cn.minerealms.ImmersiveAstra.frontier.europa.Europa.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.luna.LunarResonance.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.orbit.OrbitalSalvage.register(bus);
         cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.register(bus);

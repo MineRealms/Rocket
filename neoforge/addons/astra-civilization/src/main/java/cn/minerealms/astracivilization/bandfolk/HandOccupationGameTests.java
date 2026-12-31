@@ -291,7 +291,7 @@ public final class HandOccupationGameTests {
     }
 
     private static FakePlayer player(ServerLevel level,String name,BlockPos pos) {
-        var p=new FakePlayer(level,new GameProfile(UUID.randomUUID(),name));
+        var p=new MenuTestPlayer(level,new GameProfile(UUID.randomUUID(),name));
         p.moveTo(pos.getX()+0.5,pos.getY(),pos.getZ()+0.5,0,0);
         return p;
     }

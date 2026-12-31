@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcSight;
 import java.util.Comparator;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -39,6 +40,8 @@ import cn.minerealms.astracivilization.bandfolk.BandData.*;
 final class HandBrain {
     private static final TagKey<EntityType<?>> CREW_ENEMIES = TagKey.create(Registries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "crew_enemies"));
+    private static final TagKey<EntityType<?>> STEALTHY_THIEVES = TagKey.create(Registries.ENTITY_TYPE,
+            ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "stealthy_thieves"));
     private static final int SIGHT_GRACE_TICKS = 40;
     private final HandEntity hand;
     private final HandFollow follow;
@@ -56,6 +59,29 @@ final class HandBrain {
     HandBrain(HandEntity hand) {
         this.hand = hand;
         this.follow = new HandFollow(hand);
+    }
+
+    boolean congested(BlockPos pos) {
+        return routeDeferred(pos) && pathFailures >= 5;
+    }
+
+    void arrived(BlockPos pos) {
+        if (pos != null && pos.equals(destination)) {
+            destination = null;
+            pathFailures = 0;
+        }
+    }
+
+    void prepareTeleport() {
+        stopScavenging();
+        hand.recovery.stopSeeking();
+        hand.jobs.interrupt(hand);
+        stopVillageDefense();
+        follow.clearAssistance();
+    }
+
+    boolean armFromGround(boolean canLeave) {
+        return hand.needsWeapon() && scavenge();
     }
 
     boolean isWorkingHauler() {
@@ -189,6 +215,13 @@ final class HandBrain {
         LivingEntity opponent = retainTarget(assisted);
         boolean selectedAssistance = false;
         boolean canFollowOrder = inCombatRange(assisted) && canAcquire(assisted);
+        if (!canFollowOrder && inCombatRange(assisted)) {
+            hand.getLookControl().setLookAt(assisted, 30, 30);
+            if (!hand.isSleeping() && !assisted.getType().is(STEALTHY_THIEVES) && hand.hasLineOfSight(assisted)) {
+                hand.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, assisted.getEyePosition());
+                canFollowOrder = canAcquire(assisted);
+            }
+        }
         if (opponent == null || (lockedFromAssistance && opponent != assisted)
                 || !lockedFromAssistance && (canFollowOrder || !withinMeleeReach(opponent))) {
             lockedFromAssistance = false;
@@ -218,7 +251,7 @@ final class HandBrain {
             roam(hand.blockPosition(), 5, 0.55);
             return;
         }
-        if (order != Order.WORK) hand.jobs.interruptWork();
+        if (order != Order.WORK) hand.jobs.interruptWork(hand);
         boolean canLeaveForSupplies = (order == Order.WORK || order == Order.PATROL)
                 && (guard || !level.isNight() || !level.canSeeSky(hand.blockPosition()));
         if (hand.getTradingPlayer() == null && (canLeaveForSupplies && scavenge()
@@ -286,6 +319,8 @@ final class HandBrain {
         return rememberAnger(player, duration);
     }
 
+    boolean markAngry(Player player, int duration, GlobalPos ignored) { return markAngry(player, duration); }
+
     private boolean rememberAnger(Player player, int duration) {
         boolean changed=!player.getUUID().equals(anger);
         anger=player.getUUID(); angerTicks=Math.max(duration,changed?0:angerTicks); nextDecision=0;
@@ -300,6 +335,9 @@ final class HandBrain {
     LivingEntity nearbyMonster(boolean allHostiles, @Nullable Band band) {
         return nearbyMonster(allHostiles, band, 12);
     }
+
+    LivingEntity nearbyMonster() { return nearbyMonster(true, null, 12); }
+    LivingEntity villageSupport() { return null; }
 
     private LivingEntity nearbyMonster(boolean allHostiles, @Nullable Band band, int radius) {
         return hand.level().getEntitiesOfClass(Mob.class,hand.getBoundingBox().inflate(radius),
@@ -333,7 +371,7 @@ final class HandBrain {
     private LivingEntity retainTarget(@Nullable LivingEntity assisted) {
         var target = lockedTarget;
         if (!inCombatRange(target) || target != assisted && !canEngage(target)) return null;
-        if (hand.hasLineOfSight(target)) {
+        if (canAcquire(target)) {
             lastSeen = hand.tickCount;
             return target;
         }
@@ -346,6 +384,8 @@ final class HandBrain {
     }
 
     boolean canAcquire(LivingEntity target) {
+        if (target.getType().is(STEALTHY_THIEVES)) return NpcSight.spotsThief(hand, target);
+        if (!NpcSight.isFacing(hand, target.getEyePosition())) return false;
         if (hand.hasLineOfSight(target)) return true;
         return target != lastLostTarget && closedDoorBetween(target);
     }
@@ -362,7 +402,7 @@ final class HandBrain {
     LivingEntity immediateThreat() {
         return hand.level().getEntitiesOfClass(Mob.class, hand.getBoundingBox().inflate(6),
                         mob -> mob instanceof Enemy && mob.isAlive() && mob.getTarget() == hand
-                                && hand.distanceToSqr(mob) <= 36 && hand.hasLineOfSight(mob))
+                                && hand.distanceToSqr(mob) <= 36 && canAcquire(mob))
                 .stream().min(Comparator.comparingDouble(hand::distanceToSqr)).orElse(null);
     }
 
@@ -520,6 +560,14 @@ final class HandBrain {
             return false;
         }
         destination=pos.immutable(); pathFailures=0; return true;
+    }
+
+    boolean walkToStorage(BlockPos pos, double speed) {
+        return walk(pos, speed);
+    }
+
+    boolean routeDeferred(BlockPos pos) {
+        return pos != null && pos.equals(destination) && hand.tickCount < nextPath;
     }
 
     private BlockPos local(GlobalPos pos) {

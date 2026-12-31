@@ -59,7 +59,7 @@ public final class BandLedgerTests {
                 "The hand did not follow the administrator who clicked it");
         test.assertTrue(BandService.quickFollowCombat(admin, -1) && team.followCombat,
                 "The hotkey action required a ledger or rejected an administrator");
-        var saved = BandData.load(data.save(new CompoundTag())).owned(captain.getUUID());
+        var saved = BandData.load(data.save(NeoCivilCompat.REGISTRIES)).owned(captain.getUUID());
         test.assertTrue(saved.followCombat && saved.followTarget(hand.getUUID()).equals(admin.getUUID()),
                 "Follower combat or the follow target was lost on reload");
         hand.mobInteract(admin, InteractionHand.MAIN_HAND);
@@ -120,8 +120,8 @@ public final class BandLedgerTests {
     @GameTest(template = "crew_yard")
     public static void captainControlsPlayerAdministratorsFromLedger(GameTestHelper test) {
         var level = test.getLevel();
-        var captain = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "AdminCaptain"));
-        var editor = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "CrewEditor"));
+        var captain = new MenuTestPlayer(level, new GameProfile(UUID.randomUUID(), "AdminCaptain"));
+        var editor = new MenuTestPlayer(level, new GameProfile(UUID.randomUUID(), "CrewEditor"));
         UUID member = UUID.randomUUID();
         var data = BandData.get(level);
         var crew = new BandData.Band(captain.getUUID());
@@ -145,7 +145,7 @@ public final class BandLedgerTests {
         test.assertTrue(access.clickMenuButton(captain, BandMenu.SET_ADMIN_BUTTON), "Captain could not enable admin access");
         var granted = (BandMenu)captain.containerMenu;
         test.assertTrue(granted.selected().getString("role").equals("admin"), "Player roster did not refresh the admin role");
-        var reloaded = BandData.load(data.save(new CompoundTag()));
+        var reloaded = BandData.load(data.save(NeoCivilCompat.REGISTRIES));
         test.assertTrue(reloaded.managed(editor.getUUID(), captain.getUUID()) != null, "Admin access was lost on world reload");
 
         editor.containerMenu = new BandMenu(101, BandMenu.snapshot(editor, new BandMenu.View(BandMenu.Page.ORDERS, null, 0)));
@@ -190,7 +190,7 @@ public final class BandLedgerTests {
         var child = farmer.getBreedOffspring(level, farmer);
         test.assertTrue(child instanceof HandEntity && child.getType() == EntityType.VILLAGER,
                 "A naturally bred villager does not support the crew ledger");
-        test.assertTrue(((SpawnEggItem)Items.VILLAGER_SPAWN_EGG).getType(null) == EntityType.VILLAGER
+        test.assertTrue(((SpawnEggItem)Items.VILLAGER_SPAWN_EGG).getType(ItemStack.EMPTY) == EntityType.VILLAGER
                 && !BuiltInRegistries.ENTITY_TYPE.containsKey(ResourceLocation.fromNamespaceAndPath("bandfolk", "hand"))
                 && !BuiltInRegistries.ITEM.containsKey(ResourceLocation.fromNamespaceAndPath("bandfolk", "hand_spawn_egg")),
                 "Bandfolk still registers a separate entity or egg");
