@@ -480,10 +480,10 @@ final class ProductionLesson {
         var proof=new CompoundTag();
         proof.put("From",source.copy());
         proof.put("To",sink.copy());
-        proof.put("Input",raw.save(NeoCivilCompat.REGISTRIES));
+        proof.put("Input",NeoCivilCompat.save(raw));
         proof.putInt("Runs",completed);
         proof.putInt("Used",used());
-        proof.put("Product",product.save(NeoCivilCompat.REGISTRIES));
+        proof.put("Product",NeoCivilCompat.save(product));
         proof.putInt("Actual",made());
         proof.putLong("Elapsed",Math.max(1,finished-started));
         proof.putLong("Machine",at(station).asLong());

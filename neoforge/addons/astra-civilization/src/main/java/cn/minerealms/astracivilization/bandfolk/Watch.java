@@ -303,7 +303,7 @@ final class Watch {
         boolean sent=GridPlan.supply(order,lot);
         brain.feedback(maker,pos,"协产",sent);
         if (lot.isEmpty()) bag.remove("Stock");
-        else bag.put("Stock",lot.save(NeoCivilCompat.REGISTRIES));
+        else bag.put("Stock",NeoCivilCompat.save(lot));
         job.remove("RequestUntil");
         if (sent) {
             job.putString("Partner",maker.getName().getString());
@@ -327,7 +327,7 @@ final class Watch {
         lead.jobs.freight.setItem(slot,stack.split(amount));
         state.getCompound("Lot").getList("Rows",10).getCompound(slot-1).putBoolean("Loaded",true);
         if (stack.isEmpty()) bag.remove("Stock");
-        else bag.put("Stock",stack.save(NeoCivilCompat.REGISTRIES));
+        else bag.put("Stock",NeoCivilCompat.save(stack));
         brain.feedback(helper,target,"联产备料",true);
         job.putString("Partner",helper.getName().getString());
         state.remove("Help");
@@ -345,7 +345,7 @@ final class Watch {
                 var bag=kit(helper);
                 var spare=NeoCivilCompat.item(bag.getCompound("Suit"));
                 if (armor.isEmpty()) bag.remove("Suit");
-                else bag.put("Suit",armor.save(NeoCivilCompat.REGISTRIES));
+                else bag.put("Suit",NeoCivilCompat.save(armor));
                 victim.setItemSlot(EquipmentSlot.CHEST,spare);
                 brain.helped(helper,victim);
                 log.putInt("Rescued",log.getInt("Rescued")+1);
@@ -580,7 +580,7 @@ final class Watch {
                 if (one.isEmpty()) return true;
                 if (!old.isEmpty()) box.setItem(slot,old);
                 box.setChanged();
-                supplies.put(item,one.save(NeoCivilCompat.REGISTRIES));
+                supplies.put(item,NeoCivilCompat.save(one));
                 brain.feedback(actor,at,"领取应急物资",true);
                 log.putInt("Refills",log.getInt("Refills")+1);
                 changed();
@@ -817,7 +817,7 @@ final class Watch {
             job.putLong("FuelProbe",now+60);
             return;
         }
-        kit.put("Supply",result.getResult().save(NeoCivilCompat.REGISTRIES));
+        kit.put("Supply",NeoCivilCompat.save(result.getResult()));
         job.putLong("FuelProbe",now+200);
         job.putLong("FuelCheck",mill.asLong());
         job.putLong("FuelGrace",now+40);
@@ -1002,7 +1002,7 @@ final class Watch {
         var result=FluidUtil.tryEmptyContainer(held,tank,Integer.MAX_VALUE,null,true);
         brain.feedback(actor,pos,"补"+need,result.isSuccess());
         if (!result.isSuccess()) return;
-        kit(actor).put("Supply",result.getResult().save(NeoCivilCompat.REGISTRIES));
+        kit(actor).put("Supply",NeoCivilCompat.save(result.getResult()));
         log.putInt("Fluid",log.getInt("Fluid")+tank.getFluidInTank(index).getAmount()-before);
         changed();
     }

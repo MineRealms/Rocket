@@ -17,7 +17,7 @@ final class PracticeGT {
             if (!(GtPart.item(input.content) instanceof GtPart.Item in)) return "";
             if (input.chance==0) {
                 if (in.getItems().length!=1) return "";
-                consumed.add(in.getItems()[0].save(NeoCivilCompat.REGISTRIES).hashCode());
+                consumed.add(NeoCivilCompat.save(in.getItems()[0]).hashCode());
             } else if (input.chance==input.maxChance)
                 consumed.add(1);
             else return "";

@@ -99,7 +99,7 @@ final class EmergencyDrum {
         var need=FluidUtil.getFluidContained(now.sample.copy()).orElse(null);
         if (src==null || dst==null || need==null || FluidUtil.tryFluidTransfer(dst,src,need,false).getAmount()!=UNIT) return false;
         var moved=FluidUtil.tryFluidTransfer(dst,src,need,true);
-        kit.put("Supply",dst.getContainer().save(NeoCivilCompat.REGISTRIES));
+        kit.put("Supply",NeoCivilCompat.save(dst.getContainer()));
         return moved.getAmount()==UNIT && need.isFluidEqual(moved);
     }
 }

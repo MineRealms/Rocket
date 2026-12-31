@@ -151,7 +151,7 @@ final class CommissionGT {
         }
         if (fluid) {
             job.putString("Tank",dest);
-            job.put("Fluid",liquid.save(NeoCivilCompat.REGISTRIES));
+            job.put("Fluid",NeoCivilCompat.save(liquid));
         }
         job.put("Trial",test);
         book.put("Job",job);
@@ -186,7 +186,7 @@ final class CommissionGT {
         for (int i=0;i<sheet.products().size();i++) {
             var side=sheet.products().get(i);
             var e=sheet.recipe().getOutputContents(ItemRecipeCapability.CAP).get(i);
-            var row=(CompoundTag)side.save(NeoCivilCompat.REGISTRIES);
+            var row=NeoCivilCompat.save(side);
             row.putBoolean("Guaranteed",e.chance==e.maxChance);
             if (kind.isEmpty() && CrewOrder.same(side,w.product)) lot.putInt("Required",e.chance==e.maxChance?side.getCount():0);
             else sideRows.add(row);
@@ -202,7 +202,7 @@ final class CommissionGT {
                 if (e.chance==e.maxChance) lot.putInt("Required",lot.getInt("Required")+out.getAmount());
                 continue;
             }
-            var fluid=(CompoundTag)out.save(NeoCivilCompat.REGISTRIES);
+            var fluid=NeoCivilCompat.save(out);
             fluid.putBoolean("Guaranteed",e.chance==e.maxChance);
             outputs.add(fluid);
             if (!test.getBoolean("Reclaim")) continue;
@@ -228,7 +228,7 @@ final class CommissionGT {
                 w.pause("纯流体试车需精确备料，"+feed.getDisplayName().getString()+" 单批 "+feed.getAmount()+" mB，含机内 "+initial+" mB");
                 return null;
             }
-            var flow=(CompoundTag)feed.save(NeoCivilCompat.REGISTRIES);
+            var flow=NeoCivilCompat.save(feed);
             flow.putInt("Initial",initial);
             flow.putInt("Added",amount);
             start.add(flow);
@@ -250,7 +250,7 @@ final class CommissionGT {
             var cell=row.copy();
             cell.putInt("Qty",1);
             cell.putBoolean("Carrier",true);
-            cell.put("Recycle",out.save(NeoCivilCompat.REGISTRIES));
+            cell.put("Recycle",NeoCivilCompat.save(out));
             rows.add(cell);
             return true;
         }
@@ -358,7 +358,7 @@ final class CommissionGT {
                 if (item.isEmpty()) continue;
                 var row=lot.getList("Rows",10).getCompound(i-1);
                 if (row.contains("mB") || row.getBoolean("Carrier")) continue;
-                var record=(CompoundTag)item.save(NeoCivilCompat.REGISTRIES);
+                var record=NeoCivilCompat.save(item);
                 record.putInt("Slot",i);
                 actual.add(record);
             }

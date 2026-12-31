@@ -57,7 +57,7 @@ final class Demand {
         int index = 0;
         while (index < rows.size() && !same(NeoCivilCompat.item(rows.getCompound(index)), sample)) index++;
         if (index >= 8) return "同类授权最多八项";
-        var row = (CompoundTag) sample.copyWithCount(1).save(NeoCivilCompat.REGISTRIES);
+        var row = NeoCivilCompat.save(sample.copyWithCount(1));
         row.putUUID("Issuer", issuer);
         row.putInt("Min", first);
         row.putInt("Amount", last);

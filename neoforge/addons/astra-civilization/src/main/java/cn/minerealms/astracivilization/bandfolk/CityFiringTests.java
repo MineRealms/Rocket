@@ -84,7 +84,7 @@ public final class CityFiringTests {
             var crossbowman = shooter(level, origin);
             var crossbow = new ItemStack(Items.CROSSBOW);
             var loads = new ListTag();
-            loads.add(new ItemStack(ammo).save(NeoCivilCompat.REGISTRIES));
+            loads.add(NeoCivilCompat.save(new ItemStack(ammo)));
             crossbowman.setItemInHand(InteractionHand.MAIN_HAND, crossbow);
             crossbow.use(level, crossbowman, InteractionHand.MAIN_HAND);
             test.assertTrue(town.wanted.containsKey(crossbowman.getUUID()), "Missed crossbow shot " + ammo);

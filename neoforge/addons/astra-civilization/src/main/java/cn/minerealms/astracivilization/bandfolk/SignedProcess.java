@@ -30,7 +30,7 @@ final class SignedProcess {
         if (port.machine instanceof SimpleTieredMachine mill) return MethodTrial.arrangement(mill,face,false);
         if (!(port.machine instanceof WorkableElectricMultiblockMachine multi) || !multi.isFormed()) return "";
         return w.level.getBlockState(port.at).getBlock()+"/"+multi.getRecipeType()+"/"+face
-                +"/"+port.circuit.save(NeoCivilCompat.REGISTRIES)+"/"+port.inputs.size()+"/"+port.outputs.size()
+                +"/"+NeoCivilCompat.save(port.circuit)+"/"+port.inputs.size()+"/"+port.outputs.size()
                 +"/"+port.sources.size()+"/"+port.drains.size()+"/"+port.peers.size();
     }
 

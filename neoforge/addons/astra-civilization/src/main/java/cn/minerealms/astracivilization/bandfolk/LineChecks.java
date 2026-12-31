@@ -39,7 +39,7 @@ final class LineChecks {
         worker.setHunger(96);
         var bread = new ItemStack(Items.BREAD);
         var pantry=box(level,band,"食物箱",base.west(5),bread.copy());
-        var keep=(CompoundTag)bread.save(NeoCivilCompat.REGISTRIES);
+        var keep=NeoCivilCompat.save(bread);
         keep.putString("Box","食物箱");
         keep.putInt("Min",1);
         var limits=new CompoundTag();
@@ -190,7 +190,7 @@ final class LineChecks {
         var needs=LineOrders.bill(plan);
         int slot=0;
         for(var row:needs.entrySet()) depot.setItem(slot++,new ItemStack(row.getKey(),row.getValue()));
-        var keep=(CompoundTag)new ItemStack(Blocks.HOPPER).save(NeoCivilCompat.REGISTRIES);
+        var keep=NeoCivilCompat.save(new ItemStack(Blocks.HOPPER));
         keep.putString("Box",LineOrders.BOX);
         keep.putInt("Min",1);
         var limits=new CompoundTag();

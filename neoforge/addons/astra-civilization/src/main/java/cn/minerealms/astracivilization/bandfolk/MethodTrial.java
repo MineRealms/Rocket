@@ -15,7 +15,7 @@ final class MethodTrial {
         var slots=mill.getCircuitInventory();
         ItemStack circuit=slots==null || slots.getSlots()==0 ? ItemStack.EMPTY:slots.getStackInSlot(0);
         return mill.getRecipeType()+" "+mill.getOverclockVoltage()+"V 输入"+face+" 输出"+mill.getOutputFacingItems()
-                +" 正面"+mill.getFrontFacing()+" 电路"+circuit.save(NeoCivilCompat.REGISTRIES)
+                +" 正面"+mill.getFrontFacing()+" 电路"+NeoCivilCompat.save(circuit)
                 +(mill.getOutputFacingItems()==mill.getOutputFacingFluids()?"":" 液体输出"+mill.getOutputFacingFluids())
                 +(mill.isAllowInputFromOutputSideItems()?" 物品输出面可输入":"")
                 +(mill.isAllowInputFromOutputSideFluids()?" 流体输出面可输入":"");
@@ -40,7 +40,7 @@ final class MethodTrial {
         if (front==null || front.getAxis().isVertical() || face<0 || face>5) return "";
         var slots=mill.getCircuitInventory();
         var circuit=slots==null || slots.getSlots()==0 ? ItemStack.EMPTY:slots.getStackInSlot(0);
-        return mill.getRecipeType()+"/"+(voltage?mill.getOverclockVoltage():"*")+"/"+circuit.save(NeoCivilCompat.REGISTRIES)
+        return mill.getRecipeType()+"/"+(voltage?mill.getOverclockVoltage():"*")+"/"+NeoCivilCompat.save(circuit)
              +"/"+relative(front,Direction.from3DDataValue(face))+"/"+relative(front,mill.getOutputFacingItems())
              +"/"+relative(front,mill.getOutputFacingFluids())+"/"+mill.isAutoOutputItems()+"/"+mill.isAutoOutputFluids()
              +"/"+mill.isAllowInputFromOutputSideItems()+"/"+mill.isAllowInputFromOutputSideFluids();
@@ -110,11 +110,11 @@ final class MethodTrial {
                 .append(r.getInputEUt().getTotalEU()).append('/').append(sheet.circuit());
         for (var items:List.of(sheet.solids(),sheet.products())) {
             key.append('|');
-            for (var item:items) key.append(item.save(NeoCivilCompat.REGISTRIES));
+            for (var item:items) key.append(NeoCivilCompat.save(item));
         }
         for (var fluids:List.of(sheet.feeds(),sheet.drains())) {
             key.append('|');
-            for (var fluid:fluids) key.append(fluid.save(NeoCivilCompat.REGISTRIES));
+            for (var fluid:fluids) key.append(NeoCivilCompat.save(fluid));
         }
         for (var outputs:r.outputs.values()) for (var entry:outputs) key.append('/').append(entry.chance).append('/').append(entry.maxChance);
         return key.length()<=4096?key.toString():"";
@@ -175,7 +175,7 @@ final class MethodTrial {
         var items=r.getOutputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP);
         if (items.size()!=1 || !(GtPart.item(items.get(0).content) instanceof GtPart.Item result)
                 || result.getItems().length!=1) return "";
-        return r.getInputEUt().getTotalEU()+"/"+r.duration+"/"+result.getItems()[0].save(NeoCivilCompat.REGISTRIES);
+        return r.getInputEUt().getTotalEU()+"/"+r.duration+"/"+NeoCivilCompat.save(result.getItems()[0]);
     }
 
     private static Lesson select(CrewOrder w,IndustryPort port,String id) {
@@ -318,7 +318,7 @@ final class MethodTrial {
 
     static String material(ItemStack stack) {
         if (stack.isEmpty()) return "";
-        var spec=stack.copyWithCount(1).save(NeoCivilCompat.REGISTRIES).toString();
+        var spec=NeoCivilCompat.save(stack.copyWithCount(1)).toString();
         return spec.length()>384?"":spec;
     }
 

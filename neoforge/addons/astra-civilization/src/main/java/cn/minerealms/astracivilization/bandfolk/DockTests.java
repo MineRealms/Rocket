@@ -169,12 +169,12 @@ public final class DockTests {
         claim.putLong("Heartbeat",order.now);
         var parcel=source.removeItem(0,5);
         h.jobs.freight.setItem(5,parcel);
-        claim.put("Reserved",parcel.save(NeoCivilCompat.REGISTRIES));
-        claim.put("Item",parcel.copyWithCount(4).save(NeoCivilCompat.REGISTRIES));
+        claim.put("Reserved",NeoCivilCompat.save(parcel));
+        claim.put("Item",NeoCivilCompat.save(parcel.copyWithCount(4)));
         h.setHealth(4);
         Workshop.tick(order);
         t.assertTrue(order.bag.isEmpty(),"Claim quantity mismatch ignored");
-        claim.put("Item",parcel.save(NeoCivilCompat.REGISTRIES));
+        claim.put("Item",NeoCivilCompat.save(parcel));
         order.job.putUUID("Issuer",UUID.randomUUID());
         Workshop.tick(order);
         t.assertTrue(order.bag.isEmpty(),"Unauthorised transfer");

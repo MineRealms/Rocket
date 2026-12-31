@@ -84,7 +84,7 @@ public final class HandGatherTests {
     }
 
     private static void keep(Site s, String key, ItemStack item, int quantity) {
-        var row = (CompoundTag)item.save(NeoCivilCompat.REGISTRIES);
+        var row = NeoCivilCompat.save(item);
         row.putString("Box",key);
         row.putInt("Min",quantity);
         var limits = new CompoundTag();

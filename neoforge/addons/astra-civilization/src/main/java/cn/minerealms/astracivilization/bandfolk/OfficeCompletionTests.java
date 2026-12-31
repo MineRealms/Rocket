@@ -117,7 +117,7 @@ public final class OfficeCompletionTests {
             r.put("Depot",depot);
             r.put("Destination",book.getCompound("仓库2"));
             var kind=new ItemStack(Items.COPPER_INGOT);
-            r.put("Sample",kind.save(NeoCivilCompat.REGISTRIES));
+            r.put("Sample",NeoCivilCompat.save(kind));
             r.putInt("Target",5);
             r.putInt("Rank",8);
             var rules=new ListTag();rules.add(r);

@@ -104,7 +104,7 @@ final class DrumChecks {
             t.assertTrue(EmergencyDrum.inspect(l,restored,"储液桶",s->true).remaining()==0
                     && !EmergencyDrum.inspect(l,restored,"储液桶2",s->true).usable(),"Reserve lost on reload");
             var kit=new CompoundTag();
-            kit.put("Supply",new ItemStack(Items.BUCKET).save(NeoCivilCompat.REGISTRIES));
+            kit.put("Supply",NeoCivilCompat.save(new ItemStack(Items.BUCKET)));
             String off=bind(l,b,"储液桶",plan.pos(),"关");
             t.assertTrue(off.contains("已停用") && !EmergencyDrum.draw(l,b,"储液桶",plan,kit,s->true)
                     && NeoCivilCompat.item(kit.getCompound("Supply")).is(Items.BUCKET)

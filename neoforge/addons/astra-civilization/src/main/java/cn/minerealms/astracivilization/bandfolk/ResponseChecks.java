@@ -114,8 +114,8 @@ public final class ResponseChecks {
         tag.putInt("Temperature",21);
         tag.putBoolean("Electrolysis",true);
         tag.putInt("Energy",2000000);
-        tag.put("Water",new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,30000)
-                .save(NeoCivilCompat.REGISTRIES));
+        tag.put("Water",NeoCivilCompat.save(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,30000)
+                ));
         controller.loadWithComponents(tag, NeoCivilCompat.REGISTRIES);
         var target=edge.west(4).below();
         CrewOrders.bind(book,"避难点",moon,target,Direction.UP);

@@ -29,7 +29,7 @@ public final class HandJobTradeTests {
         var resident=(HandEntity)EntityType.VILLAGER.create(level);
         resident.moveTo(pos.getX()+1.5,pos.getY(),pos.getZ()+0.5,0,0);
         var save=new CompoundTag();
-        save.put("HeldStack",custom.save(NeoCivilCompat.REGISTRIES));
+        save.put("HeldStack",NeoCivilCompat.save(custom));
         var source=new CompoundTag();
         source.putString("Dimension",level.dimension().location().toString());
         source.putLong("Pos",pos.asLong());

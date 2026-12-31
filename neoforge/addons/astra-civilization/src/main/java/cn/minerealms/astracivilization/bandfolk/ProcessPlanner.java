@@ -512,7 +512,7 @@ final class ProcessPlanner {
             }
             int carry=path.size()==1?Math.min(max,w.job.getInt("Need")):max;
             lot.putInt("CarryMB",carry);
-            if (path.size()>1) lot.put("Reagent",liquid.save(NeoCivilCompat.REGISTRIES));
+            if (path.size()>1) lot.put("Reagent",NeoCivilCompat.save(liquid));
             for (int i=0;i<free.length;i++) {
                 var src=stock.get(i);
                 if (free[i]<=0 || src.key().startsWith("@") || !FluidDelivery.canCarry(src.kind(),liquid,carry)) continue;
@@ -577,7 +577,7 @@ final class ProcessPlanner {
             lot.putLong("ReserveEU",low);
             lot.putLong("StopEU",Math.min(capacity,Math.max(1024L,low*2)));
         }
-        lot.put("Goal",target.copyWithCount(1).save(NeoCivilCompat.REGISTRIES));
+        lot.put("Goal",NeoCivilCompat.save(target.copyWithCount(1)));
         lot.put("Rows",rows);
         if (path.size()==1) cost+=(scenario.penalty(available,left())+scenario.exposure(supplies))/useful;
         return new Option(lot,cost,name+" 预计每批 "+String.format(Locale.ROOT,"%.2f",expected)
@@ -585,7 +585,7 @@ final class ProcessPlanner {
     }
 
     private static CompoundTag row(Stock src,int amount) {
-        var n=(CompoundTag)src.kind().save(NeoCivilCompat.REGISTRIES);
+        var n=NeoCivilCompat.save(src.kind());
         n.putString("From",src.key());
         n.putInt("Qty",amount);
         return n;

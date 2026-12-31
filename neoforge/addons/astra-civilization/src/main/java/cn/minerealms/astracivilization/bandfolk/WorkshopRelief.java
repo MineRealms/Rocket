@@ -65,7 +65,7 @@ final class WorkshopRelief {
             return false;
         }
         var item=product?target:material;
-        var note=(CompoundTag)item.copyWithCount(Math.min(item.getMaxStackSize(),product?gap:count)).save(NeoCivilCompat.REGISTRIES);
+        var note=NeoCivilCompat.save(item.copyWithCount(Math.min(item.getMaxStackSize(),product?gap:count)));
         note.putInt("Observed",CrewOrder.count(box,item));
         note.putLong("Until",order.now+35);
         request.put(CALL,note);
@@ -115,7 +115,7 @@ final class WorkshopRelief {
         order.bag.removeItemNoUpdate(5);
         if (moved<=0) return false;
         if (stock.getCount()<=0) supply.remove("Stock");
-        else supply.put("Stock",stock.save(NeoCivilCompat.REGISTRIES));
+        else supply.put("Stock",NeoCivilCompat.save(stock));
         request.remove(CALL);
         request.remove("Asked");
         job.putString("Partner",courier.getName().getString()+" 补给 "+needed.getHoverName().getString()+" ×"+moved);

@@ -120,7 +120,7 @@ public final class ReasoningHundredTests {
         var team=List.<net.minecraft.world.entity.PathfinderMob>of(a,b);
         for (var member:team) {
             var kit=new CompoundTag();
-            kit.put("Stock",new ItemStack(Items.COPPER_INGOT).save(NeoCivilCompat.REGISTRIES));
+            kit.put("Stock",NeoCivilCompat.save(new ItemStack(Items.COPPER_INGOT)));
             member.getPersistentData().put(Response.KEY,kit);
         }
         var here=b.blockPosition();

@@ -146,7 +146,7 @@ public final class CrewOrderTests {
         var second=box(level,band,"仓库2",pad.west(7),sample.copyWithCount(13));
         for (var p:BlockPos.betweenClosed(pad.offset(2,0,-2),pad.offset(2,3,3)))
             level.setBlockAndUpdate(p,Blocks.IRON_BLOCK.defaultBlockState());
-        var row=(CompoundTag)sample.save(NeoCivilCompat.REGISTRIES);
+        var row=NeoCivilCompat.save(sample);
         row.putInt("Min",1);
         row.putString("Box","仓库2");
         var keep=new CompoundTag();

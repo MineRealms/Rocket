@@ -85,4 +85,20 @@ final class NeoCivilCompat {
                 new PotionContents(Optional.of(potion), Optional.empty(), List.of()));
         return stack;
     }
+
+    static void enchant(ItemStack stack, net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> kind, int level) {
+        stack.enchant(REGISTRIES.holderOrThrow(kind), level);
+    }
+
+    /** The sum an item adds to one attribute while it is worn or held in this slot. */
+    static double modifier(ItemStack stack, net.minecraft.world.entity.EquipmentSlot slot, Holder<net.minecraft.world.entity.ai.attributes.Attribute> kind) {
+        double[] sum = {0};
+        stack.forEachModifier(slot, (attribute, modifier) -> { if (attribute.equals(kind)) sum[0] += modifier.amount(); });
+        return sum[0];
+    }
+
+    static void named(net.minecraft.world.level.block.entity.BaseContainerBlockEntity box, Component name) {
+        box.applyComponents(net.minecraft.core.component.DataComponentMap.builder().set(DataComponents.CUSTOM_NAME, name).build(),
+                net.minecraft.core.component.DataComponentPatch.EMPTY);
+    }
 }

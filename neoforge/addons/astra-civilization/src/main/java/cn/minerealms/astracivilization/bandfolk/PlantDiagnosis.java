@@ -196,7 +196,7 @@ final class PlantDiagnosis {
                 var sheet=WetDesignGT.describe(WetDesignGT.byId(w.level,lot.getString("Recipe")));
                 var goal=NeoCivilCompat.item(lot.getCompound("Goal"));
                 for (var item:sheet.products()) if (!CrewOrder.same(item,goal) && !CrewOrder.same(item,w.product))
-                    products.add(item.save(NeoCivilCompat.REGISTRIES));
+                    products.add(NeoCivilCompat.save(item));
             } catch (IllegalArgumentException unknown) {
                 // A custom recipe outside the wet-design catalog keeps its existing route.
             }

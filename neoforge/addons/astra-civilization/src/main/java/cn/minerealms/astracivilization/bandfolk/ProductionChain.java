@@ -161,7 +161,7 @@ final class ProductionChain {
         }
         var frame=new CompoundTag();
         for (var key:LOCAL) if (w.job.contains(key)) frame.put(key,w.job.get(key).copy());
-        frame.put("Part",chosen.copyWithCount(1).save(NeoCivilCompat.REGISTRIES));
+        frame.put("Part",NeoCivilCompat.save(chosen.copyWithCount(1)));
         var stack=w.job.getList("Steps",10);
         stack.add(frame);
         w.job.put("Steps",stack);

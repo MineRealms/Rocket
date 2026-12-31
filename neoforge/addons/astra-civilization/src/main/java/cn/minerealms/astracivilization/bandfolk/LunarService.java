@@ -257,7 +257,7 @@ final class LunarService {
                 if (cost<score) { score=cost; best=name; }
             }
             if (best==null) { w.pause("没有氧气和背包余量充足的同伴"); return true; }
-            var request=(CompoundTag)sample.copyWithCount(1).save(NeoCivilCompat.REGISTRIES);
+            var request=NeoCivilCompat.save(sample.copyWithCount(1));
             request.putString("Runner",best);
             request.putString("Need",reason);
             request.putLong("Until",w.now+300);

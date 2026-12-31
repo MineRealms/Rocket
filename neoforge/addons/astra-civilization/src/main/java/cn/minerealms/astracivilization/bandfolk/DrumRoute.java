@@ -122,7 +122,7 @@ final class DrumRoute {
             var bucket=box.removeItem(slot,1);
             if (bucket.isEmpty()) return false;
             box.setChanged();
-            kit.put("Supply",bucket.save(NeoCivilCompat.REGISTRIES));
+            kit.put("Supply",NeoCivilCompat.save(bucket));
             log.putInt("Buckets",log.getInt("Buckets")+1);
         }
         BandData.get(world).setDirty();

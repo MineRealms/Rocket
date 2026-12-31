@@ -38,7 +38,6 @@ final class HandEquipmentScreen extends AbstractContainerScreen<HandEquipmentMen
     }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float tick) {
-        renderBackground(graphics, mouseX, mouseY, tick);
         super.render(graphics, mouseX, mouseY, tick);
         renderTooltip(graphics, mouseX, mouseY);
     }

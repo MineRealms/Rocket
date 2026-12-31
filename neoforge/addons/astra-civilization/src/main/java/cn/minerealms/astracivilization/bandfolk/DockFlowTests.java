@@ -67,7 +67,7 @@ public final class DockFlowTests {
         var dest=CrewOrderTests.box(level,s.band,"交付箱",sink,ItemStack.EMPTY);
         var item=new ItemStack(Items.GOLD_INGOT);
         var keep=new CompoundTag();
-        var row=(CompoundTag)item.save(NeoCivilCompat.REGISTRIES);
+        var row=NeoCivilCompat.save(item);
         row.putString("Box","仓库2");
         row.putInt("Min",1);
         keep.put("K",row);

@@ -115,7 +115,7 @@ final class Response {
         if (!held.isEmpty() && slot==null) return "空手登记，或提供可放电电池、流体容器、普通空桶、充足的宇航服、维护胶带";
         if (slot!=null) {
             if (kit.contains(slot)) return "同类物资仍在身上，请先收回互助";
-            kit.put(slot,held.split(Math.max(1,count)).save(NeoCivilCompat.REGISTRIES));
+            kit.put(slot,NeoCivilCompat.save(held.split(Math.max(1,count))));
             player.getInventory().setChanged();
         }
         kit.putUUID("Team",band.commander);

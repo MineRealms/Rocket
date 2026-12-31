@@ -71,7 +71,7 @@ public final class Factory150Tests {
         var second=CrewOrders.build(s.band,s.band.commander,s.one,null,sample,10);
         second.putBoolean("Process",true);
         FactoryFleet.append(book,second);
-        var row=(CompoundTag)sample.save(NeoCivilCompat.REGISTRIES);
+        var row=NeoCivilCompat.save(sample);
         row.putString("From","原料箱");
         row.putInt("Qty",5);
         var rows=new ListTag();
@@ -111,7 +111,7 @@ public final class Factory150Tests {
         gt.energyContainer.setEnergyStored(gt.energyContainer.getEnergyCapacity());
         var wire=net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
                 net.minecraft.resources.ResourceLocation.parse("gtceu:copper_single_wire"));
-        job.put("Product",new ItemStack(wire).save(NeoCivilCompat.REGISTRIES));
+        job.put("Product",NeoCivilCompat.save(new ItemStack(wire)));
         job.putInt("Count",2);
         job.putInt("Batches",1);
         job.putBoolean("Triggered",true);

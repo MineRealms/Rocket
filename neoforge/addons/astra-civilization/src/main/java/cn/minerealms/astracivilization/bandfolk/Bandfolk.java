@@ -38,6 +38,7 @@ public final class Bandfolk {
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(BuiltInRegistries.ENTITY_TYPE, ID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     public static final DeferredHolder<Item, Item> LEDGER = ITEMS.register("ledger", BandLedger::new);
+    public static final DeferredHolder<Item, Item> HANDBOOK = ITEMS.register("handbook", CrewHandbook::new);
     public static final DeferredHolder<Item, Item> SEAL = ITEMS.register("seal", BandSeal::new);
     public static final DeferredHolder<Item, Item> RECALL_STAFF = ITEMS.register("recall_staff", CrewRecall::new);
     public static final DeferredHolder<MobEffect, MobEffect> HIRING_RIGHT = EFFECTS.register("hiring_right",
@@ -50,7 +51,7 @@ public final class Bandfolk {
             () -> IMenuTypeExtension.create((id, inventory, buffer) -> new HandEquipmentMenu(id, inventory, null)));
     private static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("bandfolk", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.bandfolk")).icon(() -> LEDGER.get().getDefaultInstance())
-            .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); out.accept(RECALL_STAFF.get()); out.accept(RebelSites.BRICK_ITEM.get()); })
+            .displayItems((params, out) -> { out.accept(HANDBOOK.get()); out.accept(LEDGER.get()); out.accept(SEAL.get()); out.accept(RECALL_STAFF.get()); out.accept(RebelSites.BRICK_ITEM.get()); })
             .build());
 
     public Bandfolk(net.neoforged.bus.api.IEventBus bus, ModContainer context) {
@@ -67,6 +68,8 @@ public final class Bandfolk {
         RebelSpawns.register(bus);
         BandConfig.load();
         bus.addListener(BandNetwork::register);
+        cn.minerealms.astracivilization.storage.ResidentPose.register(bus, ID,
+                mob -> mob instanceof HandEntity hand && hand.mind != null ? hand.mind.social : null);
         bus.addListener((EntityAttributeModificationEvent event) -> {
             if (!event.has(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE))
                 event.add(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE, 1);
@@ -75,7 +78,7 @@ public final class Bandfolk {
             InterModComms.sendTo("astrathief", "storage_access",
                     () -> (ToIntBiFunction<ServerLevel, BlockPos>) BandfolkApi::thiefStorageAccess);
             InterModComms.sendTo("astrathief", "protected_land",
-                    () -> (BiPredicate<ServerLevel, BlockPos>) (level, pos) -> VillageTerritories.at(level, pos) != null);
+                    () -> (BiPredicate<ServerLevel, BlockPos>) VillageTerritories::protectsTerrain);
         });
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(REBEL.get(), RebelEntity.attributes().build()));
         NpcStorageLids.register(NeoForge.EVENT_BUS);
@@ -83,6 +86,11 @@ public final class Bandfolk {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, HandFollow::onDamage);
         NeoForge.EVENT_BUS.addListener(ModCommands::register);
         NeoForge.EVENT_BUS.addListener(CrewRecall::tick);
+        NeoForge.EVENT_BUS.addListener(WorkshopRecipes::reload);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,
+                (net.neoforged.neoforge.event.entity.EntityMobGriefingEvent e) -> {
+                    if (e.getEntity() instanceof HandEntity resident && resident.protectedResident()) e.setCanGrief(false);
+                });
         NeoForge.EVENT_BUS.addListener(CrewRecall::stopped);
     }
 

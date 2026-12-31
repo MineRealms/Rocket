@@ -100,8 +100,11 @@ public final class HandCoverTests {
         var hand = guard(test, pos);
         hand.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.SPAWN_EGG, null);
         var weapon = hand.getMainHandItem();
-        double damage = 1;
+        double damage = NeoCivilCompat.modifier(weapon, EquipmentSlot.MAINHAND, Attributes.ATTACK_DAMAGE) + 1;
         double armor = 0;
+        for (var slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            armor += NeoCivilCompat.modifier(hand.getItemBySlot(slot), slot, Attributes.ARMOR);
+        }
         test.assertTrue(damage >= 7 && damage <= 18 && armor >= 8 && armor <= 28, "A starting loadout is out of range");
         hand.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         hand.equipStartingGear();
@@ -140,8 +143,7 @@ public final class HandCoverTests {
         var customer = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "VillageCustomer"));
         customer.setPos(Vec3.atBottomCenterOf(center.east()));
         customer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD));
-        hand.getOffers().add(new MerchantOffer(new net.minecraft.world.item.trading.ItemCost(Items.EMERALD, 1),
-                java.util.Optional.empty(), new ItemStack(Items.BREAD), 8, 2, 0.05F));
+        hand.getOffers().add(new MerchantOffer(new net.minecraft.world.item.trading.ItemCost(Items.EMERALD), new ItemStack(Items.BREAD), 8, 2, 0.05F));
         hand.getBrain().setMemory(MemoryModuleType.INTERACTION_TARGET, customer);
         var preview = new ShowTradesToPlayer(400, 1600);
         test.assertTrue(preview.tryStart(level, hand, level.getGameTime()), "The player did not trigger the vanilla trade preview");
@@ -337,7 +339,7 @@ public final class HandCoverTests {
             level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
         for (var pos : List.of(roof, groundBin)) {
             level.setBlockAndUpdate(pos, Blocks.BARREL.defaultBlockState());
-        // Custom block entity names are component backed in 1.21; the fixture does not depend on the label.
+            NeoCivilCompat.named((BarrelBlockEntity) level.getBlockEntity(pos), Component.translatable("container.bandfolk.street_bin"));
         }
         var resident = guard(test, center);
         resident.setProfession(BandData.Profession.HAULER);
@@ -359,6 +361,7 @@ public final class HandCoverTests {
         var hand = guard(test, center);
         var target = target(test, center.east(5));
         var bow = new ItemStack(Items.BOW);
+        NeoCivilCompat.enchant(bow, Enchantments.INFINITY, 1);
         hand.setItemInHand(InteractionHand.OFF_HAND, bow);
         hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         test.onEachTick(() -> hand.brain.defendVillage(target));
@@ -382,6 +385,7 @@ public final class HandCoverTests {
         face(hand, center.east());
         BandData.get(level).forHand(hand.getUUID()).order = BandData.Order.STAY;
         var bow = new ItemStack(Items.BOW);
+        NeoCivilCompat.enchant(bow, Enchantments.INFINITY, 1);
         hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         hand.setItemInHand(InteractionHand.OFF_HAND, bow);
         hand.setNoAi(false);
@@ -612,6 +616,7 @@ public final class HandCoverTests {
         face(hand, center.east());
         BandData.get(level).forHand(hand.getUUID()).order = BandData.Order.STAY;
         var bow = new ItemStack(Items.BOW);
+        NeoCivilCompat.enchant(bow, Enchantments.INFINITY, 1);
         hand.setItemInHand(InteractionHand.OFF_HAND, bow);
         hand.setNoAi(false);
         var pillar = center.east(7);
@@ -695,6 +700,7 @@ public final class HandCoverTests {
         level.setBlockAndUpdate(footing, Blocks.DIRT.defaultBlockState());
         var hand = guard(test, center);
         var bow = new ItemStack(Items.BOW);
+        NeoCivilCompat.enchant(bow, Enchantments.INFINITY, 1);
         hand.setItemInHand(InteractionHand.OFF_HAND, bow);
         var target = target(test, footing.above());
         target.setOnGround(true);
@@ -720,6 +726,7 @@ public final class HandCoverTests {
         level.setBlockAndUpdate(footing, Blocks.DIRT.defaultBlockState());
         var hand = guard(test, center);
         var bow = new ItemStack(Items.BOW);
+        NeoCivilCompat.enchant(bow, Enchantments.INFINITY, 1);
         hand.setItemInHand(InteractionHand.OFF_HAND, bow);
         var target = target(test, footing.above());
         target.setOnGround(true);
@@ -749,6 +756,7 @@ public final class HandCoverTests {
 
         var pillar = center.east(5);
         var bow = new ItemStack(Items.BOW);
+        NeoCivilCompat.enchant(bow, Enchantments.INFINITY, 1);
         test.runAfterDelay(55, () -> {
             test.assertTrue(hand.getTarget() == zombie && level.getBlockState(wall.above()).is(Blocks.OAK_PLANKS),
                     "A hired guard dismantled cover or stopped fighting");
@@ -790,6 +798,7 @@ public final class HandCoverTests {
         var member = band.hands.get(hand.getUUID());
         member.personalOrder = BandData.Order.STAY;
         var bow = new ItemStack(Items.BOW);
+        NeoCivilCompat.enchant(bow, Enchantments.INFINITY, 1);
         hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         hand.setItemInHand(InteractionHand.OFF_HAND, bow);
         var zombie = EntityType.ZOMBIE.create(level);
@@ -912,6 +921,7 @@ public final class HandCoverTests {
         var target = target(test, center.east());
         var sword = new ItemStack(Items.IRON_SWORD);
         var bow = new ItemStack(Items.BOW);
+        NeoCivilCompat.enchant(bow, Enchantments.INFINITY, 1);
         hand.setItemInHand(InteractionHand.MAIN_HAND, bow);
         hand.setItemInHand(InteractionHand.OFF_HAND, sword);
         test.runAtTickTime(22, () -> {
@@ -983,6 +993,7 @@ public final class HandCoverTests {
         var target = target(test, center.east(6));
         hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         var bow = new ItemStack(Items.BOW);
+        NeoCivilCompat.enchant(bow, Enchantments.INFINITY, 1);
         hand.setItemInHand(InteractionHand.OFF_HAND, bow);
         hand.brain.defendVillage(target);
         test.assertTrue(hand.isUsingItem() && hand.rangedStance(), "Should use range on open ground");

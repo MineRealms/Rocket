@@ -69,7 +69,7 @@ final class FactoryOffice {
             r.putUUID("Id",UUID.randomUUID());
             r.putUUID("Issuer",player.getUUID());
             r.putInt("Rank",words.length>priority?Integer.parseInt(words[priority]):5);
-            r.put("Sample",sample.save(NeoCivilCompat.REGISTRIES));
+            r.put("Sample",NeoCivilCompat.save(sample));
             if (ship) {
                 if (!(player.pick(6,1,false) instanceof BlockHitResult hit)) return "对准发货总线";
                 var route=shipping(player.serverLevel(),hit.getBlockPos(),band.commander,sample,new CompoundTag());
@@ -91,7 +91,7 @@ final class FactoryOffice {
                     var kind=FluidUtil.getFluidContained(sample).orElse(FluidStack.EMPTY);
                     if (kind.isEmpty()) return "请手持装有目标流体的容器";
                     r.putString("Tank",site);
-                    r.put("Fluid",kind.save(NeoCivilCompat.REGISTRIES));
+                    r.put("Fluid",NeoCivilCompat.save(kind));
                 }
                 if (!book.contains(site)) return "请先登记"+site;
                 r.put("Destination",book.getCompound(site).copy());
@@ -352,7 +352,7 @@ final class FactoryOffice {
         int price=qty*auth.getInt("Min");
         if (price<1 || price>o.getInt("Funds")) return null;
         var lot=new CompoundTag();
-        lot.put("Buy",kind.copyWithCount(1).save(NeoCivilCompat.REGISTRIES));
+        lot.put("Buy",NeoCivilCompat.save(kind.copyWithCount(1)));
         lot.putInt("Quantity",qty);
         return new ProcessPlanner.Option(lot,price*200.0+80,"采购 "+kind.getHoverName().getString()+" ×"+qty+" 预计 "+price+" 绿宝石");
     }
@@ -375,7 +375,7 @@ final class FactoryOffice {
                     defer(w);
                 } else {
                     w.actor.putString("Message","前往寄售箱采购 "+item.getHoverName().getString());
-                    w.hand.getNavigation().moveTo(there.getX(), there.getY(), there.getZ(), 1.15);
+                    w.hand.brain.walkToMarket(here,there);
                 }
                 return;
             }

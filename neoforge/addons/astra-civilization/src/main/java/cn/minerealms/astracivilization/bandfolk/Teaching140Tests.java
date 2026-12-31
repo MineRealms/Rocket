@@ -56,7 +56,7 @@ final class TeachingGT140 {
         t.assertTrue(MethodTrial.preference(w,port,last.id())==0,"Accepted changed handoff quantity");
         trace.putInt("Actual",last.amount());
         var rows=new ListTag();
-        var input=(CompoundTag)mid.save(NeoCivilCompat.REGISTRIES);
+        var input=NeoCivilCompat.save(mid);
         input.putInt("Qty",last.amount());
         rows.add(input);
         w.job.putUUID("Id",UUID.randomUUID());
@@ -68,7 +68,7 @@ final class TeachingGT140 {
         lot.putUUID("Ticket",UUID.randomUUID());
         lot.putBoolean("Checked",true);
         lot.putInt("Actual",first.produced());
-        lot.put("Goal",mid.save(NeoCivilCompat.REGISTRIES));
+        lot.put("Goal",NeoCivilCompat.save(mid));
         MethodTrial.start(w,lot);
         MethodTrial.result(w,lot,true);
         if (runs==2) {

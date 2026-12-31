@@ -487,7 +487,7 @@ final class CrewOrders {
         job.putBoolean("Active",true);
         job.putBoolean("Moon",b!=null);
         job.putInt("Count",count);
-        if (!sample.isEmpty()) job.put("Product",sample.copyWithCount(1).save(NeoCivilCompat.REGISTRIES));
+        if (!sample.isEmpty()) job.put("Product",NeoCivilCompat.save(sample.copyWithCount(1)));
         job.putString("Stage",count>0?"清点":"装货");
         var supplies = band.workOrder.getCompound("Supplies").copy();
         // Assign urgent consumables first, favouring an EVA-ready courier. One stack per slot.

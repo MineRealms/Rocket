@@ -50,7 +50,7 @@ final class StockInquiry {
         var file=records.getCompound(site);
         if (!file.getCompound("Mark").equals(mark) || !CrewOrder.same(sample,NeoCivilCompat.item(file.getCompound("Item")))) {
             file=new CompoundTag();
-            file.put("Item",sample.copyWithCount(1).save(NeoCivilCompat.REGISTRIES));
+            file.put("Item",NeoCivilCompat.save(sample.copyWithCount(1)));
             file.put("Mark",mark.copy());
             records.put(site,file);
             book.put(RECORDS,records);
@@ -87,7 +87,7 @@ final class StockInquiry {
             return "正在核实 "+previous.getString("Site")+"，不重复派人。"+summary(team,now);
         var q=new CompoundTag();
         q.put("Mark",mark.copy());
-        q.put("Item",sample.copyWithCount(1).save(NeoCivilCompat.REGISTRIES));
+        q.put("Item",NeoCivilCompat.save(sample.copyWithCount(1)));
         q.putUUID("Issuer",player.getUUID());
         q.putString("Site",key);
         q.putLong("Expires",now+1200);

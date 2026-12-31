@@ -1,6 +1,5 @@
 package cn.minerealms.astracivilization.bandfolk;
 
-import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -70,7 +69,7 @@ public final class HandOccupationGameTests {
     public static void farmhandReplantsOnlyAuthorizedMatureCrop(GameTestHelper test) {
         var level = test.getLevel();
         // The first cursor cell is the NW corner of a marked 9x9 plot.
-        BlockPos center = test.absolutePos(new BlockPos(5, 1, 5));
+        BlockPos center = test.absolutePos(new BlockPos(5, 1, 5)).atY(level.getMaxBuildHeight() - 74);
         BlockPos crop = center.offset(-4, 1, -4);
         BlockPos immature = crop.east(), outside = crop.west();
         var wheat = (CropBlock) Blocks.WHEAT;
@@ -164,7 +163,7 @@ public final class HandOccupationGameTests {
                     try {
                         crew.hand.jobs.work(crew.hand);
                         var job = new CompoundTag();
-                        crew.hand.jobs.save(job, level.registryAccess());
+                        crew.hand.jobs.save(job, NeoCivilCompat.REGISTRIES);
                         test.assertTrue(box.countItem(Items.WHEAT_SEEDS) == 1 && job.contains("FarmSeed"),
                                 "A reachable source did not transfer exactly one seed to the farmer");
                         assertWheat(test, crop, 7, "Farmer harvested from the supply chest");
@@ -177,7 +176,7 @@ public final class HandOccupationGameTests {
                         if (revoke) crew.band.farmCenter = null;
                         restored.jobs.work(restored);
                         var after = new CompoundTag();
-                        restored.jobs.save(after, level.registryAccess());
+                        restored.jobs.save(after, NeoCivilCompat.REGISTRIES);
                         test.assertTrue(box.countItem(Items.WHEAT_SEEDS) == 1 && !after.contains("FarmSeed"),
                                 "Seed was duplicated or remained in the job after completion");
                         if (revoke) {
@@ -209,9 +208,9 @@ public final class HandOccupationGameTests {
         var box = barrel(level, source);
         box.setItem(0, new ItemStack(Items.WHEAT_SEEDS, 2));
         var tile = (net.minecraft.world.level.block.entity.BaseContainerBlockEntity) level.getBlockEntity(source);
-        var locked = tile.saveWithoutMetadata(level.registryAccess());
+        var locked = tile.saveWithoutMetadata(NeoCivilCompat.REGISTRIES);
         locked.putString("Lock", "Private seed store");
-        tile.loadWithComponents(locked, level.registryAccess());
+        tile.loadWithComponents(locked, NeoCivilCompat.REGISTRIES);
         test.startSequence().thenWaitUntil(() -> test.assertTrue(
                 Blocks.WHEAT.defaultBlockState().canSurvive(level, crop), "Crop lighting not ready"))
                 .thenExecute(() -> {
@@ -223,18 +222,16 @@ public final class HandOccupationGameTests {
                                 "Locked supply was used for planting");
                     }
                     locked.remove("Lock");
-                    tile.loadWithComponents(locked, level.registryAccess());
+                    tile.loadWithComponents(locked, NeoCivilCompat.REGISTRIES);
                     var reserved = new ItemStack(Items.WHEAT_SEEDS, 2);
-                    reserved.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
-                            net.minecraft.network.chat.Component.literal("Reserved planting stock"));
+                    NeoCivilCompat.named(reserved, net.minecraft.network.chat.Component.literal("Reserved planting stock"));
                     box.setItem(0, reserved);
                     try (var crew = new Crew(test, Profession.FARMHAND, crop)) {
                         crew.band.strongbox = crew.point(source);
                         crew.band.farmCenter = crew.point(center);
                         crew.hand.jobs.work(crew.hand);
                         test.assertTrue(level.isEmptyBlock(crop) && box.getItem(0).getCount() == 2
-                                && box.getItem(0).has(net.minecraft.core.component.DataComponents.CUSTOM_NAME),
-                                "Reserved seed metadata was consumed");
+                                && box.getItem(0).has(net.minecraft.core.component.DataComponents.CUSTOM_NAME), "Reserved seed metadata was consumed");
                     }
                     box.setItem(0, new ItemStack(Items.WHEAT_SEEDS, 2));
                     try (var crew = new Crew(test, Profession.FARMHAND, crop)) {
@@ -252,6 +249,35 @@ public final class HandOccupationGameTests {
         var state = test.getLevel().getBlockState(pos);
         test.assertTrue(state.is(Blocks.WHEAT) && state.getValue(CropBlock.AGE) == age,
                 check + " at " + pos.toShortString() + ": " + state);
+    }
+
+    @GameTest(template="job_yard")
+    public static void remembersIntakeButRechecksPermissionAfterReload(GameTestHelper test) {
+        var level = test.getLevel();
+        var source = test.absolutePos(new BlockPos(3, 1, 3));
+        var intake = barrel(level, source);
+        intake.setItem(0, new ItemStack(Items.BREAD, 7));
+        try (var crew = new Crew(test, Profession.HAULER, source.east())) {
+            crew.band.marks.put(crew.point(source), ChestMode.INTAKE);
+            crew.hand.jobs.work(crew.hand);
+            crew.hand.jobs.pauseWork(crew.hand);
+            var save = crew.hand.saveWithoutId(new CompoundTag());
+            var restored = (HandEntity) EntityType.VILLAGER.create(level);
+            restored.load(save);
+            crew.hand = restored;
+            restored.syncBand(crew.band, crew.band.hands.get(restored.getUUID()));
+            var job = new CompoundTag();
+            restored.jobs.save(job, NeoCivilCompat.REGISTRIES);
+            test.assertTrue(job.getString("JobState").equals("GOTO_SOURCE")
+                            && job.getCompound("HaulSource").getLong("Pos") == source.asLong(),
+                    "The interrupted hauler forgot the selected source");
+            crew.band.marks.remove(crew.point(source));
+            restored.jobs.work(restored);
+            test.assertTrue(!restored.jobs.pursuingWork() && !restored.jobs.isCarrying()
+                            && intake.countItem(Items.BREAD) == 7,
+                    "Resuming a task reused a revoked intake");
+        }
+        test.succeed();
     }
 
     @GameTest(template="job_yard",timeoutTicks=420)
@@ -286,7 +312,7 @@ public final class HandOccupationGameTests {
                     }
                     if(step==15) {
                         var info = new CompoundTag();
-                        crew.hand.jobs.save(info, test.getLevel().registryAccess());
+                        crew.hand.jobs.save(info, NeoCivilCompat.REGISTRIES);
                         test.assertTrue(intake.isEmpty() && food.countItem(Items.BREAD)==20 && ward.isEmpty(),
                                 "Marked-bin delivery left " + intake.countItem(Items.BREAD) + " in intake, "
                                         + food.countItem(Items.BREAD) + " in food storage and " + ward.countItem(Items.BREAD)

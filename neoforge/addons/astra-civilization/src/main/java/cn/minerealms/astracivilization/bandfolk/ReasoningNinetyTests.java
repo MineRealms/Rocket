@@ -103,7 +103,7 @@ public final class ReasoningNinetyTests {
         team.workOrder.put("Responders",board);
         var a=donor.getPersistentData().getCompound(Response.KEY);
         var b=peer.getPersistentData().getCompound(Response.KEY);
-        a.put("Supply",new ItemStack(Items.WATER_BUCKET).save(NeoCivilCompat.REGISTRIES));
+        a.put("Supply",NeoCivilCompat.save(new ItemStack(Items.WATER_BUCKET)));
         var target=at.north();
         var action=new ReliefRoute.Move(donor,peer,0);
         java.util.function.BooleanSupplier move=()->ReliefRoute.pass(l,team,action,"Supply","供水",target,s->s.is(Items.WATER_BUCKET));

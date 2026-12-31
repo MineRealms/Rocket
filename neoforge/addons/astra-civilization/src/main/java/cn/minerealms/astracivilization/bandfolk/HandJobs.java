@@ -754,7 +754,7 @@ public final class HandJobs {
         if (!freight.isEmpty()) {
             var manifest = new CompoundTag();
             for (int slot = 0; slot < freight.getContainerSize(); slot++)
-                if (!freight.getItem(slot).isEmpty()) manifest.put("S" + slot, freight.getItem(slot).save(NeoCivilCompat.REGISTRIES));
+                if (!freight.getItem(slot).isEmpty()) manifest.put("S" + slot, NeoCivilCompat.save(freight.getItem(slot)));
             if (gatherId != null) manifest.putUUID("GatherId", gatherId);
             putPos(manifest,"ToolHome",loanHome);
             tag.put("CrewCargo", manifest);
@@ -762,10 +762,10 @@ public final class HandJobs {
         tag.putString("JobState",step.name());
         if (ground != null && step == Step.PICKUP) tag.putUUID("JobPickup", ground);
         if (farmTarget != null) tag.putLong("JobCrop", farmTarget.asLong());
-        if (!farmSeed.isEmpty()) tag.put("FarmSeed",farmSeed.save(NeoCivilCompat.REGISTRIES));
+        if (!farmSeed.isEmpty()) tag.put("FarmSeed",NeoCivilCompat.save(farmSeed));
         putPos(tag,"FarmSeedSource",farmSeedSource);
         tag.putInt("FarmCursor",farmCursor);
-        if (!cargo.isEmpty()) tag.put("HeldStack",cargo.save(NeoCivilCompat.REGISTRIES));
+        if (!cargo.isEmpty()) tag.put("HeldStack",NeoCivilCompat.save(cargo));
         putPos(tag,"HaulSource",source);
         putPos(tag,"HaulDestination",destination);
     }

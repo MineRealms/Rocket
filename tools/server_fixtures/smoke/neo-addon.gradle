@@ -1,0 +1,30 @@
+// Runs one NeoForge addon's GameTests on several servers. Used by "gametest.py --loader neo".
+gradle.afterProject { p ->
+    if (p.path != System.getProperty('ia.smoke.project') || !p.plugins.hasPlugin('net.neoforged.moddev')) return
+    def fixture = new File(System.getProperty('ia.smoke.repo'), 'tools/server_fixtures/smoke/shard-neo')
+    def shard = p.sourceSets.create('smokeShard') {
+        java.srcDirs = [new File(fixture, 'java')]
+        resources.srcDirs = [new File(fixture, 'resources')]
+        compileClasspath = p.sourceSets.main.compileClasspath
+    }
+    p.tasks.register('smokeShardJar', Jar) {
+        from shard.output
+        archiveFileName = 'ia-smoke-shard.jar'
+        destinationDirectory = p.layout.buildDirectory.dir('smoke')
+    }
+    // Every server has its own run, because a run's launch arguments are kept in one file per name.
+    def root = new File(System.getProperty('ia.smoke.game'))
+    def count = Integer.getInteger('ia.smoke.shards', 1)
+    (1..count).each { i ->
+        p.neoForge.runs.create("smoke$i") {
+            type = 'gameTestServer'
+            gameDirectory.set(new File(root, "$i"))
+            systemProperty 'neoforge.enabledGameTestNamespaces', System.getProperty('ia.smoke.gametest')
+            systemProperty 'ia.smoke.shard', Boolean.getBoolean('ia.smoke.repeat') ? '1/1' : "$i/$count"
+            systemProperty 'ia.smoke.times', System.getProperty('ia.smoke.times', '1')
+            if (System.getenv('IA_SMOKE_ONLY')) systemProperty 'ia.smoke.only', System.getenv('IA_SMOKE_ONLY')
+            jvmArgument "-Xmx${System.getProperty('ia.smoke.heap', '3g')}"
+        }
+    }
+    p.tasks.register('smokePrepare') { dependsOn 'smokeShardJar', 'classes', (1..count).collect { "prepareSmoke${it}Run" } }
+}

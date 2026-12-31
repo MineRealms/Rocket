@@ -69,7 +69,7 @@ public final class Reasoning110Tests {
         tail.putInt("Actual",2);
         tail.putString("Recipe","mill");
         var inputs=new ListTag();
-        var row=(CompoundTag)part.save(NeoCivilCompat.REGISTRIES);
+        var row=NeoCivilCompat.save(part);
         inputs.add(row);
         row.putInt("Qty",3);
         t.assertTrue(!MethodTrial.links(tail,"roll",inputs,4),"Insufficient yield");

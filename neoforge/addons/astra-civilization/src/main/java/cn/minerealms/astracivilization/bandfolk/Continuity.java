@@ -58,7 +58,7 @@ final class Continuity {
         int hash=1;
         for (int i=0;i<bag.getContainerSize();i++) {
             var stack=bag.getItem(i);
-            hash=31*hash+(stack.isEmpty()?0:stack.save(NeoCivilCompat.REGISTRIES).hashCode());
+            hash=31*hash+(stack.isEmpty()?0:NeoCivilCompat.save(stack).hashCode());
         }
         return hash;
     }

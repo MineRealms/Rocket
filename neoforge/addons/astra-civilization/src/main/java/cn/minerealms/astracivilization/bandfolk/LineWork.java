@@ -48,7 +48,7 @@ final class LineWork {
                 // Only the foreman can issue a workshop request or carry slot 6.
                 if (!w.role.equals("A")) {
                     w.job.putBoolean("SiteShort",true);
-                    w.actor.put("Short",item.copyWithCount(run).save(NeoCivilCompat.REGISTRIES));
+                    w.actor.put("Short",NeoCivilCompat.save(item.copyWithCount(run)));
                     w.pause("等主办补料 "+item.getHoverName().getString()+" ×"+run);
                 } else request(w,item,run);
                 return;
@@ -102,8 +102,8 @@ final class LineWork {
             return;
         }
         if (w.book.contains("后备箱") || w.book.contains("后备箱2")) {
-            w.job.put("Restock",kind.copyWithCount(Math.min(kind.getMaxStackSize(),amount))
-                    .save(NeoCivilCompat.REGISTRIES));
+            w.job.put("Restock",NeoCivilCompat.save(kind.copyWithCount(Math.min(kind.getMaxStackSize(),amount))
+                    ));
             w.actor.putString("Message","去后备箱补 "+kind.getHoverName().getString()+" ×"+amount);
         } else if (!Workshop.build(w,kind,amount))
             w.pause("等待补料 "+kind.getHoverName().getString()+" ×"+amount+"，补齐自动开工");

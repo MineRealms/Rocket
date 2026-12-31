@@ -143,7 +143,7 @@ final class PlanetSupply {
         rule.putString("Mode",op);
         rule.put("Depot",depot.copy());
         rule.putInt("Rank",args.length>priority?Integer.parseInt(args[priority]):5);
-        rule.put("Sample",sample.save(NeoCivilCompat.REGISTRIES));
+        rule.put("Sample",NeoCivilCompat.save(sample));
         CrewOrders.bind(rule,"Destination",level,at,hit.getDirection());
         if (ColonyCycle.MODES.contains(op)) {
             if (!amount(args[2]) || !amount(args[3]) || Integer.parseInt(args[2])<1 || Integer.parseInt(args[2])>Integer.parseInt(args[3]))

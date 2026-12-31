@@ -65,7 +65,7 @@ final class FactoryChecks {
             CrewOrders.bind(book,WorkshopFurnace.KEY,level,furnace,Direction.UP);
             store.setItem(2,new ItemStack(Items.RAW_COPPER,3));
             store.setItem(3,new ItemStack(Items.COAL));
-            var row=(CompoundTag)new ItemStack(Items.COPPER_INGOT).save(NeoCivilCompat.REGISTRIES);
+            var row=NeoCivilCompat.save(new ItemStack(Items.COPPER_INGOT));
             row.putString("Box","仓库");
             row.putInt("Min",2);
             var keep=new net.minecraft.nbt.CompoundTag();
@@ -83,7 +83,7 @@ final class FactoryChecks {
         if (fallback) {
             var stock=new ItemStack(Items.COPPER_INGOT);
             box(level,band,"原料箱",base.east(7).north(2),stock.copy());
-            var limit=(CompoundTag)stock.save(NeoCivilCompat.REGISTRIES);
+            var limit=NeoCivilCompat.save(stock);
             limit.putString("Box","原料箱");
             limit.putInt("Min",1);
             var keep=new net.minecraft.nbt.CompoundTag();
@@ -112,14 +112,14 @@ final class FactoryChecks {
             box(level,band,"备件箱",base.north(3),pump.copyWithCount(2));
             book.putBoolean("KeepPump",true);
             var list = new net.minecraft.nbt.CompoundTag();
-            var row=(CompoundTag)pump.save(NeoCivilCompat.REGISTRIES);
+            var row=NeoCivilCompat.save(pump);
             row.putString("Box","备件箱");row.putInt("Amount",1);list.put("S1",row);
             if (flight) {
                 if (!economy) tools.setItem(1,new ItemStack(Items.WATER_BUCKET));
                 tools.setItem(2,new ItemStack(Items.IRON_PICKAXE));
-                var fluid = (CompoundTag)new ItemStack(economy ? Items.TORCH : Items.WATER_BUCKET).save(NeoCivilCompat.REGISTRIES);
+                var fluid = NeoCivilCompat.save(new ItemStack(economy ? Items.TORCH : Items.WATER_BUCKET));
                 fluid.putString("Box","工具箱");fluid.putInt("Amount",1);list.put("S2",fluid);
-                var kit = (CompoundTag)new ItemStack(Items.IRON_PICKAXE).save(NeoCivilCompat.REGISTRIES);
+                var kit = NeoCivilCompat.save(new ItemStack(Items.IRON_PICKAXE));
                 kit.putString("Box","工具箱");kit.putInt("Amount",1);list.put("S3",kit);
             }
             book.put("Supplies",list);

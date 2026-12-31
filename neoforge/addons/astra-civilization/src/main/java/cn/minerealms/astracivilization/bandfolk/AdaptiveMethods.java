@@ -75,7 +75,7 @@ final class AdaptiveMethods {
             }
         }
         var action=new CompoundTag();
-        action.put("BenchItem",sample.copyWithCount(1).save(NeoCivilCompat.REGISTRIES));
+        action.put("BenchItem",NeoCivilCompat.save(sample.copyWithCount(1)));
         action.putInt("ToStage",n);
         action.putBoolean("ToCustomer",finalProduct);
         return new ProcessPlanner.Option(action,cost,how+" 补 "+sample.getHoverName().getString()+" 至 "+n);

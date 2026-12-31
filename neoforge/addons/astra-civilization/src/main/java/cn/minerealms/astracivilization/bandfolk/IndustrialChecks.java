@@ -70,7 +70,7 @@ public final class IndustrialChecks {
         warehouse=box(level,band,"仓库",pad.west(3),item("tin_nugget").copyWithCount(9));
         dest=box(level,band,"交付箱",pad.east(3),ItemStack.EMPTY);
         warehouse.setItem(1,item("copper_dust").copyWithCount(3));
-        var reserve=(CompoundTag)item("copper_dust").save(NeoCivilCompat.REGISTRIES);
+        var reserve=NeoCivilCompat.save(item("copper_dust"));
         reserve.putInt("Min",3);
         reserve.putString("Box","仓库");
         var keep=new CompoundTag();

@@ -88,7 +88,7 @@ final class GeneratorChecks {
             var office=new CompoundTag();
             office.put("Bases",bases);
             book.put("Office",office);
-        } else kit.put("Supply",bucket.save(NeoCivilCompat.REGISTRIES));
+        } else kit.put("Supply",NeoCivilCompat.save(bucket));
         var reservoirs=drums?DrumChecks.install(t,b,at):null;
         aid.getPersistentData().put(Response.KEY,kit);
         var helper=relay?hand(l,b,at.south(),BandData.Profession.TRADER):null;
@@ -120,7 +120,7 @@ final class GeneratorChecks {
                     aid.moveTo(booth,0,0);
                     helper.moveTo(at.east(3).south(),0,0);
                 }
-                if (load) kit.put("Cell",ResponseChecks.cell().save(NeoCivilCompat.REGISTRIES));
+                if (load) kit.put("Cell",NeoCivilCompat.save(ResponseChecks.cell()));
                 gen.setFrontFacing(Direction.WEST);
                 observed[0]=true;
             }
@@ -245,7 +245,7 @@ final class GeneratorChecks {
             var kit=new CompoundTag();
             kit.putUUID("Team",b.commander);
             kit.putUUID("Issuer",b.commander);
-            kit.put("Supply",new ItemStack(diesel.getBucket()).save(NeoCivilCompat.REGISTRIES));
+            kit.put("Supply",NeoCivilCompat.save(new ItemStack(diesel.getBucket())));
             aid.getPersistentData().put(Response.KEY,kit);
             CrewOrders.start(b,b.commander,lead,null,new ItemStack(Items.COPPER_INGOT),1);
             var job=book.getCompound("Job");

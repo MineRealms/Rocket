@@ -148,7 +148,7 @@ final class FactoryProcess {
             if (key.equals(Workshop.BOX) && !w.job.getBoolean("Adaptive") && Demand.allowance(w,false,item)==null) continue;
             int free=tally.count-w.reserve(key,item);
             if (free<=0) continue;
-            var row=(CompoundTag)item.copyWithCount(1).save(NeoCivilCompat.REGISTRIES);
+            var row=NeoCivilCompat.save(item.copyWithCount(1));
             row.putString("From",key);
             row.putInt("Qty",free);
             seen.add(row);

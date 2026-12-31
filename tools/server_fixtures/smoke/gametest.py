@@ -1,4 +1,4 @@
-"""Split one Forge GameTest suite over several servers, each in its own scratch directory, and merge the results.
+"""Split one GameTest suite over several servers, each in its own scratch directory, and merge the results.
 
 py tools/server_fixtures/smoke/gametest.py --project :astra-civilization --namespace bandfolk --game .local-cache/smoke/gametest
 """
@@ -14,6 +14,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 FORGE = REPO / "forge"
+NEO = REPO / "neoforge/addons"
 # Forge starts this server like a normal one. Without these settings every run digs its tests into
 # different random terrain, where gravel falls on them and hills block the ones high up.
 WORLD = r"""level-type=minecraft\:flat
@@ -23,12 +24,20 @@ generator-settings={"layers"\:[{"block"\:"minecraft\:bedrock","height"\:1},{"blo
 
 
 def gradle(args, *extra):
-    return [str(FORGE / "gradlew.bat"), "-I", str(HERE / "forge.gradle"), f"-Dia.smoke.project={args.project}",
+    neo = args.loader == "neo"
+    wrapper = (NEO.parent if neo else FORGE) / "gradlew.bat"
+    if neo:
+        extra = (f"-Dia.smoke.game={pathlib.Path(args.game).resolve()}", f"-Dia.smoke.shards={args.shards}",
+                 f"-Dia.smoke.heap={args.heap}", f"-Dia.smoke.gametest={args.namespace}", f"-Dia.smoke.times={args.times}",
+                 f"-Dia.smoke.repeat={str(args.repeat).lower()}", *extra)
+    return [str(wrapper), "-I", str(HERE / ("neo-addon.gradle" if neo else "forge.gradle")), f"-Dia.smoke.project={args.project}",
             f"-Dia.smoke.repo={REPO}", "--no-configuration-cache", "--console=plain", *extra]
 
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--loader", choices=("forge", "neo"), default="forge", help="neo runs an addon from neoforge/addons")
+    parser.add_argument("--mods", nargs="*", default=[], help="extra mod jars for every server, such as GregTech for NeoForge")
     parser.add_argument("--project", default=":astra-civilization")
     parser.add_argument("--namespace", default="bandfolk")
     parser.add_argument("--game", required=True)
@@ -42,11 +51,13 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     path = args.project.rstrip(":")
     build = root / "build.log"
+    home = NEO if args.loader == "neo" else FORGE
+    env = {**os.environ, "IA_SMOKE_ONLY": args.only or ""}
     with open(build, "wb") as out:
-        if subprocess.call(gradle(args, f"{path}:smokePrepare"), cwd=FORGE,
+        if subprocess.call(gradle(args, f"{path}:smokePrepare"), cwd=home, env=env,
                            stdout=out, stderr=subprocess.STDOUT):
             sys.exit(f"BUILD FAILED; see {build}")
-    jar = FORGE / args.project.strip(":").replace(":", "/") / "build/smoke/ia-smoke-shard.jar"
+    jar = home / args.project.strip(":").replace(":", "/") / "build/smoke/ia-smoke-shard.jar"
     began, running = time.time(), []
     for i in range(1, args.shards + 1):
         game = root / str(i)
@@ -57,14 +68,19 @@ def main():
         marker.touch()
         shutil.rmtree(game / "world", ignore_errors=True)
         (game / "server.properties").write_text(WORLD, "utf-8")
-        shutil.copy(jar, game / "mods")
+        for old in (game / "mods").glob("*.jar"):
+            old.unlink()
+        for mod in (jar, *args.mods):
+            shutil.copy(mod, game / "mods")
         extra = [f"-Dia.smoke.game={game}", f"-Dia.smoke.heap={args.heap}", f"-Dia.smoke.gametest={args.namespace}",
                  f"-Dia.smoke.times={args.times}",
-                 "-Dia.smoke.shard=1/1" if args.repeat else f"-Dia.smoke.shard={i}/{args.shards}"]
+                 "-Dia.smoke.shard=1/1" if args.repeat else f"-Dia.smoke.shard={i}/{args.shards}", f"{path}:runGameTestServer"]
+        if args.loader == "neo":
+            extra = [f"{path}:runSmoke{i}"]
         out = open(root / f"{i}.log", "wb")
-        running.append((i, game, subprocess.Popen(gradle(args, *extra, f"{path}:runGameTestServer"), cwd=FORGE,
+        running.append((i, game, subprocess.Popen(gradle(args, *extra), cwd=home,
                                                   stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                                  env={**os.environ, "IA_SMOKE_ONLY": args.only or ""})))
+                                                  env=env)))
     total = done = 0
     failures = []
     for i, game, process in running:

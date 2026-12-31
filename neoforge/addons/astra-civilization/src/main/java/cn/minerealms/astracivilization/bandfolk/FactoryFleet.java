@@ -97,7 +97,7 @@ final class FactoryFleet {
         order.putInt("Batches",limit);
         if (liquid) {
             order.putString("Tank",dest);
-            order.put("Fluid",fluid.save(NeoCivilCompat.REGISTRIES));
+            order.put("Fluid",NeoCivilCompat.save(fluid));
         }
         int number=append(book,order);
         BandData.get(player.serverLevel()).setDirty();

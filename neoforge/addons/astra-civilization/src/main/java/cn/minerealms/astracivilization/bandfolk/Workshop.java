@@ -41,7 +41,7 @@ final class Workshop {
     static boolean begin(CrewOrder w,ItemStack item,int quantity,String resume) {
         if (!w.book.contains(BOX) || !plain(item) || quantity<1 || quantity>item.getMaxStackSize()) return false;
         var r=new CompoundTag();
-        r.put("Item",item.copyWithCount(quantity).save(NeoCivilCompat.REGISTRIES));
+        r.put("Item",NeoCivilCompat.save(item.copyWithCount(quantity)));
         r.putString("Resume",resume);
         r.put("Stores",new CompoundTag());
         w.job.put("Workshop",r);
@@ -250,7 +250,7 @@ final class Workshop {
             var n=w.put(box,slot,freight.getCount());
             w.job.putInt("Hauled",w.job.getInt("Hauled")+n);
             if (!w.bag.getItem(slot).isEmpty()) {
-                claim.put("Item",w.bag.getItem(slot).save(NeoCivilCompat.REGISTRIES));
+                claim.put("Item",NeoCivilCompat.save(w.bag.getItem(slot)));
                 w.pause("协作箱已满，保留未交材料"); return;
             }
             var manager=lead();
@@ -296,7 +296,7 @@ final class Workshop {
             if (moved==0) { finish(key+" 未取到，重新核对"); return; }
             claim.putString("Task","送回");
             claim.putLong("From",w.hand.blockPosition().asLong());
-            claim.put("Item",w.bag.getItem(slot).save(NeoCivilCompat.REGISTRIES));
+            claim.put("Item",NeoCivilCompat.save(w.bag.getItem(slot)));
             claim.put("Reserved",claim.getCompound("Item").copy());
             w.actor.putString("Message","正在运送 "+label(w.bag.getItem(slot)));
         }
@@ -494,7 +494,7 @@ final class Workshop {
                         +(past<-.4 ? "，有可靠实绩" : past>.4 ? "，复试" : "，按距离和状态选择")
                         +(craft ? "  "+task.step.getString("Recipe") : "  "+task.source));
             }
-            if (!task.item.isEmpty()) claim.put("Item",task.item.save(NeoCivilCompat.REGISTRIES));
+            if (!task.item.isEmpty()) claim.put("Item",NeoCivilCompat.save(task.item));
             if (craft) claim.put("Step",task.step);
             actor.put("Claim",claim);
             actor.putString("Message",describe(claim));
@@ -689,7 +689,7 @@ final class Workshop {
     static boolean build(CrewOrder w,ItemStack item,int count) {
         int amount=Math.min(count,item.getMaxStackSize());
         if (!begin(w,item,amount,"施工")) return false;
-        w.job.put("Restock",item.copyWithCount(amount).save(NeoCivilCompat.REGISTRIES));
+        w.job.put("Restock",NeoCivilCompat.save(item.copyWithCount(amount)));
         return true;
     }
 }

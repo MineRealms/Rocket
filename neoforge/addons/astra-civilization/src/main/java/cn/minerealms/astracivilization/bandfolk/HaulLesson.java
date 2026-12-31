@@ -93,7 +93,7 @@ final class HaulLesson {
             var skill=new CompoundTag();
             skill.putUUID("Team",band.commander);
             skill.putUUID("Teacher",player.getUUID());
-            skill.put("Example",lesson.sample.save(NeoCivilCompat.REGISTRIES));
+            skill.put("Example",NeoCivilCompat.save(lesson.sample));
             skill.putInt("Amount",lesson.amount);
             var teachers=record.hasUUID("Team") && band.commander.equals(record.getUUID("Team"))
                     ? record.getCompound("Teachers"):new CompoundTag();

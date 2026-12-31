@@ -3,14 +3,18 @@ import groovy.json.JsonSlurper
 
 def authoredResources = rootProject.file('../../forge/astra-civilization/src/main/resources')
 def generatedResources = layout.buildDirectory.dir('generated/rebel-resources')
+def ownResources = file('src/main/resources')
+
+// Share every Forge resource. A file of the same converted name in this project replaces it.
+def neoPath = { String path ->
+    path.replace('/structures/', '/structure/').replace('/loot_tables/', '/loot_table/')
+            .replace('/forge/biome_modifier/', '/neoforge/biome_modifier/')
+            .replace('/bandfolk/recipes/', '/bandfolk/recipe/').replace('/bandfolk/advancements/', '/bandfolk/advancement/')
+            .replace('/tags/blocks/', '/tags/block/').replace('/tags/items/', '/tags/item/')
+}
 def authoredContent = fileTree(authoredResources) {
-    include '**/mountain_base.json', '**/mountain_base.nbt'
-    include '**/rebel_prison.json', '**/rebel_prison.nbt'
-    include '**/rebel_supplies.json', '**/rebel_prison_supplies.json'
-    include '**/rebel_scouts.json', '**/prison_workshop.json'
-    include '**/fortress_bricks.json', '**/entities/rebel.json'
-    include '**/citystates/**', '**/handbook.json', '**/entity/acting/hand_*.png'
-    include '**/tags/blocks/building_materials.json', '**/tags/blocks/city_*.json', '**/tags/items/settlement_hazards.json', '**/tags/items/street_litter.json'
+    exclude 'META-INF/**', '*.mixins.json', 'pack.mcmeta'
+    exclude { !it.directory && new File(ownResources, neoPath(it.path)).isFile() }
 }
 
 def generateRebelContent = tasks.register('generateRebelContent') {
@@ -24,14 +28,12 @@ def generateRebelContent = tasks.register('generateRebelContent') {
         }
         delete(output)
         authoredContent.each { source ->
-            def path = authoredResources.toPath().relativize(source.toPath()).toString().replace('\\', '/')
-                    .replace('/structures/', '/structure/').replace('/loot_tables/', '/loot_table/')
-                    .replace('/forge/biome_modifier/', '/neoforge/biome_modifier/')
-                    .replace('/recipes/', '/recipe/').replace('/advancements/', '/advancement/').replace('/tags/blocks/', '/tags/block/').replace('/tags/items/', '/tags/item/')
+            def path = neoPath(authoredResources.toPath().relativize(source.toPath()).toString().replace('\\', '/'))
             def target = new File(output, path)
             target.parentFile.mkdirs()
             if (source.name.endsWith('.json')) {
-                def json = new JsonSlurper().parse(source, 'UTF-8')
+                def json = new JsonSlurper().parseText(source.getText('UTF-8').replace('#forge:', '#c:'))
+                if (path.contains('/recipe/') && json.result instanceof Map && json.result.item) json.result.id = json.result.remove('item')
                 Closure updateLootReferences
                 updateLootReferences = { node ->
                     if (node instanceof Map) {
@@ -44,7 +46,7 @@ def generateRebelContent = tasks.register('generateRebelContent') {
                     }
                 }
                 updateLootReferences(json)
-                target.setText(JsonOutput.prettyPrint(JsonOutput.toJson(json)) + '\n', 'UTF-8')
+                target.setText(new groovy.json.JsonGenerator.Options().disableUnicodeEscaping().build().toJson(json) + '\n', 'UTF-8')
             } else {
                 target.bytes = source.bytes
             }
