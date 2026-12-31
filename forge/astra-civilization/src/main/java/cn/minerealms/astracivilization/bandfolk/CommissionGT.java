@@ -190,6 +190,8 @@ final class CommissionGT {
         }
         lot.put("Side",sideRows);
         var outputs=new ListTag();
+        // The planner already put the ordered amount here. A trial counts only what one cycle guarantees.
+        if (!kind.isEmpty()) lot.putInt("Required",0);
         for (int i=0;i<sheet.drains().size();i++) {
             var out=sheet.drains().get(i);
             var e=sheet.recipe().getOutputContents(FluidRecipeCapability.CAP).get(i);
