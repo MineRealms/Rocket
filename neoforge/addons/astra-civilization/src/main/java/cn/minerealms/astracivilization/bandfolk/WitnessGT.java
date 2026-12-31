@@ -118,9 +118,9 @@ final class WitnessGT {
     }
 
     static LessonRecipe.Part part(Object content) {
-        if (!(content instanceof Ingredient ingredient)) return null;
-        int n=ingredient instanceof net.neoforged.neoforge.common.crafting.SizedIngredient sized?sized.getAmount():1;
-        return new LessonRecipe.Part(ingredient,n);
+        if (!(GtPart.item(content) instanceof GtPart.Item ingredient)) return null;
+        int n=ingredient.getAmount();
+        return new LessonRecipe.Part(ingredient.ingredient(),n);
     }
 
     static boolean accepts(ServerLevel l,Band b,String key,Map<String,Integer> debit) {
@@ -141,7 +141,7 @@ final class WitnessGT {
 
     static ObservedLine.Form form(ItemStack stack,int count) {
         if (count<1 || count>64 || !plain(stack)) return null;
-        var entry=com.gregtechceu.gtceu.api.data.chemical.ChemicalHelper.getMaterialEntry(stack.getItem());
+        var entry=com.gregtechceu.gtceu.api.material.ChemicalHelper.getMaterialEntry(stack.getItem());
         if (entry==null || entry.isEmpty() || entry.material()==null || entry.tagPrefix()==null) return null;
         return new ObservedLine.Form(entry.tagPrefix(),entry.material(),count);
     }
@@ -150,7 +150,7 @@ final class WitnessGT {
         var name=ResourceLocation.tryParse(id);
         if (machine==null || name==null) return null;
         var holder=l.getRecipeManager().byKey(name).orElse(null);
-        if (holder==null || !(holder instanceof com.gregtechceu.gtceu.api.recipe.kind.GTRecipe r)
+        if (holder==null || !(holder.value() instanceof com.gregtechceu.gtceu.api.recipe.kind.GTRecipe r)
                 || r.getType()!=machine.getRecipeType() || r.getInputEUt().voltage()>machine.getOverclockVoltage()
                 || r.getInputEUt().voltage()<=0 || r.getInputEUt().getTotalEU()<=0 || r.duration<1
                 || r.inputs.size()!=1 || r.outputs.size()!=1 || !r.conditions.isEmpty()
@@ -178,7 +178,7 @@ final class WitnessGT {
         var r=recipe(l,machine(l,b,key),id);
         if (r==null) return "";
         var out=r.getOutputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP);
-        if (out.size()!=1 || !(out.get(0).content instanceof Ingredient result)
+        if (out.size()!=1 || !(GtPart.item(out.get(0).content) instanceof GtPart.Item result)
                 || result.getItems().length!=1) return "";
         return BuiltInRegistries.ITEM.getKey(result.getItems()[0].getItem()).toString();
     }
@@ -189,7 +189,7 @@ final class WitnessGT {
         if (r==null) return null;
         var cap=com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP;
         var out=r.getOutputContents(cap);
-        if (out.size()!=1 || !(out.get(0).content instanceof Ingredient output)
+        if (out.size()!=1 || !(GtPart.item(out.get(0).content) instanceof GtPart.Item output)
                 || output.getItems().length!=1) return null;
         var result=output.getItems()[0];
         int units=result.getCount();
@@ -200,8 +200,8 @@ final class WitnessGT {
         var keys=new ArrayList<String>();
         for (var raw:r.getInputContents(cap)) {
             if (raw.chance==0) continue;
-            if (!(raw.content instanceof Ingredient part) || source.size()>=7) return null;
-            int n=part instanceof net.neoforged.neoforge.common.crafting.SizedIngredient s?s.getAmount():1;
+            if (!(GtPart.item(raw.content) instanceof GtPart.Item part) || source.size()>=7) return null;
+            int n=part.getAmount();
             var items=part.getItems();
             if (items.length==0 || items.length>16) return null;
             var first=form(items[0],n);

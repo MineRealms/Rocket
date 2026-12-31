@@ -13,7 +13,7 @@ final class FactoryLiquid {
         for (boolean output:new boolean[]{false,true}) {
             var entries=output?recipe.getOutputContents(cap):recipe.getInputContents(cap);
             for (var entry:entries) {
-                if (!(entry.content instanceof net.neoforged.neoforge.fluids.crafting.FluidIngredient need)
+                if (!(GtPart.fluid(entry.content) instanceof GtPart.Fluid need)
                         || need.getStacks().length!=1 || entry.chance<=0 || entry.chance!=entry.maxChance) continue;
                 long amount=0;
                 int count=0,slot=0;
@@ -45,9 +45,9 @@ final class FactoryLiquid {
             var terms=out?recipe.getOutputContents(cap):recipe.getInputContents(cap);
             for (var term:terms) {
                 if (term.chance<=0 || term.chance!=term.maxChance || rows.size()>=8
-                        || !(term.content instanceof net.neoforged.neoforge.fluids.crafting.FluidIngredient need)
+                        || !(GtPart.fluid(term.content) instanceof GtPart.Fluid need)
                         || need.getStacks().length!=1 || need.getAmount()<=0) return null;
-                var medium=new FluidStack(need.getStacks()[0],need.getAmount());
+                var medium=need.getStacks()[0].copyWithAmount(need.getAmount());
                 var row=new CompoundTag();
                 for (var entry:(out?port.drains:port.sources).entrySet()) {
                     var tank=entry.getValue();
@@ -61,7 +61,7 @@ final class FactoryLiquid {
                     row.putInt("Before",held.getAmount());
                     row.putInt("Capacity",tank.getTankCapacity(0));
                     row.putInt("Change",need.getAmount());
-                    row.put("Medium",medium.writeToNBT(new CompoundTag()));
+                    row.put("Medium",NeoCivilCompat.save(medium));
                 }
                 if (row.isEmpty()) return null;
                 rows.add(row);
@@ -78,7 +78,7 @@ final class FactoryLiquid {
             var at=net.minecraft.core.BlockPos.of(row.getLong("Port"));
             var tank=(out?port.drains:port.sources).get(at);
             if (tank==null || tank.getTanks()!=1 || tank.getTankCapacity(0)!=row.getInt("Capacity")) return false;
-            var fluid=FluidStack.loadFluidStackFromNBT(row.getCompound("Medium"));
+            var fluid=NeoCivilCompat.fluid(row.getCompound("Medium"));
             int delta=row.getInt("Change");
             long expected=(long)row.getInt("Before")+(out?(done?delta:0):(started?-delta:0));
             var actual=tank.getFluidInTank(0);
@@ -92,7 +92,7 @@ final class FactoryLiquid {
         var tanks=new ListTag();
         for (var handler:port.tanks(true)) for (int i=0;i<handler.getTanks();i++) {
             var value=handler.getFluidInTank(i);
-            tanks.add(value.isEmpty()?new CompoundTag():value.writeToNBT(new CompoundTag()));
+            tanks.add(value.isEmpty()?new CompoundTag():NeoCivilCompat.save(value));
         }
         return tanks;
     }
@@ -108,9 +108,9 @@ final class FactoryLiquid {
         if (!started) return matches(port,lot);
         if (!lot.contains("LiquidNeeds")) return false;
         var expected=new java.util.ArrayList<FluidStack>();
-        for (var raw:lot.getList("TankRead",10)) expected.add(FluidStack.loadFluidStackFromNBT((CompoundTag)raw));
+        for (var raw:lot.getList("TankRead",10)) expected.add(NeoCivilCompat.fluid((CompoundTag)raw));
         for (var raw:lot.getList("LiquidNeeds",10)) {
-            var need=FluidStack.loadFluidStackFromNBT((CompoundTag)raw);
+            var need=NeoCivilCompat.fluid((CompoundTag)raw);
             if (need.isEmpty()) return false;
             for (var stack:expected) {
                 if (stack.isEmpty() || !stack.isFluidEqual(need)) continue;
@@ -121,7 +121,7 @@ final class FactoryLiquid {
             if (!need.isEmpty()) return false;
         }
         for (var raw:snapshot(port)) {
-            var actual=FluidStack.loadFluidStackFromNBT((CompoundTag)raw);
+            var actual=NeoCivilCompat.fluid((CompoundTag)raw);
             if (actual.isEmpty()) continue;
             for (var stack:expected) {
                 if (stack.isEmpty() || !stack.isFluidEqual(actual)) continue;
@@ -142,8 +142,8 @@ final class FactoryLiquid {
         long added=0;
         for (int i=0;i<after.size();i++) {
             if (after.getCompound(i).equals(before.getCompound(i))) continue;
-            var old=FluidStack.loadFluidStackFromNBT(before.getCompound(i));
-            var now=FluidStack.loadFluidStackFromNBT(after.getCompound(i));
+            var old=NeoCivilCompat.fluid(before.getCompound(i));
+            var now=NeoCivilCompat.fluid(after.getCompound(i));
             if (!liquid.isFluidEqual(now) || !old.isEmpty() && !liquid.isFluidEqual(old)
                     || now.getAmount()<old.getAmount()) return false;
             added+=now.getAmount()-old.getAmount();

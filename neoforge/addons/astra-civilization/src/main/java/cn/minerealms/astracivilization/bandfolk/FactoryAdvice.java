@@ -45,10 +45,10 @@ final class FactoryAdvice {
         checked=0;
         for (var holder:level.getRecipeManager().getAllRecipesFor(generator.getRecipeType())) {
             if (++checked>96) return "，发电配方仅查部分，待核实";
-            var recipe=holder;
+            var recipe=holder.value();
             var inputs=recipe.getInputContents(FluidRecipeCapability.CAP);
             if (inputs.size()!=1 || !recipe.getInputContents(ItemRecipeCapability.CAP).isEmpty()
-                    || !(inputs.get(0).content instanceof FluidIngredient need)) continue;
+                    || !(GtPart.fluid(inputs.get(0).content) instanceof GtPart.Fluid need)) continue;
             for (int i=0;i<liquids.size();i++) {
                 var fluid=liquids.get(i);
                 if (fluid.getAmount()>=need.getAmount() && need.test(fluid))
@@ -84,18 +84,18 @@ final class FactoryAdvice {
             var outputs=recipe.getOutputContents(items);
             if (outputs.size()!=1) continue;
             var output=outputs.get(0);
-            if (output.chance<=0 || output.chance!=output.maxChance || !(output.content instanceof Ingredient product)) continue;
+            if (output.chance<=0 || output.chance!=output.maxChance || !(GtPart.item(output.content) instanceof GtPart.Item product)) continue;
             var values=product.getItems();
             if (values.length!=1 || !CrewOrder.same(values[0],target)) continue;
             var inputs=new ArrayList<Input>();
             var fixed=new ArrayList<Input>();
             boolean valid=true;
             for (var entry:recipe.getInputContents(items)) {
-                if (!(entry.content instanceof Ingredient in) || entry.chance!=0 && entry.chance!=entry.maxChance) {
+                if (!(GtPart.item(entry.content) instanceof GtPart.Item in) || entry.chance!=0 && entry.chance!=entry.maxChance) {
                     valid=false;
                     break;
                 }
-                int n=in instanceof SizedIngredient size?size.getAmount():1;
+                int n=in.getAmount();
                 if (n<=0 || n>64) {valid=false;break;}
                 var feed=new Input(n,in.getItems(),s->in.test(s.copyWithCount(n)));
                 (entry.chance==0?fixed:inputs).add(feed);

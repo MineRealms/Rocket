@@ -142,8 +142,8 @@ final class LineDesignGT {
         if (out.content instanceof SizedIngredient sized) {
             result=sized.ingredient();
             count=sized.count();
-        } else if (out.content instanceof Ingredient plain) {
-            result=plain;
+        } else if (GtPart.item(out.content) instanceof GtPart.Item plain) {
+            result=plain.ingredient();
             count=-1;
         } else return null;
         var products = result.getItems();
@@ -157,7 +157,7 @@ final class LineDesignGT {
         for (var part : recipe.getInputContents(cap)) {
             Ingredient ingredient;
             if (part.content instanceof SizedIngredient sized) ingredient=sized.ingredient();
-            else if (part.content instanceof Ingredient plain) ingredient=plain;
+            else if (GtPart.item(part.content) instanceof GtPart.Item plain) ingredient=plain.ingredient();
             else return null;
             if (part.chance == 0) {
                 if (circuit != -1) return null;

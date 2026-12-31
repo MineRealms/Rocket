@@ -16,6 +16,6 @@ public final class HandStockLesson {
     private static void observe(PlayerContainerEvent e,boolean open) {
         if (e.getEntity() instanceof ServerPlayer p) NpcSupplyLesson.menu(p,e.getContainer(),open,
                 m->m instanceof HandEntity,
-                stack->stack.isEdible());
+                stack->stack.has(net.minecraft.core.component.DataComponents.FOOD));
     }
 }

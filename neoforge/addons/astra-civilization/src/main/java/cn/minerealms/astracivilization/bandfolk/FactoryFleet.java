@@ -182,7 +182,7 @@ final class FactoryFleet {
     static boolean awaitMaterial(CrewOrder w,CompoundTag quote) {
         if (!w.book.getCompound("Job").contains("Lanes") || quote.contains("Reagent")
                 || !ProductionChain.permitted(w,"仓库")) return false;
-        var kind=ItemStack.of(quote.getCompound("Goal"));
+        var kind=NeoCivilCompat.item(quote.getCompound("Goal"));
         var at=w.site("仓库");
         if (kind.isEmpty() || CrewOrder.same(kind,w.product) || at==null || !w.level.hasChunkAt(at)
                 || !CrewSpace.mayUse(w.level,at,w.band.commander)) return false;
@@ -192,10 +192,10 @@ final class FactoryFleet {
             if (job==w.job || !job.getBoolean("Active") || !job.hasUUID("Issuer") || !w.band.canManage(job.getUUID("Issuer"))
                     || !job.hasUUID("Team") || !w.band.commander.equals(job.getUUID("Team"))
                     || !"联产归库".equals(job.getString("Stage")) || !job.getCompound("A").hasUUID("Worker")
-                    || CrewOrder.same(kind,ItemStack.of(job.getCompound("Product")))) continue;
+                    || CrewOrder.same(kind,NeoCivilCompat.item(job.getCompound("Product")))) continue;
             var lot=job.getCompound("Industrial").getCompound("Lot");
             if (!lot.getBoolean("Checked") || !lot.hasUUID("Ticket") || lot.getInt("Actual")<=0
-                    || !CrewOrder.same(kind,ItemStack.of(lot.getCompound("Goal")))) continue;
+                    || !CrewOrder.same(kind,NeoCivilCompat.item(lot.getCompound("Goal")))) continue;
             var id=job.getCompound("A").getUUID("Worker");
             if (!(w.level.getEntity(id) instanceof HandEntity hand) || !w.band.hands.containsKey(id)
                     || !w.band.commander.equals(hand.commander()) || w.band.effectiveOrder(id)!=BandData.Order.WORK) continue;

@@ -110,20 +110,20 @@ final class FactoryGT {
                 || !recipe.conditions.isEmpty() || !recipe.tickOutputs.isEmpty() || recipe.tickInputs.size()!=1
                 || recipe.getInputEUt().voltage()<=0 || !recipe.getTickInputContents(items).isEmpty()) return null;
         var out = outputs.get(0);
-        if (out.chance != out.maxChance || !(out.content instanceof Ingredient result)) return null;
+        if (out.chance != out.maxChance || !(GtPart.item(out.content) instanceof GtPart.Item result)) return null;
         var products = result.getItems();
         if (products.length != 1 || !NeoCivilCompat.same(products[0], sample)) return null;
         Batch batch = null;
         for (var content : recipe.getInputContents(items)) {
-            if (!(content.content instanceof Ingredient ingredient)) return null;
+            if (!(GtPart.item(content.content) instanceof GtPart.Item ingredient)) return null;
             if (content.chance == 0) {
                 if (circuit.isEmpty() || !ingredient.test(circuit)) return null;
                 continue;
             }
             if (content.chance != content.maxChance || batch != null) return null;
-            int count = 1;
+            int count = ingredient.getAmount();
             if (count < 1 || count > 64) return null;
-            batch = new Batch(ingredient, count, products[0].getCount(), recipe.id.toString(), recipe.getInputEUt().voltage(), Math.max(1,recipe.duration));
+            batch = new Batch(ingredient.ingredient(), count, products[0].getCount(), recipe.id.toString(), recipe.getInputEUt().voltage(), Math.max(1,recipe.duration));
         }
         return batch;
     }

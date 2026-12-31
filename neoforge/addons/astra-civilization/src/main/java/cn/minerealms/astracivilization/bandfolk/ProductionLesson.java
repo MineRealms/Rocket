@@ -577,7 +577,7 @@ final class ProductionLesson {
             if (name==null || !(level.getRecipeManager().byKey(name).map(net.minecraft.world.item.crafting.RecipeHolder::value).orElse(null) instanceof GTRecipe r)
                     || r.getType()!=mill.getRecipeType()) return false;
             var outputs=r.getOutputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP);
-            if (outputs.size()!=1 || !(outputs.get(0).content instanceof net.minecraft.world.item.crafting.Ingredient ingredient)
+            if (outputs.size()!=1 || !(GtPart.item(outputs.get(0).content) instanceof GtPart.Item ingredient)
                     || ingredient.getItems().length!=1) return false;
             var product=ingredient.getItems()[0];
             var batch=FactoryGT.batch(r,product,circuit);

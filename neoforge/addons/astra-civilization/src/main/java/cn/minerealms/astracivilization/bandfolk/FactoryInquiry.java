@@ -26,13 +26,13 @@ final class FactoryInquiry {
         var why=new java.util.StringJoiner("、");
         if (!p.machine.getRecipeLogic().isWorkingEnabled()) why.add("开关关闭");
         var available=stock.stream().mapToInt(ProcessPlanner.Stock::amount).toArray();
-        var needs=new java.util.ArrayList<Ingredient>();
+        var needs=new java.util.ArrayList<GtPart.Item>();
         for (var e:r.getInputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP))
-            if (e.chance>0 && e.content instanceof Ingredient in) needs.add(in);
+            if (e.chance>0 && GtPart.item(e.content) instanceof GtPart.Item in) needs.add(in);
         needs.sort(java.util.Comparator.comparingInt(i->i.getItems().length));
         for (var in:needs) {
             if (probes--<=0) break;
-            int count=in instanceof com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient sized?sized.getAmount():1;
+            int count=in.getAmount();
             if (count<1 || count>64) continue;
             int left=count;
             boolean refused=false;

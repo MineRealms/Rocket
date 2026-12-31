@@ -54,14 +54,14 @@ final class Observed160 {
     private static void receipts(GameTestHelper t) {
         var lot=new net.minecraft.nbt.CompoundTag();
         var rows=new net.minecraft.nbt.ListTag();
-        var water=new NeoCivilCompat.save(ItemStack(net.minecraft.world.item.Items.WATER_BUCKET));
+        var water=NeoCivilCompat.save(new ItemStack(net.minecraft.world.item.Items.WATER_BUCKET));
         water.putInt("mB",1000);
         water.putInt("Qty",1);
         rows.add(water);
-        var ingot=new NeoCivilCompat.save(ItemStack(net.minecraft.world.item.Items.COPPER_INGOT));
+        var ingot=NeoCivilCompat.save(new ItemStack(net.minecraft.world.item.Items.COPPER_INGOT));
         ingot.putInt("Qty",3);
         rows.add(ingot);
-        var carrier=new NeoCivilCompat.save(ItemStack(net.minecraft.world.item.Items.BUCKET));
+        var carrier=NeoCivilCompat.save(new ItemStack(net.minecraft.world.item.Items.BUCKET));
         carrier.putBoolean("Carrier",true);
         rows.add(carrier);
         lot.put("Rows",rows);
@@ -84,8 +84,7 @@ final class Observed160 {
         tanks.add(new net.minecraft.nbt.CompoundTag());
         observed.put("BeforeFeed",tanks);
         var remaining=new net.minecraft.nbt.ListTag();
-        remaining.add(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,900)
-                .writeToNBT(new net.minecraft.nbt.CompoundTag()));
+        remaining.add(NeoCivilCompat.save(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,900)));
         lot.putLong("DebitedMB",1000);
         t.assertTrue(SignedProcess.reconcile(observed,lot,remaining) && observed.getLong("UsedMB")==100
                 && observed.getLong("InjectedMB")==1000,"Full bucket counted as one cycle's consumption");
@@ -97,8 +96,7 @@ final class Observed160 {
         next.getCompound("Debit").remove(fluid);
         lot.putLong("DebitedMB",0);
         var after=new net.minecraft.nbt.ListTag();
-        after.add(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,800)
-                .writeToNBT(new net.minecraft.nbt.CompoundTag()));
+        after.add(NeoCivilCompat.save(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,800)));
         t.assertTrue(SignedProcess.reconcile(next,lot,after) && next.getCompound("Debit").equals(used),
                 "Preloaded tank consumption missed");
         var invalid=note.copy();

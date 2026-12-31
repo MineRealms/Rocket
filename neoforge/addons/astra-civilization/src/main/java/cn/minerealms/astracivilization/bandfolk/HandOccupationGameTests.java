@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;

@@ -73,7 +73,7 @@ public final class FactoryScaleChecks {
         stock.setItem(1,new ItemStack(Items.COPPER_INGOT,3));
         var recipe=level.getRecipeManager().getAllRecipesFor(GTRecipeTypes.EXTRACTOR_RECIPES).stream()
                 .filter(r->r.id().getPath().equals("extractor/snow_block_extraction")).findFirst().orElseThrow();
-        stock.setItem(2,((Ingredient)recipe.value().getInputContents(ItemRecipeCapability.CAP).get(0).content).getItems()[0].copy());
+        stock.setItem(2,GtPart.item(recipe.value().getInputContents(ItemRecipeCapability.CAP).get(0).content).getItems()[0].copy());
         stock.setItem(3,new ItemStack(Items.BUCKET));
         var barrel=pad.east(3).south(2);
         level.setBlockAndUpdate(barrel,GTMachines.BRONZE_DRUM.defaultBlockState());

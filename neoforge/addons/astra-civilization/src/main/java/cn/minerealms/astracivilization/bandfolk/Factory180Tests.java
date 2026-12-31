@@ -182,7 +182,7 @@ public final class Factory180Tests {
             var out=(com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine)
                     MetaMachine.getMachine(level,at.north().below());
             var helium=com.gregtechceu.gtceu.data.material.GTMaterials.Helium;
-            var coolant=helium.getFluid(com.gregtechceu.gtceu.api.fluids.store.FluidStorageKeys.LIQUID,1000);
+            var coolant=helium.getFluid(com.gregtechceu.gtceu.api.fluid.store.FluidStorageKeys.LIQUID,1000);
             in.tank.setFluidInTank(0,coolant.copy());
             supply.energyContainer.setEnergyStored(supply.energyContainer.getEnergyCapacity());
             var hot=BuiltInRegistries.ITEM.get(ResourceLocation.parse("gtceu:hot_naquadah_alloy_ingot"));

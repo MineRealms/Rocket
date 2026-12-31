@@ -73,7 +73,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private static final String GUARD_BOW_ISSUED = "BandfolkGuardBowIssued";
     private static final String CITY_ROLE = "BandfolkCityRole";
     private static final String CITY_POST = "BandfolkCityPost";
-    private static final UUID CREW_ATTRIBUTE = UUID.fromString("9c676652-e106-4376-a255-cac7aea0892f");
+    private static final net.minecraft.resources.ResourceLocation CREW_ATTRIBUTE = net.minecraft.resources.ResourceLocation.parse("bandfolk:crew_attribute");
     private TradeTheme theme = TradeTheme.FIELD;
     private UUID commander;
     private int loyalty, hunger;
@@ -193,13 +193,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
     void setVillageLord(boolean lord) { entityData.set(VILLAGE_LORD, lord); setCustomNameVisible(lord); }
 
-    @Override protected void defineSynchedData() {
-        super.defineSynchedData(); entityData.define(JOB, 0); entityData.define(NAME, 0);
-        entityData.define(HIRED, false);
-        entityData.define(VILLAGE_LORD, false);
-        entityData.define(RANGED_STANCE, false);
-        entityData.define(COMBAT_READY, false);
-        entityData.define(WORK_TOOL, ItemStack.EMPTY);
+    @Override protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder); builder.define(JOB, 0); builder.define(NAME, 0);
+        builder.define(HIRED, false);
+        builder.define(VILLAGE_LORD, false);
+        builder.define(RANGED_STANCE, false);
+        builder.define(COMBAT_READY, false);
+        builder.define(WORK_TOOL, ItemStack.EMPTY);
     }
 
     Component crewName() {
@@ -231,22 +231,22 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     private void applyCrewStats(@Nullable Profession role) {
         boolean warden = role == Profession.WARDEN;
-        updateCrewAttribute(Attributes.MAX_HEALTH, role == null ? 0 : warden ? 16 : 4, AttributeModifier.Operation.ADDITION);
+        updateCrewAttribute(Attributes.MAX_HEALTH, role == null ? 0 : warden ? 16 : 4, AttributeModifier.Operation.ADD_VALUE);
         updateCrewAttribute(Attributes.MOVEMENT_SPEED, role == null ? 0 : role == Profession.HAULER ? -0.40 : -0.44,
-                AttributeModifier.Operation.MULTIPLY_TOTAL);
-        updateCrewAttribute(Attributes.ATTACK_DAMAGE, warden ? 3 : 0, AttributeModifier.Operation.ADDITION);
+                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        updateCrewAttribute(Attributes.ATTACK_DAMAGE, warden ? 3 : 0, AttributeModifier.Operation.ADD_VALUE);
         if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
     }
 
-    private void updateCrewAttribute(Attribute attribute, double amount, AttributeModifier.Operation operation) {
+    private void updateCrewAttribute(net.minecraft.core.Holder<Attribute> attribute, double amount, AttributeModifier.Operation operation) {
         var instance = getAttribute(attribute);
         instance.removeModifier(CREW_ATTRIBUTE);
-        if (amount != 0) instance.addTransientModifier(new AttributeModifier(CREW_ATTRIBUTE, "Bandfolk profession", amount, operation));
+        if (amount != 0) instance.addTransientModifier(new AttributeModifier(CREW_ATTRIBUTE, amount, operation));
     }
 
     @Override public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
-            MobSpawnType reason, @Nullable SpawnGroupData group, @Nullable CompoundTag tag) {
-        group = super.finalizeSpawn(level, difficulty, reason, group, tag);
+            MobSpawnType reason, @Nullable SpawnGroupData group) {
+        group = super.finalizeSpawn(level, difficulty, reason, group);
         var cityRole = reason == MobSpawnType.STRUCTURE ? getPersistentData().getString(CITY_ROLE) : "";
         setProfession(cityRole.isEmpty() ? Profession.values()[random.nextInt(Profession.values().length)]
                 : BandData.value(Profession.class, cityRole, Profession.HAULER));
@@ -352,7 +352,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         navigation = enabled ? waterNavigation : landNavigation;
         moveControl = enabled ? waterMoveControl : landMoveControl;
-        var water = net.minecraft.world.level.pathfinder.BlockPathTypes.WATER;
+        var water = net.minecraft.world.level.pathfinder.PathType.WATER;
         if (enabled) landWaterMalus = getPathfindingMalus(water);
         setPathfindingMalus(water, enabled ? 0 : landWaterMalus);
         setSwimming(enabled);
@@ -893,7 +893,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     public static boolean isCombatGear(ItemStack stack) {
-        return getEquipmentSlotForItem(stack).isArmor() || isMeleeWeapon(stack);
+        return gearSlot(stack).isArmor() || isMeleeWeapon(stack);
     }
 
     static boolean isMeleeWeapon(ItemStack stack) {
@@ -1024,8 +1024,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (surveyedHome) crew.putBoolean("SurveyedHome", true);
         if (isVillageLord()) crew.putBoolean("VillageLord", true);
         if (wasHired) crew.putBoolean("WasHired", true);
-        if (!valuables.isEmpty()) crew.put("Valuables", valuables.createTag());
-        crew.put("Provisions", provisions.createTag()); brain.save(crew); jobs.save(crew); trades.save(crew);
+        if (!valuables.isEmpty()) crew.put("Valuables", valuables.createTag(registryAccess()));
+        crew.put("Provisions", provisions.createTag(registryAccess())); brain.save(crew); jobs.save(crew); trades.save(crew);
         tag.put("Bandfolk", crew);
     }
     @Override public void readAdditionalSaveData(CompoundTag tag) {
@@ -1056,9 +1056,14 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (tag.contains("Health", Tag.TAG_ANY_NUMERIC)) setHealth(tag.getFloat("Health"));
         loyalty = Mth.clamp(crew.getInt("loyalty"),0,100); setHunger(crew.getInt("hunger"));
         valuables.clearContent();
-        valuables.fromTag(crew.getList("Valuables", Tag.TAG_COMPOUND));
+        valuables.fromTag(crew.getList("Valuables", Tag.TAG_COMPOUND), registryAccess());
         rescue.loadLegacy(crew);
-        provisions.fromTag(crew.getList("Provisions",Tag.TAG_COMPOUND)); brain.load(crew); jobs.load(crew); trades.load(crew);
+        provisions.fromTag(crew.getList("Provisions",Tag.TAG_COMPOUND), registryAccess()); brain.load(crew); jobs.load(crew); trades.load(crew);
         restoreMembership = true;
+    }
+
+    static EquipmentSlot gearSlot(ItemStack stack) {
+        var wearable = net.minecraft.world.item.Equipable.get(stack);
+        return wearable == null ? EquipmentSlot.MAINHAND : wearable.getEquipmentSlot();
     }
 }

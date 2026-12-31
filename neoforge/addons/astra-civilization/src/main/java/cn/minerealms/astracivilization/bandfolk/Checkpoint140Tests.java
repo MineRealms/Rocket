@@ -30,12 +30,12 @@ public final class Checkpoint140Tests {
             CheckpointFiles.begin();
             live.putInt("Count",1);
             data.setDirty();
-            CheckpointFiles.submit(data,target);
+            CheckpointFiles.submit(data,target,t.getLevel().registryAccess());
             t.assertTrue(CheckpointFiles.submitted()==1 && !data.isDirty(),"No asynchronous snapshot");
             // Re-dirtying the same file must not force disk I/O on the tick thread.
             live.putInt("Count",9);
             data.setDirty();
-            data.save(target);
+            data.save(target.toPath().toFile(),t.getLevel().registryAccess());
             t.assertTrue(CheckpointFiles.submitted()==2 && !target.exists(),
                     "Periodic staging blocked on a previous snapshot");
             live.putInt("Count",2);
@@ -45,11 +45,11 @@ public final class Checkpoint140Tests {
             t.assertTrue(data.isDirty() && NbtIo.readCompressed(target.toPath(), net.minecraft.nbt.NbtAccounter.unlimitedHeap()).getCompound("data").getInt("Count")==9,
                     "Writer followed live storage or cleared a later edit");
             CheckpointFiles.begin();
-            CheckpointFiles.submit(data,target);
+            CheckpointFiles.submit(data,target,t.getLevel().registryAccess());
             CheckpointFiles.end();
             live.putInt("Count",3);
             data.setDirty();
-            CheckpointFiles.submit(data,target);
+            CheckpointFiles.submit(data,target,t.getLevel().registryAccess());
             CheckpointFiles.collect(true);
             var saved=NbtIo.readCompressed(target.toPath(), net.minecraft.nbt.NbtAccounter.unlimitedHeap());
             t.assertTrue(saved.contains("DataVersion") && !data.isDirty() &&

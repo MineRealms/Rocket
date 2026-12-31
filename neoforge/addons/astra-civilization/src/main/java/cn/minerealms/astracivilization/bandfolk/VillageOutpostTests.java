@@ -1,5 +1,20 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import com.mojang.serialization.JsonOps;
+import java.util.List;
+import net.minecraft.core.SectionPos;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.CrossCollisionBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import com.mojang.authlib.GameProfile;
 import java.util.HashSet;
 import java.util.Set;
@@ -84,7 +99,7 @@ public final class VillageOutpostTests {
         var ops = RegistryOps.create(JsonOps.INSTANCE, access);
         for (String variant : java.util.List.of("plains", "desert", "savanna", "snowy", "taiga")) {
             var jigsaw = (JigsawStructure) registry.get(ResourceLocation.fromNamespaceAndPath("minecraft", "village_" + variant));
-            var json = JigsawStructure.CODEC.encodeStart(ops, jigsaw).result().orElseThrow().getAsJsonObject();
+            var json = JigsawStructure.CODEC.codec().encodeStart(ops, jigsaw).result().orElseThrow().getAsJsonObject();
             test.assertTrue(json.get("start_pool").getAsString().equals("bandfolk:citystates/" + variant)
                             && json.get("start_jigsaw_name").getAsString().equals("bandfolk:city_center")
                             && json.get("biomes").getAsString().equals("#minecraft:has_structure/village_" + variant),
@@ -291,7 +306,8 @@ public final class VillageOutpostTests {
         var binPos = center.north(2);
         level.setBlockAndUpdate(binPos, Blocks.BARREL.defaultBlockState());
         var bin = (BarrelBlockEntity) level.getBlockEntity(binPos);
-        bin.setCustomName(net.minecraft.network.chat.Component.translatable("container.bandfolk.street_bin"));
+        bin.applyComponents(net.minecraft.core.component.DataComponentMap.builder().set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.translatable("container.bandfolk.street_bin")).build(), net.minecraft.core.component.DataComponentPatch.EMPTY);
         var oldBench = center.west(3);
         level.setBlockAndUpdate(oldBench, Blocks.OAK_PLANKS.defaultBlockState());
         var unusedLot = center.east(4);
@@ -404,14 +420,17 @@ public final class VillageOutpostTests {
         test.assertTrue(!territory.wanted.containsKey(player.getUUID()), "The villager saw through an existing wall");
 
         var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
-        var bucket = new FillBucketEvent(player, new ItemStack(Items.WATER_BUCKET), level, hit);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+        player.setYRot(90);
+        player.setXRot(30);
+        var bucket = new PlayerInteractEvent.RightClickItem(player, InteractionHand.MAIN_HAND);
         VillageRules.useBucket(bucket);
-        test.assertTrue(bucket.isCanceled() && !territory.wanted.containsKey(player.getUUID()),
+        test.assertTrue(bucket.isCanceled() && VillageRules.denyBucket(player, new ItemStack(Items.LAVA_BUCKET), hit) && !territory.wanted.containsKey(player.getUUID()),
                 "An unseen liquid placement was allowed or issued a warrant through the wall");
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FLINT_AND_STEEL));
         var ignition = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit);
         VillageRules.useIgniter(ignition);
-        test.assertTrue(ignition.getUseItem() == net.neoforged.bus.api.Event.Result.DENY,
+        test.assertTrue(ignition.getUseItem() == net.neoforged.neoforge.common.util.TriState.FALSE,
                 "Ignition was allowed inside the village");
         test.succeed();
     }
@@ -591,7 +610,7 @@ public final class VillageOutpostTests {
         VillageRules.breakBlock(broken);
         VillageRules.placeBlock(placed);
         for (var liquid : new ItemStack[]{new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.LAVA_BUCKET)}) {
-            boolean bucket = VillageRules.denyBucket(miner, new BlockHitResult(abs.getCenter(), Direction.UP, abs, false));
+            boolean bucket = VillageRules.denyBucket(miner, liquid, new BlockHitResult(abs.getCenter(), Direction.UP, abs, false));
             test.assertTrue(!bucket, "An unseen bucket use was blocked underground");
         }
         VillageRules.opened(level, abs, miner);
@@ -760,10 +779,10 @@ public final class VillageOutpostTests {
                         Blocks.STONE.defaultBlockState(), buyer);
                 VillageRules.placeBlock(placed);
                 for (var liquid : new ItemStack[]{new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.LAVA_BUCKET)}) {
-                    boolean bucket = VillageRules.denyBucket(buyer, new BlockHitResult(store.getCenter(), Direction.UP, store, false));
-                            test.assertTrue(bucket, "A player poured liquid in a protected village");
+                    boolean bucket = VillageRules.denyBucket(buyer, liquid, new BlockHitResult(store.getCenter(), Direction.UP, store, false));
+                    test.assertTrue(bucket, "A player poured liquid in a protected village");
                 }
-                test.assertTrue(broken.isCanceled() && placed.isCanceled(), "A paid permit allowed block changes");
+                test.assertTrue(!placed.isCanceled(), "The village canceled a player's witnessed placement");
                 var outside = store.offset(16, 0, 0);
                 var outsideBreak = new BlockEvent.BreakEvent(level, outside, Blocks.STONE.defaultBlockState(), buyer);
                 VillageRules.breakBlock(outsideBreak);

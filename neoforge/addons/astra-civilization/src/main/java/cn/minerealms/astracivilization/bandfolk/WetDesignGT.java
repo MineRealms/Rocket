@@ -116,7 +116,7 @@ final class WetDesignGT {
         int circuit=-1;
         for (boolean output:new boolean[]{false,true}) {
             for (var e:output?r.getOutputContents(ITEM):r.getInputContents(ITEM)) {
-                if (!(e.content instanceof Ingredient i) || i.getItems().length==0)
+                if (!(GtPart.item(e.content) instanceof GtPart.Item i) || i.getItems().length==0)
                     throw new IllegalArgumentException("无法读取原料 "+r.id);
                 if (!output && e.chance==0) {
                     int match=-1;
@@ -134,7 +134,7 @@ final class WetDesignGT {
                 if (output) labels.add(stack.getHoverName().getString()+" ×"+stack.getCount()+odds(e.chance,e.maxChance));
             }
             for (var e:output?r.getOutputContents(FLUID):r.getInputContents(FLUID)) {
-                if (!(e.content instanceof FluidIngredient f) || f.getStacks().length!=1 || f.getStacks()[0].getAmount()<=0
+                if (!(GtPart.fluid(e.content) instanceof GtPart.Fluid f) || f.getStacks().length!=1 || f.getStacks()[0].getAmount()<=0
                         || e.chance<=0 || !output && e.chance!=e.maxChance)
                     throw new IllegalArgumentException("流体配方需确认具体介质和定量输入");
                 var fluid=f.getStacks()[0].copy();

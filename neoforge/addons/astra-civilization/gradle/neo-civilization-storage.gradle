@@ -8,10 +8,19 @@ def elsewhere = ['neo', 'neo-civilization'].collectMany { new File(templates, it
 
 def storageSources = tasks.register('generateNeoCivilizationStorage', Sync) {
     inputs.file(new File(templates.parentFile, 'npc-food-neoforge.gradle'))
+    inputs.file(file('gradle/neo-civilization-storage.gradle'))
     from(templates) {
         include 'Npc*.java.template', 'ResidentMind.java.template'
         exclude elsewhere
         filter { line -> line
+                .replace('AttributeModifier.Operation.ADDITION', 'AttributeModifier.Operation.ADD_VALUE')
+                .replace('EquipmentSlot slot, Attribute attribute, int value)', 'EquipmentSlot slot, net.minecraft.core.Holder<Attribute> attribute, int value)')
+                .replace('var modifiers = java.util.List.copyOf(stack.getAttributeModifiers(slot).entries());', 'var kept = net.minecraft.world.item.component.ItemAttributeModifiers.builder(); stack.forEachModifier(slot, (held, modifier) -> { if (!held.equals(attribute)) kept.add(held, modifier, net.minecraft.world.entity.EquipmentSlotGroup.bySlot(slot)); });')
+                .replace('for (var entry : modifiers) {', '{')
+                .replace('if (entry.getKey() != attribute) stack.addAttributeModifier(entry.getKey(), entry.getValue(), slot);', '')
+                .replace('var id = UUID.nameUUIDFromBytes(("astra.npc.equipment." + slot.getName()).getBytes(StandardCharsets.UTF_8));', 'var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("astra", "npc_equipment/" + slot.getName());')
+                .replace('stack.addAttributeModifier(attribute, new AttributeModifier(id, "NPC equipment", value,', 'kept.add(attribute, new AttributeModifier(id, value,')
+                .replace('AttributeModifier.Operation.ADD_VALUE), slot);', 'AttributeModifier.Operation.ADD_VALUE), net.minecraft.world.entity.EquipmentSlotGroup.bySlot(slot)); stack.set(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS, kept.build());')
                 .replace('net.minecraftforge.event.OnDatapackSyncEvent', 'net.neoforged.neoforge.event.OnDatapackSyncEvent')
                 .replace('net.minecraftforge.eventbus.api.SubscribeEvent', 'net.neoforged.bus.api.SubscribeEvent')
                 .replace('net.minecraftforge.fml.common.Mod.EventBusSubscriber', 'net.neoforged.fml.common.EventBusSubscriber')
@@ -38,7 +47,7 @@ def storageSources = tasks.register('generateNeoCivilizationStorage', Sync) {
                 .replace('EnchantmentHelper.getItemEnchantmentLevel(Enchantments.INFINITY_ARROWS, stack)', 'stack.getEnchantments().entrySet().stream().filter(entry -> entry.getKey().is(Enchantments.INFINITY)).mapToInt(entry -> entry.getIntValue()).sum()')
                 .replace('CombatRules.getDamageAfterAbsorb((float) attack.getValue(),', 'CombatRules.getDamageAfterAbsorb(victim, (float) attack.getValue(), attacker.damageSources().mobAttack(attacker),')
                 .replace('attacker.damageSources().mobAttack(attacker), (float) victim.getAttributeValue(Attributes.ARMOR_TOUGHNESS)', 'attacker.damageSources().mobAttack(attacker), victim.getArmorValue(), (float) victim.getAttributeValue(Attributes.ARMOR_TOUGHNESS)')
-                .replace('bow.enchant(Enchantments.INFINITY_ARROWS, 1)', '')
+                .replace('bow.enchant(Enchantments.INFINITY_ARROWS, 1);', 'var server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer(); if (server != null) bow.enchant(server.registryAccess().holderOrThrow(Enchantments.INFINITY), 1);')
                 .replace('container.canPlaceLiquid(level, pos, state, Fluids.WATER)', 'container.canPlaceLiquid(null, level, pos, state, Fluids.WATER)')
                 .replace('buffer.vertex(head.pose(), x, y, z).color(red, green, blue, alpha)', 'buffer.addVertex(head, x, y, z).setColor(red, green, blue, alpha)')
                 .replace('.uv(u, v).overlayCoords(overlay).uv2(light)', '.setUv(u, v).setOverlay(overlay).setLight(light)')
@@ -59,9 +68,8 @@ def storageSources = tasks.register('generateNeoCivilizationStorage', Sync) {
                 .replaceAll(/!([A-Za-z_][A-Za-z_0-9]*)\.hasTag\(\)/, '$1.getComponentsPatch().isEmpty()')
                 .replaceAll(/([A-Za-z_][A-Za-z_0-9]*)\.hasTag\(\)/, '!$1.getComponentsPatch().isEmpty()')
                 .replace('net.minecraftforge.event.entity.living.LivingDamageEvent', 'net.neoforged.neoforge.event.entity.living.LivingDamageEvent')
-                .replace('LivingDamageEvent event', 'LivingDamageEvent.Post event')
-                .replace('LivingDamageEvent.Post event', 'Post event')
-                .replace('observe(LivingDamageEvent.Post event', 'observe(Post event')
+                .replace('observe(LivingDamageEvent event', 'observe(LivingDamageEvent.Post event')
+                .replace('(LivingDamageEvent event', '(LivingDamageEvent.Post event')
                 .replace('event.getAmount()', 'event.getNewDamage()')
                 .replace('net.minecraftforge.event.TickEvent.ServerTickEvent', 'net.neoforged.neoforge.event.tick.ServerTickEvent.Post')
                 .replace('net.minecraftforge.event.TickEvent.LevelTickEvent', 'net.neoforged.neoforge.event.tick.LevelTickEvent.Post')

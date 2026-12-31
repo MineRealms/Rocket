@@ -62,7 +62,7 @@ final class ModCommands {
                             var hand = (HandEntity)EntityType.VILLAGER.create(level);
                             if (hand == null) return 0;
                             hand.moveTo(player.getX(), player.getY(), player.getZ(), player.getYRot(), 0);
-                            hand.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.COMMAND, null, null);
+                            hand.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.COMMAND, null);
                             hand.setProfession(job);
                             hand.setHealth(hand.getMaxHealth());
                             return level.addFreshEntity(hand) ? 1 : 0;

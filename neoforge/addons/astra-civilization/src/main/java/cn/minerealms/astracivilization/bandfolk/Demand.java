@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import static cn.minerealms.astracivilization.bandfolk.CrewOrder.*;
 import java.util.Comparator;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;

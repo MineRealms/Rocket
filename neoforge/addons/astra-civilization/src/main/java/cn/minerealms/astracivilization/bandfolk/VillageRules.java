@@ -25,6 +25,9 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -44,7 +47,6 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.VanillaGameEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import net.neoforged.neoforge.event.entity.player.UseItemOnBlockEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
@@ -473,11 +475,6 @@ public final class VillageRules {
         miningAboutToComplete(event);
     }
 
-    public static boolean denyBucket(ServerPlayer player, BlockHitResult hit) {
-        return protectedLand(player, hit.getBlockPos())
-                || protectedLand(player, hit.getBlockPos().relative(hit.getDirection()));
-    }
-
     public static void finishMining(BlockPos pos, boolean completed) {
         var frames = MINING.get();
         if (frames == null) return;
@@ -565,20 +562,27 @@ public final class VillageRules {
         }
     }
 
-    @SubscribeEvent public static void useBucket(UseItemOnBlockEvent event) {
-        var context = event.getUseOnContext();
-        var hit = context == null ? null : new BlockHitResult(Vec3.atCenterOf(context.getClickedPos()),
-                context.getClickedFace(), context.getClickedPos(), false);
-        if (event.getPlayer() instanceof ServerPlayer player && event.getItemStack().is(Items.BUCKET)
-                && hit != null
-                && (NpcHazards.pours(event.getItemStack())
-                    && denyHazard(player, NpcHazards.liquidDestination(player.serverLevel(), hit, event.getItemStack()))
+    /** 1.21 has no bucket event. The item click comes first and sees the same target as the bucket itself. */
+    @SubscribeEvent public static void useBucket(PlayerInteractEvent.RightClickItem event) {
+        var stack = event.getItemStack();
+        if (!(event.getEntity() instanceof ServerPlayer player) || !(stack.getItem() instanceof BucketItem)) return;
+        var from = player.getEyePosition();
+        var hit = player.serverLevel().clip(new ClipContext(from,
+                from.add(player.getViewVector(1).scale(player.blockInteractionRange())), ClipContext.Block.OUTLINE,
+                stack.is(Items.BUCKET) ? ClipContext.Fluid.SOURCE_ONLY : ClipContext.Fluid.NONE, player));
+        if (hit.getType() != HitResult.Type.BLOCK || !denyBucket(player, stack, hit)) return;
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.FAIL);
+        correctBlockAfterInteraction(player, hit.getBlockPos());
+        correctBlockAfterInteraction(player, hit.getBlockPos().relative(hit.getDirection()));
+        player.containerMenu.sendAllDataToRemote();
+    }
+
+    static boolean denyBucket(ServerPlayer player, ItemStack stack, BlockHitResult hit) {
+        return NpcHazards.pours(stack)
+                    && denyHazard(player, NpcHazards.liquidDestination(player.serverLevel(), hit, stack))
                 || protectedLand(player, hit.getBlockPos())
-                || protectedLand(player, hit.getBlockPos().relative(hit.getDirection())))) {
-            event.setCanceled(true);
-            correctBlockAfterInteraction(player, hit.getBlockPos());
-            correctBlockAfterInteraction(player, hit.getBlockPos().relative(hit.getDirection()));
-        }
+                || protectedLand(player, hit.getBlockPos().relative(hit.getDirection()));
     }
 
     @SubscribeEvent public static void useIgniter(PlayerInteractEvent.RightClickBlock event) {

@@ -4,13 +4,19 @@
   "package": "cn.minerealms.astracivilization.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "BandfolkPeriodicMixin",
-    "BandfolkLevelWriterMixin",
+    "ServerCheckpointMixin",
+    "PeriodicDataMixin",
+    "WorldCheckpointMixin",
     "BandfolkCycleMixin",
     "BandfolkVillagerTypeMixin",
     "BandfolkVillagerBreedingMixin",
+    "BandfolkTradeDisplayMixin",
+    "BandfolkBonemealDisplayMixin",
+    "BandfolkFarmingMixin",
     "BandfolkZombieMixin",
-    "BandfolkChestLootMixin"
+    "BandfolkChestLootMixin",
+    "BandfolkMiningMixin",
+    "VillageEmergencyMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

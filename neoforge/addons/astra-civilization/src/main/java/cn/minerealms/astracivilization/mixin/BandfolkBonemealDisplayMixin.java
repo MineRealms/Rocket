@@ -19,14 +19,12 @@ abstract class BandfolkBonemealDisplayMixin {
     @Unique private ItemStack bandfolk$actualMainHand;
 
     // The farming behavior consumes bone meal from the inventory. Its hand changes are visual.
-    @Inject(method = {"start" + bandfolk$SIGNATURE, "m_6735_" + bandfolk$SIGNATURE,
-            "stop" + bandfolk$SIGNATURE, "m_6732_" + bandfolk$SIGNATURE}, at = @At("HEAD"), require = 2, remap = false)
+    @Inject(method = {"start" + bandfolk$SIGNATURE, "stop" + bandfolk$SIGNATURE}, at = @At("HEAD"), require = 2, remap = false)
     private void bandfolk$rememberEquipment(ServerLevel level, Villager villager, long time, CallbackInfo ci) {
         if (villager instanceof HandEntity) bandfolk$actualMainHand = villager.getMainHandItem();
     }
 
-    @Inject(method = {"start" + bandfolk$SIGNATURE, "m_6735_" + bandfolk$SIGNATURE,
-            "stop" + bandfolk$SIGNATURE, "m_6732_" + bandfolk$SIGNATURE}, at = @At("RETURN"), require = 2, remap = false)
+    @Inject(method = {"start" + bandfolk$SIGNATURE, "stop" + bandfolk$SIGNATURE}, at = @At("RETURN"), require = 2, remap = false)
     private void bandfolk$restoreEquipment(ServerLevel level, Villager villager, long time, CallbackInfo ci) {
         if (bandfolk$actualMainHand == null) return;
         villager.setItemSlot(EquipmentSlot.MAINHAND, bandfolk$actualMainHand);

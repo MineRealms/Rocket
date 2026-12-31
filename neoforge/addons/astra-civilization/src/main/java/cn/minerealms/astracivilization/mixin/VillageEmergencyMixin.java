@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = ServerLevel.class, remap = false)
 abstract class VillageEmergencyMixin {
-    @Inject(method = {"onBlockStateChange", "m_6559_"}, at = @At("RETURN"), remap = false)
+    @Inject(method = "onBlockStateChange", at = @At("RETURN"), remap = false)
     private void astra$observeNewEmergency(BlockPos pos, BlockState before, BlockState after, CallbackInfo ci) {
         VillageRules.emergencyBlockChanged((ServerLevel) (Object) this, pos, before, after);
     }

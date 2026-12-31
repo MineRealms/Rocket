@@ -66,7 +66,7 @@ final class OfficeRelief {
         for (int i=0;i<w.bag.getContainerSize();i++) {
             var held=w.bag.getItem(i);
             if (held.isEmpty()) continue;
-            var row=held.save(new CompoundTag());
+            var row=NeoCivilCompat.save(held);
             row.putInt("FreightSlot",i);
             rows.add(row);
         }
@@ -101,7 +101,7 @@ final class OfficeRelief {
             if (held.isEmpty()) {
                 if (row.getBoolean("Loaded")) return false;
             } else if (!row.getBoolean("Loaded") || held.getCount()!=row.getInt("Qty") || held.getCount()>held.getMaxStackSize()
-                    || !CrewOrder.same(held,net.minecraft.world.item.ItemStack.of(row))) return false;
+                    || !CrewOrder.same(held,NeoCivilCompat.item(row))) return false;
         }
         return true;
     }
@@ -171,7 +171,7 @@ final class OfficeRelief {
                     .min(Comparator.comparingDouble(p->CrewBrain.leader(p,anchor,false)+(invited(p,now)?-1000:0))).orElse(null);
             if (replacement!=null) {
                 boolean physical=kind==Kind.CARGO || kind==Kind.MATERIAL || kind==Kind.OUTPUT;
-                if (physical && (!ForgeEventFactory.getMobGriefingEvent(level,h) || !replacement.jobs.freight.isEmpty())) return;
+                if (physical && (!net.neoforged.neoforge.event.EventHooks.canEntityGrief(level,h) || !replacement.jobs.freight.isEmpty())) return;
                 if (physical && !near(h,replacement)) {
                     replacement.jobs.reliefFor=h.getUUID();
                     replacement.jobs.reliefUntil=now+80;
@@ -180,7 +180,7 @@ final class OfficeRelief {
                 }
                 // Even without a physical transfer, an unverified machine
                 // receipt or a loaded replacement cannot change custody.
-                if (kind==Kind.RECEIPT && (!ForgeEventFactory.getMobGriefingEvent(level,h)
+                if (kind==Kind.RECEIPT && (!net.neoforged.neoforge.event.EventHooks.canEntityGrief(level,h)
                         || !replacement.jobs.freight.isEmpty() || kind(level,h,team,job)!=kind)) return;
                 replacement.jobs.reliefFor=null;
                 replacement.jobs.interrupt(replacement);

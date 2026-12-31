@@ -98,7 +98,7 @@ public final class HandCoverTests {
         var level = test.getLevel();
         var pos = platform(test);
         var hand = guard(test, pos);
-        hand.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.SPAWN_EGG, null, null);
+        hand.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.SPAWN_EGG, null);
         var weapon = hand.getMainHandItem();
         double damage = 1;
         double armor = 0;

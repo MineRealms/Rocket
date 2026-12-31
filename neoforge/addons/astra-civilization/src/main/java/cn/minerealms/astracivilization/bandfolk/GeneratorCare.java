@@ -84,7 +84,7 @@ final class GeneratorCare {
             var recipe=holder.value();
             var inputs=recipe.getInputContents(FluidRecipeCapability.CAP);
             if (inputs.size()==1 && recipe.getInputContents(ItemRecipeCapability.CAP).isEmpty()
-                    && inputs.get(0).content instanceof FluidIngredient fluid
+                    && GtPart.fluid(inputs.get(0).content) instanceof GtPart.Fluid fluid
                     && fluid.getStacks().length==1 && fluid.getStacks()[0].getAmount()<=fuel.getAmount() && fluid.test(fuel)) return true;
         }
         return false;

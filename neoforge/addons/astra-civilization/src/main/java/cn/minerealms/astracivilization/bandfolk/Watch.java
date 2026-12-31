@@ -246,7 +246,7 @@ final class Watch {
             StationWatch.hold(book,level,pos,now);
             if (plan.preparePower() && plan.powerCycles()<=3 && !available.isEmpty()
                     && available.stream().noneMatch(m->ready(kit(m),"Cell")
-                            && acceptsCell(name,pos,ItemStack.of(kit(m).getCompound("Cell"))))) {
+                            && acceptsCell(name,pos,NeoCivilCompat.item(kit(m).getCompound("Cell"))))) {
                 status.add("供氧将断电，未见可用随身电源，请补电 "+pos.toShortString());
                 // A precautionary move cannot consume a suit or cancel the
                 // existing order. Rescue of actual casualties still goes first.

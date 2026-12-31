@@ -301,7 +301,7 @@ public final class ErrandGameTests {
         t.runAfterDelay(6, () -> {
             job.tick(k.level, hand, k.band);
             t.assertTrue(hand.jobs.isCarrying(), "Not carrying");
-            hand.setSecondsOnFire(2);
+            hand.igniteForSeconds(2);
             job.escape(k.level, hand);
             job.escape(k.level, hand);
             k.band.administrators.clear();

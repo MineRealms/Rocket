@@ -11,8 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = HarvestFarmland.class, remap = false)
 abstract class BandfolkFarmingMixin {
-    @Inject(method = {"checkExtraStartConditions(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/npc/Villager;)Z",
-            "m_6114_(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/npc/Villager;)Z"},
+    @Inject(method = "checkExtraStartConditions(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/npc/Villager;)Z",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void astra$useSettlementFarming(ServerLevel level, Villager villager, CallbackInfoReturnable<Boolean> callback) {
         if (villager instanceof HandEntity) callback.setReturnValue(false);

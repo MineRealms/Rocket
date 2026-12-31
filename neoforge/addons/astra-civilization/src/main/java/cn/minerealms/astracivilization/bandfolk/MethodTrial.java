@@ -173,7 +173,7 @@ final class MethodTrial {
                 instanceof com.gregtechceu.gtceu.api.recipe.kind.GTRecipe r))
             return "";
         var items=r.getOutputContents(com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP);
-        if (items.size()!=1 || !(items.get(0).content instanceof net.minecraft.world.item.crafting.Ingredient result)
+        if (items.size()!=1 || !(GtPart.item(items.get(0).content) instanceof GtPart.Item result)
                 || result.getItems().length!=1) return "";
         return r.getInputEUt().getTotalEU()+"/"+r.duration+"/"+result.getItems()[0].save(NeoCivilCompat.REGISTRIES);
     }

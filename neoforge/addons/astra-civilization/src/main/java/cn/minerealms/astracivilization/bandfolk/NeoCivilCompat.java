@@ -44,7 +44,15 @@ final class NeoCivilCompat {
     }
 
     static CompoundTag save(ItemStack stack) {
-        return (CompoundTag) stack.save(REGISTRIES);
+        return stack.isEmpty() ? new CompoundTag() : (CompoundTag) stack.save(REGISTRIES);
+    }
+
+    static CompoundTag save(net.neoforged.neoforge.fluids.FluidStack stack) {
+        return stack.isEmpty() ? new CompoundTag() : (CompoundTag) stack.save(REGISTRIES);
+    }
+
+    static net.neoforged.neoforge.fluids.FluidStack fluid(CompoundTag tag) {
+        return net.neoforged.neoforge.fluids.FluidStack.parseOptional(REGISTRIES, tag);
     }
 
     static CompoundTag data(ItemStack stack) {

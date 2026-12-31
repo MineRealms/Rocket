@@ -54,7 +54,7 @@ final class SignedProcess {
 
     private static String liquid(FluidStack fluid) {
         if (fluid==null || fluid.isEmpty()) return "";
-        var id=new FluidStack(fluid,1).writeToNBT(new CompoundTag()).toString();
+        var id=NeoCivilCompat.save(fluid.copyWithAmount(1)).toString();
         return id.length()>380?"":"mB/"+id;
     }
 
@@ -184,8 +184,8 @@ final class SignedProcess {
         for (var key:used.getAllKeys()) if (key.startsWith("mB/")) injected+=used.getInt(key);
         if (injected!=lot.getLong("DebitedMB")) return false;
         for (int i=0;i<before.size();i++) {
-            var original=FluidStack.loadFluidStackFromNBT(before.getCompound(i));
-            var remaining=FluidStack.loadFluidStackFromNBT(after.getCompound(i));
+            var original=NeoCivilCompat.fluid(before.getCompound(i));
+            var remaining=NeoCivilCompat.fluid(after.getCompound(i));
             if (!original.isEmpty() && !adjust(used,original,original.getAmount())) return false;
             if (!remaining.isEmpty() && !adjust(used,remaining,-remaining.getAmount())) return false;
         }

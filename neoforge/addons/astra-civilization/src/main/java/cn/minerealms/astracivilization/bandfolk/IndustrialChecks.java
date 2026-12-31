@@ -225,8 +225,8 @@ public final class IndustrialChecks {
             com.mojang.logging.LogUtils.getLogger().info("INDUSTRY_MULTI_OK formed=1 cold=1 cycles=1");
             var recipe=level.getRecipeManager().getAllRecipesFor(freezer.getRecipeType()).stream()
                     .filter(r->r.id().getPath().equals("vacuum_freezer/cool_hot_hastelloy_n_ingot")).findFirst().orElseThrow().value();
-            var in=(FluidIngredient)recipe.getInputContents(FluidRecipeCapability.CAP).get(0).content;
-            var out=(FluidIngredient)recipe.getOutputContents(FluidRecipeCapability.CAP).get(0).content;
+            var in=GtPart.fluid(recipe.getInputContents(FluidRecipeCapability.CAP).get(0).content);
+            var out=GtPart.fluid(recipe.getOutputContents(FluidRecipeCapability.CAP).get(0).content);
             used=in.getStacks()[0].getAmount();
             produced=out.getStacks()[0].getAmount();
             var fluid=in.getStacks()[0].copy();

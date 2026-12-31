@@ -10,12 +10,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = ServerPlayerGameMode.class, remap = false)
 abstract class BandfolkMiningMixin {
-    @Inject(method = {"destroyBlock", "m_9280_"}, at = @At("HEAD"), remap = false)
+    @Inject(method = "destroyBlock", at = @At("HEAD"), remap = false)
     private void bandfolk$beginMining(BlockPos pos, CallbackInfoReturnable<Boolean> callback) {
         VillageRules.startMining(pos);
     }
 
-    @Inject(method = {"destroyBlock", "m_9280_"}, at = @At("RETURN"), remap = false)
+    @Inject(method = "destroyBlock", at = @At("RETURN"), remap = false)
     private void bandfolk$finishMining(BlockPos pos, CallbackInfoReturnable<Boolean> callback) {
         VillageRules.finishMining(pos, callback.getReturnValueZ());
     }

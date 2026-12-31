@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;

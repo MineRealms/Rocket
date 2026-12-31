@@ -274,11 +274,11 @@ final class ProcessPlanner {
     private static Map<Object,List<GTRecipe>> catalog(Collection<? extends net.minecraft.world.item.crafting.RecipeHolder<GTRecipe>> holders) {
         var index=new HashMap<Object,List<GTRecipe>>();
         for (var holder:holders) { var recipe=holder.value(); for (var out:recipe.getOutputContents(FLUID)) {
-            if (out.chance<=0 || !(out.content instanceof FluidIngredient f) || f.getStacks().length!=1) continue;
+            if (out.chance<=0 || !(GtPart.fluid(out.content) instanceof GtPart.Fluid f) || f.getStacks().length!=1) continue;
             index.computeIfAbsent(f.getStacks()[0].getFluid(),k->new ArrayList<>()).add(recipe);
         }}
         for (var holder:holders) { var recipe=holder.value(); for (var out:recipe.getOutputContents(ITEM)) {
-            if (out.chance<=0 || !(out.content instanceof Ingredient ingredient)) continue;
+            if (out.chance<=0 || !(GtPart.item(out.content) instanceof GtPart.Item ingredient)) continue;
             var values=ingredient.getItems();
             if (values.length!=1) continue;
             var list=index.computeIfAbsent(values[0].getItem(),k->new ArrayList<>());
@@ -287,15 +287,12 @@ final class ProcessPlanner {
         return index;
     }
 
-    private static int fluidAmount(FluidIngredient ingredient) {
-        var stacks=ingredient.getStacks();
-        return stacks.length==0?0:stacks[0].getAmount();
-    }
+    private static int fluidAmount(GtPart.Fluid ingredient) { return ingredient.getAmount(); }
 
     private double fluidYield(GTRecipe recipe,FluidStack liquid) {
         double n=0;
         for (var out:recipe.getOutputContents(FLUID)) {
-            if (out.chance<=0 || out.maxChance<=0 || !(out.content instanceof FluidIngredient f)) continue;
+            if (out.chance<=0 || out.maxChance<=0 || !(GtPart.fluid(out.content) instanceof GtPart.Fluid f)) continue;
             if (f.getStacks().length==1 && liquid.isFluidEqual(f.getStacks()[0]))
                 n+=fluidAmount(f)*(double)out.chance/out.maxChance;
         }
@@ -305,7 +302,7 @@ final class ProcessPlanner {
     private static double yieldOf(GTRecipe recipe,ItemStack target) {
         double expected=0;
         for (var out:recipe.getOutputContents(ITEM)) {
-            if (out.chance<=0 || out.maxChance<=0 || !(out.content instanceof Ingredient i)) continue;
+            if (out.chance<=0 || out.maxChance<=0 || !(GtPart.item(out.content) instanceof GtPart.Item i)) continue;
             var stacks=i.getItems();
             if (stacks.length==1 && CrewOrder.same(stacks[0],target))
                 expected+=stacks[0].getCount()*(double)out.chance/out.maxChance;
@@ -326,25 +323,18 @@ final class ProcessPlanner {
         if (!room) {
             faults.add(p.key+" 输出槽或流体输出空间不足"); return null;
         }
-        var ingredients=new ArrayList<Ingredient>();
-        var requiredCounts=new IdentityHashMap<Ingredient,Integer>();
+        var ingredients=new ArrayList<GtPart.Item>();
         for (var entry:r.getInputContents(ITEM)) {
-            Ingredient ingredient;
-            int required=1;
-            if (entry.content instanceof SizedIngredient sized) {
-                ingredient=sized.ingredient();
-                required=sized.count();
-            } else if (entry.content instanceof Ingredient plain) {
-                ingredient=plain;
-            } else return null;
+            var ingredient=GtPart.item(entry.content);
+            if (ingredient==null) return null;
             if (entry.chance==0) {
                 if (p.circuit.isEmpty() || !ingredient.test(p.circuit)) {
-                    if (!comparing) inquiry.fixed(p,r,ingredient,FactoryOffice.minimum(w,p,eu),stock);
+                    if (!comparing) inquiry.fixed(p,r,ingredient.ingredient(),FactoryOffice.minimum(w,p,eu),stock);
                     if (faults.size()<16) faults.add(p.key+" "+r.id+" 的电路或固定催化剂不匹配");
                     return null;
                 }
             } else if (entry.chance!=entry.maxChance || p.inputs.isEmpty()) return null;
-            else { ingredients.add(ingredient); requiredCounts.put(ingredient,required); }
+            else ingredients.add(ingredient);
         }
         long threshold=FactoryOffice.minimum(w,p,eu);
         if (p.energy<threshold) {
@@ -373,7 +363,7 @@ final class ProcessPlanner {
         double scarcity=0;
         int[][] planned=null;
         if (ingredients.size()>1 && ingredients.size()<=7 && free.length<=128) {
-            var sizes=ingredients.stream().mapToInt(i->i instanceof SizedIngredient s?s.getAmount():1).toArray();
+            var sizes=ingredients.stream().mapToInt(i->i.getAmount()).toArray();
             planned=FactoryTrace.Allocation.tryPlan(free,sizes,(role,i)->{
                 var item=stock.get(i).kind();
                 return ingredients.get(role).test(item.copyWithCount(sizes[role])) && p.itemDock(item.copyWithCount(1))!=null;
@@ -382,7 +372,7 @@ final class ProcessPlanner {
         int role=-1;
         for (var ingredient:ingredients) {
             role++;
-            int need=requiredCounts.getOrDefault(ingredient,1);
+            int need=ingredient.getAmount();
             if (need<=0 || need>64) return null;
             int remaining=need;
             for (int i=0;i<free.length && remaining>0;i++) {
@@ -400,8 +390,8 @@ final class ProcessPlanner {
                 rows.add(row(src,n));
             }
             if (remaining>0) {
-                missing.add(new Shortfall(ingredient,remaining));
-                if (!comparing) inquiry.shortage(p,r,ingredient,remaining);
+                missing.add(new Shortfall(ingredient.ingredient(),remaining));
+                if (!comparing) inquiry.shortage(p,r,ingredient.ingredient(),remaining);
             }
         }
         double base=eu*(double)r.duration;
@@ -431,9 +421,9 @@ final class ProcessPlanner {
         var scenario=new FactoryScenario(estimate,p.at.asLong(),p.energy,r.duration,pool,free);
         if (r.getInputContents(FLUID).size()==1 && reagents.isEmpty() && !rows.isEmpty()
                 && rows.getCompound(0).contains("mB") && (rows.size()==1 || !rows.getCompound(1).contains("mB"))
-                && r.getInputContents(FLUID).get(0).content instanceof FluidIngredient feed) {
+                && GtPart.fluid(r.getInputContents(FLUID).get(0).content) instanceof GtPart.Fluid feed) {
             var first=rows.getCompound(0);
-            var sample=ItemStack.of(first);
+            var sample=NeoCivilCompat.item(first);
             var kind=FluidUtil.getFluidContained(sample).orElse(FluidStack.EMPTY);
             long initial=0;
             for (var tanks:p.tanks(true)) for (int i=0;i<tanks.getTanks();i++) {
@@ -515,7 +505,7 @@ final class ProcessPlanner {
         if (fluid) {
             if (rows.size()>=7) return null;
             int max=0;
-            for (var out:r.getOutputContents(FLUID)) if (out.content instanceof FluidIngredient f
+            for (var out:r.getOutputContents(FLUID)) if (GtPart.fluid(out.content) instanceof GtPart.Fluid f
                     && f.getStacks().length==1 && liquid.isFluidEqual(f.getStacks()[0])) {
                 max+=fluidAmount(f);
                 if (out.chance==out.maxChance) lot.putBoolean("Guaranteed",true);
@@ -539,10 +529,10 @@ final class ProcessPlanner {
             lot.put("TankRead",FactoryLiquid.snapshot(p));
             var needs=new ListTag();
             for (var entry:r.getInputContents(FLUID)) {
-                var input=(FluidIngredient)entry.content;
+                var input=GtPart.fluid(entry.content);
                 var variants=input.getStacks();
                 if (variants.length!=1 || variants[0].isEmpty()) break;
-                needs.add(new FluidStack(variants[0],input.getAmount()).writeToNBT(new CompoundTag()));
+                needs.add(NeoCivilCompat.save(variants[0].copyWithAmount(input.getAmount())));
             }
             if (needs.size()==r.getInputContents(FLUID).size()) lot.put("LiquidNeeds",needs);
         }
@@ -558,7 +548,7 @@ final class ProcessPlanner {
         lot.putString("World",w.level.dimension().location().toString());
         lot.putString("Ports",p.fingerprint());
         if (!p.circuit.isEmpty() && p.machine instanceof SimpleTieredMachine)
-            lot.put("QuotedFixture",p.circuit.copyWithCount(1).save(new CompoundTag()));
+            lot.put("QuotedFixture",NeoCivilCompat.save(p.circuit.copyWithCount(1)));
         lot.putString("Recipe",r.id.toString());
         lot.putString("Layout",layout);
         lot.putInt("BaseTime",r.duration);
@@ -570,7 +560,7 @@ final class ProcessPlanner {
                 lot.putBoolean("ExactOutput",true);
         }
         if (!fluid) for (var out:r.getOutputContents(ITEM)) {
-            if (out.chance<=0 || out.chance>=out.maxChance || !(out.content instanceof Ingredient product)
+            if (out.chance<=0 || out.chance>=out.maxChance || !(GtPart.item(out.content) instanceof GtPart.Item product)
                     || product.getItems().length!=1 || !CrewOrder.same(product.getItems()[0],target)) continue;
             lot.putInt("Roll",out.chance);
             lot.putInt("RollMax",out.maxChance);
@@ -607,7 +597,7 @@ final class ProcessPlanner {
         var contents=new ArrayList<FluidStack>();
         for (var tank:p.tanks(true)) for (int i=0;i<tank.getTanks();i++) contents.add(tank.getFluidInTank(i).copy());
         for (var entry:r.getInputContents(FLUID)) {
-            if (entry.chance<=0 || entry.chance!=entry.maxChance || !(entry.content instanceof FluidIngredient fluid)) return false;
+            if (entry.chance<=0 || entry.chance!=entry.maxChance || !(GtPart.fluid(entry.content) instanceof GtPart.Fluid fluid)) return false;
             int need=fluidAmount(fluid);
             for (var stack:contents) {
                 if (stack.isEmpty() || !fluid.test(stack)) continue;
@@ -643,7 +633,7 @@ final class ProcessPlanner {
         if (p.drains.isEmpty()) return false;
         var assigned=new BitSet();
         for (var entry:r.getOutputContents(FLUID)) {
-            if (!(entry.content instanceof FluidIngredient f) || f.getStacks().length==0) return false;
+            if (!(GtPart.fluid(entry.content) instanceof GtPart.Fluid f) || f.getStacks().length==0) return false;
             int slot=0;
             boolean found=false;
             scan: for (var tank:p.tanks(false)) for (int i=0;i<tank.getTanks();i++,slot++) {

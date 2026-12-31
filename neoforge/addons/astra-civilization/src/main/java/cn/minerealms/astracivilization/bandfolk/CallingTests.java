@@ -299,7 +299,9 @@ public final class CallingTests {
         buyer.mind.social.idle(level,HandEntity.class,h->null);
         t.assertTrue(seller.mind.report().contains("初识") && buyer.getInventory().countItem(Items.BREAD)==0,
                 "Sale without repeat contact");
-        var towns=cn.minerealms.astracivilization.storage.NpcCivic.debug(level);
+        var ledger=level.getDataStorage().<net.minecraft.world.level.saveddata.SavedData>get(new net.minecraft.world.level.saveddata.SavedData.Factory<>(
+                ()->null,(tag,provider)->null),"astra_civil_contacts_v1");
+        var towns=(CompoundTag)((java.util.function.Supplier<?>)ledger).get();
         links(towns,seller,buyer).putLong("At",level.getGameTime()-1201);
         links(towns,buyer,seller).putLong("At",level.getGameTime()-1201);
         new HandMind(buyer).social.idle(level,HandEntity.class,h->null);

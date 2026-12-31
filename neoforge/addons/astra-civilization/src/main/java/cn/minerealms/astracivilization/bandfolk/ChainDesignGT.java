@@ -153,7 +153,7 @@ final class ChainDesignGT {
         var smelting=new HashMap<Item,List<GTRecipe>>();
         for (var recipe:GTRecipeTypes.FURNACE_RECIPES.getProxyRecipes().getOrDefault(RecipeType.SMELTING,List.of())) {
             var out=recipe.value().getOutputContents(ItemRecipeCapability.CAP);
-            if (out.size()!=1 || !(out.get(0).content instanceof Ingredient ing)) continue;
+            if (out.size()!=1 || !(GtPart.item(out.get(0).content) instanceof GtPart.Item ing)) continue;
             var values=ing.getItems();
             if (values.length==1) smelting.computeIfAbsent(values[0].getItem(),k->new ArrayList<>()).add(recipe.value());
         }
@@ -200,7 +200,7 @@ final class ChainDesignGT {
         for (var recipe:candidates) {
             int rank=2;
             for (var part:recipe.getInputContents(ItemRecipeCapability.CAP)) {
-                if (part.chance==0 || !(part.content instanceof Ingredient ingredient)) continue;
+                if (part.chance==0 || !(GtPart.item(part.content) instanceof GtPart.Item ingredient)) continue;
                 for (var option:ingredient.getItems()) {
                     if (feed.contains(option.getItem())) { rank=0; break; }
                     if (id(option).endsWith("_ingot") && metals.contains(material(option.getItem()))) rank=1;

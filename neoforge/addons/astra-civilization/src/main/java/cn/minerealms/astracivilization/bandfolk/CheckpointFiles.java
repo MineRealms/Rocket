@@ -7,6 +7,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import net.minecraft.Util;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -31,8 +32,16 @@ public final class CheckpointFiles {
     private int submitted;
     private long copied;
 
+    // NeoForge writes ordinary saves on its own queue. An older copy there must land before a newer one from here.
+    private static boolean direct;
+
     private CheckpointFiles() {}
     static void begin() {
+        if (direct) {
+            direct=false;
+            try { net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete(); }
+            catch (CompletionException failure) { LogUtils.getLogger().error("An earlier world data write failed",failure); }
+        }
         var q=LOCAL.get();
         if (q==null) { q=new CheckpointFiles(); LOCAL.set(q); }
         q.accepting=true;
@@ -128,7 +137,13 @@ public final class CheckpointFiles {
         }
     }
 
-    public static boolean submit(SavedData data,File file) {
+    public static boolean submit(SavedData data,File file,HolderLookup.Provider registries) {
+        boolean taken=stage(data,file,registries);
+        if (!taken && data.isDirty()) direct=true;
+        return taken;
+    }
+
+    private static boolean stage(SavedData data,File file,HolderLookup.Provider registries) {
         var q=LOCAL.get();
         if (q==null) return false;
         if (q.writes.isEmpty() && !q.accepting) return false;
@@ -141,7 +156,7 @@ public final class CheckpointFiles {
         }
         long began=System.nanoTime();
         var root=new CompoundTag();
-        root.put("data",data.save(new CompoundTag(), NeoCivilCompat.REGISTRIES));
+        root.put("data",data.save(new CompoundTag(),registries));
         NbtUtils.addCurrentDataVersion(root);
         long size=root.sizeInBytes();
         long converted=System.nanoTime();

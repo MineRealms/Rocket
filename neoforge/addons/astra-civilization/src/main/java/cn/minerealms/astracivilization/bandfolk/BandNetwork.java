@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.network.RegistryFriendlyByteBuf;

@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import static cn.minerealms.astracivilization.bandfolk.Spatial140Tests.*;
+import static cn.minerealms.astracivilization.bandfolk.Spatial140Tests.*;
 
 import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
 import java.util.List;

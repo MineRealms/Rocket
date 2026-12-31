@@ -132,7 +132,7 @@ final class ColonyCharter {
                 var plan=town.getCompound("Development");
                 if ((!plan.contains("Seen") || plan.getBoolean("Offline")) && plan.hasUUID("Issuer")
                         && band.canManage(plan.getUUID("Issuer"))) {
-                    var item=ItemStack.of(town.getCompound("Sample"));
+                    var item=NeoCivilCompat.item(town.getCompound("Sample"));
                     if (!item.isEmpty()) ColonyGrowth.observe(town,plan,people,CrewOrder.count(box,item),now);
                 }
             }

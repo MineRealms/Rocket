@@ -1,5 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Mob;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;

@@ -15,36 +15,37 @@ import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
 @Mixin(value=LevelStorageSource.LevelStorageAccess.class, remap=false)
 abstract class WorldCheckpointMixin {
+    @Unique private static final String bandfolk$SAVE =
+            "saveDataTag(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/world/level/storage/WorldData;Lnet/minecraft/nbt/CompoundTag;)V";
     @Unique private final WorldCheckpoint bandfolk$checkpoint=new WorldCheckpoint();
 
+    @Unique private File bandfolk$directory() {
+        return ((LevelStorageSource.LevelStorageAccess)(Object)this).getLevelDirectory().path().toFile();
+    }
+
     // A manual save, backup, rename, deletion or lock release must never overtake a pending write.
-    @Inject(method={"checkLock","m_78313_","close"}, at=@At("HEAD"))
+    @Inject(method={"checkLock","close"}, at=@At("HEAD"))
     private void bandfolk$barrier(CallbackInfo ci) {
         bandfolk$checkpoint.await();
     }
 
-    @Inject(method={"saveDataTag(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/world/level/storage/WorldData;Lnet/minecraft/nbt/CompoundTag;)V",
-            "m_78290_"}, at=@At("HEAD"))
+    @Inject(method=bandfolk$SAVE, at=@At("HEAD"))
     private void bandfolk$serialize(RegistryAccess registry, WorldData world, CompoundTag player, CallbackInfo ci) {
         bandfolk$checkpoint.await();
         WorldCheckpoint.metadata();
     }
 
-    @Inject(method={"saveDataTag(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/world/level/storage/WorldData;Lnet/minecraft/nbt/CompoundTag;)V",
-            "m_78290_"}, at=@At(value="INVOKE", target="Lnet/neoforged/neoforge/common/CommonHooks;writeAdditionalLevelSaveData(Lnet/minecraft/world/level/storage/WorldData;Lnet/minecraft/nbt/CompoundTag;)V"),
+    @Inject(method=bandfolk$SAVE, at=@At(value="INVOKE",
+            target="Lnet/neoforged/neoforge/common/CommonHooks;writeAdditionalLevelSaveData(Lnet/minecraft/world/level/storage/WorldData;Lnet/minecraft/nbt/CompoundTag;)V"),
             cancellable=true, locals=LocalCapture.CAPTURE_FAILSOFT, require=0)
     private void bandfolk$prepared(RegistryAccess registry, WorldData world, CompoundTag player,
-                                    CallbackInfo ci, File directory, CompoundTag data, CompoundTag snapshot) {
-        if (bandfolk$checkpoint.prepared(directory,world,snapshot)) ci.cancel();
+                                    CallbackInfo ci, CompoundTag data, CompoundTag snapshot) {
+        if (bandfolk$checkpoint.prepared(bandfolk$directory(),world,snapshot)) ci.cancel();
     }
 
-    // Only after vanilla and NeoForge have completed the snapshot. Modded layouts without
-    // these exact locals simply keep their normal synchronous save.
-    @Inject(method={"saveDataTag(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/world/level/storage/WorldData;Lnet/minecraft/nbt/CompoundTag;)V",
-            "m_78290_"}, at=@At(value="INVOKE", target="Ljava/io/File;createTempFile(Ljava/lang/String;Ljava/lang/String;Ljava/io/File;)Ljava/io/File;"),
-            cancellable=true, locals=LocalCapture.CAPTURE_FAILSOFT, require=0)
-    private void bandfolk$queue(RegistryAccess registry, WorldData world, CompoundTag player,
-                                 CallbackInfo ci, File directory, CompoundTag data, CompoundTag snapshot) {
-        if (bandfolk$checkpoint.enqueue(directory,snapshot)) ci.cancel();
+    // Only after vanilla and NeoForge have completed the snapshot.
+    @Inject(method="saveLevelData", at=@At("HEAD"), cancellable=true)
+    private void bandfolk$queue(CompoundTag snapshot, CallbackInfo ci) {
+        if (bandfolk$checkpoint.enqueue(bandfolk$directory(),snapshot)) ci.cancel();
     }
 }

@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import static cn.minerealms.astracivilization.bandfolk.CrewOrder.*;
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
 import com.gregtechceu.gtceu.api.recipe.kind.GTRecipe;
 import net.minecraft.resources.ResourceLocation;
@@ -76,16 +77,16 @@ final class FactoryWork {
                 int required = w.job.getInt("Batch");
                 String from = w.fetch(SupplyPlan.Need.BATCH,id,new String[]{"原料箱","仓库","仓库2","仓库3"},
                         "机器", item -> gt.getInputContents(ItemRecipeCapability.CAP).stream().anyMatch(entry ->
-                            entry.chance > 0 && entry.content instanceof Ingredient ingredient
+                            entry.chance > 0 && GtPart.item(entry.content) instanceof GtPart.Item ingredient
                                     && ingredient.test(item.copyWithCount(required))), required,7,false);
                 if (from == null) return;
                 if (!from.isEmpty()) { w.stage("投料"); return; }
                 for (var entry:gt.getInputContents(ItemRecipeCapability.CAP))
-                    if (entry.chance>0 && entry.content instanceof Ingredient input
-                            && ProductionChain.request(w,input)) return;
+                    if (entry.chance>0 && GtPart.item(entry.content) instanceof GtPart.Item input
+                            && ProductionChain.request(w,input.ingredient())) return;
                 if (w.book.contains(Workshop.BOX)) {
                     for (var entry : gt.getInputContents(ItemRecipeCapability.CAP))
-                        if (entry.chance>0 && entry.content instanceof Ingredient input)
+                        if (entry.chance>0 && GtPart.item(entry.content) instanceof GtPart.Item input)
                             for (var sample : input.getItems())
                                 if (input.test(sample.copyWithCount(required)) && Workshop.begin(w,sample,required,"投料")) return;
                 }

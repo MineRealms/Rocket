@@ -14,7 +14,7 @@ final class PracticeGT {
         if (gt.inputs.size()!=1 || gt.outputs.size()!=1 || !gt.conditions.isEmpty()) return "";
         var consumed=new java.util.ArrayList<Integer>();
         for (var input:gt.getInputContents(item)) {
-            if (!(input.content instanceof net.minecraft.world.item.crafting.Ingredient in)) return "";
+            if (!(GtPart.item(input.content) instanceof GtPart.Item in)) return "";
             if (input.chance==0) {
                 if (in.getItems().length!=1) return "";
                 consumed.add(in.getItems()[0].save(NeoCivilCompat.REGISTRIES).hashCode());
@@ -23,7 +23,7 @@ final class PracticeGT {
             else return "";
         }
         var products=gt.getOutputContents(item);
-        if (products.size()!=1 || !(products.get(0).content instanceof net.minecraft.world.item.crafting.Ingredient v)
+        if (products.size()!=1 || !(GtPart.item(products.get(0).content) instanceof GtPart.Item v)
                 || v.getItems().length!=1 || products.get(0).chance!=products.get(0).maxChance) return "";
         return "gt/"+gt.getType()+"/"+consumed+"/"+v.getItems()[0].getCount();
     }

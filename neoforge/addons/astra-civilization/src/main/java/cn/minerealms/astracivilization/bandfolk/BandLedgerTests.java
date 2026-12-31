@@ -77,7 +77,7 @@ public final class BandLedgerTests {
                 "First profession change rejected, previous day "+record.professionDay+" world time "+level.getDayTime());
         test.assertTrue(record.profession==BandData.Profession.HAULER && hand.profession()==record.profession,
                 "Profession did not reach the new hire, indexed="+(level.getEntity(hand.getUUID())==hand)
-                        +" added="+hand.isAddedToWorld()+" alive="+hand.isAlive()+" job="+hand.profession());
+                        +" added="+hand.isAddedToLevel()+" alive="+hand.isAlive()+" job="+hand.profession());
         test.assertTrue(captain.getInventory().countItem(Items.EMERALD)==0,"Free profession change altered the captain's emeralds");
         test.assertTrue(!BandService.action(captain, "profession", hand.getUUID(), "WARDEN")
                 && hand.profession() == BandData.Profession.HAULER, "The free profession change ignored the daily limit");

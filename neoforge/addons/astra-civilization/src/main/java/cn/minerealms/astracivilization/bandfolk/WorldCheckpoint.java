@@ -49,6 +49,15 @@ public final class WorldCheckpoint {
     private static final java.util.concurrent.atomic.AtomicLong MAPPINGS=new java.util.concurrent.atomic.AtomicLong();
     private record RegistryFrame(net.minecraft.server.MinecraftServer server,long revision,CompoundTag extra) {}
 
+    // 1.21 counts down to the next automatic save and stretches the interval with the tick rate.
+    private static int remaining=6000;
+    private static long pass;
+
+    public static void schedule(int ticksUntilAutosave) {
+        if (ticksUntilAutosave>remaining) pass++;
+        remaining=ticksUntilAutosave;
+    }
+
     @net.neoforged.bus.api.SubscribeEvent
     public static void remapped(net.neoforged.neoforge.registries.IdMappingEvent event) {
         MAPPINGS.incrementAndGet();
@@ -63,15 +72,15 @@ public final class WorldCheckpoint {
     public static void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
         var server=event.getServer();
         CheckpointFiles.collect(false);
-        int tick=server.getTickCount();
+        int left=remaining-1;
         if (Boolean.getBoolean("bandfolk.syncLevelSave")) return;
         // Drain dirty dimension data one loaded dimension at a time in the last
         // few seconds. Vanilla still checks every dirty flag at the real save.
         // Never touch chunks, entities, disabled worlds or save-off servers here.
-        if (tick%6000>=5700 && tick%6000<5984 && !server.overworld().noSave && event.haveTime()) {
+        if (left>16 && left<=300 && !server.overworld().noSave && event.hasTime()) {
             var window=WINDOW.get();
-            if (window.pause(tick/6000)) return;
-            int index=window.take(tick/6000);
+            if (window.pause(pass)) return;
+            int index=window.take(pass);
             if (index>=window.count) return;
             int seen=0;
             for (var level:server.getAllLevels()) if (seen++==index) {
@@ -90,7 +99,7 @@ public final class WorldCheckpoint {
             // Stop rescanning the whole level list when there is no work.
             if (seen<=index) window.count=seen;
         }
-        if (tick%6000==5997 && !current(FRAME.get(),server)) prepare(server);
+        if (left==3 && !current(FRAME.get(),server)) prepare(server);
     }
 
     @net.neoforged.bus.api.SubscribeEvent

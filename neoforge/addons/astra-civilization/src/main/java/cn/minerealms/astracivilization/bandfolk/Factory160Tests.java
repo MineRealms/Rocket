@@ -97,7 +97,7 @@ public final class Factory160Tests {
                 for (var peer:List.of(s.one,s.two)) peer.moveTo(s.lead.position());
                 var wrong=bag.getItem(1);
                 var original=wrong.copy();
-                wrong.getOrCreateTag().putBoolean("Tampered",true);
+                net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA,wrong,tag->tag.putBoolean("Tampered",true));
                 OfficeRelief.check(s.level,s.band,List.of(order),now);
                 t.assertTrue(CrewOrder.matches(order,"A",s.lead.getUUID()),"Transferred changed lot");
                 bag.setItem(1,original);

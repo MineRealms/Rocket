@@ -11,12 +11,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = ShowTradesToPlayer.class, remap = false)
 abstract class BandfolkTradeDisplayMixin {
-    @Inject(method = {"displayAsHeldItem", "m_182370_"}, at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "displayAsHeldItem", at = @At("HEAD"), cancellable = true, remap = false)
     private static void bandfolk$keepRealEquipmentDuringPreview(Villager villager, ItemStack preview, CallbackInfo ci) {
         if (villager instanceof HandEntity) ci.cancel();
     }
 
-    @Inject(method = {"clearHeldItem", "m_182373_"}, at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "clearHeldItem", at = @At("HEAD"), cancellable = true, remap = false)
     private static void bandfolk$keepRealEquipmentAfterPreview(Villager villager, CallbackInfo ci) {
         if (villager instanceof HandEntity) ci.cancel();
     }

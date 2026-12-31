@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import static cn.minerealms.astracivilization.bandfolk.WorkshopRecipes.*;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
