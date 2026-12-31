@@ -55,7 +55,7 @@ final class FaultRig {
     }
 
     boolean step(CompoundTag job,Container side) {
-        var rows=job.getCompound("PlantChecks");
+        var rows=PlantDiagnosis.checks(job);
         var power=rows.getCompound("Power");
         var buffer=rows.getCompound("Buffer");
         var pipe=rows.getCompound("Pipe");
@@ -97,7 +97,7 @@ final class FaultRig {
     }
 
     void verify(CompoundTag job) {
-        var rows=job.getCompound("PlantChecks");
+        var rows=PlantDiagnosis.checks(job);
         for (var key:List.of("Power","Buffer","Pipe")) {
             var fault=rows.getCompound(key);
             t.assertTrue(!fault.contains("Open") && fault.getLong("Wait")>0 && fault.contains("Cleared"),key+" unresolved "+rows);

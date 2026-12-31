@@ -259,7 +259,7 @@ final class FactoryOffice {
             job.putUUID("Id",r.getUUID("DeferredOrder"));
             // Only carry evidence across a clean deferral with the same order.
             // The history may identify a prior ticket, but carries no live lot or freight.
-            for (var field:List.of("FactoryTrace","PlantChecks","StalledLot")) {
+            for (var field:List.of("FactoryTrace","PlantChecks","Stoppages","StalledLot")) {
                 if (r.contains(field)) job.put(field,r.get(field).copy());
                 r.remove(field);
             }
@@ -290,7 +290,7 @@ final class FactoryOffice {
         int failures=Math.min(4,r.getInt("Retries")+1);
         if (w.job.hasUUID("Id")) {
             r.putUUID("DeferredOrder",w.job.getUUID("Id"));
-            for (var field:List.of("FactoryTrace","PlantChecks","StalledLot")) {
+            for (var field:List.of("FactoryTrace","PlantChecks","Stoppages","StalledLot")) {
                 if (w.job.contains(field)) r.put(field,w.job.get(field).copy());
                 else r.remove(field);
             }

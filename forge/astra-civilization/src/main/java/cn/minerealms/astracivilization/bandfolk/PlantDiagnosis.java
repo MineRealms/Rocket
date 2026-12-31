@@ -184,7 +184,7 @@ final class PlantDiagnosis {
             return false;
         }
         state.putBoolean("Inspected",true);
-        if (w.job.contains("PlantChecks")) w.job.putString("Reason","停机条件已排除，须等格雷完工及入库回执");
+        if (!checks(w.job).isEmpty()) w.job.putString("Reason","停机条件已排除，须等格雷完工及入库回执");
         return true;
     }
 
@@ -219,8 +219,13 @@ final class PlantDiagnosis {
         return true;
     }
 
+    /** FactoryScenario keeps its own list under "PlantChecks". Orders saved before the split hold this record there. */
+    static CompoundTag checks(CompoundTag job) {
+        return job.getCompound(job.contains("Stoppages")?"Stoppages":"PlantChecks");
+    }
+
     static void observe(CrewOrder w,String key,String reason) {
-        var checks=w.job.getCompound("PlantChecks");
+        var checks=checks(w.job);
         var row=checks.getCompound(key);
         if (reason.isEmpty()) {
             if (!row.contains("Open")) return;
@@ -237,11 +242,11 @@ final class PlantDiagnosis {
         }
         row.putLong("Seen",w.now);
         checks.put(key,row);
-        w.job.put("PlantChecks",checks);
+        w.job.put("Stoppages",checks);
     }
 
     static String summary(CompoundTag job) {
-        var checks=job.getCompound("PlantChecks");
+        var checks=checks(job);
         var text=new StringJoiner("\n");
         for (var key:new TreeSet<>(checks.getAllKeys())) {
             var row=checks.getCompound(key);
