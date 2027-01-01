@@ -1,6 +1,6 @@
 # Minecraft 1.21.1 依赖与移植记录
 
-最新结果见[核心玩法联测](17-logistics.md)和[统一分支合并记录](16-unified.md)。旧报告的功能覆盖率只适用于各自当时的分支。
+最新文明附属移植、旧存档兼容和续修结果见[文明附属验收](18-civilization-parity.md)。货运与工作流见[核心玩法联测](17-logistics.md)和[统一分支合并记录](16-unified.md)。旧报告的功能覆盖率只适用于各自当时的分支。
 
 Rocket 本体已建立 [Stonecutter 双版本工程](../../../neoforge/README.md)，见[第二阶段验证记录](15-rocket.md)和[第一阶段历史记录](14-rocket.md)。
 

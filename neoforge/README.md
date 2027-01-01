@@ -1,5 +1,7 @@
 # Rocket 多版本工程
 
+文明附属的高级工单、施工、格雷教学、月球随航与旧存档兼容已继续移植。实现范围、服务端测试和客户端待验收项见[文明附属续修报告](../docs/audit/1.21/18-civilization-parity.md)。这不代表 IA 主模组全部功能已与 Forge 对齐。
+
 货运、遥测和工作流的搭建、测试与覆盖范围见[核心玩法联测](../docs/audit/1.21/17-logistics.md)。NeoForge 的两个独立附属由 `addons` 工程构建。编译前将 TC4R、Astral Sorcery、AE2 和 JEI 的 NeoForge 开发依赖放入仓库根目录的 `.local-cache/neoforge-1.21.1-official/mods`，文件名匹配 `thaumcraft-neoforge-*.jar`、`AstralSorcery-*.jar`、`appliedenergistics2-*.jar` 和 `jei-*-neoforge-*.jar`。本次使用 AE2 19.2.20 与 JEI 19.76.1.484。
 
 在此目录用 JDK 21 启动 Gradle。Stonecutter 0.9.8 的活动节点为 `1.21.1-neoforge`。
@@ -18,7 +20,7 @@
 
 ## 1.21.1 操作路径
 
-请用独立存档测试。当前没有 Forge 世界、旧实体 NBT、任务证明或玩家资格的跨加载器转换器。
+请用独立存档测试。文明附属可读取旧 `WorkOrder`、库存保留量和缺少 `NeoForgeData` 的结构实体数据，具体规则见续修报告。当前没有完整 Forge 世界、任务证明或玩家资格的跨加载器转换器。
 
 1. 在主世界完成地面试车、组装和加注。P-01、L-10、C-20 分别使用 LP-0、LP-1、LP-2。用套件右键发射台顶面，再从地面控制中心选择试飞、载人或卸回。塔上方必须畅通。GT 机器和配方见游戏配方查看器，基础结构规则见 [GroundSystems](src/main/java/cn/minerealms/ImmersiveAstra/ground/GroundSystems.java)。
 2. 本人回收 P-01，分析飞行数据后进入 L-10。常规轨道任务解锁个人轨道进度。神秘与星辉推进各有 EV、IV 两档。本人回收两种 IV 型 L-10 的无人入轨任务后，可从主世界乘已充能的专用折跃艇穿过传送门。前往亚尔夫海姆需要神秘、星辉、植物魔法与 Pollution，且亚尔夫海姆不开放空间站建设。[折跃艇制造与返航](../docs/alfheim-gate.md)
