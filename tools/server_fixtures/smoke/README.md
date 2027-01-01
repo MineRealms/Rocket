@@ -17,6 +17,7 @@ py tools/server_fixtures/smoke/gametest.py --project :astra-civilization --names
 - Forge 1.20.1 的测试服不会等待区块就绪，也不会卸载跑完的用例。`gametest.py` 让每批用例等自己的区块开始运算后再启动，每批从早晨开始，结束后移除全部非玩家实体和附近的容器，并释放强制加载的区块，同批用例最多 16 项。用例需要的场景应自己布置，不能依赖其他批次留下的内容。
 - 文明附属单独运行时没有装 GregTech，相关用例会直接通过。改动 GT 工单、试车或工厂逻辑后，要跑整包：`--project : --namespace bandfolk`。
 - NeoForge 附属可用 `--loader neo --project :astra-civilization` 独立运行；用 `--mods` 传入当前 IA、GTCEu、KubeJS 和 Rhino JAR 才能覆盖整合行为。使用旧 IA JAR 不会验证当前主模组修改。
+- NeoForge 主模组（Stonecutter 节点 `:1.21.1-neoforge`）用 `--loader neo --project :1.21.1-neoforge --namespace immersiveastra` 运行，`gradle_home` 自动切到 `neoforge/`。主模组 `jarJar` 打包的 `orekit`/`hipparchus` 在非打包的 smoke 运行中不在 FML 的 `legacyClassPath.file` 里，`neo-addon.gradle` 会把它们从 `runtimeClasspath` 追加到 `smoke*LegacyClasspath.txt`；`--mods` 仍需传 GTCEu、KubeJS、Rhino JAR。
 - NeoForge 的 `--test-moon` 只在隔离世界中创建平坦 `gcyr:luna`，同时为 GameTest 提供包含该维度的平坦预设。若传入模组已提供月球维度则拒绝覆盖；此模式验证身份、工单和生命保障，不证明 GCYR 自然生成正确。
 - `--skip-batches-from` 接受前轮控制台日志，只跳过有 `SMOKE CLEAR` 完成标记的批次。被跳过批次的失败必须单独复测；用例数以 `GAME TESTS COMPLETE` 为准，进程未正常结束会让汇总失败。
 - 测试服直接读取 `build/classes`。服务器运行期间不要重新编译同一项目。几组测试并行时，等前一组的 `build.log` 出现 `BUILD SUCCESSFUL` 再启动下一组。

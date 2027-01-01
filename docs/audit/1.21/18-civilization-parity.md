@@ -45,14 +45,20 @@ py tools/server_fixtures/smoke/gametest.py --loader neo --project :astra-civiliz
 
 ## 手工适配审计
 
-文明附属的 `storage/NpcAid.java` 与共享模板均为 448 行，差异为包名、自定义名称和物品组件 API。`NpcMedicine` 保留药水安全检查、剂量评分、容器归还和装备选择，改用 1.21 组件与属性 API。`NpcStorageLids` 保留双箱、木桶、延迟关闭、区块重载及卸载处理，改用 NeoForge 事件。这三份手工实现仍需随共享模板同步维护。
+`b581f901` 起文明附属和 IA 主模组的 `NpcAid` 都改为由共享模板 `forge/gradle/shared/NpcAid.java.template` 生成（当前 552 行），原先 448 行的附属手工版和 163 行的主模组手工版已删除。仍需随共享模板手工同步维护的只剩 `NpcMedicine` 与 `NpcStorageLids`：`NpcMedicine` 保留药水安全检查、剂量评分、容器归还和装备选择，改用 1.21 组件与属性 API；`NpcStorageLids` 保留双箱、木桶、延迟关闭、区块重载及卸载处理，改用 NeoForge 事件。
 
-IA 主模组的同名 `NpcAid` 只有 163 行，缺少共享模板的求援、同伴借药、取药路线比较和现场救护接口，调用方也仍是较早的居民实现。该缺口未由文明附属的移植自动修复，不能宣称主模组居民已完全对齐。
+IA 主模组先前的 `NpcAid` 缺口（缺求援、同伴借药、取药路线比较、现场救护）已随上述模板化闭合：NeoForge 侧生成同名 552 行类，主模组本地 `NpcAidMemory` 桥接到 `AstraResidentSocial` 日志，`ResidentSocial` 实现了 `NpcAid.Signals` 全部六个回调（`surveyAid`、`scanAid`、`holdAid`、`respondToAid`、`callForAid`、`suppliedBy`）及 `careCost`。2027-01-02 在 `main@06ea409a` 上复测：Forge、NeoForge、NeoForge 文明附属三端 `compileJava` 均通过；专项 `residentMedicalRelay268` Forge 1/1、NeoForge 1/1 及连续 3 次 3/3 通过（均 exit 0）。复跑 NeoForge 主模组用例的命令：
+
+```powershell
+py tools/server_fixtures/smoke/gametest.py --loader neo --project :1.21.1-neoforge --namespace immersiveastra --game .local-cache/smoke/neo-aid --shards 1 --only 'residentMedicalRelay268' --mods <GTCEu-JAR> <KubeJS-JAR> <Rhino-JAR>
+```
+
+该专项通过只证明主模组居民救护链路，不等于主模组其余居民行为已完全对齐。
 
 ## 尚未完成
 
 - NeoForge 账册、装备页、雇佣指南、实体渲染及可见动作虽已有移植和编译结果，本轮没有启动客户端验收；未提供新截图，不标记为实机通过。
 - 真实 GCYR 月面、玩家完整地月航程、真人多人、FTB Teams 联机、NeoForge TaCZ 成品运行及正式整合包仍待验收。
-- IA 主模组按相对源码路径对比，Forge 739 个 Java 文件中有 292 个在 NeoForge 和 common 没有同路径文件。类名差异和生成源码可能解释其中部分，不能当作缺失功能数量；需按功能继续核查，尤其居民救护、对接舱、渲染与 Mixin。
+- IA 主模组按相对源码路径对比（`06ea409a` 复核），Forge 739 个 Java 文件中仍有 292 个在 NeoForge 和 common 没有同路径文件。类名差异和生成源码可能解释其中部分，不能当作缺失功能数量；居民救护 `NpcAid` 已模板化对齐，其余仍需按功能核查，尤其对接舱、渲染与 Mixin。
 - 历史 `redirectIntactBillBeforeTicketOnly` 曾偶发失败，后续多次通过但未定位根因，保留观察项。
 - 当前开发机 C 盘约余 2.61 GiB、H 盘约余 49.81 GiB；测试临时目录设在 H 盘，并串行运行重型实例。未删除其他工作区或用户存档。
