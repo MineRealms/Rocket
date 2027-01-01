@@ -18,6 +18,7 @@ final class LessonPlan {
     private record Step(ObservedLine.Match match,String key,String recipe,Map<String,Integer> inputs,
                         String product,int units) {
         boolean analogy() {return !recipe.equals(match.example().getString("Recipe"));}
+        boolean measured() {return LessonPorts.recorded(match.course(),match.source());}
 
         CompoundTag debit(ServerLevel l) {
             var out=new CompoundTag();
@@ -102,6 +103,7 @@ final class LessonPlan {
     private final List<String> sites=new ArrayList<>();
     private final List<CompoundTag> courses;
     private final Map<String,List<Step>> methods=new HashMap<>();
+    private final Map<Step,Long> capacities=new IdentityHashMap<>();
     private final Set<UUID> teachers=new LinkedHashSet<>();
     private final Map<String,Integer> stock=new HashMap<>();
     private final Map<ObservedLine.Form,List<String>> stockedForms=new HashMap<>();
@@ -131,19 +133,27 @@ final class LessonPlan {
         if (methods.containsKey(output)) return methods.get(output);
         var options=new ArrayList<Step>();
         methods.put(output,options);
+        var machines=WitnessGT.machines(band);
         for (var course:courses) {
             var tried=new HashSet<String>();
             for (var raw:LessonVariant.methods(course)) {
                 var op=(CompoundTag)raw;
                 String key=op.getString("Key"),recipe=op.getString("Recipe");
                 if (!LessonPorts.recorded(course,key) || !output.equals(op.getString("Made"))
-                        || !tried.add(key+"/"+recipe)) continue;
-                var match=ObservedLine.find(level,worker,band,courses,key,recipe,true);
-                if (match==null || match.course()!=course) {
-                    if (blocked.size()<4) blocked.add(key+" 请核对仓口、预装介质和回收空间");
-                    continue;
+                        || !tried.add(key+"/"+recipe+"/"+op.getCompound("Debit"))) continue;
+                var w=new CrewOrder(level,worker,band);
+                for (var dest:machines) {
+                    if (--lookups<0) {limited=true;return options;}
+                    if (courses.stream().anyMatch(c->NpcRehearsal.confidence(c,dest+"/"+recipe,w.now)==0)) continue;
+                    var match=ObservedLine.portMatch(w,course,op,dest,true);
+                    if (match==null) {
+                        if (key.equals(dest) && blocked.size()<4) blocked.add(key+" 请核对仓口、预装介质和回收空间");
+                        continue;
+                    }
+                    var step=new Step(match,dest,recipe,ObservedLine.debit(op),output,op.getInt("Amount"));
+                    capacities.put(step,LessonPorts.capacity(w,dest,LessonPorts.evidence(course,op)));
+                    options.add(step);
                 }
-                options.add(new Step(match,key,recipe,ObservedLine.debit(op),output,op.getInt("Amount")));
             }
         }
         for (var key:sites) for (var recipe:WitnessGT.producing(level,band,key,output)) {
@@ -156,12 +166,13 @@ final class LessonPlan {
             }
         }
         options.sort(Comparator.comparingDouble(this::score));
-        // Equivalent conversions consume exactly the same stock. Keep the
-        // strongest available machine for each, before multiplying siblings.
-        record Conversion(UUID teacher,Map<String,Integer> inputs,int units,CompoundTag tools,CompoundTag side) {}
+        // Dry alternatives share stock. Distinct measured cells each bring
+        // their own finite supply, even when the solid conversion is identical.
+        record Conversion(UUID teacher,Map<String,Integer> inputs,int units,CompoundTag tools,CompoundTag side,String cell) {}
         var seen=new HashSet<Conversion>();
         options.removeIf(option->!seen.add(new Conversion(option.match.teacher(),option.inputs,option.units,
-                option.match.example().getCompound("Retained"),option.match.example().getCompound("Byproducts"))));
+                option.match.example().getCompound("Retained"),option.match.example().getCompound("Byproducts"),
+                option.measured()?site(option)+"/"+option.recipe:"")));
         return options;
     }
 
@@ -225,11 +236,11 @@ final class LessonPlan {
         final List<Batch> batches=new ArrayList<>();
         final Map<String,Integer> used=new TreeMap<>(),surplus=new HashMap<>(),missing=new TreeMap<>();
         final Map<String,Integer> fixtures=new TreeMap<>(),side=new TreeMap<>();
-        final Map<String,Integer> cycles=new HashMap<>();
-        final Map<String,String> media=new HashMap<>();
+        final Map<Long,Integer> cycles=new HashMap<>();
+        final Map<Long,String> media=new HashMap<>();
         UUID teacher;
         int total,unfilled;
-        boolean split;
+        boolean split,distributed;
         double score;
 
         Route(String item,int n) {pending.push(new Need(item,n,List.of()));}
@@ -245,6 +256,7 @@ final class LessonPlan {
             missing.putAll(from.missing);
             teacher=from.teacher;
             split=from.split;
+            distributed=from.distributed;
             total=from.total;
             score=from.score;
             unfilled=from.unfilled;
@@ -262,6 +274,7 @@ final class LessonPlan {
         boolean betterThan(Route prior) {
             if (prior==null || unfilled!=prior.unfilled) return prior==null || unfilled<prior.unfilled;
             if (total!=prior.total) return total<prior.total;
+            if (distributed!=prior.distributed) return !distributed;
             return split!=prior.split?!split:score<prior.score;
         }
 
@@ -279,6 +292,7 @@ final class LessonPlan {
             }
             return "依据 "+sources.size()+" 次示范，合计 "+total+" 批。"
                     +(split?"按库存分批换料，每批沿用完整配方。":"")
+                    +(distributed?"按预装介质和回收余量分到等效工位。":"")
                     +(used.isEmpty()?"":"可用 "+used+"。")
                     +(fixtures.isEmpty()?"":"全程复用，备齐后原数退库 "+fixtures+"。")
                     +(side.isEmpty()?"":"另收副产物退库 "+side+"。")
@@ -287,18 +301,27 @@ final class LessonPlan {
         }
     }
 
+    private long site(Step step) {return band.workOrder.getCompound(step.key).getLong("At");}
+
+    private long room(Route route,Step step) {
+        long at=site(step);
+        return route.media.getOrDefault(at,step.recipe).equals(step.recipe)
+                ?capacities.getOrDefault(step,0L)-route.cycles.getOrDefault(at,0):0;
+    }
+
     private boolean schedule(Route route,Step step,int runs,int extra,List<String> path,int limit) {
         if (runs<1 || runs>limit-route.total || step.inputs.values().stream().anyMatch(n->(long)n*runs>1_000_000)) return false;
         var example=step.match.example();
-        if (LessonPorts.recorded(step.match.course(),step.key)) {
-            var method=LessonPorts.evidence(step.match.course(),example);
+        if (step.measured()) {
             // An isolated cell can only repeat within its current measured
             // supply. Do not promise one tank to two different wet recipes.
-            if (!route.media.computeIfAbsent(step.key,k->step.recipe).equals(step.recipe)
-                    || route.cycles.merge(step.key,runs,Integer::sum)>LessonPorts.capacity(new CrewOrder(level,worker,band),step.key,method)) {
-                if (blocked.size()<4) blocked.add(step.key+" 预装介质或回收空间不足，请先核对仓口");
+            long free=room(route,step);
+            if (runs>free) {
+                if (blocked.size()<4) blocked.add(step.key+" 预装介质或回收空间仅够 "+free+" 批");
                 return false;
             }
+            route.media.put(site(step),step.recipe);
+            route.cycles.merge(site(step),runs,Integer::sum);
         }
         for (var part:NpcRehearsal.items(example,"Retained").entrySet()) {
             String id=part.getKey();
@@ -319,6 +342,40 @@ final class LessonPlan {
         route.pending.push(new Batch(step,runs,extra));
         for (var input:step.inputs.entrySet()) route.pending.push(new Need(input.getKey(),input.getValue()*runs,path));
         return true;
+    }
+
+    // If the demonstrated machine cannot finish a lot, divide whole cycles
+    // among compatible cells. No fluid moves between them. Deduplication
+    // above and route accounting both use the physical controller position.
+    private void shareCells(Deque<Route> stack,Route route,List<Step> options,int amount,List<String> path,int limit) {
+        record Bill(UUID teacher,String recipe,Map<String,Integer> inputs,int units) {}
+        var groups=new LinkedHashMap<Bill,List<Step>>();
+        for (var step:options) if (step.measured() && step.units<amount
+                && (route.teacher==null || route.teacher.equals(step.match.teacher()))) {
+            var bill=new Bill(step.match.teacher(),step.recipe,step.inputs,step.units);
+            groups.computeIfAbsent(bill,k->new ArrayList<>()).add(step);
+        }
+        for (var group:groups.entrySet()) {
+            int units=group.getKey().units;
+            int runs=(amount-1)/units+1;
+            var cells=group.getValue();
+            if (cells.size()<2 || runs>limit-route.total || cells.stream().anyMatch(s->room(route,s)>=runs)) continue;
+            int left=runs;
+            var parts=new ArrayDeque<Batch>();
+            for (var cell:cells) {
+                int take=(int)Math.min(left,room(route,cell));
+                if (take<=0) continue;
+                left-=take;
+                parts.push(new Batch(cell,take,left==0?runs*units-amount:0));
+                if (left==0) break;
+            }
+            if (left>0) continue;
+            var next=new Route(route);
+            next.distributed=true;
+            if (!parts.stream().allMatch(b->schedule(next,b.step,b.runs,b.extra,path,limit))) continue;
+            if (--branches<0) {limited=true;return;}
+            stack.push(next);
+        }
     }
 
     // The teacher may have shown two different ways to make the same lot.
@@ -386,6 +443,7 @@ final class LessonPlan {
                 var options=choices(need.id);
                 var path=new ArrayList<>(need.path);
                 path.add(need.id);
+                if (options.size()>1 && !capacities.isEmpty()) shareCells(stack,route,options,amount,path,limit);
                 if (root && options.size()>1) splitLots(stack,route,options,amount,path,limit);
                 boolean hasMethod=false;
                 for (int i=options.size()-1;i>=0;i--) {

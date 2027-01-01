@@ -1,6 +1,8 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import java.util.List;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -21,7 +23,7 @@ final class BandNetwork {
     private BandNetwork() {}
 
     static void register(RegisterPayloadHandlersEvent event) {
-        var channel = event.registrar("1");
+        var channel = event.registrar("2");
         channel.playToClient(Preview.TYPE, Preview.CODEC, (packet, context) -> LinePreview.show(packet));
         channel.playToServer(ToggleFollowCombat.TYPE, ToggleFollowCombat.CODEC, (packet, context) -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
@@ -31,6 +33,32 @@ final class BandNetwork {
             LAST_TOGGLE.put(player, now);
             BandService.quickFollowCombat(player, packet.handId());
         });
+        channel.playToServer(Observe.TYPE, Observe.CODEC, (q, ctx) -> {
+            if (!(ctx.player() instanceof ServerPlayer player)) return;
+            var report = DecisionWatch.poll(player, q.actor());
+            if (report != null) PacketDistributor.sendToPlayer(player, new Report(q.session(), report));
+        });
+        channel.playToClient(Report.TYPE, Report.CODEC, (r, ctx) -> DecisionScreen.receive(r.session(), r.data()));
+    }
+
+    static void observe(UUID actor, int session) {
+        PacketDistributor.sendToServer(new Observe(actor, session));
+    }
+
+    private record Observe(UUID actor, int session) implements CustomPacketPayload {
+        static final Type<Observe> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "observe"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Observe> CODEC = StreamCodec.of(
+                (buf, q) -> { buf.writeUUID(q.actor()); buf.writeInt(q.session()); },
+                buf -> new Observe(buf.readUUID(), buf.readInt()));
+        @Override public Type<Observe> type() { return TYPE; }
+    }
+
+    private record Report(int session, CompoundTag data) implements CustomPacketPayload {
+        static final Type<Report> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "report"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Report> CODEC = StreamCodec.of(
+                (buf, r) -> { buf.writeInt(r.session()); buf.writeNbt(r.data()); },
+                buf -> new Report(buf.readInt(), buf.readNbt()));
+        @Override public Type<Report> type() { return TYPE; }
     }
 
     static void toggleFollowCombat(int handId) {

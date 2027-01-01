@@ -676,6 +676,10 @@ public final class ResidentBehavior {
         return resident == null || resident.learning == null ? null : resident.learning.social;
     }
 
+    public static boolean canObserve(PathfinderMob mob) {
+        return of(mob)!=null || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant;
+    }
+
     @Nullable static NpcSocial social(PathfinderMob mob) {
         if (mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant) return expressionOwner(mob);
         var behavior = of(mob);
@@ -1045,6 +1049,7 @@ public final class ResidentBehavior {
                         + NpcPassage.estimate(mob,point) + NpcSupplyLesson.rank(mob,point,patient!=null || needsCare()) + intention(point,carried)));
             }
             ranked.sort(Comparator.comparingDouble(Stop::cost));
+            cn.minerealms.ImmersiveAstra.storage.NpcDecision.ranked(mob,ranked,Stop::cost);
             for (var candidate:ranked) {
                 var pos=candidate.pos();
                 var inventory = storage(level, pos, false);

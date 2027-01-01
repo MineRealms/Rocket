@@ -7,10 +7,12 @@ import com.gregtechceu.gtceu.api.machine.feature.IVoidable;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine;
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Rotation;
 
 /** Direct observations of isolated GT cells. Solids travel through the
  * normal inventory graph. Liquids belong to the station and are measured
@@ -21,8 +23,8 @@ final class LessonPorts {
     final MetaMachine controller,input,output;
     final String key;
     private final String layout;
-    private final List<Tank> initial,priorOutput;
-    private List<Tank> remaining,produced;
+    private List<Tank> initial,priorOutput,remaining,afterFinish;
+    private Map<String,Integer> products=Map.of();
 
     private LessonPorts(IndustryPort port) {
         this.port=port;
@@ -41,7 +43,10 @@ final class LessonPorts {
     }
 
     private static IndustryPort resolve(CrewOrder w,String key) {
-        var p=IndustryPort.open(w,key);
+        return isolated(IndustryPort.open(w,key));
+    }
+
+    private static IndustryPort isolated(IndustryPort p) {
         if (p==null || !p.error.isEmpty() || !p.peers.isEmpty() || p.inputs.size()!=1 || p.outputs.size()!=1
                 || p.machine.getVoidingMode()!=IVoidable.VoidingMode.VOID_NONE
                 || p.machine instanceof SimpleTieredMachine mill && (mill.isAutoOutputItems() || mill.isAutoOutputFluids()))
@@ -86,6 +91,64 @@ final class LessonPorts {
     }
 
     String setup() { return layout; }
+
+    static String destination(CrewOrder w,String key,ServerPlayer teacher) {
+        var p=resolve(w,key);
+        if (p==null) return "";
+        for (long site:p.locks) if (!w.level.mayInteract(teacher,BlockPos.of(site))) return "";
+        return layout(p);
+    }
+
+    // Absolute coordinates still protect each installation. For transfer,
+    // rotate the entire cell once and compare the roles, offsets and inlet
+    // faces of all attached buses and hatches in that same frame.
+    private static boolean equivalent(IndustryPort a,CompoundTag from,IndustryPort b,CompoundTag to) {
+        if (a==null || b==null || a.machine.getRecipeType()!=b.machine.getRecipeType()
+                || !WitnessGT.sameCircuit(a.circuit,b.circuit)
+                || !from.contains("Face") || !to.contains("Face") || from.getInt("Face")<0 || from.getInt("Face")>5
+                || to.getInt("Face")<0 || to.getInt("Face")>5) return false;
+        if (a.machine instanceof SimpleTieredMachine first) {
+            if (!(b.machine instanceof SimpleTieredMachine next)) return false;
+            String spec=MethodTrial.arrangement(first,from.getInt("Face"),false);
+            return !spec.isEmpty() && spec.equals(MethodTrial.arrangement(next,to.getInt("Face"),false));
+        }
+        if (a.level.getBlockState(a.at).getBlock()!=b.level.getBlockState(b.at).getBlock()
+                || a.locks.size()!=b.locks.size()) return false;
+        var front=((MetaMachine)a.machine).getFrontFacing();
+        var facing=((MetaMachine)b.machine).getFrontFacing();
+        if (front==null || facing==null || front.getAxis().isVertical()) return false;
+        for (var turn:Rotation.values()) if (turn.rotate(front)==facing) {
+            if (turn.rotate(Direction.from3DDataValue(from.getInt("Face")))!=Direction.from3DDataValue(to.getInt("Face"))) return false;
+            for (long pos:a.locks) {
+                var old=BlockPos.of(pos);
+                var local=b.at.offset(old.subtract(a.at).rotate(turn));
+                if (!b.locks.contains(local.asLong()) || a.inputs.containsKey(old)!=b.inputs.containsKey(local)
+                        || a.outputs.containsKey(old)!=b.outputs.containsKey(local) || a.sources.containsKey(old)!=b.sources.containsKey(local)
+                        || a.drains.containsKey(old)!=b.drains.containsKey(local)
+                        || a.level.getBlockState(old).getBlock()!=b.level.getBlockState(local).getBlock()) return false;
+                var x=MetaMachine.getMachine(a.level,old);
+                var y=MetaMachine.getMachine(b.level,local);
+                if (x==null || y==null || x.getFrontFacing()==null || turn.rotate(x.getFrontFacing())!=y.getFrontFacing()) return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    static boolean origin(CrewOrder old,CrewOrder here,String key,CompoundTag mark,String setting) {
+        var source=isolated(IndustryPort.original(old,key,mark));
+        return setting.startsWith(PREFIX) && setting.equals(layout(source))
+                && equivalent(source,mark,resolve(here,key),here.book.getCompound(key));
+    }
+
+    static boolean transferable(CrewOrder w,String key,String dest) {
+        var from=w.book.getCompound(key);
+        var to=w.book.getCompound(dest);
+        return from.getLong("At")!=to.getLong("At") && to.hasUUID("Issuer")
+                && WitnessGT.authorized(w.level,w.band,dest)
+                && WitnessGT.habitable(w.level,w.band,BlockPos.of(to.getLong("At")))
+                && equivalent(resolve(w,key),from,resolve(w,dest),to);
+    }
     static boolean same(net.minecraft.server.level.ServerLevel l,BandData.Band band,HandEntity worker,String key,String setting) {
         return setting.startsWith(PREFIX)?worker!=null && setting.equals(layout(resolve(new CrewOrder(l,worker,band),key)))
                 :setting.equals(WitnessGT.setup(l,band,key));
@@ -188,25 +251,64 @@ final class LessonPorts {
         } catch (IllegalArgumentException invalid) { return null; }
     }
 
+    // GT may already have drawn the next batch when onRecipeFinish returns.
+    // Charge that draw only at the next HEAD. Between the two observations
+    // a tank may only decrease, even if the net debit would still look right.
+    private static boolean depleted(List<Tank> before,List<Tank> after) {
+        if (after==null || before.size()!=after.size()) return false;
+        for (int i=0;i<before.size();i++) {
+            var a=before.get(i);
+            var b=after.get(i);
+            if (a.capacity!=b.capacity || a.amount<b.amount || b.amount>0 && !a.medium.equals(b.medium)) return false;
+        }
+        return true;
+    }
+
     boolean before() {
         remaining=tanks(port,true);
-        return remaining!=null && items(true).isEmpty() && items(false).isEmpty()
+        return depleted(afterFinish==null?initial:afterFinish,remaining) && products.equals(items(false))
                 && priorOutput.equals(tanks(port,false));
     }
 
-    CompoundTag finish(String recipe,Map<String,Integer> spent) {
-        var method=method(port,recipe,spent,items(false));
-        produced=tanks(port,false);
-        if (method==null || !items(true).isEmpty() || remaining==null || !remaining.equals(tanks(port,true))
+    record Cycle(String item,int count,CompoundTag method) {}
+
+    Cycle finish(String recipe,Map<String,Integer> spent) {
+        var held=items(false);
+        var added=new TreeMap<>(held);
+        products.forEach((id,n)->added.merge(id,-n,Integer::sum));
+        added.values().removeIf(n->n==0);
+        var method=method(port,recipe,spent,added);
+        var produced=tanks(port,false);
+        afterFinish=tanks(port,true);
+        if (method==null || remaining==null || !depleted(remaining,afterFinish)
                 || !difference(initial,remaining,method.getCompound("Consumed"),false)
                 || !difference(priorOutput,produced,method.getCompound("Recovered"),true)) return null;
-        return method;
+        products=held;
+        initial=remaining;
+        priorOutput=produced;
+        var product=added.entrySet().iterator().next();
+        return new Cycle(product.getKey(),product.getValue(),method);
     }
 
-    boolean complete() {
-        return produced!=null && produced.equals(tanks(port,false)) && remaining.equals(tanks(port,true))
-                && items(true).isEmpty() && items(false).isEmpty() && !port.busy();
+    private boolean atBoundary() {
+        return !port.busy() && (afterFinish==null || initial.equals(afterFinish))
+                && priorOutput.equals(tanks(port,false)) && initial.equals(tanks(port,true));
     }
+
+    // A shortage may leave the last, unstarted feed in the machine.
+    // Only let the teacher retrieve it if it is still in their custody.
+    boolean canReclaim(Map<String,Integer> missing) {
+        var atMachine=items(true);
+        if (atMachine.isEmpty() || !products.equals(items(false)) || !atBoundary()) return false;
+        products.forEach((id,n)->atMachine.merge(id,n,Integer::sum));
+        return missing.equals(atMachine);
+    }
+
+    boolean settled() {return atBoundary() && items(true).isEmpty();}
+
+    boolean complete() {return settled() && items(false).isEmpty();}
+
+    boolean awaitingPickup() {return !products.isEmpty() && settled() && products.equals(items(false));}
 
     static CompoundTag evidence(CompoundTag course,CompoundTag step) {
         return course.getCompound("Preparation").getCompound(step.getString("Key")).getCompound("Methods")
@@ -214,7 +316,10 @@ final class LessonPorts {
     }
 
     static boolean verify(CrewOrder w,CompoundTag step,CompoundTag proof,boolean planning) {
-        String key=step.getString("Key");
+        return verify(w,step.getString("Key"),step,proof,planning);
+    }
+
+    static boolean verify(CrewOrder w,String key,CompoundTag step,CompoundTag proof,boolean planning) {
         var p=resolve(w,key);
         if (p==null || proof.isEmpty() || LessonRecipe.returnsStock(step) || step.getInt("Amount")<1) return false;
         String recipe=step.getString("Recipe");

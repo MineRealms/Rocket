@@ -175,6 +175,27 @@ public final class NpcSupplyLesson {
         // A partial reversal is still an open mistake. Do not interpret an
         // onward deposit of the remainder as a second, legitimate shelf.
         if (leg!=null && leg.getBoolean("Rewinding") && delta>=0) return;
+        // A player may notice the wrong overflow shelf mid-deposit. Accept
+        // reversal only for the exact isolated stack from this observation.
+        // Do not turn a withdrawal from an unrelated barrel into a correction.
+        if (leg!=null && leg.contains("PartialOverflow") && delta<0) {
+            long[] mistakes=leg.getLongArray("Corrected");
+            int remainder=leg.getInt("Remainder");
+            if (at.asLong()!=leg.getLong("PartialOverflow") || mistakes.length>=2
+                    || !shelfType(box).equals(leg.getString("OverflowType"))
+                    || leg.getBoolean("Exception") || remainder!=-delta
+                    || event.before().getOrDefault(item,0)!=remainder
+                    || held+leg.getInt("Given")!=leg.getInt("Qty")) return;
+            long[] updated=Arrays.copyOf(mistakes,mistakes.length+1);
+            updated[mistakes.length]=at.asLong();
+            leg.putLongArray("Corrected",updated);
+            leg.remove("PartialOverflow");
+            leg.remove("OverflowType");
+            leg.remove("Remainder");
+            leg.putInt("Total",held);
+            legs.add(leg);
+            return;
+        }
         if (leg!=null && leg.contains("To") && (leg.contains("PartialOverflow")
                 || delta>0 && leg.getLong("To")!=at.asLong())) {
             // Only a balanced load is evidence. Once a second shelf is
@@ -534,6 +555,7 @@ public final class NpcSupplyLesson {
         for (var pos:ranked) costs.put(pos,NpcDiagnosis.rank(m,pos)+NpcErrand.cost(m,pos,NpcErrand.STORE)
                 +destination(m,pos,item,owner));
         ranked.sort(Comparator.comparingDouble(costs::get));
+        NpcDecision.ranked(m,ranked,costs::get);
         return ranked;
     }
 
@@ -581,6 +603,7 @@ public final class NpcSupplyLesson {
         var scores=new HashMap<BlockPos,Double>(stores.size());
         for (var pos:stores) scores.put(pos,cost.applyAsDouble(pos)+rank(mob,pos,care));
         stores.sort(Comparator.comparingDouble(scores::get));
+        NpcDecision.ranked(mob,stores,scores::get);
     }
 
     public static int amount(Mob actor,BlockPos at,Container box) {

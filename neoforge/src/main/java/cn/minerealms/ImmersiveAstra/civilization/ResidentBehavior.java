@@ -770,6 +770,7 @@ public final class ResidentBehavior {
                         + NpcPassage.estimate(mob,point) + NpcSupplyLesson.rank(mob,point,patient!=null || needsCare()) + intention(point,carried)));
             }
             ranked.sort(Comparator.comparingDouble(Stop::cost));
+            cn.minerealms.ImmersiveAstra.storage.NpcDecision.ranked(mob,ranked,Stop::cost);
             for (var candidate:ranked) {
                 var pos=candidate.pos();
                 var inventory = storage(level, pos, false);

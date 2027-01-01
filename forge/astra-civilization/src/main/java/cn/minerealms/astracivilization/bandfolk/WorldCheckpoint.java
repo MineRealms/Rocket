@@ -18,6 +18,7 @@ public final class WorldCheckpoint {
     private static final class Window {
         long cycle=Long.MIN_VALUE;
         int next, count=Integer.MAX_VALUE, cooldown;
+        long attemptedRevision=Long.MIN_VALUE;
         // One busy dimension must not turn into several consecutive long
         // ticks. Only skip preparation opportunities. The actual save always
         // rechecks all dirty data, including worlds added after this pass.
@@ -56,7 +57,10 @@ public final class WorldCheckpoint {
 
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void started(net.minecraftforge.event.server.ServerStartedEvent event) {
-        if (!Boolean.getBoolean("bandfolk.syncLevelSave")) prepare(event.getServer());
+        // Do not serialize the registry while players and chunks are joining.
+        // A save before the first idle window simply uses the loader as usual.
+        FRAME.remove();
+        WINDOW.remove();
     }
 
     @net.minecraftforge.eventbus.api.SubscribeEvent
@@ -66,6 +70,15 @@ public final class WorldCheckpoint {
         CheckpointFiles.collect(false);
         int tick=server.getTickCount();
         if (Boolean.getBoolean("bandfolk.syncLevelSave")) return;
+        // Avoid stacking registry work on a dimension pre-save, an active
+        // load burst, or an already slow tick. No world handles leave the server.
+        if (tick>=120 && (tick&31)==0 && event.haveTime()
+                && !server.overworld().noSave && WINDOW.get().attemptedRevision!=MAPPINGS.get()
+                && cn.minerealms.astracivilization.storage.NpcLifeMap.spareFrame(server.getTickCount())) {
+            WINDOW.get().attemptedRevision=MAPPINGS.get();
+            prepare(server);
+            return;
+        }
         // Drain dirty dimension data one loaded dimension at a time in the last
         // few seconds. Vanilla still checks every dirty flag at the real save.
         // Never touch chunks, entities, disabled worlds or save-off servers here.

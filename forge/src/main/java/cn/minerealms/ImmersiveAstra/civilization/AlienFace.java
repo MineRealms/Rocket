@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.frontier.banking.InterstellarBanker;
 import cn.minerealms.ImmersiveAstra.storage.NpcActing;
 import cn.minerealms.ImmersiveAstra.storage.NpcGaze;
 import static cn.minerealms.ImmersiveAstra.storage.NpcNuance.ease;
@@ -118,7 +119,9 @@ public final class AlienFace {
 
     public void apply(Mob mob, float age, ModelPart head, ModelPart body,
                       ModelPart right, ModelPart left, boolean busy) {
-        this.head = head;
+        // Also enforce the exclusion by entity. A reused model or a custom
+        // skin with another path must never put an overlay on the banker.
+        this.head = mob instanceof InterstellarBanker ? null : head;
         // These rigs assign yaw and pitch in setupAnim. Roll belongs to this
         // pass and must not leak into another resident, even beyond the LOD.
         head.zRot = 0;
@@ -129,7 +132,7 @@ public final class AlienFace {
         // Rigid housings can pitch and follow a signal, but do not mime a
         // human hand rubbing the face or raising a waving arm.
         NpcActing.animate(frame, mob, head, body, machine ? null : right, machine ? null : left, busy);
-        if (style == null) return;
+        if (style == null || this.head == null) return;
         if (mob.isSleeping() || mob.isDeadOrDying()) {
             closed = droop = 1;
             return;
@@ -180,6 +183,19 @@ public final class AlienFace {
         var composure = gaze.regulation();
         var reaction = gaze.reaction();
         var feeling = gaze.feeling();
+        if (frame.pose().guarded()) {
+            // Optics sample the held hand and then reopen. A living face
+            // lifts one cheek while the other side of the jaw is still set.
+            float hold=motion.fold();
+            if (machine) {
+                alert=Math.max(alert,.74f*gaze.convergence()+.23f*hold);
+                skew+=.23f*gaze.follow();
+            } else {
+                skew+=.27f*gaze.curl()-.11f*motion.turn();
+                droop=Math.max(droop,.28f*feeling.swallow());
+                wide=Math.max(wide,.41f*gaze.convergence());
+            }
+        }
         // The same pause narrows a visor, stills paired feelers, or
         // raises the inner half of an organic eye underneath a smile.
         worry=Math.max(worry,.79f*feeling.concern());
@@ -259,6 +275,7 @@ public final class AlienFace {
             case "LEARNED" -> { wide += e * .6f; joy += e * .35f; }
             case "THINKING" -> { pinch += e * .3f; skew += e * .34f; }
             case "DOUBT" -> { skew += e; worry += e * .54f; }
+            case "GUARDED" -> { worry += e*.59f; pinch += e*.16f; }
             case "EMBARRASSED" -> { bashful += e; droop += e * .33f; worry += e * .4f; }
             case "WATCHFUL" -> { alert += e; wide += e * .45f; pinch += e * .23f; }
         }
@@ -287,7 +304,14 @@ public final class AlienFace {
         var g=frame.attention();
         var motion=g.motion();
         var held=g.regulation();
-        return Mth.clamp(1.22f*motion.exhale() + .38f*g.feeling().smile()
+        float recoil=switch (style) {
+            case ANT -> .49f*g.voice().seal()-.39f*g.feeling().press();
+            case FUNGUS -> -.42f*g.feeling().concern()+.6f*g.response().nod();
+            case MEDUSAN -> .49f*g.response().cheek()-.55f*g.voice().seal();
+            case CANOPY -> -.37f*g.response().inhale()+.46f*g.feeling().smile();
+            default -> 0;
+        };
+        return Mth.clamp(recoil + 1.22f*motion.exhale() + .38f*g.feeling().smile()
                 - .69f*motion.fold() - .52f*g.feeling().swallow() - .38f*g.accent().breath()
                 + .48f*held.settle()+.57f*held.offer()-.41f*held.slip(),-1,1);
     }
@@ -315,7 +339,7 @@ public final class AlienFace {
     }
     public boolean near() { return frame.detail() == 2; }
     public boolean active() { return frame != null && frame.detail() > 0; }
-    public boolean hasFace() { return style != null && compatible && active(); }
+    public boolean hasFace() { return head != null && style != null && compatible && active(); }
 
     // Render synchronously in the caller's model pass, with its hurt overlay,
     // alpha, light, UVs and normal transform. Do not keep a borrowed buffer.
@@ -558,7 +582,7 @@ public final class AlienFace {
         float bend = joy * -.5f + (droop + pinch + wrath * .7f) * .46f - bashful * .25f;
         float crooked = skew * .22f + bashful * .18f;
         var held=frame.attention().regulation();
-        float tuck=held.throat();
+        float tuck=Math.max(held.throat(),.74f*frame.attention().voice().seal());
         y-=.32f*tuck;
         stroke*=1-.24f*tuck;
         float gratitude = frame.grief()*frame.warmth()*n.side()*(.76f+1.25f*n.gratitude());
@@ -635,11 +659,13 @@ public final class AlienFace {
     }
 
     private void speaker(float y, float z) {
-        if (speaking <= .08f || !near()) return;
+        if (!near() || !frame.pose().speaking() || speaking <= .01f) return;
         float shape = frame.attention().voice().round();
+        float lead=frame.attention().voice().seal();
         for (int i = -1; i <= 1; i++) {
             float amplitude = i==0 ? .78f+.15f*shape : .47f-.21f*shape+i*orient()*.1f;
-            pixel(i * .67f, y, z, .34f, .19f + speaking * amplitude, .94f);
+            pixel(i*(.67f-.14f*shape),y,z,.34f,(.19f+speaking*amplitude)*ease(speaking,.01f,.14f),
+                    .94f-.32f*lead);
         }
     }
 

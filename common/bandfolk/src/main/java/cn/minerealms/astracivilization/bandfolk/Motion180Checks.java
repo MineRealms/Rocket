@@ -29,6 +29,116 @@ final class Motion180Checks {
         return frame(pose,age,1,1,0);
     }
 
+    static void guardedThanks(GameTestHelper t) {
+        var actor=worker(t,3);
+        var peer=worker(t,5);
+        var other=worker(t,7);
+        NpcLifeMap.bond(actor,peer,"HAUL",false);
+        t.runAfterDelay(2,()->{
+            NpcLifeMap.bond(actor,other,"AID",true);
+            t.assertTrue(!ResidentPose.read(actor).guarded(),"A different helper inherited the broken promise");
+            NpcLifeMap.bond(actor,peer,"AID",true);
+            var p=ResidentPose.read(actor);
+            var history=actor.getPersistentData().getCompound("AstraLifeMap");
+            var saved=history.copy();
+            t.assertTrue(p.guarded() && p.age()==0 && p.tense() && p.grateful() && !p.workingThrough()
+                            && !p.speaking() && !ResidentPose.read(peer).guarded()
+                            && frame(p,23).feeling().swallow()>.9f && frame(p,57).response().nod()>.9f
+                            && saved.equals(history),"The reconciliation displaced a task or used another clock "+p);
+            t.runAfterDelay(8,()->{
+                var copy=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+                copy.load(actor.saveWithoutId(new CompoundTag()));
+                var later=ResidentPose.read(copy);
+                t.assertTrue(later.guarded() && later.age()>=8 && later.age()==ResidentPose.read(actor).age(),
+                        "A new observer restarted the response "+later);
+                copy.setHealth(1);
+                var alarm=ResidentPose.read(copy);
+                copy.setHealth(copy.getMaxHealth());
+                t.assertTrue(alarm.scanning() && !alarm.guarded() && !ResidentPose.read(copy).guarded(),
+                        "A released arm resumed its reach after a new emergency");
+                NpcLifeMap.bond(actor,peer,"HAUL",false);
+                t.assertTrue(!ResidentPose.read(actor).guarded(),"A fresh breach left the old thanks active");
+                t.succeed();
+            });
+        });
+    }
+
+    private static NpcGaze afterAlarm(NpcGaze alarm,int age) {
+        var p=new ResidentPose("CALM",0,age,1,"NONE",255,false,0,13|12<<15,age,11,alarm);
+        return NpcGaze.sample(p,1,111+age,0);
+    }
+
+    static void dividedReaction(GameTestHelper t) {
+        var p=new ResidentPose("GUARDED",1,0,1,"NONE",255,false,6,0,36);
+        var see=frame(p,4);
+        var reverse=frame(p,15);
+        var hold=frame(p,23);
+        var smile=frame(p,29);
+        var doubt=frame(p,37);
+        var open=frame(p,57);
+        t.assertTrue(see.x()>.8f && see.follow()==0 && reverse.x()<-.7f && reverse.follow()>.6f
+                        && reverse.convergence()>.33f && hold.lid(0)>.88f && hold.feeling().press()>.86f
+                        && hold.motion().fold()>.7f && hold.motion().left()>1.2f && hold.motion().lean()<0,
+                "A guarded gaze failed to lead the head or the shielding arm");
+        t.assertTrue(smile.feeling().concern()>.8f && smile.feeling().smile()>.5f
+                        && smile.corner(1)>smile.corner(-1) && doubt.corner(1)<doubt.corner(-1)
+                        && doubt.feeling().press()>.7f && doubt.motion().right()==0 && frame(p,46).lid(0)<.2f
+                        && open.feeling().concern()>.5f && open.feeling().smile()>.7f
+                        && open.motion().right()>1 && open.motion().left()==0 && open.motion().lean()>.12f
+                        && open.response().nod()>.9f && frame(p,68).motion().exhale()>.6f
+                        && frame(p,50,0,1,0).motion().right()<frame(p,50,2,1,0).motion().right()
+                        && frame(p,96).motion()==NpcNuance.Motion.STILL,
+                "The first smile became certain, the opposite wrist moved early, or the nod repeated");
+        for (int age=0;age<100;age++) {
+            var g=frame(p,age,1,1,1);
+            var other=frame(p,age,1,0,1);
+            t.assertTrue(g.equals(frame(p,age+1)) && g.motion().right()==other.motion().left()
+                            && g.x()==-other.x() && Math.abs(g.eyeX(g.x(),-1))<=1 && g.voice()==NpcGaze.Voice.SILENT,
+                    "A silent reaction spoke, broke symmetry or skipped a partial tick at "+age);
+        }
+        var danger=change("FEAR",10,12,open);
+        var relief=afterAlarm(danger,16);
+        t.assertTrue(change("FEAR",0,12,open).motion().equals(open.motion())
+                        && change("FEAR",4,12,open).feeling().smile()==0 && danger.motion().fold()==0
+                        && afterAlarm(danger,4).accent().dart()<-.9f && afterAlarm(danger,4).accent().tilt()==0
+                        && afterAlarm(danger,10).accent().tilt()<-.9f && relief.motion().exhale()>.9f
+                        && afterAlarm(danger,25).accent().dart()>.5f && afterAlarm(null,25).accent()==NpcGaze.Accent.STILL
+                        && afterAlarm(danger,35).motion()==NpcNuance.Motion.STILL
+                        && change("ANGER",4,12,relief).motion().exhale()==0,
+                "An unwitnessed alarm was replayed, or the last fixation snapped on recovery");
+        t.succeed();
+    }
+
+    static void answering(GameTestHelper t) {
+        int listen=256|512|(1<<10), speak=256|(17<<10);
+        var listener=new ResidentPose("CALM",0,180,1,"NOD",0,false,listen|2,0,36);
+        var loss=new ResidentPose("LOSS",1,21,1,"NOD",0,true,speak|1,0,36);
+        var good=new ResidentPose("PRIDE",1,19,1,"NOD",0,true,speak,0,36);
+        var concerned=listener.observing(loss,0);
+        var pleased=listener.observing(good,0);
+        var look=reply(concerned,19,0);
+        t.assertTrue(look.y()>reply(pleased,19,0).y()+.45f && look.convergence()>.5f
+                        && reply(concerned,24,0).x()<reply(pleased,24,0).x()
+                        && reply(concerned,24,0).follow()==reply(pleased,24,0).follow()
+                        && reply(concerned,28,0).follow()<reply(pleased,28,0).follow()
+                        && reply(concerned,30,1).equals(reply(concerned,31,0)),
+                "The listener lost the speaker's eyes during the exchange");
+        var closed=reply(concerned,40,0);
+        t.assertTrue(reply(concerned,34,0).voice()==NpcGaze.Voice.SILENT
+                        && reply(pleased,34,0).voice().open()>.48f
+                        && reply(concerned,37,0).voice().round()>.8f && closed.voice().seal()>.95f
+                        && closed.voice().open()==0 && closed.voice().emphasis()>0
+                        && reply(concerned,44,0).voice().round()<-.6f
+                        && change("FEAR",0,12,closed).voice()==NpcGaze.Voice.SILENT,
+                "The reply ignored the visible partner, spoke through a lip closure, or outlasted danger");
+        for (int tick=0;tick<61;tick++) {
+            var g=reply(concerned,tick,1);
+            t.assertTrue(g.equals(reply(concerned,tick+1,0)) && (tick>=31 || g.voice()==NpcGaze.Voice.SILENT),
+                    "Answer started early or skipped a transition at "+tick);
+        }
+        t.succeed();
+    }
+
     static void apology(GameTestHelper t) {
         var courier=worker(t,3);
         var client=worker(t,5);

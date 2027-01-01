@@ -26,6 +26,7 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
     private static final int GOLD = 0xFFE6BA73;
     private static final int CYAN = 0xFF9BDFFF;
     private static final int MINT = 0xFFB5F0C4;
+    private static final int INSPECT = -2;
     private static final String[] VOLTAGES = {"LV", "MV", "HV"};
     private enum PlanGroup { PRESETS, LARGE, SAVED }
     private int tier;
@@ -67,7 +68,10 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
         button(empty ? 12 : 269, empty ? 138 : 4, empty ? 150 : 27, empty ? 19 : 14,
                 empty ? Component.translatable("item.bandfolk.handbook") : Component.literal("?"),
                 () -> CrewHandbookScreen.open(this), false);
-        if (menu.commander() == null) return;
+        if (empty) {
+            inspectButton(166, 138, 128);
+            return;
+        }
         var page = menu.page();
         boolean owner = menu.data.getBoolean("owner");
         if (menu.data.getBoolean("canSwitchCrew"))
@@ -85,8 +89,11 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
         }
         if (page == BandMenu.Page.HANDS || page == BandMenu.Page.ORDERS) {
             boolean gt = menu.data.getBoolean("gt");
-            button(10, 159, gt ? 140 : 286, 20, tr("terrain"), BandMenu.TERRAIN_BUTTON, false);
-            if (gt) button(156, 159, 140, 20, tr("blueprints"), BandMenu.BLUEPRINTS, false);
+            boolean inspect = page == BandMenu.Page.HANDS;
+            int span = gt && inspect ? 102 : 146;
+            button(10, 159, gt || inspect ? span - 6 : 286, 20, tr("terrain"), BandMenu.TERRAIN_BUTTON, false);
+            if (gt) button(10 + span, 159, inspect ? 106 : 140, 20, tr("blueprints"), BandMenu.BLUEPRINTS, false);
+            if (inspect) inspectButton(gt ? 224 : 156, 159, gt ? 72 : 140);
         }
         if (page == BandMenu.Page.TERRAIN) {
             var kinds = HandTerrain.Kind.values();
@@ -154,6 +161,13 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
             }
             if (page.ordinal() >= BandMenu.Page.PROFESSION.ordinal()) button(166, 159, 130, 15, tr("back"), 14, false);
         }
+    }
+
+    private void inspectButton(int x, int y, int width) {
+        var selected = menu.selected();
+        var id = selected.hasUUID("id") ? selected.getUUID("id") : null;
+        var inspect = button(x, y, width, 20, tr("inspect"), () -> DecisionScreen.open(this, id), false, INSPECT);
+        inspect.setTooltip(Tooltip.create(DecisionScreen.shortcut()));
     }
 
     private void planButtons() {
@@ -227,11 +241,12 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
 
     private AbstractButton button(int x, int y, int w, int h, Component name, Runnable action, boolean selected, int id) {
         var icon = switch (id) {
+            case INSPECT -> new ItemStack(Items.SPYGLASS);
             case BandMenu.TERRAIN_BUTTON -> new ItemStack(Items.IRON_SHOVEL);
             case BandMenu.BLUEPRINTS -> new ItemStack(Items.FILLED_MAP);
             default -> ItemStack.EMPTY;
         };
-        boolean order = id >= BandMenu.QUICK_ORDER && id < BandMenu.BLUEPRINTS || id == BandMenu.START_LINE;
+        boolean order = id == INSPECT || id >= BandMenu.QUICK_ORDER && id < BandMenu.BLUEPRINTS || id == BandMenu.START_LINE;
         boolean plan = id == BandMenu.BLUEPRINTS || id >= BandMenu.PLAN_BASE;
         boolean row = id >= 5 && id < 5 + BandMenu.ROWS;
         int accent = plan ? CYAN : order ? MINT : GOLD;

@@ -116,6 +116,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 && !scanning() && !grieving() && gesture.equals("NONE");
     }
     public boolean relieved() { return mood.equals("RELIEVED"); }
+    public boolean guarded() { return mood.equals("GUARDED"); }
     boolean rechecking() {
         return previousGaze!=null && age<28 && relieved() && priorMood().equals("DOUBT")
                 && !scanning() && !speaking && !inConversation() && (prior&(SCAN<<15))==0;
@@ -202,7 +203,7 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     public static final ResidentPose CALM = new ResidentPose("CALM",0,200,1,"NONE",200,false);
     private static final String[] MOODS = { "CALM","HURT","WITNESS","LOSS","RESCUE","COMFORT","FRIEND",
             "DELAY","KEPT","AMENDS","DELIVERY","LEARNED","HELP","FEAR","TIRED","ANGER","JOY",
-            "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED","PRIDE" };
+            "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED","PRIDE","GUARDED" };
     private static final String[] GESTURES = {"NONE","NOD","SHAKE","POINT","COMFORT","WAVE","FLINCH","LOOK"};
 
     // Look up just the current event and its own practice row. Neither the
@@ -436,6 +437,44 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         }
         if (at<=interrupted || now-at>=80) return null;
         return new Work("DOUBT",at,cues|THINK);
+    }
+
+    // A public reaction on the original clock, never a relationship score,
+    // partner, or reason. Let explicit work, care and mourning run first.
+    // A spoken response owns its turn. Silent thanks can share the clock.
+    static long guardedAt(PathfinderMob actor,String mood,int cues,long onset,long interrupted) {
+        if ((cues&(GRIEF|SCAN|THINK|TALK|WORK))!=0) return -1;
+        return switch (mood) {
+            case "CALM","TIRED","JOY","DELAY","FRIEND","DELIVERY","KEPT","AMENDS","RESCUE","COMFORT" -> {
+                long at=NpcLifeMap.mixedAt(actor);
+                yield at>interrupted && at>=onset ? at : -1;
+            }
+            default -> -1;
+        };
+    }
+
+    // Server thread only. A tracking player may see a newer snapshot than
+    // the last broadcast. Keep the actual publication separate from the
+    // broadcast cursor. A reused numeric entity ID cannot inherit a mood.
+    private record Published(WeakReference<PathfinderMob> owner,String mood) {}
+    private static final WeakHashMap<PathfinderMob,Published> publishedMoods=new WeakHashMap<>();
+
+    private static void published(PathfinderMob actor,int bits) {
+        var last=publishedMoods.get(actor);
+        String mood=key(bits);
+        if (last!=null) {
+            if (last.owner.get()!=actor) publishedMoods.remove(actor);
+            else if (last.mood.equals(mood)) return;
+        }
+        publishedMoods.put(actor,new Published(new WeakReference<>(actor),mood));
+    }
+
+    /** Inspect only a public snapshot. Never resolve a mind, seed a
+     * character, advance a gesture clock or trigger a tracking update. */
+    public static String observedMood(net.minecraft.world.entity.Mob actor) {
+        if (!(actor instanceof PathfinderMob mob) || !(actor.level() instanceof ServerLevel)) return "";
+        var last=publishedMoods.get(mob);
+        return last!=null && last.owner.get()==mob ? last.mood : "";
     }
 
     private static int effort(int bits) {
@@ -792,6 +831,14 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                     cues|=work.effort();
                 }
             }
+            if (turn==0 && (motion>=36 || !s.voiced && ("NOD".equals(s.visibleGesture) || thanks))) {
+                long at=guardedAt(self,mood,cues,onset,interrupted);
+                if (at>=0) {
+                    mood="GUARDED";
+                    onset=at;
+                    cues|=WARMTH|TENSE;
+                }
+            }
         }
         int power=NpcExpression.power(book,mood,now,style);
         int bits=index(MOODS,mood) | power<<5 | style<<9 | (cues|turn)<<15 | Integer.MIN_VALUE;
@@ -844,5 +891,6 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         }
         if (initial!=null) PacketDistributor.sendToPlayer(initial,packet);
         else PacketDistributor.sendToPlayersTrackingEntity(m,packet);
+        published(m,bits);
     }
 }

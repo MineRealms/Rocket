@@ -50,7 +50,19 @@ final class IndustryPort {
 
     static IndustryPort open(CrewOrder w,String key) {
         if (!ProductionChain.permitted(w,key)) return null;
-        var mark=w.book.getCompound(key);
+        return resolve(w,key,w.book.getCompound(key));
+    }
+
+    // A former registration can only corroborate an existing lesson.
+    // Never bind it to the order or substitute it for the working port.
+    static IndustryPort original(CrewOrder w,String key,net.minecraft.nbt.CompoundTag mark) {
+        if (!FactoryFleet.machine(key) || !mark.hasUUID("Issuer") || !w.band.canManage(mark.getUUID("Issuer"))
+                || !mark.contains("At") || !mark.contains("Face") || mark.getInt("Face")<0 || mark.getInt("Face")>5
+                || !w.level.dimension().location().toString().equals(mark.getString("World"))) return null;
+        return resolve(w,key,mark);
+    }
+
+    private static IndustryPort resolve(CrewOrder w,String key,net.minecraft.nbt.CompoundTag mark) {
         var pos=BlockPos.of(mark.getLong("At"));
         if (!access(w,pos)) return null;
         var m=MetaMachine.getMachine(w.level,pos);

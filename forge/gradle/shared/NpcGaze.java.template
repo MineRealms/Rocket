@@ -76,7 +76,20 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             float lag=((seed>>>22)&7)*.24f+(quiet?2:bold?0:1);
             float t=phase-lag;
             float dart=0, tilt=0, squeeze=0, lip=0, breath=0;
-            if (p.scanning()) {
+            if (!p.scanning() && p.previousGaze()!=null && (p.prior()&(ResidentPose.SCAN<<15))!=0
+                    && p.gesture().equals("NONE") && (p.mood().equals("CALM") || p.relieved() || p.mood().equals("TIRED"))) {
+                // Only the observer who saw danger has a last fixation to
+                // revisit. A new task or another alarm takes over immediately.
+                float dt=p.transitionAge()+partial;
+                float last=p.previousGaze().x();
+                int back=Math.abs(last)>.18f ? (last>0?1:-1) : side;
+                float check=pulse(dt,2,4,7,11), turn=pulse(dt,5,9,11,17);
+                float settle=pulse(dt,15,20,22,30);
+                if (dt<=0 || dt>=34) return STILL;
+                return new Accent(back*(check-.57f*pulse(dt,22,24,26,30)),
+                        back*(turn-.48f*pulse(dt,25,29,30,34)),.71f*settle,
+                        -.73f*back*pulse(dt,5,10,14,25),.72f*check-.56f*settle);
+            } else if (p.scanning()) {
                 // The jaw stiffens twice but the defender never looks off target.
                 if (p.mood().equals("ANGER")) {
                     float lock=pulse(t,3,7,15,22);
@@ -216,8 +229,14 @@ public record NpcGaze(float x, float y, float follow, float convergence,
     // A listener may be drawing breath before the speaker has finished.
     // This clock straddles the turn boundary, unlike gestureAge and voice.
     private static float hesitation(ResidentPose p,int seed) {
+        // A visible wince makes the listener wait for the other person.
+        // A familiar, untroubled smile invites a quicker answer. Both sides
+        // of the handover use the same clock, even before the reply starts.
+        var seen=p.impression();
+        float pause=seen==ResidentPose.Impression.NONE ? 0 : 2.1f*seen.concern()
+                -.73f*seen.joy()*(1-seen.concern())*(p.grateful()?1:.35f);
         return (p.style()==0 ? 3.5f : p.style()==1 ? 1.5f : .25f)
-                + ((seed>>>17)&3)*.23f + (p.grieving()?1.38f:p.tense()?.86f:0);
+                + ((seed>>>17)&3)*.23f + (p.grieving()?1.38f:p.tense()?.86f:0) + Math.max(-.24f,pause);
     }
 
     /** Concern draws the inner brows together, even under a smile. A lip
@@ -228,7 +247,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
 
         private static Feeling at(ResidentPose p,int seed,float partial,float phase,float clock,
                                   NpcNuance.Attempt attempt,NpcNuance.SecondLook look,NpcNuance.Recovery recovery,
-                                  NpcNuance.Afterthought echo,Regulation composure) {
+                                  NpcNuance.Afterthought echo,Regulation composure,NpcNuance.Guard guard) {
             float worry=0, smile=0, press=0, swallow=0, glance=0;
             boolean quiet=p.style()==0, bold=p.style()==2;
             float delay=(quiet?2.5f:bold?0:1)+((seed>>>13)&7)*.21f;
@@ -265,6 +284,11 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 // A concerned friend can answer with a faint smile without
                 // acquiring the speaker's sadness as their own public mood.
                 smile=Math.max(ease*pulse(t,4,11,18,34),close?.38f*alarm*pulse(t,14,20,23,32):0);
+            } else if (guard!=NpcNuance.Guard.STILL) {
+                worry=Math.max(.89f*guard.shield(),.56f*guard.meet())*(1-.52f*guard.release());
+                press=.91f*guard.catchLip();
+                swallow=guard.swallow();
+                smile=guard.smile();
             } else if (p.workingThrough()) {
                 press=(p.cautious()?.94f:p.decisive()?.42f:.7f)*attempt.hold();
                 worry=press*(p.doubtful()?.81f:.49f);
@@ -466,8 +490,13 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         public static final Response STILL = new Response(0,0,0,0);
 
         private static Response at(ResidentPose p,int seed,float partial,float clock,NpcNuance.Attempt attempt,
-                                   NpcNuance.Recovery recovery) {
+                                   NpcNuance.Recovery recovery,NpcNuance.Guard guard) {
             if (p.scanning() || p.proposing()) return STILL;
+            if (p.guarded() && !p.speaking() && !p.inConversation()) {
+                if (guard==NpcNuance.Guard.STILL) return STILL;
+                return new Response(.68f*guard.catchLip(),.64f*guard.smile(),
+                        .49f*guard.shield()*(1-guard.swallow()),guard.nod());
+            }
             float press=0, cheek=0, inhale=0, nod=0;
             boolean mixed = p.grieving() || p.tense();
             if (mixed && p.grateful() && !p.regrouping() && !p.sharingRelief()) {
@@ -652,7 +681,8 @@ public record NpcGaze(float x, float y, float follow, float convergence,
 
     /** Articulation, not audio. Positive roundness purses the lips, negative
      * values stretch them. Accents carry between syllables into the shoulders. */
-    public record Voice(float open,float round,float emphasis) {
+    public record Voice(float open,float round,float emphasis,float seal) {
+        public Voice(float open,float round,float emphasis) { this(open,round,emphasis,0); }
         public static final Voice SILENT = new Voice(0,0,0);
 
         private static Voice at(ResidentPose p,int seed,float beat) {
@@ -670,8 +700,15 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 float stress = .57f*pulse(t,0,3,5,9)+pulse(t,8,15,17,quiet?21:28);
                 if (stress==0) return SILENT;
                 float gain = (quiet?.68f:p.style()==1?.86f:1)*(p.grieving()?.72f:p.tense()?.85f:1);
-                return new Voice(gain*(.62f*yes+.84f*lead+reply+.59f*tail),
-                        .84f*yes-.75f*lead+.35f*reply-.61f*tail,gain*stress);
+                // The initial rounded sound is held back for a distressed
+                // partner. A closed lip precedes the next vowel even when
+                // the sentence is compressed to fit the turn.
+                float care=p.impression().concern();
+                float bright=p.impression().joy()*(1-care);
+                float seal=pulse(t,4,5.8f,7,9.5f)+.74f*pulse(t,12.5f,14,14.4f,16);
+                float open=(.62f-.24f*care)*yes+.84f*lead+reply+(.59f+.18f*bright)*tail;
+                return new Voice(gain*open*(1-.82f*seal),
+                        .84f*yes-.75f*lead+.35f*reply-.61f*tail,gain*stress,seal);
             }
             // Everyone yields before the next turn. Vary the middle pause
             // rather than the endpoint, so two residents never speak over it.
@@ -688,7 +725,10 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             float open = gain*(a+.57f*b+.84f*c+.93f*d+.52f*tail);
             float shape = -.55f*a+.86f*b+.72f*c-.79f*d+.37f*tail;
             if (open==0 && stress==0) return SILENT;
-            return new Voice(open,shape,gain*stress);
+            float seal=.74f*pulse(beat,4,5.5f,5.75f,7)
+                    +pulse(beat-offset,9.5f,10.8f,11.5f,13.5f);
+            if (!quiet) seal+=.63f*pulse(beat,18,19.5f,20,21.5f);
+            return new Voice(open*(1-.78f*seal),shape,gain*stress,seal);
         }
     }
 
@@ -733,10 +773,11 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         var glanceBack=NpcNuance.SecondLook.at(p,seed,phase);
         var recovery=NpcNuance.Recovery.at(p,seed,phase);
         var echo=NpcNuance.Afterthought.at(p,seed,phase);
+        var guard=NpcNuance.Guard.at(p,seed,phase);
         var regulation = Regulation.at(p,seed,partial,clock,phase,echo);
-        var feeling = Feeling.at(p,seed,partial,phase,clock,attempt,glanceBack,recovery,echo,regulation);
+        var feeling = Feeling.at(p,seed,partial,phase,clock,attempt,glanceBack,recovery,echo,regulation,guard);
         var reaction = Reaction.at(p,seed,partial,phase,attempt);
-        var response = Response.at(p,seed,partial,clock,attempt,recovery);
+        var response = Response.at(p,seed,partial,clock,attempt,recovery,guard);
         float x=0, y=0, follow=0, depth=0, brow=0, arch=0, lift=0, curl=0, jaw=0;
         float first=0, second=0;
         if (talking && !alarm) {
@@ -870,6 +911,27 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 warmth*=ease(phase,17,26);
             }
         } else switch (p.mood()) {
+            case "GUARDED" -> {
+                if (talking || alarm) break;
+                // The hand is near enough for the eyes to converge. Wait
+                // until the second glance up to let warmth reach both cheeks.
+                float t=NpcNuance.reflectTime(p,seed,phase);
+                float dip=guard.dip(), meet=guard.meet(), shield=guard.shield();
+                float press=guard.catchLip(), soften=guard.smile();
+                x=side*guard.eyes();
+                y=.84f*dip-.62f*meet-.35f*pulse(t,12,14,17,21);
+                follow=side*guard.head();
+                depth=.57f*dip+.16f*meet;
+                brow=.58f*pulse(t,1,4,7,13)-.21f*press+.34f*meet;
+                arch=side*(.54f*guard.eyes()-.29f*shield);
+                first=pulse(t,19,20.5f,22,26);
+                second=pulse(t-delay,19,21,23,28);
+                lift=.24f*soften-.21f*press;
+                curl=side*(.49f*soften-.34f*press);
+                jaw=.48f*pulse(t,2,5,7,13)+.55f*guard.release();
+                tension=Math.max(.91f*shield,.39f*meet);
+                warmth=.23f*soften+.49f*guard.openHand();
+            }
             case "HURT","FEAR","WITNESS","WATCHFUL","ANGER" -> {
                 // Locate the disturbance before recoiling. The brow returns
                 // past neutral while the jaw remains held for a few more ticks.
@@ -1106,8 +1168,33 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             jaw *= 1-.8f*press;
         }
         if (voice!=Voice.SILENT) {
-            brow += .21f*voice.emphasis();
-            curl -= side*.12f*voice.round();
+            brow += .21f*voice.emphasis()-.09f*voice.seal;
+            curl -= side*(.12f*voice.round()+.26f*voice.seal);
+            jaw *= 1-voice.seal;
+        }
+        if (!alarm && p.hasBearing() && p.impression()!=ResidentPose.Impression.NONE) {
+            // Look back up from their mouth to the nearer eye. Only an
+            // observed partner can affect the answer. Yield to the bearing
+            // when moving, and never copy the other person's speaking turn.
+            var seen=p.impression();
+            float t=p.conversationAge()+partial;
+            float notice=ease(t-seen.noticed(),1,5);
+            float interest=notice*(p.grateful() || p.reassuring()?1:.61f);
+            float care=seen.concern()*interest, joy=seen.joy()*interest;
+            float base=p.respondent()?0:ResidentPose.TURN_TICKS;
+            float read=care*pulse(t-base,16,18,20,23);
+            float eye=(care+.43f*joy)*pulse(t-base,22,24,26,30);
+            float head=(.74f*care+.33f*joy)*pulse(t-base,25,28,29,31);
+            float reply=p.respondent()?care*pulse(t,32,35,42,48):0;
+            x+=side*(.52f*read-.41f*eye)*(1-Math.min(1,Math.abs(x)));
+            y+=.57f*read-.35f*eye-.21f*reply;
+            follow-=side*.43f*head;
+            depth=Math.max(depth,.57f*read+.21f*eye);
+            arch+=side*(.28f*read-.43f*eye+.24f*reply);
+            first=Math.max(first,.33f*reply);
+            second=Math.max(second,.16f*reply);
+            lift+=.21f*reply;
+            curl+=side*.31f*reply;
         }
         if (regulation!=Regulation.STILL) {
             float mask=regulation.mask, slip=regulation.slip;
@@ -1195,7 +1282,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 second=Math.max(second,.12f*accent.squeeze);
             }
         }
-        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt,reaction,feeling,glanceBack,recovery,echo,accent);
+        var motion = NpcNuance.motion(p,seed,partial,clock,voice,response,regulation,attempt,reaction,feeling,glanceBack,recovery,echo,accent,guard);
         if (motion.exhale()>0 && !alarm && !talking) {
             first = Math.max(first,.86f*motion.exhale());
             second = Math.max(second,.73f*motion.exhale());
@@ -1203,6 +1290,10 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             brow -= .3f*motion.exhale();
         }
         float natural = 1-Math.max(startle,Math.max(reaction.surprise,.72f*reaction.inspect));
+        // Keep the deliberate closure on the swallow, but a coincident
+        // idle blink must not hide the reversal or the return of eye contact.
+        if (guard!=NpcNuance.Guard.STILL)
+            natural*=1-.93f*Math.max(Math.abs(guard.eyes()),guard.meet());
         first = Math.max(first,natural*blink(clock,seed,0));
         second = Math.max(second,natural*blink(clock,seed,delay));
         float right = side<0 ? first : second, left = side<0 ? second : first;

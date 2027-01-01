@@ -31,6 +31,11 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class BandLedgerTests {
+    @GameTest(template = "crew_yard", batch = "bandfolk_inspect")
+    public static void decisionViewerRechecksAuthorityAndBounds(GameTestHelper test) {
+        DecisionWatchChecks.verify(test, new FakePlayer(test.getLevel(), new GameProfile(UUID.randomUUID(), "LedgerObserver")));
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_handbook")
     public static void handbookCraftsAndLinksEveryChapter(GameTestHelper test) {
         var level = test.getLevel();

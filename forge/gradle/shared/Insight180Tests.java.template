@@ -1149,6 +1149,122 @@ public final class Insight180Tests {
         t.succeed();
     }
 
+    @GameTest(template="hand_meadow",batch="landing275")
+    public static void bridgeOnlyVisibleAndSupportedLandings(GameTestHelper t) {
+        var l=t.getLevel();
+        var p=t.absolutePos(new BlockPos(1,1,3)).atY(214);
+        var m=at(t,p);
+        var saved=new java.util.LinkedHashMap<BlockPos,net.minecraft.world.level.block.state.BlockState>();
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        var air=net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        var seam=p.east(5);
+        var top=p.east(9).above(3);
+        try {
+            for (int i=0;i<=9;i++) {
+                var step=p.east(i).above(Math.max(0,i-6));
+                for (int y=-1;y<=3;y++) {
+                    var cell=step.above(y);
+                    saved.putIfAbsent(cell,l.getBlockState(cell));
+                    l.setBlockAndUpdate(cell,y<0?stone:air);
+                }
+            }
+            for (int trip=0;trip<2;trip++) {
+                var from=trip==0?p:p.east(6);
+                var to=trip==0?p.east(4):top;
+                m.setPos(Vec3.atBottomCenterOf(from));
+                NpcErrand.depart(m,to,NpcErrand.STORE);
+                for (int i=0;i<=(trip==0?4:3);i++) {
+                    m.setPos(Vec3.atBottomCenterOf(from.east(i).above(trip*i)));
+                    m.setDeltaMovement(.12,0,0);
+                    m.setOnGround(true);
+                    NpcLifeMap.tick(m);
+                }
+                NpcErrand.finish(m,to,NpcErrand.STORE);
+            }
+            m.setPos(Vec3.atBottomCenterOf(p));
+            var goals=java.util.List.of(top);
+            t.assertTrue(NpcPassage.approaches(m,goals).contains(p.asLong()),"visible stair connection not composed "+m.getPersistentData().getCompound("AstraPassage"));
+            l.setBlockAndUpdate(seam,stone);
+            t.assertTrue(!NpcPassage.approaches(m,goals).contains(p.asLong()),"walk through obstruction");
+            l.setBlockAndUpdate(seam,air);
+            l.setBlockAndUpdate(seam.below(),air);
+            t.assertTrue(!NpcPassage.approaches(m,goals).contains(p.asLong()),"stepped across hole");
+            l.setBlockAndUpdate(seam.below(),stone);
+            t.assertTrue(NpcPassage.approaches(m,goals).contains(p.asLong()),"did not reconsider bridge");
+        } finally {saved.forEach(l::setBlockAndUpdate);}
+        System.out.println("LANDING275 gap=false wall=false repaired=true");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="combine277")
+    public static void combineTwoSetbacksWithAnIndependentWitness(GameTestHelper t) {
+        var base=t.absolutePos(new BlockPos(2,1,2));
+        var m=at(t,base);
+        var ally=at(t,base.south());
+        String need=NpcErrand.FETCH;
+        var near=base.east(2);
+        var upper=near.above(2);
+        for (var shelf:java.util.List.of(upper,near)) {
+            NpcErrand.depart(m,shelf,need);
+            NpcErrand.finish(m,shelf,need);
+            NpcErrand.depart(ally,shelf,NpcErrand.STORE);
+            NpcErrand.finish(ally,shelf,NpcErrand.STORE);
+        }
+        NpcErrand.depart(ally,base.east(),NpcErrand.STORE);
+        NpcErrand.finish(ally,base.east(),NpcErrand.STORE);
+        NpcErrand.fail(m,base.north(),need,true);
+        NpcErrand.fail(m,base.south(2),need,false);
+        double before=NpcErrand.cost(m,near,need);
+        t.assertTrue(NpcLifeMap.consult(m,ally),"failed to pool counter observations");
+        var job=m.getPersistentData().getCompound("AstraErrands").getCompound(need);
+        t.assertTrue(job.getCompound("Advice").getLong("Use")==near.asLong()
+                && NpcErrand.cost(m,near,need)<before && job.getList("Failed",10).size()==2,
+                "unknown counter accepted or both failures erased "+job);
+        var display=NpcDecision.publicView(m);
+        t.assertTrue(display.getList("Plans",8).size()>=3 && !display.toString().contains(ally.getUUID().toString()),
+                "missing or private telemetry "+display);
+        NpcErrand.revise(m,base.south(2),false);
+        t.assertTrue(NpcErrand.cost(m,near,need)==before,"outdated joint advice");
+        System.out.println("COMBINE277 mixed=true private=false changed=retired");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="career276")
+    public static void compareFieldExperienceAndSocialRepair(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(2,1,2));
+        var m=at(t,p);
+        NpcLifeMap.learn(m,"BUILD",true,80);
+        var d=m.getPersistentData().getCompound("AstraLifeMap");
+        var page=d.getCompound("Fieldwork").getCompound("BUILD");
+        for (int i=0;i<5;i++) {
+            m.setPos(Vec3.atBottomCenterOf(p.east(i*4)));
+            page.putLong("Day",page.getLong("Day")-1);
+            d.getCompound("Practice").getCompound("BUILD").remove("ResultAt");
+            NpcLifeMap.learn(m,"BUILD",true,80);
+        }
+        d.remove("Practice");
+        d.remove("Experience");
+        var history=d.getCompound("Fieldwork").copy();
+        double first=NpcLifeMap.cost(m,"BUILD"), related=NpcLifeMap.cost(m,"REPAIR");
+        d.remove("Fieldwork");
+        t.assertTrue(first<NpcLifeMap.cost(m,"BUILD") && related<NpcLifeMap.cost(m,"REPAIR"),"distinct work sites forgotten "+history);
+        d.put("Fieldwork",history);
+        NpcLifeMap.learn(m,"REPAIR",false,20);
+        t.assertTrue(NpcLifeMap.cost(m,"REPAIR")>related,"analogy persisted after direct contradiction");
+        var helper=at(t,p.east());
+        NpcLifeMap.bond(m,helper,"HAUL",false);
+        var tie=d.getCompound("Partners").getCompound(helper.getUUID().toString());
+        tie.putLong("Breach",m.level().getGameTime()-2);
+        NpcLifeMap.bond(m,at(t,p.west()),"AID",true);
+        t.assertTrue(NpcLifeMap.mixedAt(m)<0,"wrong partner credited");
+        NpcLifeMap.bond(m,helper,"AID",true);
+        t.assertTrue(NpcLifeMap.mixedAt(m)>=0,"help did not recall the previous breach "+tie);
+        NpcLifeMap.bond(m,helper,"HAUL",false);
+        t.assertTrue(NpcLifeMap.mixedAt(m)<0,"stale reconciliation");
+        System.out.println("PRACTICE276 transfer=true conflict=revoked reconciliation=matched");
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow",batch="skills267")
     public static void practiceNeedsDistinctWorkDays(GameTestHelper t) {
         var m=at(t,t.absolutePos(new BlockPos(2,1,2)));

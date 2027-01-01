@@ -708,15 +708,16 @@ public final class NpcErrand {
         data.put(FAMILIAR,stops);
     }
 
-    private static boolean matching(CompoundTag job,CompoundTag rule,long now) {
-        boolean match=false;
+    static boolean matching(CompoundTag job,CompoundTag rule,long now) {
+        boolean match=false,other=!rule.contains("StockMiss");
         for (var raw:job.getList("Failed",10)) {
             var f=(CompoundTag)raw;
             if (f.getLong("Retry")<=now) continue;
             if (rule.contains("Use") && f.getLong("At")==rule.getLong("Use")) return false;
+            if (!other && !f.getBoolean("Path") && f.getLong("At")==rule.getLong("StockMiss")) other=true;
             if (f.getLong("At")==rule.getLong("Blocked") && rule.getBoolean("Path")==f.getBoolean("Path")) match=true;
         }
-        return match;
+        return match && other;
     }
 
     static String question(Mob actor) {
@@ -757,8 +758,69 @@ public final class NpcErrand {
         return false;
     }
 
+    // When a second failure makes a known workaround unusable, a recent
+    // porter can corroborate another approach. The listener must have used
+    // the counter for this exact task. A different job proves access only.
+    private static boolean combine(Mob m,Mob peer,long now) {
+        if (!m.getPersistentData().contains(KEY) || !peer.getPersistentData().contains(FAMILIAR)
+                || m.isSilent() || peer.isSilent() || m.isInvisible() || peer.isInvisible()
+                || m.isOnFire() || peer.isOnFire()) return false;
+        for (String need:List.of(FETCH,STORE)) {
+            var job=active(m,need);
+            if (job==null || !job.contains("Failed") || assignment(m,job,now)!=null) continue;
+            var old=job.getCompound("Advice");
+            if (old.getLong("Until")>now && matching(job,old,now)) continue;
+            CompoundTag gate=null,stock=null;
+            for (var raw:job.getList("Failed",10)) {
+                var failure=(CompoundTag)raw;
+                if (failure.getLong("Retry")<=now) continue;
+                if (failure.getBoolean("Path")) gate=failure;
+                else stock=failure;
+            }
+            if (gate==null || stock==null || gate.getLong("At")==stock.getLong("At")
+                    || !peer.hasLineOfSight(m) || !m.hasLineOfSight(peer)) continue;
+            var options=new ArrayList<BlockPos>();
+            var costs=new HashMap<BlockPos,Double>();
+            var verified=new HashMap<BlockPos,Long>();
+            for (var raw:peer.getPersistentData().getList(FAMILIAR,10)) {
+                var row=(CompoundTag)raw;
+                long stamp=row.getLong("When"),pos=row.getLong("At");
+                if (stamp>now || now-stamp>400 || !row.getString("World").equals(job.getString("World"))
+                        || !familiar(m,need,pos,now) || job.hasUUID("TriedGuide")
+                        && peer.getUUID().equals(job.getUUID("TriedGuide")) && job.getLong("Checked")>=stamp) continue;
+                var at=BlockPos.of(pos);
+                if (costs.containsKey(at) || !m.level().hasChunkAt(at) || !m.isWithinRestriction(at)
+                        || !at.closerToCenterThan(m.position(),32) || ahead(m,at)!=null
+                        || suggested((ServerLevel)m.level(),at,now)) continue;
+                var trial=new CompoundTag();
+                trial.putLong("Use",pos);
+                trial.putLong("Blocked",gate.getLong("At"));
+                trial.putBoolean("Path",true);
+                if (!matching(job,trial,now)) continue;
+                double price=effort(m,at,need)+(now-stamp)/100d+(need.equals(row.getString("Need"))?0:1.5);
+                options.add(at);
+                costs.put(at,price);
+                verified.put(at,stamp);
+            }
+            if (options.isEmpty()) continue;
+            options.sort(java.util.Comparator.comparingDouble(costs::get));
+            NpcDecision.ranked(m,options,costs::get);
+            var tip=new CompoundTag();
+            tip.putLong("Blocked",gate.getLong("At"));
+            tip.putLong("StockMiss",stock.getLong("At"));
+            tip.putLong("Use",options.get(0).asLong());
+            tip.putLong("Until",Math.min(verified.get(options.get(0))+401,now+120));
+            tip.putBoolean("Path",true);
+            tip.putUUID("Who",peer.getUUID());
+            tip.putDouble("Weight",2.4);
+            job.put("Advice",tip);
+            return true;
+        }
+        return false;
+    }
+
     static boolean discuss(Mob pupil,Mob mentor,long now) {
-        if (receipt(pupil,mentor,now)) return true;
+        if (receipt(pupil,mentor,now) || combine(pupil,mentor,now)) return true;
         if (!pupil.getPersistentData().contains(FAMILIAR) || !mentor.getPersistentData().contains(RECOVERIES)
                 || !pupil.getPersistentData().contains(KEY)) return false;
         for (String need:List.of(CARE,FETCH,STORE)) {

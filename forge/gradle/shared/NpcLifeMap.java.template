@@ -19,6 +19,16 @@ public final class NpcLifeMap {
     private static final long DAY = 24000;
     private NpcLifeMap() {}
 
+    public static long mixedAt(Mob actor) {
+        return NpcPractice.mixed(actor,book(actor,false));
+    }
+
+    public static CompoundTag snapshot(net.minecraft.server.level.ServerPlayer player,Mob actor) {
+        if (!(@VIEWER_ACTOR@) || player.level()!=actor.level() || player.distanceToSqr(actor)>1024
+                || !actor.isAlive() || actor.isRemoved() || !player.isAlive() || !player.hasLineOfSight(actor)) return null;
+        return NpcDecision.publicView(actor);
+    }
+
     private static CompoundTag book(Mob actor, boolean write) {
         var data = actor.getPersistentData();
         if (!data.contains(ROOT)) {
@@ -243,6 +253,7 @@ public final class NpcLifeMap {
         }
         row.putString("World",world(actor));
         reflectDay(actor,d,k,success,ticks,now);
+        NpcPractice.record(actor,d,k,success,now);
         reflect(actor,d,k,success,missed,now);
     }
 
@@ -306,7 +317,8 @@ public final class NpcLifeMap {
             ? Mth.clamp(trust(actor,tip.getUUID("Who"))*.05+.08,-.25,.32) : 0;
         // Weight proved recovery on another planet less than first-hand local practice.
         double transfer=resilience(row,now)*(nearby?.06:.035);
-        return Mth.clamp(setback - (skill + familiarity) * (nearby ? 1 : .35) - suggestion-transfer-inclination(actor,k)-experience(actor,k),-1.75,2);
+        return Mth.clamp(setback - (skill + familiarity) * (nearby ? 1 : .35) - suggestion-transfer-inclination(actor,k)-experience(actor,k)
+                -NpcPractice.transfer(d,k,now),-1.75,2);
     }
 
     private static void judge(Mob actor,CompoundTag d,UUID other,String task,boolean helped,boolean advice) {
@@ -316,6 +328,7 @@ public final class NpcLifeMap {
         int after=Mth.clamp(before+(helped?1:-2),-6,6);
         tie.putInt("Trust",after);
         tie.putString("Subject",task);
+        if (!advice) NpcPractice.social(actor,d,tie,other,task,helped,now);
         if (!helped) {
             if (before >= 0 && after < 0) {
                 mark(actor,d,"失信",task,other,4);
@@ -352,6 +365,7 @@ public final class NpcLifeMap {
     // with different verified partners can change how the actor asks for help.
     private static int approach(Mob mob) {
         var d=book(mob,false);
+        if (NpcPractice.guarded(d,mob.level().getGameTime())) return 0;
         if (d!=null && d.contains("ApproachAt")) {
             long age=mob.level().getGameTime()-d.getLong("ApproachAt");
             if (age>=0 && age<DAY*14) return d.getBoolean("Rely")?2:0;
@@ -575,12 +589,24 @@ public final class NpcLifeMap {
             }
             return false;
         }
-        int arrivals, burst=-1;
+        int arrivals, burst=-1, backlog, lastPressure;
+        // Population streams often arrive in chunks of 3-6 on successive
+        // ticks. Charge each arrival once; decay between frames, and keep a
+        // minimum allowance even if a player flies through occupied cities.
+        void advance(int next) {
+            long delta=(long)next-tick;
+            if (delta<=0 || delta>=40) backlog=0;
+            else backlog=Math.max(0,backlog-(int)delta*2);
+            arrivals=0;
+            lastPressure=backlog;
+        }
         // Streaming an occupied base after startup can be just as expensive
         // as reopening a save. Smooth optional scans for two seconds. Never
         // hold the hard minimum indefinitely on a continuously moving server.
         void restored() {
-            if (++arrivals==10 && tick>0 && (burst<0 || tick-burst>=60)) burst=tick;
+            arrivals++;
+            backlog=Math.min(80,backlog+1);
+            if ((arrivals==10 || lastPressure<16 && backlog==16) && tick>0 && (burst<0 || tick-burst>=60)) burst=tick;
         }
         int allowance=18;
         void end(int current,long end) {
@@ -608,6 +634,7 @@ public final class NpcLifeMap {
             if (ahead>0 && ahead<=5 || regular>0 && regular<=5) return Math.min(allowance,3);
             int elapsed=tick-checkpoint;
             int cap=elapsed>0 && elapsed<8 ? Math.min(allowance,4+elapsed*2) : allowance;
+            if (backlog>=12) cap=Math.min(cap,Math.max(4,12-backlog/5));
             int age=tick-burst;
             if (burst>=0 && age>=0 && age<40) cap=Math.min(cap,2+age*2/5);
             return cap;
@@ -624,7 +651,7 @@ public final class NpcLifeMap {
             clock.allowance=18;
             clock.recovery=0;
         }
-        clock.arrivals=0;
+        clock.advance(tick);
         clock.tick=tick;
         clock.started=System.nanoTime();
         clock.searches=0;
@@ -632,6 +659,12 @@ public final class NpcLifeMap {
         clock.visits=0;
         clock.routines=0;
         if (tick%6000==0) clock.checkpoint=tick;
+    }
+
+    public static boolean spareFrame(int tick) {
+        var clock=CLOCK.get();
+        return tick==clock.tick && clock.limit()>=10 && clock.backlog==0
+                && System.nanoTime()-clock.started<20_000_000L;
     }
 
     static void restored() { CLOCK.get().restored(); }

@@ -211,6 +211,14 @@ final class NpcExpression {
                 if (voiced) cues |= work.social();
                 else if (gesture.equals("NONE") && mood.equals(work.mood()) && work.at()==onset) cues |= work.effort();
             }
+            if (!voiced && (gesture.equals("NONE") || gesture.equals("NOD"))) {
+                long at=ResidentPose.guardedAt(mob,mood,cues,onset,interrupted);
+                if (at>=0) {
+                    mood="GUARDED";
+                    onset=at;
+                    cues|=ResidentPose.WARMTH|ResidentPose.TENSE;
+                }
+            }
         }
         if (onset >= 0) since = onset;
         else if (since < 0 || since > now || !mood.equals(previous)) since = now;

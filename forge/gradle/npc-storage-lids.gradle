@@ -4,7 +4,9 @@ def lidsPackage = [
         ':astra-thief': 'cn.minerealms.astrathief.storage'
 ][project.path]
 
+def viewerPredicate = project.path == ':astra-civilization' ? 'actor instanceof cn.minerealms.astracivilization.bandfolk.HandEntity' : 'actor instanceof net.minecraft.world.entity.PathfinderMob resident && cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.canObserve(resident)'
 def lidsSources = tasks.register('generateNpcStorageLids', Sync) {
+    inputs.property('viewerPredicate', viewerPredicate)
     from(rootProject.file('gradle/shared/NpcStorageLids.java.template'))
     from(rootProject.file('gradle/shared/NpcSight.java.template'))
     if (project.path != ':astra-thief') {
@@ -28,6 +30,8 @@ def lidsSources = tasks.register('generateNpcStorageLids', Sync) {
         from(rootProject.file('gradle/shared/NpcFuse.java.template'))
         from(rootProject.file('gradle/shared/NpcWoodPlan.java.template'))
         from(rootProject.file('gradle/shared/NpcLifeMap.java.template'))
+        from(rootProject.file('gradle/shared/NpcDecision.java.template'))
+        from(rootProject.file('gradle/shared/NpcPractice.java.template'))
         from(rootProject.file('gradle/shared/NpcWayfinder.java.template'))
         from(rootProject.file('gradle/shared/NpcDiagnosis.java.template'))
         from(rootProject.file('gradle/shared/NpcSupplyLesson.java.template'))
@@ -87,6 +91,7 @@ def lidsSources = tasks.register('generateNpcStorageLids', Sync) {
     into(layout.buildDirectory.dir('generated/sources/npcStorage'))
     filteringCharset = 'UTF-8'
     filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: lidsPackage,
+            VIEWER_ACTOR: viewerPredicate,
             FOOD_MOD_ID: project.path == ':astra-civilization' ? 'bandfolk' : 'immersiveastra'])
     rename { it.replace('.template', '') }
 }

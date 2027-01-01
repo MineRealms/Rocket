@@ -17,6 +17,48 @@ final class ResidentMotionChecks {
         return NpcGaze.sample(pose,1,100+age,0);
     }
 
+    static void guardedThanks(GameTestHelper test) {
+        var level=test.getLevel();
+        var pos=test.absolutePos(new net.minecraft.core.BlockPos(3,1,3));
+        var peer=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
+        peer.setPos(pos.getX()+2.5,pos.getY(),pos.getZ()+.5);
+        var people=new java.util.LinkedHashMap<String,PathfinderMob>();
+        for (var type:BuiltInRegistries.ENTITY_TYPE) {
+            var id=BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            if (!id.getNamespace().equals("immersiveastra") || !DefaultAttributes.hasSupplier(type)
+                    || !(type.create(level) instanceof PathfinderMob mob) || ResidentBehavior.social(mob)==null) continue;
+            mob.setNoAi(true);
+            mob.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+.5);
+            NpcLifeMap.bond(mob,peer,"HAUL",false);
+            test.assertTrue(!ResidentPose.read(mob).guarded(),"A breach alone triggered thanks for "+id);
+            people.put(id.getPath(),mob);
+        }
+        test.assertTrue(people.size()>=33 && people.containsKey("interstellar_banker"),
+                "Missing residents, including the banker's body rig "+people.keySet());
+        test.runAfterDelay(2,()->{
+            people.forEach((id,mob)->{
+                NpcLifeMap.bond(mob,peer,"AID",true);
+                var social=ResidentPose.read(mob);
+                var hold=sample(social,23);
+                var soft=sample(social,29);
+                var open=sample(social,60);
+                test.assertTrue(social.guarded() && social.age()==0 && social.tense() && social.grateful()
+                                && !social.workingThrough() && hold.feeling().swallow()>.8f
+                                && hold.motion().fold()>.5f && hold.motion().left()>.8f && hold.motion().right()==0
+                                && soft.feeling().concern()>.8f && soft.feeling().smile()>.28f
+                                && open.motion().lean()>.08f && open.motion().right()>.6f && open.motion().left()==0
+                                && open.voice()==NpcGaze.Voice.SILENT && !sample(social,98).motion().usesArms(),
+                        "Missing guarded response or wrong wrist for "+id+" "+social);
+                mob.setHealth(mob.getMaxHealth()*.1f);
+                var urgent=ResidentPose.read(mob);
+                mob.setHealth(mob.getMaxHealth());
+                test.assertTrue(urgent.scanning() && !urgent.guarded() && !ResidentPose.read(mob).guarded(),
+                        "A cancelled gesture resumed for "+id);
+            });
+            test.succeed();
+        });
+    }
+
     static void retry(GameTestHelper test) {
         var level=test.getLevel();
         level.setDayTime(3000);

@@ -192,7 +192,7 @@ final class NpcExpression {
             if (elapsed>r.duration*3/4) strength-=4;
             else if (elapsed>r.duration/2) strength-=2;
         } else if (!urgent) strength=switch(key) {
-            case "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED","PRIDE" -> strength;
+            case "DOUBT","THINKING","EMBARRASSED","WATCHFUL","RELIEVED","PRIDE","GUARDED" -> strength;
             case "LOSS" -> now-d.getLong("Mourning")<2400?8:5;
             case "JOY" -> style==0?8:11;
             default -> 7;

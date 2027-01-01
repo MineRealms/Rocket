@@ -51,6 +51,49 @@ final class FactoryExperiment {
         return 0;
     }
 
+    // Select whole groups before enumerating machines. A partially loaded or
+    // inaccessible group must yield its turn too. Never combine different ticks.
+    static Set<Long> survey(CompoundTag trace,String world,long now) {
+        var rows=trace.getList(KEY,10);
+        var pending=new ArrayList<CompoundTag>(LIMIT);
+        for (int i=rows.size()-1;i>=0;i--) {
+            var r=rows.getCompound(i);
+            if (!world.equals(r.getString("Level"))) continue;
+            if (!fresh(r,world,now)) {rows.remove(i);continue;}
+            var ends=r.getLongArray("Ends");
+            if (r.contains("Verified") || ends.length<2 || ends.length>4) continue;
+            if (!r.contains("Turn") || now-r.getLong("Turn")>=20 || now<r.getLong("Turn")) pending.add(r);
+        }
+        pending.sort(Comparator.comparingLong((CompoundTag r)->r.contains("Turn")?r.getLong("Turn"):-1)
+                .thenComparingInt(r->r.getInt("Powered")==0?1:0));
+        var selected=new LinkedHashSet<Long>();
+        for (var r:pending) {
+            long[] ends=r.getLongArray("Ends");
+            int count=selected.size();
+            for (long p:ends) if (!selected.contains(p)) count++;
+            if (count>LIMIT) continue;
+            for (long p:ends) selected.add(p);
+            r.putLong("Turn",now);
+            // Cut stale observations even if every endpoint was just unloaded.
+            begin(r,now);
+        }
+        return selected;
+    }
+
+    private static void begin(CompoundTag r,long now) {
+        if (r.contains("Read") && r.getLong("Read")==now) return;
+        int all=(1<<r.getLongArray("Ends").length)-1;
+        int live=r.getInt("Powered");
+        boolean separated=r.getInt("Cleared")==all && live!=0 && live!=all;
+        if (separated && r.getLong("Read")<now && now-r.getLong("Read")<=160) {
+            r.putInt("PriorSplit",all^live);
+        } else r.remove("PriorSplit");
+        r.putLong("Read",now);
+        r.putInt("Cleared",0);
+        r.putInt("Powered",0);
+        r.putInt("Down",0);
+    }
+
     static boolean needs(CompoundTag trace,String world,long at,long now) {
         var rows=trace.getList(KEY,10);
         for (int i=rows.size()-1;i>=0;i--) {
@@ -68,13 +111,11 @@ final class FactoryExperiment {
             var r=(CompoundTag)raw;
             int b=bit(r,at);
             if (b==0 || !fresh(r,world,now) || r.contains("Verified")) continue;
-            if (!r.contains("Read") || r.getLong("Read")!=now) {
-                r.putLong("Read",now);
-                r.putInt("Cleared",0);
-                r.putInt("Powered",0);
-                r.putInt("Down",0);
-            }
+            if (r.contains("Turn") && r.getLong("Turn")!=now) continue;
+            begin(r,now);
             int state=probe.applyAsInt(r.getString("Cause"));
+            // A re-read supersedes an earlier sample, including an unknown state.
+            for (String name:List.of("Down","Cleared","Powered")) r.putInt(name,r.getInt(name)&~b);
             if (state==UNKNOWN) continue;
             if (state==DOWN) r.putInt("Down",r.getInt("Down")|b);
             if (state>=CLEAR) r.putInt("Cleared",r.getInt("Cleared")|b);
@@ -94,8 +135,8 @@ final class FactoryExperiment {
             // The two ends no longer agree. Probe the end without input
             // first, before proposing another switch repair.
             if ((r.getInt("Powered")&b)==0 && r.getInt("Powered")!=0 && (r.getInt("Cleared")&b)!=0)
-                return 3;
-            if ((r.getInt("Powered")&b)==0) priority=1;
+                priority=Math.max(priority,(r.getInt("PriorSplit")&b)!=0?4:3);
+            if ((r.getInt("Powered")&b)==0) priority=Math.max(priority,1);
         }
         return priority;
     }
@@ -110,6 +151,7 @@ final class FactoryExperiment {
             String next=r.contains("Verified")?"各端均见入电，待同票出料":
                     clear<total?(r.getInt("Down")!=0?"阻断仍在":"仍有未核实支路"):
                     live==0?"上游已恢复但各端未见入电，查负载和电压":
+                    (r.getInt("PriorSplit") & ~r.getInt("Powered"))!=0?"连续两轮同一支路无入电，优先查该支路电压、线损与负载":
                     "仅修上游不足以解释差异，先查未入电支路，再核对本机";
             text.add(type+"解除 "+clear+"/"+total+"，入电 "+live+"/"+total+"，"+next);
         }

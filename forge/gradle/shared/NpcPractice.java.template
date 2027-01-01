@@ -1,0 +1,130 @@
+package @PACKAGE@;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Mob;
+
+import java.util.UUID;
+import java.util.Comparator;
+
+/** Consolidate independent first-hand results. These small priors apply
+ * only to legal, otherwise possible choices, never to stock or capability. */
+final class NpcPractice {
+    private static final long DAY=24000;
+    private NpcPractice() {}
+
+    static void record(Mob actor,CompoundTag d,String skill,boolean success,long now) {
+        if (!switch(skill) {
+            case "AID","HAUL","REPAIR","CRAFT","GATHER","BUILD","交易","WORK" -> true;
+            default -> false;
+        }) return;
+        var skills=d.getCompound("Fieldwork");
+        if (!d.contains("Fieldwork")) d.put("Fieldwork",skills);
+        var page=skills.getCompound(skill);
+        if (!skills.contains(skill)) {
+            if (skills.size()>=6) skills.getAllKeys().stream().min(Comparator.comparingLong(
+                    k->skills.getCompound(k).getLong("At"))).ifPresent(skills::remove);
+            skills.put(skill,page);
+        }
+        long day=now/DAY;
+        if (page.contains("At") && (now<page.getLong("At") || now-page.getLong("At")>=DAY*180)) {
+            page=new CompoundTag();
+            skills.put(skill,page);
+        }
+        if (!page.contains("Day") || page.getLong("Day")!=day) {
+            page.putLong("Day",day);
+            page.remove("Won");
+            page.remove("Lost");
+        }
+        String field=success?"Won":"Lost";
+        if (page.getBoolean(field)) return;
+        page.putBoolean(field,true);
+        page.putLong("At",now);
+        if (!success) {
+            page.putLong("Counter",now);
+            page.putInt("Doubts",Math.min(5,page.getInt("Doubts")+1));
+            return;
+        }
+        if (!page.getBoolean("Lost")) {
+            page.putInt("Doubts",Math.max(0,page.getInt("Doubts")-1));
+            page.remove("Counter");
+        } else page.putInt("Recoveries",Math.min(15,page.getInt("Recoveries")+1));
+        page.putInt("Days",Math.min(31,page.getInt("Days")+1));
+        String world=actor.level().dimension().location().toString();
+        long area=actor.blockPosition().asLong();
+        if (!page.contains("First")) {
+            page.putLong("First",area);
+            page.putString("Place",world);
+        } else if (!world.equals(page.getString("Place")) ||
+                 net.minecraft.core.BlockPos.of(page.getLong("First")).distSqr(actor.blockPosition())>=144)
+            page.putBoolean("Varied",true);
+    }
+
+    static double transfer(CompoundTag d,String target,long now) {
+        if (!d.contains("Fieldwork")) return 0;
+        var table=d.getCompound("Fieldwork");
+        var own=table.getCompound(target);
+        // A counterexample matters even when the recent practice cache rolled over.
+        if (own.contains("Counter") && now>=own.getLong("Counter") && now-own.getLong("Counter")<DAY*7) return 0;
+        String source=switch(target) {
+            case "REPAIR" -> "BUILD";
+            case "BUILD" -> "REPAIR";
+            case "HAUL" -> "GATHER";
+            case "GATHER" -> "HAUL";
+            default -> "";
+        };
+        double direct=weight(own,now);
+        return direct>0 || source.isEmpty()?direct:weight(table.getCompound(source),now)*.4;
+    }
+
+    private static double weight(CompoundTag p,long now) {
+        long age=now-p.getLong("At");
+        if (age<0 || age>=180*DAY || !p.getBoolean("Varied") || p.getInt("Days")<5 || p.getInt("Doubts")>=2) return 0;
+        return (.10+.02*Math.min(4,p.getInt("Recoveries")))*(1-age/(180d*DAY))/(1+p.getInt("Doubts"));
+    }
+
+    // One lesson a day per person. A debt is evidence about that person,
+    // not an excuse for a different person to repair the relationship.
+    static void social(Mob actor,CompoundTag d,CompoundTag tie,UUID peer,String subject,boolean positive,long now) {
+        if (!positive) {
+            tie.putLong("Breach",now);
+            tie.remove("Reconciled");
+            if (d.hasUUID("MixedWith") && peer.equals(d.getUUID("MixedWith"))) d.remove("MixedAt");
+            return;
+        }
+        if (!tie.contains("Breach") || tie.contains("Reconciled")
+                || !(subject.equals("AID") || subject.equals("HELP") || subject.equals("AMENDS")
+                || subject.equals("COMFORT"))) return;
+        long age=now-tie.getLong("Breach");
+        if (age<=0 || age>7*DAY) return;
+        tie.putLong("Reconciled",now);
+        d.putLong("MixedAt",now);
+        d.putUUID("MixedWith",peer);
+        d.putString("MixedWorld",actor.level().dimension().location().toString());
+        if (!tie.contains("LastChange") || now-tie.getLong("LastChange")>=DAY) {
+            tie.putLong("LastChange",now);
+            tie.putInt("Repairs",Math.min(6,tie.getInt("Repairs")+1));
+        }
+    }
+    static long mixed(Mob actor,CompoundTag d) {
+        if (d==null || !d.contains("MixedAt") || !d.hasUUID("MixedWith")
+                || !actor.level().dimension().location().toString().equals(d.getString("MixedWorld"))) return -1;
+        long at=d.getLong("MixedAt"),age=actor.level().getGameTime()-at;
+        if (age<0 || age>=100) return -1;
+        var tie=d.getCompound("Partners").getCompound(d.getUUID("MixedWith").toString());
+        return at>=0 && tie.contains("Breach",4) && tie.contains("Reconciled",4) && tie.getLong("Reconciled")==at && tie.getLong("Breach")<at ? at:-1;
+    }
+
+    // A long pattern of letting someone down, then making up, is distinct
+    // from reliable advice. Prefer a proven route, but keep giving aid.
+    static boolean guarded(CompoundTag d,long now) {
+        if (d==null || !d.contains("MixedAt")) return false;
+        long age=now-d.getLong("MixedAt");
+        if (age<0 || age>=DAY*14) return false;
+        var peers=d.getCompound("Partners");
+        for (String key:peers.getAllKeys()) {
+            var p=peers.getCompound(key);
+            if (p.getInt("Repairs")>=2 && now-p.getLong("LastChange")<DAY*14) return true;
+        }
+        return false;
+    }
+}

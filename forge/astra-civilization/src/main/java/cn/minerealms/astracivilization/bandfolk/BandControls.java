@@ -15,17 +15,27 @@ import org.lwjgl.glfw.GLFW;
 public final class BandControls {
     private static final KeyMapping FOLLOW_COMBAT = new KeyMapping("key.bandfolk.ceasefire",
             KeyConflictContext.IN_GAME, com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_P, "key.categories.bandfolk");
+    static final KeyMapping INSPECT = new KeyMapping("key.bandfolk.inspect",
+            KeyConflictContext.IN_GAME, com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, "key.categories.bandfolk");
     private static boolean held;
 
     private BandControls() {}
 
     @Mod.EventBusSubscriber(modid = Bandfolk.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static final class Registration {
-        @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event) { event.register(FOLLOW_COMBAT); }
+        @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event) {
+            event.register(FOLLOW_COMBAT);
+            event.register(INSPECT);
+        }
     }
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.START) return;
+        if (INSPECT.consumeClick()) {
+            while (INSPECT.consumeClick()) { }
+            var mc = Minecraft.getInstance();
+            if (mc.player != null && mc.screen == null) DecisionScreen.open(null, null);
+        }
         boolean wasHeld = held;
         held = FOLLOW_COMBAT.isDown();
         if (!FOLLOW_COMBAT.consumeClick()) return;

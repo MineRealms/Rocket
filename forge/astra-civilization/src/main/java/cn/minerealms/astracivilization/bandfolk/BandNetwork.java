@@ -1,6 +1,8 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import java.util.List;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
@@ -16,7 +18,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 final class BandNetwork {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "orders"), () -> "3", "3"::equals, "3"::equals);
+            ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "orders"), () -> "4", "4"::equals, "4"::equals);
     private static final Map<ServerPlayer, Long> LAST_TOGGLE = new WeakHashMap<>();
 
     private BandNetwork() {}
@@ -51,7 +53,28 @@ final class BandNetwork {
                     LAST_TOGGLE.put(player, now);
                     BandService.quickFollowCombat(player, packet.handId());
                 }).add();
+        CHANNEL.messageBuilder(Observe.class, 2, NetworkDirection.PLAY_TO_SERVER)
+                .encoder((q, buf) -> { buf.writeUUID(q.actor()); buf.writeInt(q.session()); })
+                .decoder(buf -> new Observe(buf.readUUID(), buf.readInt()))
+                .consumerMainThread((q, ctx) -> {
+                    var player = ctx.get().getSender();
+                    if (player == null) return;
+                    var report = DecisionWatch.poll(player, q.actor());
+                    if (report != null) CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Report(q.session(), report));
+                }).add();
+        CHANNEL.messageBuilder(Report.class, 3, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((r, buf) -> { buf.writeInt(r.session()); buf.writeNbt(r.data()); })
+                .decoder(buf -> new Report(buf.readInt(), buf.readNbt()))
+                .consumerMainThread((r, ctx) -> DecisionScreen.receive(r.session(), r.data()))
+                .add();
     }
+
+    static void observe(UUID actor, int session) {
+        CHANNEL.sendToServer(new Observe(actor, session));
+    }
+
+    private record Observe(UUID actor, int session) {}
+    private record Report(int session, CompoundTag data) {}
 
     static void toggleFollowCombat(int handId) {
         CHANNEL.sendToServer(new ToggleFollowCombat(handId));

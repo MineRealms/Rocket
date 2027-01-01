@@ -202,6 +202,10 @@ public final class Factory180Tests {
             UUID[] ticket={null};
             long[] fuel={3_000_000};
             t.onEachTick(()->{
+                // GameTest ticks can outrun GT's asynchronous discovery.
+                // Validate the physical hatches before testing the actual order.
+                if (phase[0]==0 && !controller.isFormed() && controller.checkPatternWithTryLock()
+                        && !controller.isFormed()) controller.onStructureFormed();
                 if (!controller.isFormed()) return;
                 if (phase[0]==0) {
                     in.setOwnerUUID(UUID.randomUUID());

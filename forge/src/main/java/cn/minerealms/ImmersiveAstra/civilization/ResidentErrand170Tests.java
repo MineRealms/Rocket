@@ -135,6 +135,9 @@ public final class ResidentErrand170Tests {
             }
             transferLeg(p,primary,true,0,fill);
             if (sample==Items.BIRCH_LOG) {
+                transferLeg(p,extra,true,0,1);
+                transferLeg(p,extra,false,0,1);
+                t.assertTrue(extra.isEmpty(),"overflow correction not reversed");
                 transferLeg(p,overflow,true,0,1);
                 t.assertTrue(NpcSupplyLesson.nextShelf(m,turned,cargo,p.getUUID(),local)==null,
                         "Partial remainder counted as a complete lesson "+m.getType());
@@ -322,6 +325,12 @@ public final class ResidentErrand170Tests {
                         && NpcSupplyLesson.destination(m,extra,unseen,null)<0
                         && NpcSupplyLesson.storageOrder(m,java.util.List.of(dest,at,extra),unseen,null).get(0).equals(extra)
                         && NpcSupplyLesson.destination(m,extra,unseen,UUID.randomUUID())==0,"Shelf analogy "+id);
+                var beforeView=m.getPersistentData().copy();
+                var view=cn.minerealms.ImmersiveAstra.storage.NpcLifeMap.snapshot(p,m);
+                t.assertTrue(view!=null && !view.getString("Task").isBlank() && !view.getString("Mood").isBlank()
+                        && !view.getList("Plans",8).isEmpty() && beforeView.equals(m.getPersistentData())
+                        && !view.toString().contains(actor.toString()) && !view.toString().contains("AstraShelves"),
+                        "Missing public ranking, private data or side effects for "+id+" "+view);
                 verifyOverflow(t,m,p,barrel,other,secondSource,dest,extra);
                 total++;
             } finally { m.discard(); }

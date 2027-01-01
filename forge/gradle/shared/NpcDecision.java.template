@@ -1,0 +1,145 @@
+package @PACKAGE@;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.world.entity.Mob;
+
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.ToDoubleFunction;
+
+/** A short-lived sample of an actual comparison. Never recompute paths or inspect storage for the HUD. */
+public final class NpcDecision {
+    private NpcDecision() {}
+    private record Comparison(long tick, Object world, int total, double[] scores) {}
+    private static final Map<Mob, Comparison> comparisons=new WeakHashMap<>();
+
+    public static <T> void ranked(Mob mob,List<T> sorted,ToDoubleFunction<T> cost) {
+        if (sorted.size()<2 || mob.level().isClientSide) return;
+        var scores=new double[Math.min(3,sorted.size())];
+        for (int i=0;i<scores.length;i++) scores[i]=cost.applyAsDouble(sorted.get(i));
+        comparisons.put(mob,new Comparison(mob.level().getGameTime(),mob.level().dimension(),sorted.size(),scores));
+    }
+
+    public static void add(CompoundTag tag,String key,String line) {
+        if (line==null || line.isBlank()) return;
+        var list=tag.getList(key,8);
+        if (list.size()>=8) return;
+        if (list.isEmpty()) tag.put(key,list);
+        list.add(StringTag.valueOf(line.length()<=160?line:line.substring(0,Character.isHighSurrogate(line.charAt(158))?158:159)+"…"));
+    }
+
+    private static String feeling(String key) {
+        return switch(key) {
+            case "WATCHFUL" -> "警觉";
+            case "JOY" -> "喜悦";
+            case "KEPT","DELIVERY" -> "欣慰";
+            case "HELP","RESCUE" -> "关切";
+            case "FRIEND","WARMTH" -> "亲近";
+            case "GUARDED" -> "谨慎释怀";
+            case "TIRED" -> "疲惫";
+            case "PRIDE" -> "自豪";
+            case "LOSS" -> "悲伤";
+            case "DOUBT" -> "疑虑";
+            case "DELAY" -> "焦急";
+            case "COMFORT" -> "宽慰";
+            case "RELIEVED" -> "如释重负";
+            case "THINKING" -> "专注";
+            case "EMBARRASSED" -> "难为情";
+            case "AMENDS" -> "和解";
+            case "CALM" -> "平静";
+            case "" -> "尚未观察";
+            default -> key;
+        };
+    }
+
+    public static CompoundTag publicView(Mob m) {
+        var out=new CompoundTag();
+        var now=m.level().getGameTime();
+        out.putString("Mood",feeling(ResidentPose.observedMood(m)));
+        boolean moving=!m.getNavigation().isDone();
+        String task=m.isOnFire()?"着火":m.getTarget()!=null?"应对目标":m.isSleeping()?"睡眠":moving?"移动中":"观察周围";
+        String next=m.isOnFire()?"面临火险":m.getTarget()!=null?"关注交战目标":m.isSleeping()?"休息中":moving?"沿当前路径移动":"尚未选定动作";
+        add(out,"Observations","生命 "+Math.ceil(m.getHealth())+" / "+m.getMaxHealth());
+        add(out,"Observations",moving?"正在寻路移动":"当前没有行走路径");
+        var data=m.getPersistentData();
+        var errands=data.getCompound("AstraErrands");
+        long latest=-1;
+        for (String key:List.of(NpcErrand.CARE,NpcErrand.FETCH,NpcErrand.STORE)) {
+            var row=errands.getCompound(key);
+            long at=row.getLong("When");
+            if (!row.contains("At") || at>now || now-at>48000 ||
+                    !m.level().dimension().location().toString().equals(row.getString("World"))) continue;
+            String action=key.equals(NpcErrand.CARE)?"救助":key.equals(NpcErrand.STORE)?"存放":"取用";
+            if (at>latest && now-at<=200 && !m.isOnFire() && m.getTarget()==null && !m.isSleeping()) {
+                task=action+"物资";
+                next=moving?"前往已选地点":"等待核实现场";
+                latest=at;
+            }
+            var failures=row.getList("Failed",10);
+            for (int i=failures.size()-1;i>=Math.max(0,failures.size()-2);i--) {
+                var f=failures.getCompound(i);
+                add(out,"Reasons",action+(f.getBoolean("Path")?"路径受阻":"未能完成")+" ×"+f.getInt("Misses"));
+            }
+            if (row.getCompound("Pair").getLong("Until")>now) add(out,"Plans",action+"与同伴分流");
+            var advice=row.getCompound("Advice");
+            if (advice.contains("StockMiss") && advice.getLong("Until")>now && NpcErrand.matching(row,advice,now))
+                add(out,"Plans","曾遇堵路和库存问题，收到同伴通行建议，仍须复核物资");
+            if (row.contains("Relief")) add(out,"Plans",action+"有备用地点建议");
+        }
+        var sample=comparisons.get(m);
+        if (sample!=null && sample.world==m.level().dimension() && now>=sample.tick && now-sample.tick<=120) {
+            add(out,"Plans","刚比较 "+sample.total+" 处仓位，代价越低越优先");
+            for (int i=0;i<sample.scores.length;i++) {
+                double value=sample.scores[i];
+                if (Double.isFinite(value)) add(out,"Plans","候选 "+(i+1)+" 代价 "+Math.round(value*100)/100d);
+            }
+        }
+        String world=m.level().dimension().location().toString();
+        var thoughts=data.getCompound("AstraDeliberation");
+        var plan=thoughts.getCompound("Proposal");
+        if (plan.contains("Time") && now>=plan.getLong("Time") && now-plan.getLong("Time")<160
+                && world.equals(plan.getString("World")) && plan.getInt("Options")>1)
+            add(out,"Plans","最近比较了 "+plan.getInt("Options")+" 种行动");
+        var facts=thoughts.getList("Evidence",10);
+        for (int i=facts.size()-1;i>=Math.max(0,facts.size()-3);i--) {
+            var fact=facts.getCompound(i);
+            if (!world.equals(fact.getString("World")) || now<fact.getLong("Time")
+                    || now-fact.getLong("Time")>600) continue;
+            add(out,"Reasons",switch(fact.getString("Cause")) {
+                case "PATH" -> "最近遇到堵路";
+                case "ACCESS" -> "操作未获授权";
+                case "STOCK" -> "可用库存不够";
+                case "SPACE" -> "存放空间不足";
+                case "INPUT" -> "输入口未接收";
+                case "AIR" -> "往返氧气不足";
+                case "BUSY" -> "有人正在使用";
+                case "CHANGED" -> "现场发生变化";
+                case "OFFLINE" -> "目标区块未加载";
+                default -> "";
+            });
+        }
+        var receipt=data.getCompound("AstraCounterReceipt");
+        long elapsed=now-receipt.getLong("When");
+        if (elapsed>=0 && elapsed<1200 && world.equals(receipt.getString("World")))
+            add(out,"Results",elapsed/20+" 秒前"+(NpcErrand.STORE.equals(receipt.getString("Need"))?"完成存放":"完成取用"));
+        var life=data.getCompound("AstraLifeMap");
+        String skill=life.getString("Latest");
+        var page=life.getCompound("Practice").getCompound(skill);
+        if (page.contains("ResultAt") && now>=page.getLong("ResultAt") && now-page.getLong("ResultAt")<=24000)
+            add(out,"Results",switch(skill) {
+                case "HAUL" -> "搬运";
+                case "BUILD" -> "建造";
+                case "GATHER" -> "采集";
+                case "AID" -> "救护";
+                case "CRAFT" -> "制作";
+                case "REPAIR" -> "修缮";
+                default -> "最近实践";
+            }+(page.getBoolean("OK")?" 成功":" 未完成"));
+        if (NpcLifeMap.mixedAt(m)>=0) add(out,"Reasons","曾经失信的同伴又伸出了援手");
+        out.putString("Task",task);
+        out.putString("Next",next);
+        return out;
+    }
+}

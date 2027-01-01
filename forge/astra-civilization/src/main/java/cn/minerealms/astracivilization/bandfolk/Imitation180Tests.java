@@ -73,6 +73,18 @@ public final class Imitation180Tests {
         PortTeachingChecks.run(t,true);
     }
 
+    @GameTest(template="hand_meadow",batch="teaching273_bath",timeoutTicks=3100)
+    public static void observeContinuousWashingAndShareTwoTanks(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        PortTeachingChecks.transfer(t,false);
+    }
+
+    @GameTest(template="hand_meadow",batch="teaching274_freezer",timeoutTicks=8500)
+    public static void rotateFreezerAndVerifyBothRecoveries(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        PortTeachingChecks.transfer(t,true);
+    }
+
     @GameTest(template="hand_meadow",batch="teaching180_resume",timeoutTicks=2400)
     public static void resumeAndDeliver(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}

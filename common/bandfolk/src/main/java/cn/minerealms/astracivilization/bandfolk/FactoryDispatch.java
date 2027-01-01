@@ -35,7 +35,7 @@ final class FactoryDispatch {
 
     // A switch reading alone cannot explain a downstream recovery.
     // Check both original branches, even if a different recipe now wins.
-    private int reviews;
+    private Set<Long> review;
     void retest(net.minecraft.nbt.CompoundTag job,MetaMachine m) {
         var trace=job.getCompound("FactoryTrace");
         var root=trace.getCompound("Retest");
@@ -45,11 +45,11 @@ final class FactoryDispatch {
         if (trace.contains("Predictions")) {
             String world=level.dimension().location().toString();
             long here=m.getPos().asLong();
-            if (reviews<4 && FactoryExperiment.needs(trace,world,here,now)) {
+            if (review==null) review=FactoryExperiment.survey(trace,world,now);
+            if (review.remove(here)) {
                 var reading=new FactoryPower(level,m,owner,allowed);
                 reading.apply(0);
                 FactoryExperiment.check(trace,world,here,now,reading::outcome);
-                reviews++;
             }
             return;
         }

@@ -1,10 +1,12 @@
 def addon = rootProject.name == 'astra-addons'
 def templates = rootProject.file(addon ? '../../forge/gradle/shared' : '../forge/gradle/shared')
 def foodPackage = addon ? 'cn.minerealms.astracivilization.storage' : 'cn.minerealms.ImmersiveAstra.storage'
+def viewerPredicate = addon ? 'actor instanceof cn.minerealms.astracivilization.bandfolk.HandEntity' : 'actor instanceof net.minecraft.world.entity.PathfinderMob resident && cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.canObserve(resident)'
 def foodSources = tasks.register('generateNpcFood', Sync) {
+    inputs.property('viewerPredicate', viewerPredicate)
     from(templates) {
         include 'NpcFood.java.template', 'NpcKitchen.java.template', 'NpcFarm.java.template', 'NpcMeals.java.template', 'NpcFoodEvents.java.template'
-        include 'NpcLifeMap.java.template', 'NpcWayfinder.java.template', 'NpcDiagnosis.java.template', 'NpcRehearsal.java.template'
+        include 'NpcPractice.java.template', 'NpcDecision.java.template', 'NpcLifeMap.java.template', 'NpcWayfinder.java.template', 'NpcDiagnosis.java.template', 'NpcRehearsal.java.template'
         include 'NpcSupplyLesson.java.template', 'NpcErrand.java.template', 'NpcPassage.java.template', 'NpcFuse.java.template'
         include 'NpcAid.java.template'
         if (!addon) include 'NpcStoragePath.java.template', 'NpcLoot.java.template', 'NpcFormation.java.template'
@@ -33,7 +35,8 @@ def foodSources = tasks.register('generateNpcFood', Sync) {
     from(new File(templates, 'neo')) { include '*.java.template' }
     into layout.buildDirectory.dir('generated/sources/npcFood')
     filteringCharset = 'UTF-8'
-    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: foodPackage, FOOD_MOD_ID: addon ? 'bandfolk' : 'immersiveastra'])
+    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: foodPackage,
+            VIEWER_ACTOR: viewerPredicate, FOOD_MOD_ID: addon ? 'bandfolk' : 'immersiveastra'])
     rename { it.replace('.template', '') }
 }
 sourceSets.main.java.srcDir(foodSources)

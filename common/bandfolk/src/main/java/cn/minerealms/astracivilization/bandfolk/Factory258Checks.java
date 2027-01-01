@@ -134,6 +134,38 @@ final class Factory258Checks {
         t.assertTrue(!FactoryExperiment.needs(state,world,a.asLong(),700)
                 && FactoryExperiment.describe(state).isEmpty(),"Stale predictions persisted");
 
+        var groups=new CompoundTag();
+        for (int i=0;i<4;i++) FactoryExperiment.suspect(groups,world,"Source/"+i,
+                Set.of(a,b,c.east(i+2),c.south(i+1)),1);
+        var seen=new java.util.HashSet<Long>();
+        for (int i=0;i<4;i++) {
+            int when=10+i*20;
+            var window=FactoryExperiment.survey(groups,world,when);
+            t.assertTrue(window.size()==4,"Cohort fragmented or exceeded budget");
+            seen.addAll(window);
+            if (i!=0) for (long p:window)
+                FactoryExperiment.check(groups,world,p,when,id->p==b.asLong()?FactoryExperiment.CLEAR:FactoryExperiment.POWERED);
+        }
+        t.assertTrue(seen.size()==10,"An unloaded group starved another branch");
+        for (int i=0;i<2;i++) {
+            int when=100+i*20;
+            for (long p:FactoryExperiment.survey(groups,world,when))
+                FactoryExperiment.check(groups,world,p,when,id->p==b.asLong()?FactoryExperiment.CLEAR:FactoryExperiment.POWERED);
+        }
+        t.assertTrue(FactoryExperiment.attention(groups,b.asLong(),120)==4 && FactoryExperiment.describe(groups).contains("连续两轮"),
+                "Persistent downstream split lost or credited without a second observation");
+        var splitOrder=new CompoundTag();
+        splitOrder.putUUID("Id",java.util.UUID.randomUUID());
+        groups.putUUID("Order",splitOrder.getUUID("Id"));
+        var outage=new CompoundTag();
+        outage.putString("Wire "+b.toShortString(),"test_wire");
+        groups.put("Outage",outage);
+        groups.putLong("OutageAt",100);
+        splitOrder.put("FactoryTrace",groups);
+        t.assertTrue(FactoryTrace.outageRisk(splitOrder,"Wire",b,"test_wire",120,0,0,10,20)==180
+                && FactoryTrace.outageRisk(splitOrder,"Wire",b,"test_wire",120,0,1,10,20)==0,
+                "Persistent split not reflected in routing, or live power ignored");
+        System.out.println("CAUSE271 endpoints=10 maxProbe=4 repeat=isolated");
         int[] stock={1,10},free={0,9};
         var quote=new FactoryOutlook.Quote(2,4,2,0,0,0);
         var join=new FactoryScenario(quote,1,64,20,stock,free);

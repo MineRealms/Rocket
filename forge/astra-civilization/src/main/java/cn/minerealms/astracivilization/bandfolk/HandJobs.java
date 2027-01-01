@@ -564,6 +564,21 @@ public final class HandJobs {
         if (step == Step.EXTRACT) step = Step.GOTO_SOURCE;
     }
 
+    String liveStep() {
+        if (storingSupplies()) return "前往收纳物资";
+        if (farmTarget!=null) return "前往农田";
+        return switch(step) {
+            case SEEK_SOURCE -> "选择取货处";
+            case GOTO_SOURCE -> "前往取货处";
+            case EXTRACT -> "取出物资";
+            case GOTO_DEST -> "前往交付处";
+            case INSERT -> "存入物资";
+            case SEEK_GROUND -> "寻找掉落物";
+            case PICKUP -> "捡取物品";
+            case IDLE -> "等待派工";
+        };
+    }
+
     boolean pursuingWork() {
         return isCarrying() || !farmSeed.isEmpty() || farmTarget != null || step == Step.GOTO_SOURCE || step == Step.EXTRACT || step == Step.PICKUP;
     }

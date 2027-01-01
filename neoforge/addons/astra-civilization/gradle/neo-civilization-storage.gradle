@@ -2,7 +2,7 @@ def templates = rootProject.file('../../forge/gradle/shared')
 
 // These have their own NeoForge version, or come from the food script.
 def elsewhere = ['neo', 'neo-civilization'].collectMany { new File(templates, it).list().findAll { n -> n.endsWith('.template') } as List } +
-        ['NpcFood', 'NpcKitchen', 'NpcFarm', 'NpcMeals', 'NpcFoodEvents', 'NpcLifeMap', 'NpcWayfinder', 'NpcDiagnosis', 'NpcRehearsal',
+        ['NpcFood', 'NpcKitchen', 'NpcFarm', 'NpcMeals', 'NpcFoodEvents', 'NpcDecision', 'NpcPractice', 'NpcLifeMap', 'NpcWayfinder', 'NpcDiagnosis', 'NpcRehearsal',
          'NpcSupplyLesson', 'NpcErrand', 'NpcPassage', 'NpcFuse', 'NpcFoodGameTests',
          'NpcAid', 'NpcMedicine', 'NpcStorageLids', 'NpcFoodPlatform', 'NpcFarmPlatform', 'NpcKitchenPlatform'].collect { it + '.java.template' }
 
@@ -81,7 +81,7 @@ def storageSources = tasks.register('generateNeoCivilizationStorage', Sync) {
     }
     into layout.buildDirectory.dir('generated/sources/neoCivilizationStorage')
     filteringCharset = 'UTF-8'
-    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: 'cn.minerealms.astracivilization.storage', FOOD_MOD_ID: 'bandfolk'])
+    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: 'cn.minerealms.astracivilization.storage', VIEWER_ACTOR: 'actor instanceof cn.minerealms.astracivilization.bandfolk.HandEntity', FOOD_MOD_ID: 'bandfolk'])
     rename { it.replace('.template', '') }
 }
 

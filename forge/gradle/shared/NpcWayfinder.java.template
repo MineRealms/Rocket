@@ -272,6 +272,7 @@ public final class NpcWayfinder {
         if (trails.size()<2 || hints.containsKey(start.asLong()) || !(actor.level() instanceof ServerLevel l)
                 || goals.isEmpty()) return;
         var graph=new HashMap<BlockPos,List<BlockPos>>();
+        var tips=new ArrayList<BlockPos>(12);
         int edges=0;
         outer: for (var t:trails) {
             long age=now-t.getLong("At");
@@ -280,6 +281,10 @@ public final class NpcWayfinder {
             var walk=t.getLongArray("Walk");
             if (walk.length<2 || walk.length>24) continue;
             var p=BlockPos.of(t.getLong("From"));
+            if (tips.size()<12) {
+                tips.add(p);
+                tips.add(BlockPos.of(t.getLong("Landing")));
+            }
             for (int i=0;i<=walk.length;i++) {
                 var end=BlockPos.of(i<walk.length?walk[i]:t.getLong("Landing"));
                 int dx=end.getX()-p.getX(),dy=end.getY()-p.getY(),dz=end.getZ()-p.getZ();
@@ -298,6 +303,33 @@ public final class NpcWayfinder {
             }
         }
         if (!graph.containsKey(start)) return;
+        // Two remembered stairways may end a few steps apart on the same
+        // landing. Only bridge visible, nearby ends. No guessed stair, no
+        // remote probing; the ordinary footprint and swept-body checks still
+        // apply to *every* step (including any new intermediate cells).
+        int probes=0;
+        seams: for (int i=0;i<tips.size();i++) {
+            var a=tips.get(i);
+            if (a.distSqr(start)>36 || !graph.containsKey(a)) continue;
+            for (int j=i+1;j<tips.size();j++) {
+                var b=tips.get(j);
+                if (a.getY()!=b.getY() || a.getX()!=b.getX() && a.getZ()!=b.getZ()
+                        || b.distSqr(start)>36 || !graph.containsKey(b)) continue;
+                int distance=a.distManhattan(b);
+                if (distance<1 || distance>3 || edges+distance>72 || graph.get(a).contains(b)) continue;
+                if (++probes>4) break seams;
+                if (!visibleLanding(actor,l,a) || !visibleLanding(actor,l,b)) continue;
+                int dx=Integer.signum(b.getX()-a.getX()),dz=Integer.signum(b.getZ()-a.getZ());
+                var last=a;
+                for (int step=1;step<=distance;step++) {
+                    var cell=a.offset(dx*step,0,dz*step);
+                    graph.computeIfAbsent(last,k->new ArrayList<>(3)).add(cell);
+                    graph.computeIfAbsent(cell,k->new ArrayList<>(3)).add(last);
+                    last=cell;
+                    edges++;
+                }
+            }
+        }
         var frontier=new java.util.ArrayDeque<BlockPos>();
         var toward=new HashMap<BlockPos,BlockPos>();
         var seen=new HashMap<BlockPos,Site>();
@@ -330,6 +362,15 @@ public final class NpcWayfinder {
                 frontier.addLast(q);
             }
         }
+    }
+
+    private static boolean visibleLanding(Mob m,ServerLevel level,BlockPos p) {
+        if (!level.hasChunksAt(m.blockPosition(),p)) return false;
+        var ray=new net.minecraft.world.level.ClipContext(m.getEyePosition(),
+                net.minecraft.world.phys.Vec3.atCenterOf(p),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE,m);
+        return level.clip(ray).getType()==net.minecraft.world.phys.HitResult.Type.MISS;
     }
 
     private static boolean crossing(ServerLevel level,Mob actor,Site a,Site b) {
