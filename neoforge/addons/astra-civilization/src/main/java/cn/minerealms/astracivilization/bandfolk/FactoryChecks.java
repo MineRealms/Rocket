@@ -128,13 +128,14 @@ final class FactoryChecks {
             book.remove("KeepPump");
             book.putUUID("First",h.getUUID());
             book.putUUID("Second",b.getUUID());
-            var issuer = new net.neoforged.neoforge.common.util.FakePlayer(level,new com.mojang.authlib.GameProfile(band.commander,"Dispatcher"));
+            t.assertTrue(CrewSpace.moonAvailable(level),"The flight test needs a loaded Moon dimension");
+            var issuer = new BandTestPlayer(level,new com.mojang.authlib.GameProfile(band.commander,"Dispatcher"));
             issuer.moveTo(base,0,0);
             issuer.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,wire.copy());
             level.getServer().getCommands().performPrefixedCommand(issuer.createCommandSourceStack(),
                     "ia crew 月球需要 16 根指定规格的铜线和一套维修工具。缺的铜线去工厂做，带两名伙计送过去，检查基地设备，修好后把剩余物资放进基地仓库。地面维修箱里的最后一个备用泵要留下。");
             t.assertTrue(book.getBoolean("KeepPump") && book.getCompound("Job").getBoolean("Moon")
-                    && book.getCompound("Job").getInt("Count")==16,"Dispatch or reserve not recognized");
+                    && book.getCompound("Job").getInt("Count")==16,"Dispatch or reserve not recognized: "+issuer.lastMessage);
         } else CrewOrders.start(band,band.commander,h,b,wire,16);
         var job = book.getCompound("Job");
         long[] events={0,0,0,0};

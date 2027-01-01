@@ -323,6 +323,10 @@ public final class HandCoverTests {
                 })
                 .thenWaitUntil(() -> test.assertTrue(resident.blockPosition().equals(bottom) && resident.onGround(),
                         "Resident did not finish following the stairs down. Position: " + resident.position()))
+                // Let the previous MoveToTargetSink finish before assigning the next walk target.
+                .thenWaitUntil(() -> test.assertTrue(resident.getNavigation().isDone()
+                                && !resident.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET),
+                        "The first walk behavior has not stopped"))
                 .thenExecute(() -> resident.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(top, .8f, 0)))
                 .thenWaitUntil(() -> test.assertTrue(resident.blockPosition().equals(top) && resident.onGround(),
                         "Resident did not climb back to the top. Position: " + resident.position()))

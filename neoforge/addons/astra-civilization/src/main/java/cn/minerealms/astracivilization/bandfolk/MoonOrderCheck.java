@@ -12,7 +12,8 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.util.FakePlayer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Uses actual ships, rider transfer, suit drain, habitat and inventories. Flight phases are staged by the fixture. */
@@ -23,7 +24,7 @@ final class MoonOrderCheck {
     final BandData.Band band;
     final Entity ship;
     final Container warehouse;
-    final FakePlayer pilot;
+    final ServerPlayer pilot;
     final Set<ChunkPos> forced = new HashSet<>();
     final UUID first, second;
     final ItemStack wire;
@@ -32,7 +33,9 @@ final class MoonOrderCheck {
     private long start;
 
     static Entity vehicle(String id,ServerLevel level) {
-        return Objects.requireNonNull(BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse("immersiveastra:"+id))).create(level);
+        var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse("immersiveastra:"+id))
+                .orElseThrow(() -> new IllegalStateException("Missing IA vehicle immersiveastra:" + id));
+        return Objects.requireNonNull(type.create(level));
     }
 
     static ItemStack suit() {
@@ -82,13 +85,14 @@ final class MoonOrderCheck {
             warehouse.setItem(1,new ItemStack(Items.WATER_BUCKET));
             Demand.configure(band,band.commander,new String[]{"基地领用","1","2"},new ItemStack(Items.WATER_BUCKET));
         }
-        var groundPilot=new FakePlayer(earth,new com.mojang.authlib.GameProfile(band.commander,"CrewCaptain"));
+        var groundPilot=new BandTestPlayer(earth,new com.mojang.authlib.GameProfile(band.commander,"CrewCaptain"));
         groundPilot.moveTo(pad,0,0);
         earth.addNewPlayer(groundPilot);
-        var carrier=vehicle("hv_unmanned_rocket",earth);
+        var carrier=vehicle("hv_rocket",earth);
         var kind=Class.forName(ROOT+"hv.HvVehicle");
-        carrier.getClass().getMethod("initialize",kind,UUID.class,BlockPos.class,Vec3.class,float.class)
-                .invoke(carrier,kind.getField("C20").get(null),band.commander,pad,Vec3.atBottomCenterOf(pad),0f);
+        var propulsion=Class.forName(ROOT+"hv.HvPropulsion");
+        carrier.getClass().getMethod("prepare",ServerPlayer.class,BlockPos.class,kind,propulsion)
+                .invoke(carrier,groundPilot,pad,kind.getField("C20").get(null),propulsion.getField("CHEMICAL").get(null));
         earth.addFreshEntity(carrier);
         t.assertTrue(groundPilot.startRiding(carrier,true),"Cannot seat pilot");
         one.setItemSlot(EquipmentSlot.CHEST,suit());
@@ -101,6 +105,12 @@ final class MoonOrderCheck {
         nbt.putString("Phase","LANDED");
         nbt.putDouble("Energy",200000);
         nbt.putDouble("Oxygen",900);
+        nbt.putLong("Landing",at.asLong());
+        nbt.putDouble("Vertical",0);
+        nbt.putDouble("PhaseTime",0);
+        nbt.putDouble("Propellant",4563.2);
+        nbt.putDouble("Used",0);
+        nbt.putInt("Transfers",0);
         nbt.putDouble("GroundY",at.getY());
         lander.load(nbt);
         lander.moveTo(pad.east(4),0,0);
@@ -111,11 +121,11 @@ final class MoonOrderCheck {
         groundPilot.stopRiding();
         earth.removePlayerImmediately(groundPilot,Entity.RemovalReason.DISCARDED);
         carrier.discard();
-        ship=(Entity)Class.forName(ROOT+"lunar.SpaceTransit").getMethod("move",Entity.class,ServerLevel.class,Vec3.class)
-                .invoke(null,lander,moon,Vec3.atBottomCenterOf(at));
+        ship=lander.changeDimension(new DimensionTransition(moon,Vec3.atBottomCenterOf(at),
+                Vec3.ZERO,0,0,DimensionTransition.DO_NOTHING));
         t.assertTrue(ship!=null && ship.getPassengers().size()==2 && earth.getEntity(first)==null && earth.getEntity(second)==null,
                 "Cross-dimensional transfer lost or duplicated crew");
-        pilot=new FakePlayer(moon,new com.mojang.authlib.GameProfile(band.commander,"CrewCaptain"));
+        pilot=new BandTestPlayer(moon,new com.mojang.authlib.GameProfile(band.commander,"CrewCaptain"));
         pilot.moveTo(at.east(6),0,0);
         moon.addNewPlayer(pilot);
         start=moon.getGameTime();

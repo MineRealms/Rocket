@@ -160,6 +160,8 @@ public final class VillageOutpostTests {
         int streetBins = 0;
         int fountainSlabs = 0;
         var cityChunks = chunksOf(box).toList();
+        // The city extends beyond the GameTest structure's own ticking tickets.
+        var forced = cityChunks.stream().filter(chunk -> level.setChunkForced(chunk.x, chunk.z, true)).toList();
         cityChunks.forEach(chunk -> level.getChunk(chunk.x, chunk.z));
         for (var chunk : cityChunks) {
             var loaded = level.getChunk(chunk.x, chunk.z);
@@ -258,6 +260,7 @@ public final class VillageOutpostTests {
             test.assertTrue(residents.size() == 44, "The city-state did not load its 44 adult residents: " + residents.size());
             long sentries = residents.stream().filter(hand -> hand.cityGuardPost() != null && hand.getOffhandItem().is(Items.BOW)).count();
             test.assertTrue(sentries == 4, "The city-state did not place four equipped gate wardens: " + sentries);
+            forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
         });
     }
 

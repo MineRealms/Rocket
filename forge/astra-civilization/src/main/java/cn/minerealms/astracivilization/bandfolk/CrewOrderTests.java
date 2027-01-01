@@ -135,7 +135,10 @@ public final class CrewOrderTests {
         var band=new Band(UUID.randomUUID());
         BandData.get(level).add(band);
         level.setDayTime(2000);
+        var forced=new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
         for (var tile:BlockPos.betweenClosed(pad.offset(-11,-1,-2),pad.offset(7,-1,3))) {
+            var chunk=new net.minecraft.world.level.ChunkPos(tile);
+            if (level.setChunkForced(chunk.x,chunk.z,true)) forced.add(chunk);
             level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
             for(int y=1;y<5;y++) level.setBlockAndUpdate(tile.above(y),Blocks.AIR.defaultBlockState());
         }
@@ -163,6 +166,7 @@ public final class CrewOrderTests {
                     && worker.getPersistentData().getCompound("BandfolkSupplySTOCK").getCompound("仓库")
                             .getString("Reason").equals("BLOCKED"),
                     "No detour or wrong inventory "+CrewOrders.summary(band.workOrder)+" "+worker.position());
+            for (var chunk : forced) level.setChunkForced(chunk.x,chunk.z,false);
         });
     }
 

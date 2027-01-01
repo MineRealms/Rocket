@@ -3,6 +3,7 @@
 py tools/server_fixtures/smoke/gametest.py --project :astra-civilization --namespace bandfolk --game .local-cache/smoke/gametest
 """
 import argparse
+import json
 import os
 import pathlib
 import re
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -21,6 +23,34 @@ WORLD = r"""level-type=minecraft\:flat
 level-seed=1
 generator-settings={"layers"\:[{"block"\:"minecraft\:bedrock","height"\:1},{"block"\:"minecraft\:dirt","height"\:2},{"block"\:"minecraft\:grass_block","height"\:1}],"biome"\:"minecraft\:plains","structure_overrides"\:[]}
 """
+
+
+def test_moon(game):
+    pack = game / "world/datapacks/ia-smoke-moon"
+    dimension = pack / "data/gcyr/dimension/luna.json"
+    dimension.parent.mkdir(parents=True, exist_ok=True)
+    (pack / "pack.mcmeta").write_text(json.dumps({"pack": {
+        "pack_format": 48, "description": "Isolated Moon identity for IA crew GameTests"}}), "utf-8")
+    moon = {"type": "minecraft:overworld", "generator": {
+        "type": "minecraft:flat", "settings": {"biome": "minecraft:end_barrens",
+        "layers": [{"block": "minecraft:bedrock", "height": 1}, {"block": "minecraft:end_stone", "height": 3}],
+        "lakes": False, "features": False, "structure_overrides": []}}}
+    dimension.write_text(json.dumps(moon), "utf-8")
+    # GameTestServer bakes the flat preset against an empty LevelStem registry.
+    # Additional dimension files alone are not included in its server levels.
+    preset = pack / "data/minecraft/worldgen/world_preset/flat.json"
+    preset.parent.mkdir(parents=True, exist_ok=True)
+    preset.write_text(json.dumps({"dimensions": {
+        "minecraft:overworld": {"type": "minecraft:overworld", "generator": {
+            "type": "minecraft:flat", "settings": {"biome": "minecraft:plains",
+            "layers": [{"block": "minecraft:bedrock", "height": 1}, {"block": "minecraft:dirt", "height": 2},
+                       {"block": "minecraft:grass_block", "height": 1}], "structure_overrides": []}}},
+        "minecraft:the_nether": {"type": "minecraft:the_nether", "generator": {
+            "type": "minecraft:noise", "settings": "minecraft:nether",
+            "biome_source": {"type": "minecraft:multi_noise", "preset": "minecraft:nether"}}},
+        "minecraft:the_end": {"type": "minecraft:the_end", "generator": {
+            "type": "minecraft:noise", "settings": "minecraft:end", "biome_source": {"type": "minecraft:the_end"}}},
+        "gcyr:luna": moon}}), "utf-8")
 
 
 def gradle(args, *extra):
@@ -38,21 +68,37 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--loader", choices=("forge", "neo"), default="forge", help="neo runs an addon from neoforge/addons")
     parser.add_argument("--mods", nargs="*", default=[], help="extra mod jars for every server, such as GregTech for NeoForge")
+    parser.add_argument("--test-moon", action="store_true",
+                        help="NeoForge only: install a flat gcyr:luna test dimension, without testing GCYR world generation")
     parser.add_argument("--project", default=":astra-civilization")
     parser.add_argument("--namespace", default="bandfolk")
     parser.add_argument("--game", required=True)
     parser.add_argument("--shards", type=int, default=4)
     parser.add_argument("--heap", default="3g")
     parser.add_argument("--only", help="regex of test method names")
+    parser.add_argument("--skip-batches-from", nargs="*", type=pathlib.Path, default=[],
+                        help="omit completed batches from previous console logs; retest their failures separately")
     parser.add_argument("--repeat", action="store_true", help="run the whole selection on every server")
     parser.add_argument("--times", type=int, default=1, help="run every batch this many times in a row on its server")
     args = parser.parse_args()
+    if args.test_moon:
+        if args.loader != "neo":
+            parser.error("--test-moon requires --loader neo")
+        for mod in args.mods:
+            with zipfile.ZipFile(mod) as archive:
+                if "data/gcyr/dimension/luna.json" in archive.namelist():
+                    parser.error(f"--test-moon would replace the Moon supplied by {mod}")
     root = pathlib.Path(args.game).resolve()
     root.mkdir(parents=True, exist_ok=True)
     path = args.project.rstrip(":")
     build = root / "build.log"
     home = NEO if args.loader == "neo" else FORGE
-    env = {**os.environ, "IA_SMOKE_ONLY": args.only or ""}
+    completed = set()
+    for log in args.skip_batches_from:
+        completed.update(re.findall(r"^SMOKE CLEAR (.+):\d+ entities=", log.read_text("utf-8", "replace"), re.MULTILINE))
+    env = {**os.environ, "IA_SMOKE_ONLY": args.only or "", "IA_SMOKE_SKIP_BATCHES": "\n".join(sorted(completed))}
+    if completed:
+        print(f"Skipping {len(completed)} previously completed batches")
     with open(build, "wb") as out:
         if subprocess.call(gradle(args, f"{path}:smokePrepare"), cwd=home, env=env,
                            stdout=out, stderr=subprocess.STDOUT):
@@ -67,6 +113,8 @@ def main():
         (game / "mods").mkdir(parents=True, exist_ok=True)
         marker.touch()
         shutil.rmtree(game / "world", ignore_errors=True)
+        if args.test_moon:
+            test_moon(game)
         (game / "server.properties").write_text(WORLD, "utf-8")
         for old in (game / "mods").glob("*.jar"):
             old.unlink()
@@ -87,13 +135,15 @@ def main():
         code = process.wait()
         # The console, not logs/latest.log: that one starts over at midnight and would hide the earlier failures.
         text = (root / f"{i}.log").read_text("utf-8", "replace")
-        count = re.search(r"(\d+) tests are now running", text)
+        count = re.search(r"(\d+) GAME TESTS COMPLETE", text) or re.search(r"(\d+) tests are now running", text)
         count = int(count[1]) if count else 0
         finished = "GAME TESTS COMPLETE" in text
-        failed = re.findall(r"LogTestReporter/?\]: (\S+ failed! .*)", text)
+        failed = re.findall(r"LogTestReporter/?\]: (\S+ failed(?:!| at\b).*)", text)
         reported = re.search(r"(\d+) required tests failed", text)
         if reported and int(reported[1]) != len(failed):
             failed.append(f"shard {i}: the server counted {reported[1]} failures, the log shows {len(failed)}")
+        if code and not failed:
+            failed.append(f"shard {i}: process exited with {code}; see {root / f'{i}.log'}")
         failures += failed
         total += count
         done += count if finished else 0

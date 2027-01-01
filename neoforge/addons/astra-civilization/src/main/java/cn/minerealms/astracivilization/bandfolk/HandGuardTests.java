@@ -49,6 +49,10 @@ public final class HandGuardTests {
         var chest=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.NORTH);
         level.setBlock(left,chest.setValue(ChestBlock.TYPE,ChestType.LEFT),2);
         level.setBlock(right,chest.setValue(ChestBlock.TYPE,ChestType.RIGHT),2);
+        // Keep the template's decorative post out of this policy test's sight line.
+        for (int distance = 1; distance <= 3; distance++)
+            for (int height = 0; height <= 3; height++)
+                level.setBlockAndUpdate(right.south(distance).above(height), Blocks.AIR.defaultBlockState());
         var first=(Container)level.getBlockEntity(left);
         var second=(Container)level.getBlockEntity(right);
         var opened=new PlayerContainerEvent.Open(actor,ChestMenu.sixRows(1,actor.getInventory(),new CompoundContainer(first,second)));
@@ -63,7 +67,13 @@ public final class HandGuardTests {
         HandGuard.clicked(click); HandGuard.opened(opened);
         test.assertTrue(anger(guard)==0,"team member opened other chest half");
         band.playerMembers.remove(actor.getUUID());
-        test.assertTrue(VillageRules.canWitness(guard, actor, right), "The guard cannot see the other chest half");
+        test.assertTrue(VillageRules.canWitness(guard, actor, right), "The guard cannot see the other chest half"
+                +" guard="+guard.getEyePosition()+" actor="+actor.getEyePosition()+" chest="+right.getCenter()
+                +" yaw="+guard.getYHeadRot()+" pitch="+guard.getXRot()+" visible="+guard.hasLineOfSight(actor)
+                +" facingActor="+cn.minerealms.astracivilization.storage.NpcSight.isFacing(guard,actor.getEyePosition())
+                +" facingChest="+cn.minerealms.astracivilization.storage.NpcSight.isFacing(guard,right.getCenter())
+                +" hit="+level.clip(new net.minecraft.world.level.ClipContext(guard.getEyePosition(),right.getCenter(),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,guard)).getBlockPos());
         HandGuard.clicked(click); HandGuard.opened(opened);
         test.assertTrue(anger(guard)==BandConfig.get().wardDurationTicks,"outsider opening right half must alert");
         test.assertTrue(anger(wanderer)==0,"unhired warden must ignore ward event");

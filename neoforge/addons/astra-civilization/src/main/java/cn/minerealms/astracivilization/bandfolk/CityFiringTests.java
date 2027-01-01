@@ -28,12 +28,20 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraft.server.level.ServerPlayer;
 
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class CityFiringTests {
     private static FakePlayer shooter(ServerLevel level, BlockPos at) {
         var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "CityArcher"));
+        player.setGameMode(GameType.SURVIVAL);
+        player.moveTo(at, 0, -80);
+        return player;
+    }
+
+    private static ServerPlayer vehicleShooter(ServerLevel level, BlockPos at) {
+        var player = new BandTestPlayer(level, new GameProfile(UUID.randomUUID(), "CityDriver"));
         player.setGameMode(GameType.SURVIVAL);
         player.moveTo(at, 0, -80);
         return player;
@@ -116,7 +124,7 @@ public final class CityFiringTests {
             if (type.isEmpty()) continue;
             var craft = type.get().create(level);
             var at = name.startsWith("space_") ? origin.above(55) : origin;
-            var p = shooter(level, at.east(25));
+            var p = vehicleShooter(level, at.east(25));
             craft.moveTo(at.east(25),0,0);
             level.addFreshEntity(craft);
             test.assertTrue(p.startRiding(craft), "Cannot mount " + name);
@@ -147,7 +155,7 @@ public final class CityFiringTests {
         town.rememberFootprint(List.of(BoundingBox.fromCorners(at.offset(-4, -1, -4), at.offset(4, 5, 4))));
         var edge = at.east(6).atY(990);
         var craft = type.get().create(level);
-        var pilot = shooter(level, edge);
+        var pilot = vehicleShooter(level, edge);
         craft.moveTo(edge.getX() + .95, edge.getY(), edge.getZ() + .5, -90, 0);
         test.assertTrue(level.addFreshEntity(craft) && pilot.startRiding(craft), "Cannot board bomber");
         try {
@@ -178,8 +186,8 @@ public final class CityFiringTests {
             var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse("immersiveastra:" + name));
             if (type.isEmpty()) continue;
             var craft = type.get().create(level);
-            var driver = shooter(level, origin.east(25));
-            var bystander = shooter(level, origin.east(3));
+            var driver = vehicleShooter(level, origin.east(25));
+            var bystander = vehicleShooter(level, origin.east(3));
             craft.moveTo(origin.east(25), 0, 0);
             level.addFreshEntity(craft);
             try {
@@ -199,6 +207,8 @@ public final class CityFiringTests {
                 test.assertTrue(!town.wanted.containsKey(driver.getUUID()) && !town.wanted.containsKey(bystander.getUUID()),
                         "Parked vehicle or bystander triggered an alarm");
             } finally {
+                driver.discard();
+                bystander.discard();
                 craft.discard();
             }
         }

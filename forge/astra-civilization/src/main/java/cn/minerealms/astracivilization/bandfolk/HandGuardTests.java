@@ -49,6 +49,10 @@ public final class HandGuardTests {
         var chest=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.NORTH);
         level.setBlock(left,chest.setValue(ChestBlock.TYPE,ChestType.LEFT),2);
         level.setBlock(right,chest.setValue(ChestBlock.TYPE,ChestType.RIGHT),2);
+        // Keep the template's decorative post out of this policy test's sight line.
+        for (int distance = 1; distance <= 3; distance++)
+            for (int height = 0; height <= 3; height++)
+                level.setBlockAndUpdate(right.south(distance).above(height), Blocks.AIR.defaultBlockState());
         var first=(Container)level.getBlockEntity(left);
         var second=(Container)level.getBlockEntity(right);
         var opened=new PlayerContainerEvent.Open(actor,ChestMenu.sixRows(1,actor.getInventory(),new CompoundContainer(first,second)));

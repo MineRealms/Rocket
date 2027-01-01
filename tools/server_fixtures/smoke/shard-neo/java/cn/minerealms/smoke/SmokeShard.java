@@ -118,6 +118,7 @@ public final class SmokeShard {
         var part = System.getProperty("ia.smoke.shard", "1/1").split("/");
         int index = Integer.parseInt(part[0]) - 1, count = Integer.parseInt(part[1]);
         var only = Pattern.compile(System.getProperty("ia.smoke.only", ""), Pattern.CASE_INSENSITIVE);
+        var completed = new HashSet<>(List.of(System.getenv().getOrDefault("IA_SMOKE_SKIP_BATCHES", "").split("\n")));
         var batches = new TreeMap<String, List<Method>>();
         for (var scan : ModList.get().getAllScanData()) {
             var holders = scan.getAnnotations().stream().filter(a -> HOLDER.equals(a.annotationType())).toList();
@@ -125,7 +126,7 @@ public final class SmokeShard {
                 for (var method : load(holder.clazz().getClassName()).getDeclaredMethods()) {
                     var test = method.getAnnotation(GameTest.class);
                     if (test == null) event.register(method);
-                    else if (only.matcher(method.getName()).find())
+                    else if (only.matcher(method.getName()).find() && !completed.contains(test.batch()))
                         batches.computeIfAbsent(test.batch(), name -> new ArrayList<>()).add(method);
                 }
             }
