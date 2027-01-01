@@ -33,6 +33,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -318,7 +320,16 @@ public final class VillageRules {
         if (!NpcCombat.canSee(resident, player) && (beforePlacement.isEmpty()
                 || witnessRay(resident, player.getEyePosition(), beforePlacement).getType() != HitResult.Type.MISS)) return false;
         var hit = witnessRay(resident, pos.getCenter(), beforePlacement);
-        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos)
+                || connectedChest(resident, hit.getBlockPos(), pos, beforePlacement);
+    }
+
+    private static boolean connectedChest(HandEntity resident, BlockPos hit, BlockPos target,
+                                          Map<BlockPos, BlockState> beforePlacement) {
+        BlockState state = beforePlacement.getOrDefault(hit, resident.level().getBlockState(hit));
+        return state.getBlock() instanceof ChestBlock
+                && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
+                && hit.relative(ChestBlock.getConnectedDirection(state)).equals(target);
     }
 
     private static BlockHitResult witnessRay(HandEntity resident, Vec3 point, Map<BlockPos, BlockState> beforePlacement) {

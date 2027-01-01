@@ -171,7 +171,9 @@ final class WitnessGT {
         if (m==null || id==null) return List.of();
         var target=new ItemStack(BuiltInRegistries.ITEM.get(id));
         if (!plain(target)) return List.of();
-        return ProcessPlanner.candidates(l,m.getRecipeType(),target).stream().limit(8).map(r->r.id.toString()).toList();
+        // Recipe-manager order is not a stable priority. Keep every live candidate
+        // so a valid alloy route is not hidden behind the first eight recipes.
+        return ProcessPlanner.candidates(l,m.getRecipeType(),target).stream().map(r->r.id.toString()).toList();
     }
 
     static String product(ServerLevel l,Band b,String key,String id) {
