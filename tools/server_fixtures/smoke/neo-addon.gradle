@@ -26,5 +26,18 @@ gradle.afterProject { p ->
             jvmArgument "-Xmx${System.getProperty('ia.smoke.heap', '3g')}"
         }
     }
+    // Main mod jars orekit and hipparchus via jarJar; FML reads legacyClassPath.file in smoke runs.
+    (1..count).each { i ->
+        def legacy = new File(p.layout.buildDirectory.dir('moddev').get().asFile, "smoke${i}LegacyClasspath.txt")
+        p.tasks.matching { it.name == "runSmoke${i}" }.configureEach {
+            doFirst {
+                def extra = p.configurations.runtimeClasspath.filter { f -> f.name.startsWith('hipparchus-') || f.name.startsWith('orekit') }.files
+                        .collect { it.absolutePath }.join(System.lineSeparator())
+                if (extra && legacy.exists() && !legacy.text.contains('hipparchus-')) {
+                    legacy.text = legacy.text.trim() + System.lineSeparator() + extra + System.lineSeparator()
+                }
+            }
+        }
+    }
     p.tasks.register('smokePrepare') { dependsOn 'smokeShardJar', 'classes', (1..count).collect { "prepareSmoke${it}Run" } }
 }

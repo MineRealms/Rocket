@@ -53,6 +53,13 @@ def test_moon(game):
         "gcyr:luna": moon}}), "utf-8")
 
 
+def gradle_home(args):
+    if args.loader != "neo":
+        return FORGE
+    # Main Stonecutter node (:1.21.1-neoforge) lives under neoforge/; addons live under neoforge/addons.
+    return NEO.parent if args.project.rstrip(":") in (":1.21.1-neoforge", ":1.20.1-forge") else NEO
+
+
 def gradle(args, *extra):
     neo = args.loader == "neo"
     wrapper = (NEO.parent if neo else FORGE) / "gradlew.bat"
@@ -91,8 +98,11 @@ def main():
     root = pathlib.Path(args.game).resolve()
     root.mkdir(parents=True, exist_ok=True)
     path = args.project.rstrip(":")
+    home = gradle_home(args)
+    project_dir = home / args.project.strip(":").replace(":", "/")
+    if args.loader == "neo" and home != NEO:
+        project_dir = home / "versions" / args.project.strip(":")
     build = root / "build.log"
-    home = NEO if args.loader == "neo" else FORGE
     completed = set()
     for log in args.skip_batches_from:
         completed.update(re.findall(r"^SMOKE CLEAR (.+):\d+ entities=", log.read_text("utf-8", "replace"), re.MULTILINE))
@@ -103,7 +113,7 @@ def main():
         if subprocess.call(gradle(args, f"{path}:smokePrepare"), cwd=home, env=env,
                            stdout=out, stderr=subprocess.STDOUT):
             sys.exit(f"BUILD FAILED; see {build}")
-    jar = home / args.project.strip(":").replace(":", "/") / "build/smoke/ia-smoke-shard.jar"
+    jar = project_dir / "build/smoke/ia-smoke-shard.jar"
     began, running = time.time(), []
     for i in range(1, args.shards + 1):
         game = root / str(i)
