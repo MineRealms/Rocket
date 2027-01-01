@@ -64,7 +64,64 @@ final class ObservedLine {
     private record Undo(Map<String,Integer> atSink,Map<String,Integer> carried,
                         Map<String,Integer> misplaced,long at) {}
     private Undo undo;
-    private int corrections,exchanges;
+    private int corrections,exchanges,feedCorrections;
+    // Only a previously witnessed, deterministic bill can explain a short
+    // batch. Park solids in the idle mill, never an active GT cycle.
+    private record Refill(CompoundTag step,Map<String,Integer> parked,Map<String,Integer> missing,long at) {}
+    private Refill refill;
+    private CompoundTag supplemented;
+
+    private Refill shortBatch(ServerPlayer p,SimpleTieredMachine mill) {
+        if (graph.size()<=sessionStart || graph.size()>=NpcRehearsal.LIMIT || supplemented!=null
+                || !mill.exportItems.isEmpty() || mill.importItems.isEmpty()) return null;
+        var events=graph.journal();
+        var last=events.getCompound(events.size()-1);
+        if (!station.equals(last.getString("Key")) || LessonRecipe.returnsStock(last)) return null;
+        var atMill=slots(mill,false);
+        var need=debit(last);
+        if (atMill==null || !need.keySet().containsAll(atMill.keySet())) return null;
+        var left=graph.left();
+        for (var id:need.keySet()) {
+            if (graph.produced(id) || atMill.getOrDefault(id,0)>need.get(id)) return null;
+            need.put(id,Math.max(0,need.get(id)-left.getOrDefault(id,0)));
+        }
+        need.values().removeIf(n->n==0);
+        return need.isEmpty()?null:new Refill(last,atMill,need,p.level().getGameTime());
+    }
+
+    private boolean stillParked(ServerPlayer p,Band b,HandEntity h) {
+        var mill=active==null?null:active.get();
+        long age=p.level().getGameTime()-refill.at;
+        if (mill==null || age<0 || age>600 || !recipe.isEmpty() || !sees(p,h,station)
+                || !station.equals(WitnessGT.station(p.serverLevel(),b,mill))
+                || !mill.exportItems.isEmpty() || !refill.parked.equals(slots(mill,false))
+                || !LessonRecipe.verify(p.serverLevel(),mill,refill.step)) return false;
+        var logic=mill.getRecipeLogic();
+        return !logic.isWorking() && !logic.isWaiting() && logic.getProgress()==0;
+    }
+
+    private void topUp(ServerPlayer p,Band b,HandEntity h,ChestMenu screen) {
+        var storage=screen.getContainer();
+        if (!stillParked(p,b,h) || !storage.stillValid(p) || !screen.getCarried().isEmpty()
+                || !"仓库".equals(chestKey(p,storage)) || !sees(p,h,"仓库")) {
+            problem("补料时原机留料、仓库或见证条件变化");return;
+        }
+        var after=counts(storage);
+        var held=counts(p.getInventory());
+        var taken=change(box,after);
+        if (!taken.equals(change(held,paused))) {problem("补料与实际取出不符");return;}
+        if (taken.isEmpty()) return;
+        if (!taken.equals(refill.missing)) {problem("只能从原仓补足下一批缺口 "+refill.missing);return;}
+        for (var id:taken.keySet()) {
+            var sample=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)));
+            if (after.getOrDefault(id,0)<WitnessGT.reserve(p.serverLevel(),b,sample)) {problem("补料动用了保留物资");return;}
+        }
+        if (!graph.take(taken)) {problem(graph.problem());return;}
+        taken.forEach((id,n)->bag.merge(id,n,Integer::sum));
+        paused=held;
+        refill=new Refill(refill.step,refill.parked,Map.of(),refill.at);
+        p.sendSystemMessage(CrewText.report(preview()));
+    }
 
     private boolean reopenUndo(ServerPlayer p,HandEntity h,ChestMenu screen) {
         var storage=screen.getContainer();
@@ -153,6 +210,7 @@ final class ObservedLine {
         draft.put("Preparation",preparation.copy());
         draft.put("Events",graph.journal());
         draft.putInt("Corrections",corrections);
+        draft.putInt("FeedCorrections",feedCorrections);
         draft.putInt("Exchanges",exchanges);
         draft.putInt("Inspections",inspections);
         draft.putInt("Interruptions",interruptions);
@@ -194,6 +252,7 @@ final class ObservedLine {
         }
         lesson.between=counts(p.getInventory());
         lesson.corrections=draft.getInt("Corrections");
+        lesson.feedCorrections=draft.getInt("FeedCorrections");
         lesson.exchanges=draft.getInt("Exchanges");
         lesson.interruptions=draft.getInt("Interruptions")+1;
         lesson.inspections=draft.getInt("Inspections");
@@ -313,6 +372,8 @@ final class ObservedLine {
         if (!graph.taken()) return "从登记仓库取原料和可复用模具。同机可连做多批，取净再换工位。模具、确定性副产物和余料退回原仓，交齐 "+target+"。主办须在六格内看得见";
         String done="已核对 "+graph.size()+" 道工序，取料 "+graph.trips()+" 次，";
         if (delivered>0) done+="已交 "+delivered+"，";
+        if (refill!=null) return done+station+" 留料 "+refill.parked+(refill.missing.isEmpty()
+                ?"，已取齐，请回原机接着做这一批":"，下一批还差 "+refill.missing+"。保持原机停闲，30 秒内在主办视线中回原仓只补这些，再回原机");
         if (ports!=null) {
             if (reclaim!=null || leftBus!=null && ports.canReclaim(change(bag,leftBus)))
                 return done+station+" 有尚未开工的余料，回原输入口取净关窗。先前出料保留在原输出口";
@@ -362,6 +423,7 @@ final class ObservedLine {
                 +(note.getInt("Resumed")>0?"，续看 "+note.getInt("Resumed")+" 次":"")
                 +(note.getInt("Deliveries")>1?"，分 "+note.getInt("Deliveries")+" 次交付":"")
                 +(note.getInt("Corrections")>0?"，纠正误放 "+note.getInt("Corrections")+" 次":"")
+                +(note.getInt("FeedCorrections")>0?"，按缺口补料续做 "+note.getInt("FeedCorrections")+" 次":"")
                 +(note.getInt("Exchanges")>0?"，同箱换料 "+note.getInt("Exchanges")+" 次":"")
                 +(ignored==0?"":"，忽略查看 "+ignored+" 次")
                 +(trimmed==0?"":"，已退库的重复加工 "+trimmed+" 批不再照做")
@@ -433,11 +495,25 @@ final class ObservedLine {
             }
             if (paused!=null) {
                 var mill=active.get();
+                if (refill!=null && !refill.missing.isEmpty() && screen instanceof ChestMenu chest) {
+                    var storage=chest.getContainer();
+                    if (!paused.equals(counts(p.getInventory())) || !screen.getCarried().isEmpty()
+                            || !stillParked(p,b,h) || !storage.stillValid(p) || !"仓库".equals(chestKey(p,storage))
+                            || !sees(p,h,"仓库")) {problem("补料须在原机停闲时看清留料和原仓，背包不能变化");return;}
+                    box=counts(storage);
+                    menu=screen.containerId;
+                    return;
+                }
                 if (mill==null || !(screen instanceof ModularUIContainer ui) || ui.getModularUI().holder!=mill
                         || !station.equals(WitnessGT.station(p.serverLevel(),b,mill)) || !sees(p,h,station)
                         || !paused.equals(counts(p.getInventory())) || consumed(p,mill,slots(mill,true))==null) {
                     problem("中断后原机、背包或见证条件不符");return;
                 }
+                if (refill!=null && refill.missing.isEmpty()) {
+                    if (!stillParked(p,b,h)) {problem("补料后原机变化或超时");return;}
+                    supplemented=refill.step;
+                }
+                refill=null;
                 paused=null;
                 menu=screen.containerId;
                 interruptions++;
@@ -502,6 +578,10 @@ final class ObservedLine {
         menu=-1;
         if (!sees(p,h,station)) {problem("主办失去视线");return;}
         if (undo!=null) {reconcile(p,screen);return;}
+        if (refill!=null && paused!=null && screen instanceof ChestMenu chest) {
+            topUp(p,b,h,chest);
+            return;
+        }
         if (ports!=null) {
             if (!(screen instanceof ModularUIContainer ui) || !ports.live(new CrewOrder(p.serverLevel(),h,b),p)
                     || !screen.getCarried().isEmpty()) {problem("总线、流体仓或权限变化");return;}
@@ -609,11 +689,14 @@ final class ObservedLine {
                     problem("原料消失，未见对应加工");return;
                 }
                 paused=counts(p.getInventory());
+                if (pending.isEmpty() && screen.getCarried().isEmpty() && !logic.isWorking() && !logic.isWaiting()
+                        && logic.getProgress()==0) refill=shortBatch(p,mill);
                 p.sendSystemMessage(CrewText.report(preview()));
                 return;
             }
             ACTIVE.remove(mill);
             active=null;
+            supplemented=null;
             if (graph.size()==sessionStart) inspections++;
         }
         between=counts(p.getInventory());
@@ -629,6 +712,7 @@ final class ObservedLine {
                 proof.putInt("Resumed",interruptions);
                 proof.putInt("Deliveries",deliveries);
                 proof.putInt("Corrections",corrections);
+                proof.putInt("FeedCorrections",feedCorrections);
                 proof.putInt("Exchanges",exchanges);
             }
         }
@@ -743,6 +827,18 @@ final class ObservedLine {
         long now=p.level().getGameTime();
         if (!graph.append(station,recipe,spent,cycle.product(),cycle.count(),Math.max(1,now-started),
                 cycle.retained(),cycle.side())) {problem(graph.problem());return;}
+        if (supplemented!=null) {
+            if (!recipe.equals(supplemented.getString("Recipe")) || !spent.equals(debit(supplemented))) {
+                problem("补料后首批与原配方或用量不符");return;
+            }
+            feedCorrections++;
+            supplemented=null;
+            var actions=preparation.getCompound(station);
+            var corrected=actions.getCompound("Refilled");
+            corrected.putBoolean(recipe,true);
+            actions.put("Refilled",corrected);
+            preparation.put(station,actions);
+        }
         spent.forEach((key,n)->bag.merge(key,-n,Integer::sum));
         bag.values().removeIf(n->n==0);
         added.forEach((key,n)->bag.merge(key,n,Integer::sum));
@@ -838,7 +934,8 @@ final class ObservedLine {
         var local=new StringJoiner(" → ");
         for (var raw:LessonVariant.methods(course)) {
             var op=(CompoundTag)raw;
-            local.add(op.getString("Key")+" 每批 "+debit(op)+" 得 "+op.getString("Made")+" ×"+op.getInt("Amount"));
+            local.add(op.getString("Key")+" 每批 "+debit(op)+" 得 "+op.getString("Made")+" ×"+op.getInt("Amount")
+                    +LessonPorts.describe(LessonPorts.evidence(course,op),1));
         }
         return local.toString();
     }
@@ -862,7 +959,6 @@ final class ObservedLine {
                     || !learned.equals(old.getString("Target"))) continue;
             var before=old.getCompound("Stations");
             boolean measured=before.getAllKeys().stream().anyMatch(key->LessonPorts.recorded(old,key));
-            if (measured && variant) return "有实测仓口的工序只迁移原配方，换型请用 教学 观察 重新实测";
             if (before.size()>NpcRehearsal.LIMIT+2) return "异地示范工位记录超限";
             String source=before.getCompound("仓库").getString("World");
             var local=new CompoundTag();
@@ -883,7 +979,7 @@ final class ObservedLine {
                     settings.putString(key,setup);
                 } else if (!key.equals("仓库") && !key.equals("交付箱")) settings.putString(key,WitnessGT.setup(l,b,key));
             }
-            if (moved.isEmpty() && !old.contains(LessonVariant.KEY)) continue;
+            if (moved.isEmpty() && !old.contains(LessonVariant.KEY) && !(variant && old.contains("Origin"))) continue;
             var copy=old.copy();
             if (!copy.contains("Origin")) copy.put("Origin",before.copy());
             // Pre-upgrade migrations required identical configurations.
@@ -893,8 +989,9 @@ final class ObservedLine {
             copy.remove(LessonVariant.KEY);
             if (variant) {
                 if (local.equals(copy.getCompound("Origin"))) return "换规格须在另一处登记的工厂复验";
-                var methods=LessonVariant.propose(l,b,old,goal);
-                if (methods.isEmpty()) return "换型未通过。各路原料能按形态和用量唯一对应吗？请核对本服配方、比例和电路，有多解时请重新示范";
+                var methods=LessonVariant.propose(new CrewOrder(l,h,b),old,goal);
+                if (methods.isEmpty()) return "换型未通过。请核对本服配方、原料形态、比例和电路"
+                        +(measured?"，介质与回收品种和单位用量须与实测一致":"")+"，有多解时请重新示范";
                 copy.put(LessonVariant.KEY,methods);
             }
             if (local.equals(copy.getCompound("Origin"))) {
@@ -912,8 +1009,8 @@ final class ObservedLine {
                 if (NpcRehearsal.confidence(copy,method,l.getGameTime())==0) return key+" 上次复验失败，暂缓迁移";
                 if (LessonPorts.recorded(copy,key)) {
                     var proof=LessonPorts.evidence(copy,op);
-                    if (!LessonPorts.verify(new CrewOrder(l,h,b),op,proof,true))
-                        return "请核对 "+key+" 空闲、供电、预装介质和回收空间，每批"+LessonPorts.describe(proof,1);
+                    var fault=LessonPorts.unavailable(new CrewOrder(l,h,b),key,op,proof);
+                    if (!fault.isEmpty()) return key+" "+fault+"。每批"+LessonPorts.describe(proof,1);
                     continue;
                 }
                 var mill=WitnessGT.machine(l,b,key);
@@ -942,8 +1039,7 @@ final class ObservedLine {
             var current=b.workOrder.getCompound(key);
             if (!WitnessGT.habitable(l,b,BlockPos.of(current.getLong("At")))) return false;
             if (LessonPorts.recorded(proof,key)) {
-                if (proof.contains(LessonVariant.KEY) || !LessonPorts.origin(new CrewOrder(source,h,b),
-                        new CrewOrder(l,h,b),key,mark,layout.getString(key))) return false;
+                if (!LessonPorts.origin(new CrewOrder(source,h,b),new CrewOrder(l,h,b),key,mark,layout.getString(key),proof)) return false;
                 continue;
             }
             if (!WitnessGT.origin(source,b,key,mark,layout.getString(key))) return false;
@@ -995,7 +1091,7 @@ final class ObservedLine {
             if (!checked.add(station+"/"+recipe+"/"+inputs+"/"+step.getString("Made")+"/"+step.getInt("Amount")
                     +"/"+step.getCompound("Retained")+"/"+step.getCompound("Byproducts"))) continue;
             if (LessonPorts.recorded(proof,station)) {
-                if (proof.contains(LessonVariant.KEY) || !LessonPorts.verify(new CrewOrder(l,h,b),step,LessonPorts.evidence(proof,step),false)) return false;
+                if (!LessonPorts.verify(new CrewOrder(l,h,b),step,LessonPorts.evidence(proof,step),false)) return false;
             } else if (!LessonRecipe.verify(l,WitnessGT.machine(l,b,station),step,LessonVariant.changesGauge(proof,station))) return false;
         }
         return true;
@@ -1192,9 +1288,9 @@ final class ObservedLine {
     static Match portMatch(CrewOrder w,CompoundTag course,CompoundTag step,String key,boolean planning) {
         String source=step.getString("Key");
         boolean direct=key.equals(source);
-        if (!LessonPorts.recorded(course,source) || !direct && !LessonPorts.transferable(w,source,key)
+        if (!LessonPorts.recorded(course,source) || !direct && (course.contains(LessonVariant.KEY) || !LessonPorts.transferable(w,source,key))
                 || !LessonPorts.verify(w,key,step,LessonPorts.evidence(course,step),planning)) return null;
-        return new Match(course,direct?-8:-4.8,source,step);
+        return new Match(course,course.contains(LessonVariant.KEY)?-2:direct?-8:-4.8,source,step);
     }
 
     static Match find(ServerLevel l,Band b,List<CompoundTag> courses,String key,String recipe,boolean planning,UUID teacherId) {
@@ -1269,6 +1365,8 @@ final class ObservedLine {
         if (match==null) return;
         NpcRehearsal.trial(match.course,key+"/"+recipe,l.getGameTime(),success);
         match.course.putString("LastUse",match.source+" → "+key+" "+recipe+(success?" 已核实":" 未通过，暂缓采用"));
+        match.course.putLong("LastUseAt",l.getGameTime());
+        match.course.putBoolean("LastUseOk",success);
         if (success && !match.course.getBoolean("Credited")) {
             var teacher=l.getPlayerByUUID(match.course.getUUID("Teacher"));
             if (teacher!=null) {

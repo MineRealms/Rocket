@@ -29,6 +29,119 @@ final class Motion180Checks {
         return frame(pose,age,1,1,0);
     }
 
+    static void twoPatients(GameTestHelper t) {
+        var helper=worker(t,5);
+        var first=worker(t,3);
+        var second=worker(t,7);
+        var repeat=worker(t,6);
+        helper.setPos(helper.getX(),helper.getY(),helper.getZ()-2);
+        first.setHealth(first.getMaxHealth()*.4f);
+        NpcLifeMap.aided(helper,first,20);
+        NpcLifeMap.aided(repeat,first,20);
+        t.runAfterDelay(3,()->{
+            NpcLifeMap.aided(helper,second,22);
+            NpcLifeMap.aided(repeat,first,21);
+            t.assertTrue(!ResidentPose.read(helper).checkingPatients(),"Looked away during the intervention");
+            t.runAfterDelay(41,()->{
+                var start=ResidentPose.read(helper);
+                t.assertTrue(start.checkingPatients() && start.patientYaw()<0 && !start.hasBearing()
+                                && !start.speaking() && !start.workingThrough() && !ResidentPose.read(repeat).checkingPatients(),
+                        "The latest patient was lost or one person became two "+start);
+                t.runAfterDelay(19,()->{
+                    var before=helper.getPersistentData().getCompound("AstraLifeMap").copy();
+                    var glance=ResidentPose.read(helper);
+                    t.assertTrue(glance.checkingPatients() && glance.patientYaw()>0 && glance.tense()
+                                    && before.equals(helper.getPersistentData().getCompound("AstraLifeMap")),
+                            "No return to the earlier injury, or the glance rewrote the intervention "+glance);
+                    first.setInvisible(true);
+                    t.assertTrue(!ResidentPose.read(helper).checkingPatients(),"Tracked an invisible patient");
+                    first.setInvisible(false);
+                    var copy=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+                    copy.load(helper.saveWithoutId(new CompoundTag()));
+                    var loaded=ResidentPose.read(copy);
+                    t.assertTrue(loaded.checkingPatients() && loaded.age()==glance.age() && loaded.patientYaw()>0,
+                            "Reload restarted the check or chose the wrong patient "+loaded);
+                    copy.setHealth(1);
+                    var alarm=ResidentPose.read(copy);
+                    copy.setHealth(copy.getMaxHealth());
+                    t.assertTrue(alarm.scanning() && !alarm.checkingPatients() && !ResidentPose.read(copy).checkingPatients(),
+                            "An interrupted check continued through danger");
+                    t.runAfterDelay(29,()->{
+                        var back=ResidentPose.read(helper);
+                        t.assertTrue(back.checkingPatients() && back.patientYaw()<0 && back.age()>=89,
+                                "The helper never returned to the latest patient "+back);
+                        first.discard();
+                        t.assertTrue(!ResidentPose.read(helper).checkingPatients(),"A removed resident kept drawing attention");
+                        t.succeed();
+                    });
+                });
+            });
+        });
+    }
+
+    private static NpcGaze redirect(int beat,int style,boolean speaker,int cues,ResidentPose.Sightline line) {
+        var p=new ResidentPose("CALM",0,180,style,"NOD",beat,speaker,cues,0,36,0,null,line);
+        return NpcGaze.sample(p,1,100+beat,0);
+    }
+
+    static void redirectSpeech(GameTestHelper t) {
+        int cues=256|(5<<10);
+        var cut=new ResidentPose.Sightline(100,-45,-45,20);
+        var walk=new ResidentPose.Sightline(100,-45,-45);
+        var edge=new ResidentPose.Sightline(100,179,179,20);
+        t.assertTrue(cut.turn(45)==1 && edge.turn(-180)==0 && walk.turn(45)==0,
+                "A moving speaker or an angle crossing became a new exchange");
+        for (int style=0;style<=2;style++) {
+            var caught=redirect(2,style,true,cues,cut);
+            var ordinary=redirect(2,style,true,cues,walk);
+            var meet=redirect(5,style,true,cues,cut);
+            t.assertTrue(caught.voice().seal()>.6f && caught.voice().open()<.4f*ordinary.voice().open()
+                            && caught.lid(0)>.61f && meet.convergence()>.62f && meet.arch()<-.34f
+                            && ordinary.equals(redirect(2,style,true,cues,null))
+                            && redirect(7,style,true,cues,cut).voice().equals(redirect(7,style,true,cues,walk).voice()),
+                    "A passing visitor interrupted a vowel or the next syllable was lost");
+            for (int age=0;age<11;age++) {
+                t.assertTrue(redirect(age,style,false,cues|512,cut).voice()==NpcGaze.Voice.SILENT
+                                && redirect(age,style,true,cues|8,cut).voice()==NpcGaze.Voice.SILENT,
+                        "An interrupted listener or fleeing resident acquired speech");
+            }
+        }
+        t.assertTrue(redirect(3,0,true,cues,cut).voice().open()<redirect(3,2,true,cues,cut).voice().open(),
+                "A quiet speaker lost the longer pause");
+        t.succeed();
+    }
+
+    static void careRhythm(GameTestHelper t) {
+        int cues=1024|(4<<11)|32|4;
+        var p=new ResidentPose("HELP",1,60,1,"NONE",255,false,cues,0,36);
+        var moving=new ResidentPose("HELP",1,60,1,"NONE",255,false,cues,0,36,60,null,
+                new ResidentPose.Sightline(100,-45,-45));
+        var first=frame(p,47);
+        var second=frame(p,65);
+        var breath=frame(p,75);
+        var back=frame(p,91);
+        t.assertTrue(p.checkingPatients() && p.patientYaw()==45 && !p.workingThrough() && !p.hasBearing()
+                        && moving.patientYaw(102,true)==45 && moving.patientYaw(102,false)<-19
+                        && moving.patientYaw(106,false)==45 && first.motion().left()>.82f && first.motion().right()==0
+                        && second.motion().right()>1.1f && second.motion().turn()<0
+                        && second.feeling().concern()>.9f && second.feeling().smile()>.32f,
+                "The second patient borrowed a conversation or the two hands moved as one");
+        t.assertTrue(breath.regulation().throat()>.9f && breath.feeling().press()>.8f && breath.lid(0)>.9f
+                        && back.motion().left()>1 && back.motion().right()==0 && back.motion().turn()>.12f
+                        && back.feeling().smile()>.65f && frame(p,111).motion()==NpcNuance.Motion.STILL
+                        && frame(p,60,0,1,0).motion().right()<frame(p,60,2,1,0).motion().right()
+                        && change("FEAR",4,12,back).motion().fold()==0,
+                "The medic's fatigue, second reassurance or alarm was lost");
+        for (int age=36;age<111;age++) {
+            var a=frame(p,age,1,1,1);
+            var b=frame(p,age,1,0,1);
+            t.assertTrue(a.equals(frame(p,age+1)) && a.motion().left()==b.motion().right()
+                            && a.voice()==NpcGaze.Voice.SILENT && Math.abs(a.eyeX(a.x(),1))<=1,
+                    "Glance changed on a second draw pass or copied a voice at "+age);
+        }
+        t.succeed();
+    }
+
     static void guardedThanks(GameTestHelper t) {
         var actor=worker(t,3);
         var peer=worker(t,5);

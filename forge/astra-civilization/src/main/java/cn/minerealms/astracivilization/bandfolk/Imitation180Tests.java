@@ -85,6 +85,24 @@ public final class Imitation180Tests {
         PortTeachingChecks.transfer(t,true);
     }
 
+    @GameTest(template="hand_meadow",batch="teaching283_repair",timeoutTicks=3400)
+    public static void repairShortBatchThenFinishTenCycles(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        IndustrialChecks180.start(t,IndustrialChecks180.Scenario.TOP_UP);
+    }
+
+    @GameTest(template="hand_meadow",batch="teaching283_overdraw",timeoutTicks=2200)
+    public static void rejectExcessDuringShortBatchRepair(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        IndustrialChecks180.start(t,IndustrialChecks180.Scenario.OVERDRAW);
+    }
+
+    @GameTest(template="hand_meadow",batch="teaching284_variant",timeoutTicks=5600)
+    public static void transferCoolingToAnotherMetal(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        PortTeachingChecks.changeMetal(t);
+    }
+
     @GameTest(template="hand_meadow",batch="teaching180_resume",timeoutTicks=2400)
     public static void resumeAndDeliver(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}

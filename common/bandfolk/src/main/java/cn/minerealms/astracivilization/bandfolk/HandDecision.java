@@ -47,6 +47,18 @@ final class HandDecision {
             add(out,"Results",d.getString("Reflection"));
         if (!busy && order==BandData.Order.WORK && (hand.jobs.pursuingWork() || hand.jobs.storingSupplies()))
             out.putString("Next",hand.jobs.liveStep());
+        long now=hand.level().getGameTime();
+        var notes=hand.getPersistentData().getList("BandfolkRecordedLines",10);
+        for (int i=notes.size()-1;i>=Math.max(0,notes.size()-4);i--) {
+            var note=notes.getCompound(i);
+            if (!note.hasUUID("Teacher") || !band.canManage(note.getUUID("Teacher"))
+                    || !note.hasUUID("Worker") || !id.equals(note.getUUID("Worker"))
+                    || !note.hasUUID("Team") || !band.commander.equals(note.getUUID("Team"))) continue;
+            add(out,"Teaching",note.getString("Target")+" ×"+note.getInt("Count")+" · "
+                    +note.getList("Operations",10).size()+" 道工序 · 取料 "+note.getInt("Trips")+" 次"
+                    +"，补投 "+note.getInt("FeedCorrections")+" 次"+(note.contains("Origin")?"，已迁移":"")
+                    +(note.contains("LastUseAt")?(note.getBoolean("LastUseOk")?"，复验通过":"，复验受阻"):""));
+        }
         var board=band.workOrder.getCompound("Job");
         if (board.isEmpty()) return out;
         var job=FactoryFleet.forHand(board,id);
@@ -58,9 +70,19 @@ final class HandDecision {
             if (!current.getString("Message").isBlank()) out.putString("Next",current.getString("Message"));
         } else add(out,"Plans","保留工单 "+role+" · "+job.getString("Stage"));
         add(out,"Reasons",current.getString("Fault"));
+        int goal=job.getInt("Count"),have=job.getInt("Counted");
+        long since=now-job.getLong("CountedAt");
+        if (job.contains("CountedAt") && goal>0 && have>=0 && have<=goal && since>=0) {
+            add(out,"Results",since/20+" 秒前清点交付箱 "+have+" / "+goal);
+            if (order==BandData.Order.WORK && !busy && !out.contains("Elapsed")) {
+                out.putString("Scope","上次清点");
+                out.putInt("Progress",(int)(100L*have/goal));
+            }
+        }
         var trace=job.getCompound("FactoryTrace");
         if (job.hasUUID("Id") && trace.hasUUID("Order") && job.getUUID("Id").equals(trace.getUUID("Order"))) {
             add(out,"Observations",trace.getString("Checks"));
+            add(out,"Reasons",FactoryExperiment.nextProbe(trace,now));
             add(out,"Reasons",FactoryExperiment.describe(trace));
             add(out,"Reasons",trace.getString("Investigation"));
             add(out,"Plans",trace.getString("Route"));

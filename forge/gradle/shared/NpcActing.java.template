@@ -212,7 +212,22 @@ public final class NpcActing {
             float tension = attention.tension();
             boolean handsFree = !actor.isUsingItem() && !actor.swinging;
             if (!actor.isSilent()) speech = attention.voice().open();
-            if (pose.guarded()) {
+            if (handsFree && (pose.checkingPatients() || pose.loweringGaze())) {
+                // Use the same public heading on every rig. If either
+                // patient leaves, release that heading without snapping.
+                float heading=actor.yHeadRotO+partial*turn;
+                boolean active=pose.checkingPatients();
+                float eyes=active?pose.patientYaw(time,true):pose.sightline().eyes();
+                float chin=active?pose.patientYaw(time,false):pose.sightline().head();
+                float yaw=Mth.wrapDegrees(chin-heading);
+                float contact=(1-ease(Math.abs(yaw),112,154))*(1-watch);
+                float lookAge=active?age:pose.priorAge();
+                if (!active) contact*=1-ease(time-pose.sightline().tick(),0,6);
+                bearing=Mth.clamp(yaw,-38,38)*contact*pulse(lookAge,36,45,98,111);
+                float glance=-Mth.clamp((Mth.wrapDegrees(eyes-heading)-bearing)/19,-1,1);
+                gazeX=Mth.lerp(contact*pulse(lookAge,36,38,97,107),gazeX,glance);
+                bearing*=Mth.DEG_TO_RAD;
+            } else if (pose.guarded()) {
                 if (!machine) shy=.46f*attention.feeling().press();
             } else if (pose.inConversation()) {
                 // The nod now follows the other speaker's pause on the shared clock.
@@ -226,8 +241,18 @@ public final class NpcActing {
                     float yaw = Mth.wrapDegrees(pose.partnerYaw(time,false) - heading);
                     float eyeYaw = Mth.wrapDegrees(pose.partnerYaw(time,true) - heading);
                     float engage = (1 - ease(Math.abs(yaw), 132, 176)) * (1 - watch);
-                    bearing = Mth.clamp(yaw, -34, 34) * engage * pulse(elapsed, 2, 9, 53, 62);
-                    float contact = engage * pulse(elapsed, 0, 2, 57, 62);
+                    float weight = pulse(elapsed, 2, 9, 53, 62);
+                    float contact = pulse(elapsed, 0, 2, 57, 62);
+                    var line=pose.sightline();
+                    if (line!=null && line.changingSpeaker()) {
+                        // A cut-in begins where the interrupted sentence left
+                        // the chin. The eyes finish the hand-off first.
+                        float dt=time-line.tick();
+                        weight=Mth.lerp(ease(dt,0,9),pulse(line.outgoingAge(),2,9,53,62),weight);
+                        contact=Mth.lerp(ease(dt,0,2),pulse(line.outgoingAge(),0,2,57,62),contact);
+                    }
+                    bearing = Mth.clamp(yaw, -34, 34) * engage * weight;
+                    contact*=engage;
                     float glance = -Mth.clamp((eyeYaw - bearing)/16, -1, 1);
                     gazeX = Mth.lerp(contact, gazeX, glance);
                     gazeY *= 1 - contact;
@@ -268,7 +293,7 @@ public final class NpcActing {
             if (quiet && !pose.guarded() && (pose.speaking() || pose.listening() || pose.grateful())) {
                 shy = pose.layer(ResidentPose.SHY, blend) * pulse(beat, 0, 5, 19, 30);
             }
-            if (tired > 0 && watch < .4f && !pose.mood().equals("TIRED") && !pose.guarded()
+            if (tired > 0 && watch < .4f && !pose.mood().equals("TIRED") && !pose.guarded() && !pose.checkingPatients()
                     && !(pose.mood().equals("HELP") && age<80))
                 blink = Math.max(blink, tired * pulse(cycle % 109, 38, 43, 48, 55));
 
@@ -467,6 +492,12 @@ public final class NpcActing {
         // wave and flinch instructions below retain the leading hand.
         float effort = actor.isSprinting() ? .3f : 1;
         float turn = motion.turn()*effort;
+        if (f.pose.checkingPatients()) {
+            // Handedness chooses which wrist opens first. The torso
+            // follows the patient, even for a left-handed medic.
+            float toward=f.bearing/.66f;
+            turn=Mth.lerp(Math.min(1,Math.abs(toward)),turn,Math.copySign(Math.abs(turn),toward));
+        }
         if (body != null) {
             body.xRot += lean + motion.lean();
             body.yRot += turn;

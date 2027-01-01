@@ -577,7 +577,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         // Keep these on the event clock even if the resident is off camera.
         // Ordinary help, a first failure and routine deliveries skip this pass.
         private static Regulation outcome(ResidentPose p,float t,NpcNuance.Afterthought echo) {
-            if (t<=0 || t>=89 || !(p.gesture().equals("NONE") || p.gesture().equals("NOD")
+            if (t<=0 || t>=(p.checkingPatients()?98:89) || !(p.gesture().equals("NONE") || p.gesture().equals("NOD")
                     || p.gesture().equals("COMFORT"))) return STILL;
             float mask, slip, brace, settle, throat, offer=0;
             float restraint=p.style()==0?1:p.style()==1?.85f:.69f;
@@ -604,6 +604,13 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 brace=.53f*echo.dip();
                 throat=echo.dip()*pulse(t,32,35,36,41);
                 settle=.66f*echo.release();
+            } else if (p.checkingPatients()) {
+                float u=t-ResidentPose.careDelay(p.style(),p.fatigued());
+                mask=restraint*pulse(u,50,56,60,66);
+                slip=(p.fatigued() || p.tense()?1:.56f)*pulse(u,61,65,67,72);
+                throat=echo.dip()*pulse(u,65,69,71,75);
+                brace=.37f*slip;
+                settle=.53f*pulse(u,74,80,82,88);
             } else if (p.mood().equals("HELP") && (p.fatigued() || p.grieving())) {
                 // Stay steady for the patient. A tired helper conceals the
                 // strain until the supporting hand is already coming away.
@@ -633,8 +640,8 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         private static Regulation at(ResidentPose p,int seed,float partial,float clock,float phase,
                                      NpcNuance.Afterthought echo) {
             if (p.scanning() || p.proposing()) return STILL;
-            if (!p.inConversation() && !p.speaking() && (p.tense() || p.grieving() || p.fatigued())) {
-                var outcome=outcome(p,NpcNuance.reflectTime(p,seed,phase),echo);
+            if (!p.inConversation() && !p.speaking() && (p.tense() || p.grieving() || p.fatigued() || p.checkingPatients())) {
+                var outcome=outcome(p,p.checkingPatients()?phase:NpcNuance.reflectTime(p,seed,phase),echo);
                 if (outcome!=STILL) return outcome;
             }
             if (!(p.tense() || p.grieving() || p.embarrassed())) return STILL;
@@ -797,6 +804,27 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             if (p.listening()) {
                 first = pulse(beat,9,10.4f,11.2f,13.6f);
                 second = pulse(beat-delay,9,10.4f,11.2f,13.6f);
+            }
+            // Only a new exchange across a visible angle elicits this catch.
+            // A walking partner, an ordinary reply, and a late observer keep
+            // the original articulation. Never give a listener a syllable.
+            var line=p.sightline();
+            if (p.hasBearing() && line!=null && line.changingSpeaker()) {
+                float dt=clock-line.tick(), turn=line.turn(p.partnerYaw());
+                float size=Math.abs(turn);
+                float hold=size*pulse(dt,0,1,2,p.style()==0 || shy?6:4);
+                if (hold>0 && voice!=Voice.SILENT) {
+                    float seal=hold*(p.style()==2 && !shy && !p.tense()?.61f:.96f);
+                    voice=new Voice(voice.open*(1-seal),voice.round*(1-seal),
+                            voice.emphasis*(1-.78f*seal),Math.max(voice.seal,seal));
+                }
+                first=Math.max(first,.77f*size*pulse(dt,0,1.5f,2,4));
+                second=Math.max(second,.58f*size*pulse(dt-delay,0,1,2,5));
+                float meet=pulse(dt,2,4,6,10);
+                depth+=.43f*size*meet;
+                arch-=.48f*turn*meet;
+                brow+=.32f*size*meet;
+                curl+=.31f*turn*hold;
             }
         }
         // Old danger is a brief second look, not a perpetual flinch. Company
@@ -1266,6 +1294,18 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             lift-=.34f*dip;
             curl+=side*(.42f*echo.smile()-.31f*dip);
             tension=Math.max(tension*(1-.71f*echo.release()),.68f*echo.concern());
+            if (p.checkingPatients()) {
+                // A small downward refocus to the injury. One lip corner
+                // remains lifted when the other reflexively pulls inward.
+                float u=phase-ResidentPose.careDelay(p.style(),p.fatigued());
+                float inspect=pulse(u,49,53,57,63), back=pulse(u,77,82,85,91);
+                depth=Math.max(depth,.64f*inspect+.43f*back);
+                brow+=.51f*inspect-.18f*back;
+                arch+=side*(.35f*inspect-.42f*back);
+                curl+=side*(.37f*inspect-.49f*back);
+                jaw+=.36f*echo.release();
+                warmth=Math.max(warmth,.54f*echo.smile());
+            }
         }
         var accent=Accent.at(p,seed,phase,partial,clock);
         if (accent!=Accent.STILL) {
@@ -1292,7 +1332,10 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         float natural = 1-Math.max(startle,Math.max(reaction.surprise,.72f*reaction.inspect));
         // Keep the deliberate closure on the swallow, but a coincident
         // idle blink must not hide the reversal or the return of eye contact.
-        if (guard!=NpcNuance.Guard.STILL)
+        if (p.checkingPatients()) {
+            float u=phase-ResidentPose.careDelay(p.style(),p.fatigued());
+            natural*=1-.92f*(pulse(u,42,47,58,65)+pulse(u,71,74,81,90));
+        } else if (guard!=NpcNuance.Guard.STILL)
             natural*=1-.93f*Math.max(Math.abs(guard.eyes()),guard.meet());
         first = Math.max(first,natural*blink(clock,seed,0));
         second = Math.max(second,natural*blink(clock,seed,delay));

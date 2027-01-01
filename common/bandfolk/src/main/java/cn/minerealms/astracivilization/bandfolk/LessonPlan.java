@@ -147,7 +147,10 @@ final class LessonPlan {
                     if (courses.stream().anyMatch(c->NpcRehearsal.confidence(c,dest+"/"+recipe,w.now)==0)) continue;
                     var match=ObservedLine.portMatch(w,course,op,dest,true);
                     if (match==null) {
-                        if (key.equals(dest) && blocked.size()<4) blocked.add(key+" 请核对仓口、预装介质和回收空间");
+                        if (key.equals(dest) && blocked.size()<4) {
+                            var fault=LessonPorts.unavailable(w,key,op,LessonPorts.evidence(course,op));
+                            if (!fault.isEmpty()) blocked.add(key+" "+fault);
+                        }
                         continue;
                     }
                     var step=new Step(match,dest,recipe,ObservedLine.debit(op),output,op.getInt("Amount"));
@@ -278,13 +281,36 @@ final class LessonPlan {
             return split!=prior.split?!split:score<prior.score;
         }
 
+        // Only diagnose an isolated raw-material deficit. If two steps
+        // share a feeder, their combined shortage is not a per-step bill.
+        private String refill(Batch batch) {
+            var step=batch.step;
+            var course=step.match.course();
+            var taught=course.getCompound("Preparation").getCompound(step.match.source()).getCompound("Refilled");
+            if (!taught.getBoolean(step.recipe) || course.contains(LessonVariant.KEY)) return "";
+            int possible=batch.runs;
+            for (var part:step.inputs.entrySet()) {
+                String id=part.getKey();
+                if (fixtures.containsKey(id) || batches.stream().anyMatch(other->other.step.product.equals(id)
+                        || other!=batch && other.step.inputs.containsKey(id))) return "";
+                possible=Math.min(possible,used.getOrDefault(id,0)/part.getValue());
+            }
+            if (possible==batch.runs) return "，原料齐，跳过补料";
+            var gap=new TreeMap<String,Integer>();
+            for (var part:step.inputs.entrySet()) {
+                int needed=(possible+1)*part.getValue()-used.getOrDefault(part.getKey(),0);
+                if (needed>0) gap.put(part.getKey(),needed);
+            }
+            return "，现有料够 "+possible+" 整批，接下一批只需补 "+gap;
+        }
+
         String explain() {
             var sources=Collections.newSetFromMap(new IdentityHashMap<CompoundTag,Boolean>());
             var saved=new TreeMap<String,Integer>();
             var steps=new StringJoiner(" → ");
             for (var batch:batches) {
                 var course=batch.step.match.course();
-                steps.add(batch.describe());
+                steps.add(batch.describe()+refill(batch));
                 if (sources.add(course)) for (var raw:LessonVariant.methods(course)) {
                     String made=((CompoundTag)raw).getString("Made");
                     if (used.containsKey(made)) saved.put(made,used.get(made));

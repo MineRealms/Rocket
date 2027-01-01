@@ -8,6 +8,11 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("immersiveastra")
 @PrefixGameTestTemplate(false)
 public final class ResidentMotion210Tests {
+    @GameTest(template="drift_empty",batch="resident289_motion",timeoutTicks=140)
+    public static void residentsCheckTheirEarlierPatient(GameTestHelper t) {
+        ResidentMotionChecks.twoPatients(t);
+    }
+
     @GameTest(template="drift_empty",batch="resident279_motion")
     public static void residentsHesitateWhenTrustStartsToReturn(GameTestHelper t) {
         ResidentMotionChecks.guardedThanks(t);

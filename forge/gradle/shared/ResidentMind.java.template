@@ -128,7 +128,7 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
     // Aid.select sorts by medical urgency FIRST. Familiarity only breaks ties.
     public double careCost(PathfinderMob patient) {
         return self.distanceTo(patient) + colleague(patient.getUUID(), "AID") * (.5 + trait(8))
-                + social.careCost(patient);
+                + social.careCost(patient) - NpcLifeMap.returningCare(self,patient.getUUID());
     }
 
     public void aided(PathfinderMob patient, int ticks) {

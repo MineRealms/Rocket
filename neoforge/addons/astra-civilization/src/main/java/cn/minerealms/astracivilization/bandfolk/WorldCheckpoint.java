@@ -18,6 +18,7 @@ public final class WorldCheckpoint {
     private static final class Window {
         long cycle=Long.MIN_VALUE;
         int next, count=Integer.MAX_VALUE, cooldown;
+        long estimate=2_000_000L;
         long attemptedRevision=Long.MIN_VALUE;
         // One busy dimension must not turn into several consecutive long
         // ticks. Only skip preparation opportunities. The actual save always
@@ -29,6 +30,7 @@ public final class WorldCheckpoint {
         }
         void spent(long nanos) {
             cooldown=(int)Math.min(6,nanos/2_000_000L);
+            estimate=Math.min(20_000_000L,Math.max(nanos,estimate*3/4));
         }
         int take(long id) {
             if (cycle!=id) {cycle=id;next=0;count=Integer.MAX_VALUE;cooldown=0;}
@@ -93,6 +95,10 @@ public final class WorldCheckpoint {
         if (left>16 && left<=300 && !server.overworld().noSave && event.hasTime()) {
             var window=WINDOW.get();
             if (window.pause(pass)) return;
+            // Reserve recent worst-case preparation time for incoming chunks.
+            // Do not consume the dimension cursor on a skipped opportunity.
+            if (!cn.minerealms.astracivilization.storage.NpcLifeMap.preparationFits(
+                    server.getTickCount(),window.estimate,left)) return;
             int index=window.take(pass);
             if (index>=window.count) return;
             int seen=0;

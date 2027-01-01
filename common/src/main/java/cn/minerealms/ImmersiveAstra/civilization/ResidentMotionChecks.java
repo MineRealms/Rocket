@@ -17,6 +17,47 @@ final class ResidentMotionChecks {
         return NpcGaze.sample(pose,1,100+age,0);
     }
 
+    static void twoPatients(GameTestHelper test) {
+        var level=test.getLevel();
+        var first=test.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.VILLAGER,new net.minecraft.core.BlockPos(3,3,5));
+        var second=test.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.VILLAGER,new net.minecraft.core.BlockPos(7,3,5));
+        first.setNoGravity(true);
+        second.setNoGravity(true);
+        first.setHealth(first.getMaxHealth()*.4f);
+        var people=new java.util.LinkedHashMap<String,PathfinderMob>();
+        for (var type:BuiltInRegistries.ENTITY_TYPE) {
+            var id=BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            if (!id.getNamespace().equals("immersiveastra") || !DefaultAttributes.hasSupplier(type)
+                    || !(type.create(level) instanceof PathfinderMob mob) || ResidentBehavior.social(mob)==null) continue;
+            mob.setNoAi(true);
+            mob.setPos((first.getX()+second.getX())*.5,first.getY(),first.getZ()-2);
+            NpcLifeMap.aided(mob,first,22);
+            people.put(id.getPath(),mob);
+        }
+        test.assertTrue(people.size()>=33 && people.containsKey("interstellar_banker"),"Missing resident rigs");
+        test.runAfterDelay(3,()->{
+            for (var helper:people.values()) NpcLifeMap.aided(helper,second,24);
+            test.runAfterDelay(60,()->{
+                people.forEach((id,helper)->{
+                    var glance=ResidentPose.read(helper);
+                    var arm=sample(glance,64);
+                    test.assertTrue(glance.checkingPatients() && glance.tense() && glance.patientYaw()>0
+                                    && !glance.inConversation() && !glance.workingThrough() && arm.motion().right()>.72f
+                                    && arm.feeling().concern()>.9f && arm.voice()==NpcGaze.Voice.SILENT,
+                            "No silent check of the earlier patient for "+id+" "+glance);
+                });
+                test.runAfterDelay(30,()->{
+                    people.forEach((id,helper)->{
+                        var back=ResidentPose.read(helper);
+                        test.assertTrue(back.checkingPatients() && back.patientYaw()<0 && sample(back,89).motion().left()>.6f,
+                                "Failed to turn back to the latest patient for "+id+" "+back);
+                    });
+                    test.succeed();
+                });
+            });
+        });
+    }
+
     static void guardedThanks(GameTestHelper test) {
         var level=test.getLevel();
         var pos=test.absolutePos(new net.minecraft.core.BlockPos(3,1,3));

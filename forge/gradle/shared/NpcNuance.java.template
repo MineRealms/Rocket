@@ -229,7 +229,27 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
     record Afterthought(float eyes,float head,float dip,float concern,float smile,float reach,float release) {
         static final Afterthought STILL=new Afterthought(0,0,0,0,0,0,0);
 
+        // The last hand has just left a dressing. Keep it there until the
+        // eyes find the first patient. A tired medic closes the lids to
+        // steady themself, then brings the other arm up in reassurance.
+        private static Afterthought patients(ResidentPose p,float phase) {
+            float t=phase-ResidentPose.careDelay(p.style(),p.fatigued());
+            if (t<=31 || t>=102) return STILL;
+            float strain=p.fatigued()?1:p.grieving()?.81f:.38f;
+            float worry=p.tense()?1:p.grieving()?.87f:.63f;
+            float look=pulse(t,48,50,53,58), back=pulse(t,76,78,81,86);
+            float check=pulse(t,49,55,60,69);
+            float breath=strain*pulse(t,66,70,71,76);
+            float dip=.42f*check+breath+.38f*pulse(t,83,87,88,95);
+            float calm=(p.style()==0?.45f:.73f)*(p.grieving()?.61f:1);
+            float smile=calm*(.72f*pulse(t,55,62,64,71)+pulse(t,78,85,90,100));
+            return new Afterthought(.24f*(look-back),.21f*(pulse(t,51,54,56,62)-pulse(t,79,83,86,90)),
+                    dip,worry*pulse(t,37,46,74,97),smile,pulse(t,52,60,66,78),
+                    (p.tense()?.39f:.82f)*pulse(t,86,92,95,102));
+        }
+
         static Afterthought at(ResidentPose p,int seed,float phase) {
+            if (p.checkingPatients()) return patients(p,phase);
             if (phase<=26 || phase>=94 || p.scanning() || p.speaking() || p.inConversation()
                     || p.proposing() || !p.gesture().equals("NONE") && !p.gesture().equals("NOD")
                     && !p.gesture().equals("COMFORT")) return STILL;
@@ -559,6 +579,25 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 open = -.1f*duck;
             }
             case "HELP" -> {
+                if (p.checkingPatients()) {
+                    // The torso swivels after the gaze. Uncurl the wrist
+                    // still beside the new patient only after checking back.
+                    float u=t-ResidentPose.careDelay(p.style(),p.fatigued());
+                    float wait=pulse(u,30,40,51,67);
+                    float returnHand=pulse(u,75,83,87,101);
+                    float reach=echo.reach;
+                    near=.91f*wait+1.13f*returnHand;
+                    far=1.26f*reach;
+                    turn=side*(.12f*wait-.19f*reach+.14f*returnHand);
+                    lift=.23f*wait-.43f*echo.dip+.28f*returnHand-.32f*echo.release;
+                    fold=.47f*wait-.32f*reach+.23f*returnHand;
+                    pitch=.21f*echo.dip-.11f*echo.smile+.12f*returnHand;
+                    lean=.105f*reach+.086f*returnHand-.058f*echo.dip;
+                    roll=side*(.092f*wait-.11f*reach+.075f*returnHand);
+                    open=.26f*reach+.14f*returnHand-.19f*echo.dip;
+                    exhale=.57f*echo.release;
+                    break;
+                }
                 float attend = pulse(t,4,12,23,41);
                 float support = pulse(t,13,22,30,47);
                 lean = .12f*attend;
@@ -725,7 +764,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             fold=Math.max(fold,.76f*hand);
             open+=.17f*hand-.14f*catchBreath;
         }
-        if (echo!=Afterthought.STILL) {
+        if (echo!=Afterthought.STILL && !p.checkingPatients()) {
             boolean attend=p.mood().equals("HELP");
             float dip=echo.dip, reach=echo.reach, relax=echo.release;
             pitch+=.21f*dip-.13f*reach*(1-dip)-.11f*relax;

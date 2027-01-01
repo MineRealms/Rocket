@@ -122,7 +122,7 @@ public final class ResidentErrand170Tests {
             source.clearContent();
             primary.clearContent();
             overflow.clearContent();
-            int fill=sample==Items.OAK_LOG?2:3;
+            int fill=sample==Items.ACACIA_LOG?3:2;
             source.setItem(0,new ItemStack(sample,5));
             primary.setItem(0,new ItemStack(sample,64-fill));
             if (sample!=Items.ACACIA_LOG) {
@@ -135,13 +135,16 @@ public final class ResidentErrand170Tests {
             }
             transferLeg(p,primary,true,0,fill);
             if (sample==Items.BIRCH_LOG) {
-                transferLeg(p,extra,true,0,1);
+                transferLeg(p,extra,true,0,2);
+                transferLeg(p,extra,false,0,1);
+                t.assertTrue(extra.getItem(0).getCount()==1 && NpcSupplyLesson.nextShelf(m,turned,cargo,p.getUUID(),local)==null,
+                        "Partial rollback was already credited");
                 transferLeg(p,extra,false,0,1);
                 t.assertTrue(extra.isEmpty(),"overflow correction not reversed");
                 transferLeg(p,overflow,true,0,1);
                 t.assertTrue(NpcSupplyLesson.nextShelf(m,turned,cargo,p.getUUID(),local)==null,
                         "Partial remainder counted as a complete lesson "+m.getType());
-                transferLeg(p,overflow,true,0,1);
+                transferLeg(p,overflow,true,0,2);
             } else transferLeg(p,overflow,true,0,5-fill);
             primary.setItem(0,cargo.copyWithCount(60));
             var next=NpcSupplyLesson.nextShelf(m,layout,cargo,p.getUUID(),available);

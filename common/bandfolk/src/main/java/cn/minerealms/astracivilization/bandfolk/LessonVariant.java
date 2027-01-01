@@ -6,9 +6,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
-import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 
 /**
  * A teacher can point out a different specification at another factory.
@@ -141,17 +139,31 @@ final class LessonVariant {
     // and annealed copper for brass. Keep demonstrated materials wherever
     // possible, then ask for a demonstration if two complete routes still tie.
     private static final class Search {
-        final ServerLevel level;
-        final Band band;
+        final CrewOrder work;
+        final CompoundTag course;
         final List<CompoundTag> path;
         final ListTag steps=new ListTag();
         int budget=256,changes=Integer.MAX_VALUE;
         ListTag best=new ListTag();
 
-        Search(ServerLevel level,Band band,List<CompoundTag> path) {
-            this.level=level;
-            this.band=band;
-            this.path=path;
+        Search(CrewOrder work,CompoundTag course) {
+            this.work=work;
+            this.course=course;
+            this.path=graph(course);
+        }
+
+        private CompoundTag dry(String key,String id,String output) {
+            var live=WitnessGT.pattern(work.level,work.band,key,id);
+            if (live==null) return null;
+            var next=new CompoundTag();
+            var feed=new CompoundTag();
+            for (int j=0;j<live.inputs().size();j++) feed.putInt(live.itemIds().get(j),live.inputs().get(j).count());
+            next.put("Debit",feed);
+            next.putString("Key",key);
+            next.putString("Recipe",id);
+            next.putString("Made",output);
+            next.putInt("Amount",live.product().count());
+            return next;
         }
 
         void visit(int i,Mapping roles) {
@@ -165,18 +177,12 @@ final class LessonVariant {
             String key=original.getString("Key");
             String output=roles.items.get(original.getString("Made"));
             if (output==null) return;
-            for (String id:WitnessGT.producing(level,band,key,output)) {
+            boolean measured=LessonPorts.recorded(course,key);
+            var ids=measured?LessonPorts.producing(work,key,output):WitnessGT.producing(work.level,work.band,key,output);
+            for (String id:ids) {
                 if (--budget<0) return;
-                var live=WitnessGT.pattern(level,band,key,id);
-                if (live==null || live.inputs().size()!=original.getCompound("Debit").size()) continue;
-                var next=new CompoundTag();
-                var feed=new CompoundTag();
-                for (int j=0;j<live.inputs().size();j++) feed.putInt(live.itemIds().get(j),live.inputs().get(j).count());
-                next.put("Debit",feed);
-                next.putString("Key",key);
-                next.putString("Recipe",id);
-                next.putString("Made",output);
-                next.putInt("Amount",live.product().count());
+                var next=measured?LessonPorts.variant(work,key,id,output):dry(key,id,output);
+                if (next==null || !LessonPorts.sameMedia(course,original,next)) continue;
                 var proposal=new Mapping(roles);
                 if (!proposal.fit(original,next,i==path.size()-1)) continue;
                 steps.add(0,next);
@@ -186,10 +192,10 @@ final class LessonVariant {
         }
     }
 
-    static ListTag propose(ServerLevel l,Band b,CompoundTag course,String goal) {
-        var search=new Search(l,b,graph(course));
+    static ListTag propose(CrewOrder w,CompoundTag course,String goal) {
+        var search=new Search(w,course);
         search.visit(search.path.size()-1,new Mapping(course.getString("Target"),goal));
-        return search.budget<0?new ListTag():search.best;
+        return search.budget<0 || search.best.sizeInBytes()>49152?new ListTag():search.best;
     }
 
     static boolean valid(CompoundTag course) {
@@ -199,7 +205,8 @@ final class LessonVariant {
         var roles=new Mapping(course.getString("Target"),local.getCompound(local.size()-1).getString("Made"));
         for (int i=path.size()-1;i>=0;i--) {
             var next=local.getCompound(i);
-            if (!roles.fit(path.get(i),next,i==path.size()-1) || next.getBoolean("Joined") || next.getBoolean("Linked")) return false;
+            if (!roles.fit(path.get(i),next,i==path.size()-1) || !LessonPorts.sameMedia(course,path.get(i),next)
+                    || next.getBoolean("Joined") || next.getBoolean("Linked")) return false;
         }
         return true;
     }

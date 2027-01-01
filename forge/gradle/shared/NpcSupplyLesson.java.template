@@ -183,9 +183,17 @@ public final class NpcSupplyLesson {
             int remainder=leg.getInt("Remainder");
             if (at.asLong()!=leg.getLong("PartialOverflow") || mistakes.length>=2
                     || !shelfType(box).equals(leg.getString("OverflowType"))
-                    || leg.getBoolean("Exception") || remainder!=-delta
+                    || leg.getBoolean("Exception") || remainder < -delta
                     || event.before().getOrDefault(item,0)!=remainder
-                    || held+leg.getInt("Given")!=leg.getInt("Qty")) return;
+                    || held+leg.getInt("Given")+remainder+delta!=leg.getInt("Qty")) return;
+            if (remainder+delta>0) {
+                leg.putInt("Remainder",remainder+delta);
+                leg.putBoolean("Rewinding",true);
+                leg.putInt("Total",held);
+                legs.add(leg);
+                return;
+            }
+            leg.remove("Rewinding");
             long[] updated=Arrays.copyOf(mistakes,mistakes.length+1);
             updated[mistakes.length]=at.asLong();
             leg.putLongArray("Corrected",updated);

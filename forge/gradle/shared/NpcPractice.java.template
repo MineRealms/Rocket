@@ -8,15 +8,69 @@ import java.util.Comparator;
 
 /** Consolidate independent first-hand results. These small priors apply
  * only to legal, otherwise possible choices, never to stock or capability. */
-final class NpcPractice {
+public final class NpcPractice {
     private static final long DAY=24000;
     private NpcPractice() {}
+
+    // Personal journal. Use fixed vocabulary and no coordinates, names,
+    // inventories or item tags. Keep a failed attempt distinct from recovery.
+    static void event(CompoundTag data,String skill,int result,long now) {
+        var rows=data.getList("AstraJournal",10);
+        if (!rows.isEmpty()) {
+            var last=rows.getCompound(rows.size()-1);
+            long age=now-last.getLong("At");
+            if (age>=0 && age<40 && skill.equals(last.getString("Skill")) && last.getInt("Result")==result) return;
+        }
+        var event=new CompoundTag();
+        event.putString("Skill",skill);
+        event.putInt("Result",result);
+        event.putLong("At",now);
+        while (rows.size()>=8) rows.remove(0);
+        rows.add(event);
+        data.put("AstraJournal",rows);
+    }
+
+    // Learning to seek a second opinion is portable between similar
+    // jobs. Count a tactic at most once per day, not once per retry.
+    public static void review(CompoundTag data,String need,boolean success,long now) {
+        var table=data.getCompound("AstraConsultations");
+        var row=table.getCompound(need);
+        if (row.contains("At") && (now<row.getLong("At") || now-row.getLong("At")>=30*DAY)) row=new CompoundTag();
+        String last=success?"Win":"Miss";
+        if (row.contains(last) && row.getLong(last)/DAY==now/DAY) return;
+        row.putLong(last,now);
+        row.putLong("At",now);
+        int n=row.getInt("Balance");
+        row.putInt("Balance",Math.max(-4,Math.min(4,n+(success?1:-2))));
+        table.put(need,row);
+        data.put("AstraConsultations",table);
+    }
+
+    public static double secondOpinion(CompoundTag data,String need,long now) {
+        if (!data.contains("AstraConsultations")) return 0;
+        var table=data.getCompound("AstraConsultations");
+        var row=table.getCompound(need);
+        boolean borrowed=!row.contains("At");
+        if (borrowed) row=table.getCompound(need.equals(NpcErrand.FETCH)?NpcErrand.STORE:NpcErrand.FETCH);
+        long age=now-row.getLong("At");
+        int n=row.getInt("Balance");
+        if (age<0 || age>=30*DAY || borrowed && n<3) return 0;
+        return (borrowed?.09:.22)*n*(1-age/(30d*DAY));
+    }
+
+    static double gratitude(CompoundTag tie,long now) {
+        if (!tie.contains("SavedAt") || tie.contains("Repaid") || tie.getInt("Trust")<0) return 0;
+        long age=now-tie.getLong("SavedAt");
+        if (age<0 || age>=14*DAY) return 0;
+        return (1-age/(14d*DAY))*(1+Math.min(3,tie.getInt("AidDays"))*.25);
+    }
 
     static void record(Mob actor,CompoundTag d,String skill,boolean success,long now) {
         if (!switch(skill) {
             case "AID","HAUL","REPAIR","CRAFT","GATHER","BUILD","交易","WORK" -> true;
             default -> false;
         }) return;
+        event(actor.getPersistentData(),skill,success?1:0,now);
         var skills=d.getCompound("Fieldwork");
         if (!d.contains("Fieldwork")) d.put("Fieldwork",skills);
         var page=skills.getCompound(skill);

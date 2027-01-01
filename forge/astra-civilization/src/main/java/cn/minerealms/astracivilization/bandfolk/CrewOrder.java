@@ -353,6 +353,8 @@ final class CrewOrder {
                 if (job.hasUUID("Rule") && FactoryOffice.check(this,have)) return;
                 int missing = Math.max(0, job.getInt("Count") - have);
                 job.putInt("Need", missing);
+                job.putLong("CountedAt",now);
+                job.putInt("Counted",job.getInt("Count")-missing);
                 if (job.contains("Threshold") && !job.getBoolean("Triggered")) {
                     if (job.getInt("Count") - missing >= job.getInt("Threshold")) {
                         job.putInt("Need",0);
@@ -384,6 +386,8 @@ final class CrewOrder {
                 if (job.contains("Trial")) job.putInt("TrialStored",job.getInt("TrialStored")+moved);
                 missing -= moved;
                 job.putInt("Need", missing);
+                job.putLong("CountedAt",now);
+                job.putInt("Counted",job.getInt("Count")-missing);
                 if (!bag.getItem(0).isEmpty()) {
                     if (missing == 0) stage("余料");
                     else pause("交付箱已满 " + site("交付箱").toShortString());

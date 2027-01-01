@@ -224,6 +224,8 @@ final class NpcExpression {
         else if (since < 0 || since > now || !mood.equals(previous)) since = now;
         previous = mood;
         if (!sleeping && (health < .5f || mood.equals("TIRED"))) cues |= ResidentPose.TIRED;
+        if (mood.equals("HELP") && !voiced && gesture.equals("NONE"))
+            cues|=ResidentPose.care(mob,now,onset,interrupted,style,cues);
         int power = mood.equals("CALM") ? 0 : (cues & ResidentPose.SCAN) != 0 ? 15 : 10 + style * 2;
         return ResidentPose.encode(mood, power, style, cues, gesture, voiced,
                 (cues & ResidentPose.TALK) != 0 ? bearing : motionAt);

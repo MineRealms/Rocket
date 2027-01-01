@@ -117,6 +117,27 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     }
     public boolean relieved() { return mood.equals("RELIEVED"); }
     public boolean guarded() { return mood.equals("GUARDED"); }
+    /** In the quiet part of HELP the otherwise unused work slot can hold
+     * a public look direction. It never names either patient. */
+    public boolean checkingPatients() {
+        return mood.equals("HELP") && (cues&WORK)!=0 && !inConversation() && !speaking && !scanning()
+                && gesture.equals("NONE");
+    }
+    public float patientYaw() {
+        if (!checkingPatients()) return 0;
+        int sector=cues>>>11&31;
+        return (sector<16?sector:sector-32)*11.25f;
+    }
+    public float patientYaw(float time,boolean pupil) {
+        return sightline==null || !checkingPatients()?patientYaw():sightline.aim(patientYaw(),time,pupil);
+    }
+    boolean loweringGaze() {
+        return sightline!=null && !checkingPatients() && !scanning() && !inConversation() && !speaking
+                && priorMood().equals("HELP") && (effort(prior)&WORK)!=0;
+    }
+    static int careDelay(int style,boolean weary) {
+        return (style==0?5:style==1?2:0)+(weary?3:0);
+    }
     boolean rechecking() {
         return previousGaze!=null && age<28 && relieved() && priorMood().equals("DOUBT")
                 && !scanning() && !speaking && !inConversation() && (prior&(SCAN<<15))==0;
@@ -134,7 +155,14 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     // A walking speaker crosses 11.25 degree sectors. Preserve where the
     // observer actually saw the eyes and head, including a second reversal
     // mid-turn. Only the local client has this transient sample.
-    public record Sightline(int tick,float eyes,float head) {
+    public record Sightline(int tick,float eyes,float head,int outgoingAge) {
+        public Sightline(int tick,float eyes,float head) { this(tick,eyes,head,-1); }
+        public boolean changingSpeaker() { return outgoingAge>=0; }
+        public float turn(float target) {
+            if (!changingSpeaker()) return 0;
+            float yaw=net.minecraft.util.Mth.wrapDegrees(target-head);
+            return Math.copySign(NpcNuance.ease(Math.abs(yaw),22.5f,78.75f),yaw);
+        }
         public float aim(float target,float time,boolean pupil) {
             float start=pupil?eyes:head;
             float progress=NpcNuance.ease(time-tick,0,pupil?2:6);
@@ -477,6 +505,45 @@ public record ResidentPose(String mood, float intensity, int age, int style,
         return last!=null && last.owner.get()==mob ? last.mood : "";
     }
 
+    // Resolve only the two recorded patients of a recent real intervention.
+    // A server entity lookup by UUID does not search crowds or load chunks.
+    // A single five-bit facing replaces the idle gesture epoch. Like a
+    // conversation it updates on a switch, not on every blink or head turn.
+    static int care(PathfinderMob helper,long now,long onset,long interrupted,int style,int cues) {
+        long age=now-onset;
+        if (onset<0 || onset<=interrupted || age<36 || age>=112 || (cues&(SCAN|TALK|ANSWER|WORK))!=0
+                || !(helper.level() instanceof ServerLevel level) || helper.isSleeping() || !helper.isAlive()
+                || !helper.getPersistentData().contains("AstraLifeMap")) return 0;
+        var d=helper.getPersistentData().getCompound("AstraLifeMap");
+        if (!d.hasUUID("EarlierPatient") || !d.hasUUID("AidedWho") || !d.contains("EarlierAid",4)
+                || !d.contains("Aided",4) || d.getLong("Aided")!=onset
+                || !level.dimension().location().toString().equals(d.getString("AidedWorld"))) return 0;
+        long earlier=d.getLong("EarlierAid");
+        if (earlier<0 || earlier>=onset || onset-earlier>600
+                || !(level.getEntity(d.getUUID("EarlierPatient")) instanceof LivingEntity first)
+                || !(level.getEntity(d.getUUID("AidedWho")) instanceof LivingEntity second)
+                || first==second || !visiblePatient(helper,first) || !visiblePatient(helper,second)) return 0;
+        int a=direction(helper,first), b=direction(helper,second);
+        if (a<0 || b<0 || ((a-b+1)&31)<=2 || !helper.hasLineOfSight(first) || !helper.hasLineOfSight(second)) return 0;
+        long t=age-careDelay(style,(cues&TIRED)!=0);
+        boolean check=t>=46 && t<74;
+        var focus=check?first:second;
+        return WORK | ((check?a:b)<<11) | (focus.getHealth()<focus.getMaxHealth()*.5f?TENSE:0);
+    }
+
+    private static boolean visiblePatient(PathfinderMob helper,LivingEntity peer) {
+        return helper!=peer && peer.isAlive() && !peer.isInvisible() && helper.distanceToSqr(peer)<=36;
+    }
+
+    private static int direction(PathfinderMob helper,LivingEntity peer) {
+        double x=peer.getX()-helper.getX(), z=peer.getZ()-helper.getZ();
+        return x*x+z*z<.0625?-1:(int)Math.round(Math.atan2(-x,z)*(16/Math.PI))&31;
+    }
+
+    private static boolean caring(int bits) {
+        return (effort(bits)&WORK)!=0 && key(bits).equals("HELP");
+    }
+
     private static int effort(int bits) {
         return (bits & ((TALK|ANSWER|WORK)<<15 | 15<<11))==(WORK<<15)
                 ? (bits>>>15)&(WORK|STEADY|PERSIST|ACKNOWLEDGE|CAUTIOUS|DECISIVE) : 0;
@@ -549,24 +616,29 @@ public record ResidentPose(String mood, float intensity, int age, int style,
             owner=old==null?new WeakReference<>(actor):old.owner;
             tick=actor.tickCount;
             if (old!=null) lastNear=old.lastNear;
-            if (old!=null && (old.value.bits&value.bits&(TALK<<15))!=0
-                    && ((old.value.bits^value.bits)&(ANSWER<<15))==0
-                    && Math.abs(old.value.motion+tick-old.tick-value.motion)<=5) {
+            boolean paired=old!=null && (old.value.bits&value.bits&(TALK<<15))!=0;
+            boolean sameLine=paired && ((old.value.bits^value.bits)&(ANSWER<<15))==0
+                    && Math.abs(old.value.motion+tick-old.tick-value.motion)<=5;
+            if (sameLine) {
                 impression=old.impression;
                 nextLook=old.nextLook;
             }
-            if (old!=null && lastNear>=0 && lastNear>=tick-4 && (old.value.bits&value.bits&(TALK<<15))!=0
-                    && (old.value.bits>>>25)!=0 && (value.bits>>>25)!=0 && value.motion>=old.value.motion) {
-                if ((old.value.bits>>>25)==(value.bits>>>25)) sightline=old.sightline;
+            boolean seen=old!=null && lastNear>=0 && lastNear>=tick-4;
+            if (seen && caring(old.value.bits) && (value.bits&((TALK|SCAN)<<15))==0) {
+                var before=old.sample(tick);
+                sightline=effort(old.value.bits)==effort(value.bits)?old.sightline:
+                        new Sightline(tick,before.patientYaw(tick,true),before.patientYaw(tick,false));
+            } else if (seen && paired && (old.value.bits>>>25&63)!=0 && (value.bits>>>25&63)!=0) {
+                if (sameLine && (old.value.bits>>>25)==(value.bits>>>25)) sightline=old.sightline;
                 else {
                     var before=old.sample(tick);
                     sightline=before.hasBearing()?new Sightline(tick,before.partnerYaw(tick,true),
-                            before.partnerYaw(tick,false)):null;
+                            before.partnerYaw(tick,false),sameLine?-1:before.conversationAge()):null;
                 }
             } else sightline=null;
             // The existing wire flags also tell us when a line was interrupted.
             // Ignore the facing sector and gesture epoch when blending.
-            boolean changed=old!=null && (effort(old.value.bits)!=effort(value.bits)
+            boolean changed=old!=null && (paired && !sameLine || effort(old.value.bits)!=effort(value.bits)
                     || effort(value.bits)!=0 && old.value.elapsed>value.elapsed || ((old.value.bits^value.bits)
                     &(FEATURES|15<<11|(TALK|ANSWER)<<15|(proposal(value.bits)?63<<25:0)))!=0);
             boolean sameBoundary=changed && old.changed==tick;
@@ -592,7 +664,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 sampled=now;
                 int transition=Math.max(0,now-changed);
                 pose=unpack(value.bits,value.elapsed+dt,value.motion+dt,prior,transition,priorAge,
-                        transition<36?previousGaze:null,sightline!=null && now-sightline.tick<6?sightline:null);
+                        transition<36?previousGaze:null,
+                        sightline!=null && now-sightline.tick<(sightline.changingSpeaker()?10:6)?sightline:null);
                 if (impression!=Impression.NONE && pose.inConversation()) pose=pose.withImpression(impression);
             }
             return pose;
@@ -840,6 +913,8 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 }
             }
         }
+        if (mood.equals("HELP") && turn==0 && motion>=36)
+            cues|=care(self,now,onset,interruptedWork.getOrDefault(s,-1L),style,cues);
         int power=NpcExpression.power(book,mood,now,style);
         int bits=index(MOODS,mood) | power<<5 | style<<9 | (cues|turn)<<15 | Integer.MIN_VALUE;
         if (motion<(turn==0?36:TURN_TICKS*2) && !self.isSleeping()) {

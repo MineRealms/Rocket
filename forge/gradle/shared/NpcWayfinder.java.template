@@ -303,7 +303,7 @@ public final class NpcWayfinder {
             }
         }
         if (!graph.containsKey(start)) return;
-        // Two remembered stairways may end a few steps apart on the same
+        // Two remembered stairways may end a few steps apart on a split
         // landing. Only bridge visible, nearby ends. No guessed stair, no
         // remote probing; the ordinary footprint and swept-body checks still
         // apply to *every* step (including any new intermediate cells).
@@ -313,20 +313,32 @@ public final class NpcWayfinder {
             if (a.distSqr(start)>36 || !graph.containsKey(a)) continue;
             for (int j=i+1;j<tips.size();j++) {
                 var b=tips.get(j);
-                if (a.getY()!=b.getY() || a.getX()!=b.getX() && a.getZ()!=b.getZ()
-                        || b.distSqr(start)>36 || !graph.containsKey(b)) continue;
-                int distance=a.distManhattan(b);
-                if (distance<1 || distance>3 || edges+distance>72 || graph.get(a).contains(b)) continue;
-                if (++probes>4) break seams;
-                if (!visibleLanding(actor,l,a) || !visibleLanding(actor,l,b)) continue;
-                int dx=Integer.signum(b.getX()-a.getX()),dz=Integer.signum(b.getZ()-a.getZ());
-                var last=a;
-                for (int step=1;step<=distance;step++) {
-                    var cell=a.offset(dx*step,0,dz*step);
-                    graph.computeIfAbsent(last,k->new ArrayList<>(3)).add(cell);
-                    graph.computeIfAbsent(cell,k->new ArrayList<>(3)).add(last);
-                    last=cell;
-                    edges++;
+                int dx=b.getX()-a.getX(),dz=b.getZ()-a.getZ(),dy=b.getY()-a.getY();
+                int distance=Math.abs(dx)+Math.abs(dz);
+                if (Math.abs(dy)>1 || b.distSqr(start)>36 || !graph.containsKey(b)
+                        || distance<1 || distance>3 || graph.get(a).contains(b)) continue;
+                // At most four sweeps, counting each turn order and stair
+                // position separately. Don't splice a diagonal through a wall.
+                if (probes>=4) break seams;
+                if (!visibleLanding(actor,l,a) || !visibleLanding(actor,l,b)) { probes++; continue; }
+                int bends=dx==0 || dz==0 ? 1:2;
+                for (int rise=distance;rise>=(dy==0?distance:1);rise--) {
+                    for (int bend=0;bend<bends;bend++) {
+                        if (++probes>4 || edges+distance>72) break seams;
+                        var last=a;
+                        for (int step=1;step<=distance;step++) {
+                            int x=bend==0 ? Math.min(step,Math.abs(dx)):Math.max(0,step-Math.abs(dz));
+                            var cell=a.offset(Integer.signum(dx)*x,step<rise?0:dy,Integer.signum(dz)*(step-x));
+                            if (step<distance && !visibleLanding(actor,l,cell)) break;
+                            var neighbours=graph.computeIfAbsent(last,k->new ArrayList<>(3));
+                            if (!neighbours.contains(cell)) {
+                                neighbours.add(cell);
+                                graph.computeIfAbsent(cell,k->new ArrayList<>(3)).add(last);
+                                edges++;
+                            }
+                            last=cell;
+                        }
+                    }
                 }
             }
         }

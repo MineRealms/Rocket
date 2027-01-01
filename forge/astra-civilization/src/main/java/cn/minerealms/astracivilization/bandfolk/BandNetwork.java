@@ -54,12 +54,16 @@ final class BandNetwork {
                     BandService.quickFollowCombat(player, packet.handId());
                 }).add();
         CHANNEL.messageBuilder(Observe.class, 2, NetworkDirection.PLAY_TO_SERVER)
-                .encoder((q, buf) -> { buf.writeUUID(q.actor()); buf.writeInt(q.session()); })
-                .decoder(buf -> new Observe(buf.readUUID(), buf.readInt()))
+                .encoder((q, buf) -> {
+                    buf.writeUUID(q.actor());
+                    buf.writeInt(q.session());
+                    if (q.route()) buf.writeBoolean(true);
+                })
+                .decoder(buf -> new Observe(buf.readUUID(), buf.readInt(), buf.isReadable() && buf.readBoolean()))
                 .consumerMainThread((q, ctx) -> {
                     var player = ctx.get().getSender();
                     if (player == null) return;
-                    var report = DecisionWatch.poll(player, q.actor());
+                    var report = DecisionWatch.poll(player, q.actor(), q.route());
                     if (report != null) CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Report(q.session(), report));
                 }).add();
         CHANNEL.messageBuilder(Report.class, 3, NetworkDirection.PLAY_TO_CLIENT)
@@ -69,11 +73,11 @@ final class BandNetwork {
                 .add();
     }
 
-    static void observe(UUID actor, int session) {
-        CHANNEL.sendToServer(new Observe(actor, session));
+    static void observe(UUID actor, int session, boolean route) {
+        CHANNEL.sendToServer(new Observe(actor, session, route));
     }
 
-    private record Observe(UUID actor, int session) {}
+    private record Observe(UUID actor, int session, boolean route) {}
     private record Report(int session, CompoundTag data) {}
 
     static void toggleFollowCombat(int handId) {

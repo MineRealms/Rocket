@@ -188,6 +188,9 @@ public final class NpcErrand {
         int n=Math.min(4,hit.getInt("Trials"));
         double added=Math.min(8,Math.max(0,elapsed/6d-distance));
         hit.putDouble("Delay",(n*hit.getDouble("Delay")+added)/(n+1));
+        int samples=hit.getLong("From")==start.asLong()?Math.min(4,hit.getInt("Samples")):0;
+        hit.putLong("Average",(samples*hit.getLong("Average")+elapsed)/(samples+1));
+        hit.putInt("Samples",samples+1);
         hit.putInt("Trials",n+1);
         hit.putLong("At",at.asLong());
         hit.putLong("When",now);
@@ -758,6 +761,34 @@ public final class NpcErrand {
         return false;
     }
 
+    // A first witness reached a spare counter. A different colleague
+    // may have since used the same counter in the opposite direction.
+    // Combining both observations raises its priority, never authorisation.
+    private static boolean corroborate(Mob m,Mob peer,long now) {
+        if (!m.getPersistentData().contains(KEY) || !peer.getPersistentData().contains("AstraCounterReceipt")
+                || m.isSilent() || peer.isSilent() || m.isInvisible() || peer.isInvisible()
+                || m.isOnFire() || peer.isOnFire()) return false;
+        var receipt=peer.getPersistentData().getCompound("AstraCounterReceipt");
+        long when=receipt.getLong("When");
+        if (when>now || now-when>=120) return false;
+        String need=STORE.equals(receipt.getString("Need"))?FETCH:STORE;
+        var job=active(m,need);
+        if (job==null || !job.getString("World").equals(receipt.getString("World"))) return false;
+        var tip=job.getCompound("Advice");
+        if (!tip.contains("StockMiss") || !tip.hasUUID("Who") || tip.hasUUID("Witness") || tip.contains("Tried")
+                || peer.getUUID().equals(tip.getUUID("Who")) || tip.getLong("Until")<=now
+                || tip.getLong("Use")!=receipt.getLong("At") || !matching(job,tip,now)
+                || NpcLifeMap.advisor(m,peer.getUUID(),need)<0) return false;
+        var at=BlockPos.of(tip.getLong("Use"));
+        if (!m.level().hasChunkAt(at) || !m.isWithinRestriction(at) || ahead(m,at)!=null
+                || !m.hasLineOfSight(peer) || !peer.hasLineOfSight(m)) return false;
+        tip.putUUID("Witness",peer.getUUID());
+        tip.putDouble("Weight",tip.getDouble("Weight")+1.25+NpcPractice.secondOpinion(m.getPersistentData(),need,now));
+        tip.putLong("Until",Math.min(tip.getLong("Until"),when+120));
+        NpcPractice.event(m.getPersistentData(),need,3,now);
+        return true;
+    }
+
     // When a second failure makes a known workaround unusable, a recent
     // porter can corroborate another approach. The listener must have used
     // the counter for this exact task. A different job proves access only.
@@ -820,7 +851,7 @@ public final class NpcErrand {
     }
 
     static boolean discuss(Mob pupil,Mob mentor,long now) {
-        if (receipt(pupil,mentor,now) || combine(pupil,mentor,now)) return true;
+        if (corroborate(pupil,mentor,now) || receipt(pupil,mentor,now) || combine(pupil,mentor,now)) return true;
         if (!pupil.getPersistentData().contains(FAMILIAR) || !mentor.getPersistentData().contains(RECOVERIES)
                 || !pupil.getPersistentData().contains(KEY)) return false;
         for (String need:List.of(CARE,FETCH,STORE)) {
@@ -866,6 +897,12 @@ public final class NpcErrand {
         var id=tip.getUUID("Who");
         r.putUUID("TriedGuide",id);
         r.putLong("Checked",now);
+        if (tip.hasUUID("Witness")) {
+            NpcPractice.review(actor.getPersistentData(),need,ok,now);
+            // The porter reported a transfer, not the current stock.
+            // Never blame the porter for a changed path or missing item.
+            if (ok) NpcLifeMap.report(actor,tip.getUUID("Witness"),need,true,now);
+        }
         NpcLifeMap.report(actor,id,need,ok,now);
     }
 
@@ -949,6 +986,7 @@ public final class NpcErrand {
             outcome(m,pos,need,true,true);
             shift(m,pos,need,true,true);
         }
+        NpcPractice.event(m.getPersistentData(),need,path?2:0,now);
         shift(m,pos,need,path,false);
         outcome(m,pos,need,path,false);
         r.remove("Pair");
@@ -997,6 +1035,7 @@ public final class NpcErrand {
             shift(m,at,need,true,true);
             shift(m,at,need,false,true);
             learnPace(m,at,need,r);
+            NpcPractice.event(m.getPersistentData(),need,r.contains("Failed")?4:1,m.level().getGameTime());
             served(m,need,at);
             if (STORE.equals(need) || FETCH.equals(need)) {
                 var receipt=new CompoundTag();

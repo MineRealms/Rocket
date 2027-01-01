@@ -275,7 +275,7 @@ final class RehearsalChecks180 {
 final class IndustrialChecks180 {
     private static final net.minecraft.server.level.TicketType<ChunkPos> TRANSFER =
             net.minecraft.server.level.TicketType.create("bandfolk_test_transfer",Comparator.comparingLong(ChunkPos::toLong),5300);
-    enum Scenario {RESUME,WIRE,ORDER,TOOLS,LOANS,ALLOY}
+    enum Scenario {RESUME,WIRE,ORDER,TOOLS,LOANS,ALLOY,TOP_UP,OVERDRAW}
 
     static void start(GameTestHelper t,Scenario scenario) {
         var l=t.getLevel();
@@ -363,6 +363,10 @@ final class IndustrialChecks180 {
         });
         var stock=(Container)l.getBlockEntity(at.west(2));
         var sink=(Container)l.getBlockEntity(at.east(2));
+        if (scenario==Scenario.TOP_UP || scenario==Scenario.OVERDRAW) {
+            topUp(t,h,b,p,press,mill,stock,sink,scenario==Scenario.OVERDRAW,release);
+            return;
+        }
         if (roles) {
             toolsAndSide(t,h,b,p,press,mill,stock,sink,order,release);
             return;
@@ -632,6 +636,106 @@ final class IndustrialChecks180 {
                     System.out.println("TEACH224_MIX alternatives=2 limit=checked "+mixed);
                     stock.setItem(1,nuggets);
                     System.out.println("TEACH213_BRANCH "+bars+" | "+dust);
+                    h.discard();
+                    release.run();
+                }).thenSucceed();
+    }
+
+    private static void topUp(GameTestHelper t,HandEntity h,BandData.Band b,ServerPlayer p,
+                              SimpleTieredMachine press,SimpleTieredMachine mill,Container stock,Container sink,
+                              boolean tooMuch,Runnable release) {
+        var bag=p.getInventory();
+        stock.setItem(0,item("gtceu:copper_nugget",55));
+        stock.setItem(1,item("gtceu:tin_nugget",18));
+        String first=tell(p,b,"观察");
+        t.assertTrue(first.startsWith("从登记"),first);
+        open(p,ChestMenu.threeRows(61,bag,stock));
+        bag.setItem(1,stock.removeItem(0,46));
+        bag.setItem(2,stock.removeItem(1,18));
+        close(p);
+        machine(p,press,62);
+        t.assertTrue(press.importItems.insertItem(0,bag.removeItem(1,46),false).isEmpty(),"Feed refused");
+        var seq=t.startSequence().thenWaitUntil(()->t.assertTrue(press.exportItems.getStackInSlot(0).getCount()==5
+                        && !press.getRecipeLogic().isWorking() && press.getRecipeLogic().getProgress()==0,"First five batches pending"))
+                .thenExecute(()->{
+                    bag.setItem(1,press.exportItems.extractItem(0,5,false));
+                    close(p);
+                    var status=tell(p,b,"预览");
+                    t.assertTrue(status.contains("已核对 5 道") && status.contains("gtceu:copper_nugget=8")
+                            && press.importItems.getStackInSlot(0).getCount()==1,status);
+                    open(p,ChestMenu.threeRows(63,bag,stock));
+                    bag.setItem(3,stock.removeItem(0,tooMuch?9:8));
+                    close(p);
+                });
+        if (tooMuch) {
+            seq.thenExecute(()->{
+                var refusal=tell(p,b,"确认");
+                t.assertTrue(refusal.contains("补足下一批缺口") && !h.getPersistentData().contains(ObservedLine.KEY)
+                        && press.importItems.getStackInSlot(0).getCount()==1 && bag.getItem(3).getCount()==9
+                        && bag.getItem(1).getCount()==5 && sink.isEmpty(),refusal);
+                System.out.println("TEACH283_OVERDRAW expected=8 taken=9 original=1 noCredit=true");
+                tell(p,b,"取消");
+                h.discard();
+                release.run();
+            }).thenSucceed();
+            return;
+        }
+        seq.thenExecute(()->{
+                    var status=tell(p,b,"预览");
+                    t.assertTrue(status.contains("已取齐"),status);
+                    machine(p,press,64);
+                    t.assertTrue(press.importItems.insertItem(0,bag.removeItem(3,8),false).isEmpty(),"Top-up refused");
+                }).thenWaitUntil(()->t.assertTrue(press.exportItems.getStackInSlot(0).getCount()==1,"Sixth batch pending"))
+                .thenExecute(()->{
+                    var extra=press.exportItems.extractItem(0,1,false);
+                    t.assertTrue(extra.is(bag.getItem(1).getItem()),"Wrong last ingot");
+                    bag.getItem(1).grow(extra.getCount());
+                    t.assertTrue(press.importItems.insertItem(0,bag.removeItem(2,18),false).isEmpty(),"Tin refused");
+                }).thenWaitUntil(()->t.assertTrue(press.exportItems.getStackInSlot(0).getCount()==2,"Tin batches pending"))
+                .thenExecute(()->{
+                    bag.setItem(2,press.exportItems.extractItem(0,2,false));
+                    close(p);
+                    String saved=tell(p,b,"暂存");
+                    t.assertTrue(saved.startsWith("已暂存"),saved);
+                    var draft=h.getPersistentData().getCompound(ObservedLine.DRAFT).copy();
+                    t.assertTrue(draft.getInt("FeedCorrections")==1 && draft.getList("Events",10).size()==10,"Missing top-up receipt");
+                    h.getPersistentData().put(ObservedLine.DRAFT,draft);
+                    var resumed=tell(p,b,"续学");
+                    t.assertTrue(resumed.contains("已核对 8 道"),resumed);
+                    machine(p,mill,65);
+                    t.assertTrue(mill.importItems.insertItem(0,bag.removeItem(1,6),false).isEmpty()
+                            && mill.importItems.insertItem(1,bag.removeItem(2,2),false).isEmpty(),"Join refused");
+                }).thenWaitUntil(()->t.assertTrue(mill.exportItems.getStackInSlot(0).getCount()==8,"Two joins pending"))
+                .thenExecute(()->{
+                    bag.setItem(1,mill.exportItems.extractItem(0,8,false));
+                    close(p);
+                    open(p,ChestMenu.threeRows(66,bag,sink));
+                    sink.setItem(0,bag.removeItem(1,8));
+                    close(p);
+                    var learned=tell(p,b,"确认");
+                    var course=h.getPersistentData().getList(ObservedLine.KEY,10).getCompound(0);
+                    t.assertTrue(learned.startsWith("已学会") && learned.contains("补料续做 1 次")
+                            && course.getList("Operations",10).size()==10 && course.getInt("Trips")==2
+                            && course.getCompound("Sources").getInt("gtceu:copper_nugget")==54
+                            && course.getCompound("Sources").getInt("gtceu:tin_nugget")==18 && stock.getItem(0).getCount()==1
+                            && sink.countItem(p.getMainHandItem().getItem())==8 && ObservedLine.valid(t.getLevel(),b,h,course.copy()),learned);
+                    stock.setItem(0,item("gtceu:copper_nugget",54));
+                    stock.setItem(1,item("gtceu:tin_nugget",18));
+                    var eight=new String[]{"教学","推演","8"};
+                    var full=FieldTeaching.command(p,b,eight);
+                    t.assertTrue(full.contains("合计 10 批") && full.contains("跳过补料") && !full.contains("待补"),full);
+                    var reserve=stock.removeItem(0,11);
+                    var shortage=FieldTeaching.command(p,b,eight);
+                    t.assertTrue(shortage.contains("现有料够 4 整批") && shortage.contains("接下一批只需补 {gtceu:copper_nugget=2}")
+                            && shortage.contains("gtceu:copper_nugget=11") && stock.getItem(0).getCount()==43,shortage);
+                    stock.getItem(0).grow(reserve.getCount());
+                    stock.setItem(2,item("minecraft:copper_ingot",2));
+                    stock.setItem(3,item("gtceu:tin_ingot",1));
+                    var partial=FieldTeaching.command(p,b,eight);
+                    t.assertTrue(partial.contains("合计 7 批") && partial.contains("跳过对应加工")
+                            && partial.contains("copper_nugget=36") && partial.contains("tin_nugget=9")
+                            && !partial.contains("待补") && stock.getItem(0).getCount()==54,partial);
+                    System.out.println("TEACH283_TOPUP witnessed=10 copper=54 tin=18 parked=1 added=8 delivered=8 replay=10 partial=7");
                     h.discard();
                     release.run();
                 }).thenSucceed();

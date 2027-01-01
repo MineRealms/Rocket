@@ -582,7 +582,7 @@ final class FactoryTrace {
         boolean upstream=(shared.contains("Source") || shared.contains("Stop")) && age>=0 && age<=600
                 && (shared.getLong("A")==at.asLong() || shared.getLong("B")==at.asLong());
         int branch=FactoryExperiment.attention(trace,at.asLong(),now);
-        return (int)Math.min(300,(branch>=4?160L:branch==3?120L:upstream?80L:20L)+ticks-stored/rate);
+        return (int)Math.min(300,(branch>=5?210L:branch>=4?160L:branch==3?120L:upstream?80L:20L)+ticks-stored/rate);
     }
 
     static void resumed(CompoundTag job,CompoundTag lot,long now) {

@@ -183,7 +183,18 @@ public final class AlienFace {
         var composure = gaze.regulation();
         var reaction = gaze.reaction();
         var feeling = gaze.feeling();
-        if (frame.pose().guarded()) {
+        if (frame.pose().checkingPatients()) {
+            // A focus motor changes aperture on the injured area. Organic
+            // residents keep the encouraging cheek through the same check.
+            float inspect=gaze.convergence();
+            if (machine) {
+                pinch=Mth.clamp(pinch+.46f*inspect-.23f*composure.settle(),0,1);
+                alert=Math.max(alert,inspect);
+            } else {
+                soft=Math.max(soft,.57f*inspect+.34f*feeling.smile());
+                skew=Mth.clamp(skew+.28f*gaze.curl()-.16f*frame.bearing(),-1.28f,1.28f);
+            }
+        } else if (frame.pose().guarded()) {
             // Optics sample the held hand and then reopen. A living face
             // lifts one cheek while the other side of the jaw is still set.
             float hold=motion.fold();
@@ -324,6 +335,15 @@ public final class AlienFace {
         // The leading feeler follows a doubtful glance. As the expression
         // softens, the other one opens with the turn of the torso.
         float lead=.24f*gaze.x()*gaze.feeling().press()-.19f*gaze.motion().roll()*gaze.feeling().smile();
+        // The quicker antenna leads with the eye. A broad cap or gill
+        // follows the already damped head bearing instead.
+        if (frame.bearing()!=0 && style!=null) lead+=switch (style) {
+            case ANT -> .31f*dx-.19f*frame.bearing();
+            case FUNGUS -> -.41f*frame.bearing();
+            case MEDUSAN -> -.65f*frame.bearing();
+            case CANOPY -> .13f*dx-.37f*frame.bearing();
+            default -> -.22f*frame.bearing();
+        };
         return Mth.clamp(.58f*gaze.follow() + .39f*gaze.arch() - 1.7f*gaze.motion().turn()+lead,-1,1);
     }
     public float accent() {

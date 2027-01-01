@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Rotation;
@@ -135,10 +136,19 @@ final class LessonPorts {
         return false;
     }
 
-    static boolean origin(CrewOrder old,CrewOrder here,String key,CompoundTag mark,String setting) {
+    static boolean origin(CrewOrder old,CrewOrder here,String key,CompoundTag mark,String setting,CompoundTag course) {
         var source=isolated(IndustryPort.original(old,key,mark));
-        return setting.startsWith(PREFIX) && setting.equals(layout(source))
-                && equivalent(source,mark,resolve(here,key),here.book.getCompound(key));
+        if (!setting.startsWith(PREFIX) || !setting.equals(layout(source))
+                || !equivalent(source,mark,resolve(here,key),here.book.getCompound(key))) return false;
+        if (!course.contains(LessonVariant.KEY)) return true;
+        var tested=new HashSet<String>();
+        for (var raw:course.getList("Operations",10)) {
+            var step=(CompoundTag)raw;
+            if (!key.equals(step.getString("Key")) || !tested.add(step.getString("Recipe")+"/"+step.getCompound("Debit")
+                    +"/"+step.getString("Made")+"/"+step.getInt("Amount"))) continue;
+            if (!matches(source,step,observed(course,step))) return false;
+        }
+        return !tested.isEmpty();
     }
 
     static boolean transferable(CrewOrder w,String key,String dest) {
@@ -310,9 +320,81 @@ final class LessonPorts {
 
     boolean awaitingPickup() {return !products.isEmpty() && settled() && products.equals(items(false));}
 
-    static CompoundTag evidence(CompoundTag course,CompoundTag step) {
+    private static CompoundTag observed(CompoundTag course,CompoundTag step) {
         return course.getCompound("Preparation").getCompound(step.getString("Key")).getCompound("Methods")
                 .getCompound(step.getString("Recipe"));
+    }
+
+    static CompoundTag evidence(CompoundTag course,CompoundTag step) {
+        return course.contains(LessonVariant.KEY)?step.getCompound("Cell"):observed(course,step);
+    }
+
+    // A changed material still needs the same measured media in the same
+    // direction and proportion. The target recipe carries its own definition,
+    // not a copy of a successful receipt from another material.
+    static boolean sameMedia(CompoundTag course,CompoundTag original,CompoundTag next) {
+        if (!recorded(course,original.getString("Key"))) return !next.contains("Cell");
+        var prior=observed(course,original);
+        var method=next.getCompound("Cell");
+        if (prior.getString("Definition").isEmpty() || method.getString("Definition").isEmpty()
+                || !prior.getCompound("Labels").equals(method.getCompound("Labels"))) return false;
+        for (var key:List.of("Consumed","Recovered")) {
+            var a=prior.getCompound(key);
+            var b=method.getCompound(key);
+            if (!a.getAllKeys().equals(b.getAllKeys())) return false;
+            for (var name:a.getAllKeys()) if (a.getInt(name)<=0 || b.getInt(name)<=0
+                    || (long)a.getInt(name)*next.getInt("Amount")!=(long)b.getInt(name)*original.getInt("Amount")) return false;
+        }
+        return true;
+    }
+
+    static List<String> producing(CrewOrder w,String key,String output) {
+        var p=resolve(w,key);
+        var id=ResourceLocation.tryParse(output);
+        if (p==null || id==null) return List.of();
+        var item=new ItemStack(BuiltInRegistries.ITEM.get(id));
+        if (!WitnessGT.plain(item)) return List.of();
+        var candidates=ProcessPlanner.candidates(w.level,p.machine.getRecipeType(),item);
+        return candidates.size()>256?List.of():candidates.stream().map(r->r.id.toString()).toList();
+    }
+
+    static CompoundTag variant(CrewOrder w,String key,String recipe,String output) {
+        var p=resolve(w,key);
+        if (p==null) return null;
+        try {
+            var live=WetDesignGT.byId(w.level,recipe);
+            var sheet=WetDesignGT.describe(live);
+            if (sheet.products().size()!=1 || !output.equals(id(sheet.products().get(0)))) return null;
+            var feed=new CompoundTag();
+            for (var raw:live.getInputContents(ItemRecipeCapability.CAP)) {
+                if (raw.chance==0) continue;
+                var part=WitnessGT.part(raw.content);
+                if (part==null || feed.size()>=7) return null;
+                var choices=part.ingredient().getItems();
+                if (choices.length==0 || choices.length>16) return null;
+                var role=WitnessGT.form(choices[0],part.count());
+                if (role==null || feed.contains(id(choices[0]))) return null;
+                for (var other:choices) if (!role.equals(WitnessGT.form(other,part.count()))) return null;
+                feed.putInt(id(choices[0]),part.count());
+            }
+            int units=sheet.products().get(0).getCount();
+            var op=new CompoundTag();
+            op.put("Debit",feed);
+            op.putString("Key",key);
+            op.putString("Recipe",recipe);
+            op.putString("Made",output);
+            op.putInt("Amount",units);
+            var cell=method(p,recipe,ObservedLine.debit(op),Map.of(output,units));
+            if (cell==null) return null;
+            op.put("Cell",cell);
+            return op;
+        } catch (IllegalArgumentException invalid) {return null;}
+    }
+
+    private static boolean matches(IndustryPort p,CompoundTag step,CompoundTag proof) {
+        if (p==null || proof.isEmpty() || LessonRecipe.returnsStock(step) || step.getInt("Amount")<1) return false;
+        return proof.equals(method(p,step.getString("Recipe"),ObservedLine.debit(step),
+                Map.of(step.getString("Made"),step.getInt("Amount"))));
     }
 
     static boolean verify(CrewOrder w,CompoundTag step,CompoundTag proof,boolean planning) {
@@ -320,46 +402,59 @@ final class LessonPorts {
     }
 
     static boolean verify(CrewOrder w,String key,CompoundTag step,CompoundTag proof,boolean planning) {
-        var p=resolve(w,key);
-        if (p==null || proof.isEmpty() || LessonRecipe.returnsStock(step) || step.getInt("Amount")<1) return false;
-        String recipe=step.getString("Recipe");
-        var spent=ObservedLine.debit(step);
-        var actual=method(p,recipe,spent,Map.of(step.getString("Made"),step.getInt("Amount")));
-        if (!proof.equals(actual)) return false;
-        if (!planning) return true;
-        if (!p.blocked().isEmpty() || !CycleReceipt.read(p).isEmpty() || FactoryFleet.claimed(w,p)
-                || p.energy<WetDesignGT.byId(w.level,recipe).getInputEUt().getTotalEU()) return false;
-        for (var part:spent.entrySet()) {
-            var stack=new ItemStack(BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(part.getKey())),part.getValue());
-            if (p.itemDock(stack)==null) return false;
-        }
-        return capacity(w,key,proof)>=1;
+        return planning?unavailable(w,key,step,proof).isEmpty():matches(resolve(w,key),step,proof);
     }
+
+    static String unavailable(CrewOrder w,String key,CompoundTag step,CompoundTag proof) {
+        var p=resolve(w,key);
+        if (p==null) return "请核对仓口、成型状态及授权";
+        if (!matches(p,step,proof)) return "配方、用量、电压或电路已变";
+        String recipe=step.getString("Recipe");
+        String blocked=p.blocked();
+        if (!blocked.isEmpty()) return blocked;
+        if (!CycleReceipt.read(p).isEmpty() || FactoryFleet.claimed(w,p)) return "已有订单占用";
+        long draw=WetDesignGT.byId(w.level,recipe).getInputEUt().getTotalEU();
+        if (p.energy<draw) return "储能 "+p.energy+" EU，不足首刻 "+draw+" EU";
+        for (var part:ObservedLine.debit(step).entrySet()) {
+            var stack=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(part.getKey())),part.getValue());
+            if (p.itemDock(stack)==null) return "输入口不接收 "+part.getKey()+" ×"+part.getValue();
+        }
+        return limit(p,proof).reason;
+    }
+
+    private record Limit(long batches,String reason) {}
 
     static long capacity(CrewOrder w,String key,CompoundTag proof) {
         var port=resolve(w,key);
-        if (port==null) return 0;
+        return port==null?0:limit(port,proof).batches;
+    }
+
+    private static Limit limit(IndustryPort port,CompoundTag proof) {
         long batches=Long.MAX_VALUE;
         for (boolean out:new boolean[]{false,true}) {
             var need=proof.getCompound(out?"Recovered":"Consumed");
             var available=tanks(port,!out);
-            if (available==null) return 0;
+            if (available==null) return new Limit(0,"无法核实流体仓");
             var used=new HashSet<Integer>();
             for (String medium:new TreeSet<>(need.getAllKeys())) {
+                String label=proof.getCompound("Labels").getString(medium);
                 int match=-1;
                 for (int i=0;i<available.size();i++) {
                     var tank=available.get(i);
                     if (used.contains(i) || !(medium.equals(tank.medium) || out && tank.amount==0)) continue;
-                    if (match>=0) return 0;
+                    if (match>=0) return new Limit(0,label+" 对应多个仓口，无法唯一核对");
                     match=i;
                 }
-                if (match<0 || need.getInt(medium)<=0) return 0;
+                if (match<0 || need.getInt(medium)<=0) return new Limit(0,out?"没有可回收 "+label+" 的空槽或同种介质槽":"缺少预装介质 "+label);
                 used.add(match);
                 var tank=available.get(match);
-                batches=Math.min(batches,(out?tank.capacity-tank.amount:tank.amount)/need.getInt(medium));
+                int free=out?tank.capacity-tank.amount:tank.amount;
+                if (free<need.getInt(medium))
+                    return new Limit(0,label+(out?" 回收空间还差 ":" 预装介质还差 ")+(need.getInt(medium)-free)+" mB");
+                batches=Math.min(batches,free/need.getInt(medium));
             }
         }
-        return batches;
+        return new Limit(batches,"");
     }
 
     static String describe(CompoundTag method,int batches) {

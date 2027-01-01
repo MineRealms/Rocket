@@ -546,9 +546,26 @@ public final class NpcLifeMap {
             page.putString("Name",label.substring(0,label.offsetByCodePoints(0,Math.min(12,label.codePointCount(0,label.length())))));
     }
 
+    public static double returningCare(Mob helper,UUID patient) {
+        var d=book(helper,false);
+        return d==null?0:NpcPractice.gratitude(d.getCompound("Partners").getCompound(patient.toString()),helper.level().getGameTime());
+    }
+
     public static void aided(Mob helper,Mob patient,int ticks) {
         if (helper.level()!=patient.level() || helper==patient) return;
-        book(helper,true).putLong("Aided",helper.level().getGameTime());
+        var previous=book(helper,true);
+        long now=helper.level().getGameTime(), recent=previous.getLong("Aided");
+        if (previous.hasUUID("AidedWho") && !patient.getUUID().equals(previous.getUUID("AidedWho"))
+                && world(helper).equals(previous.getString("AidedWorld")) && recent<now && now-recent<=600) {
+            previous.putUUID("EarlierPatient",previous.getUUID("AidedWho"));
+            previous.putLong("EarlierAid",recent);
+        } else {
+            previous.remove("EarlierPatient");
+            previous.remove("EarlierAid");
+        }
+        previous.putUUID("AidedWho",patient.getUUID());
+        previous.putString("AidedWorld",world(helper));
+        previous.putLong("Aided",now);
         var d=book(patient,true);
         if (!d.contains("FirstAid")) {
             var page=new CompoundTag();
@@ -558,6 +575,19 @@ public final class NpcLifeMap {
             d.put("FirstAid",page);
         }
         bond(patient,helper,"AID",true);
+        var tie=d.getCompound("Partners").getCompound(helper.getUUID().toString());
+        if (!tie.contains("SavedAt") || tie.getLong("SavedAt")/DAY!=now/DAY) {
+            tie.putInt("AidDays",Math.min(3,tie.getInt("AidDays")+1));
+            tie.putLong("SavedAt",now);
+            tie.remove("Repaid");
+        }
+        var gratitude=previous.getCompound("Partners").getCompound(patient.getUUID().toString());
+        if (NpcPractice.gratitude(gratitude,now)>0) {
+            gratitude.putLong("Repaid",now);
+            mark(helper,previous,"回报援助","AID",patient.getUUID(),4);
+            react(previous,now,-5,1);
+            NpcPractice.event(helper.getPersistentData(),"AID",5,now);
+        }
         learn(helper,"AID",true,ticks);
     }
 
@@ -665,6 +695,21 @@ public final class NpcLifeMap {
         var clock=CLOCK.get();
         return tick==clock.tick && clock.limit()>=10 && clock.backlog==0
                 && System.nanoTime()-clock.started<20_000_000L;
+    }
+
+    public static boolean preparationFits(int tick,long expected,int untilSave) {
+        var c=CLOCK.get();
+        if (c.tick!=tick || c.started==0) return false;
+        return fits(c.backlog,c.limit(),System.nanoTime()-c.started,expected,untilSave);
+    }
+
+    public static boolean fits(int backlog,int allowance,long elapsed,long expected,int left) {
+        if (allowance==0 || elapsed<0 || left<=16) return false;
+        // On a stream of loaded residents let quiet frames go first. Towards
+        // the deadline use more headroom, retaining the synchronous fallback.
+        if (left>72 && (backlog>6 || allowance<6)) return false;
+        long budget=left<=72 ? 39_000_000L : 30_000_000L;
+        return elapsed<budget-Math.max(1_000_000L,Math.min(20_000_000L,expected));
     }
 
     static void restored() { CLOCK.get().restored(); }

@@ -54,6 +54,72 @@ public final class NpcDecision {
         };
     }
 
+    private static String label(String skill) {
+        return switch(skill) {
+            case "HAUL" -> "搬运";
+            case "BUILD" -> "建造";
+            case "GATHER" -> "采集";
+            case "AID","Aid" -> "救护";
+            case "CRAFT" -> "制作";
+            case "REPAIR" -> "修缮";
+            case "Fetch" -> "取货";
+            case "Put" -> "入库";
+            case "交易" -> "交易";
+            default -> "工作";
+        };
+    }
+
+    private static void profile(CompoundTag out,CompoundTag data,CompoundTag life,long now) {
+        var events=data.getList("AstraJournal",10);
+        for (int i=events.size()-1;i>=Math.max(0,events.size()-8);i--) {
+            var e=events.getCompound(i);
+            long age=now-e.getLong("At");
+            if (age<0) continue;
+            String result=switch(e.getInt("Result")) {
+                case 1 -> "完成";
+                case 2 -> "路线受阻";
+                case 3 -> "两位同伴分别证实通行与取放";
+                case 4 -> "受阻后完成";
+                case 5 -> "回报同伴的救助";
+                default -> "未完成";
+            };
+            add(out,"History",age/20+" 秒前 · "+label(e.getString("Skill"))+" · "+result);
+        }
+        var practice=life.getCompound("Practice");
+        var skills=life.getCompound("Fieldwork");
+        for (String k:List.of("AID","HAUL","GATHER","BUILD","CRAFT","REPAIR","交易","WORK")) {
+            var page=practice.getCompound(k);
+            var field=skills.getCompound(k);
+            if (page.isEmpty() && field.isEmpty()) continue;
+            int proved=page.getInt("Proved");
+            add(out,"Skills",label(k)+" · 成功 "+proved+" 次"+(proved>0?"，近期均耗 "+Math.round(page.getInt("Mean")/2d)/10d+" 秒":"")
+                    +"，受阻后完成 "+page.getInt("Turns")+" 次，长期实践 "+field.getInt("Days")+" 天");
+        }
+        var peers=life.getCompound("Partners");
+        var keys=new java.util.ArrayList<>(peers.getAllKeys());
+        keys.sort(java.util.Comparator.comparingLong((String k)->peers.getCompound(k).getLong("At")).reversed());
+        int index=0;
+        for (String id:keys) {
+            var tie=peers.getCompound(id);
+            String feeling=NpcPractice.gratitude(tie,now)>0?"，记得对方的救助":tie.contains("Repaid")?"，已回报救助":"";
+            add(out,"Relations","近期同伴 "+(++index)+" · 信任 "+tie.getInt("Trust")+feeling
+                    +(tie.contains("Reconciled")?"，曾经和解":tie.contains("Breach")?"，曾经失信":""));
+            if (index==8) break;
+        }
+        var lessons=data.getList("AstraShelves",10);
+        for (int i=lessons.size()-1;i>=Math.max(0,lessons.size()-4);i--) {
+            var e=lessons.getCompound(i);
+            if (!e.contains("At") || now<e.getLong("At")) continue;
+            add(out,"Teaching",(now-e.getLong("At"))/20+" 秒前 · 观察搬运"
+                    +(e.contains("Origin")?"，经过中转":"")+(e.contains("Corrected")?"，撤回错放":"")
+                    +(e.contains("Overflow")?"，分仓":"")+(e.getBoolean("Exception")?"，有例外":""));
+        }
+        for (String need:List.of(NpcErrand.FETCH,NpcErrand.STORE)) {
+            double adjustment=NpcPractice.secondOpinion(data,need,now);
+            if (adjustment!=0) add(out,"Teaching",label(need)+(adjustment>0?"更重视两人佐证":"需谨慎核实两人建议"));
+        }
+    }
+
     public static CompoundTag publicView(Mob m) {
         var out=new CompoundTag();
         var now=m.level().getGameTime();
@@ -76,6 +142,21 @@ public final class NpcDecision {
                 task=action+"物资";
                 next=moving?"前往已选地点":"等待核实现场";
                 latest=at;
+                out.remove("Elapsed");
+                out.remove("Duration");
+                out.remove("Scope");
+                if (row.contains("SetOut") && now>=row.getLong("SetOut")) {
+                    out.putLong("Elapsed",now-row.getLong("SetOut"));
+                    out.putString("Scope",action+"行程");
+                    for (var item:data.getList("AstraJourneyTimes",10)) {
+                        var past=(CompoundTag)item;
+                        if (past.getLong("At")==row.getLong("At") && key.equals(past.getString("Need"))
+                                && row.getString("World").equals(past.getString("World"))
+                                && past.getLong("From")==row.getLong("Departure") && past.getInt("Samples")>=2
+                                && past.getLong("When")<=now && now-past.getLong("When")<14L*24000)
+                            out.putLong("Duration",past.getLong("Average"));
+                    }
+                }
             }
             var failures=row.getList("Failed",10);
             for (int i=failures.size()-1;i>=Math.max(0,failures.size()-2);i--) {
@@ -85,7 +166,7 @@ public final class NpcDecision {
             if (row.getCompound("Pair").getLong("Until")>now) add(out,"Plans",action+"与同伴分流");
             var advice=row.getCompound("Advice");
             if (advice.contains("StockMiss") && advice.getLong("Until")>now && NpcErrand.matching(row,advice,now))
-                add(out,"Plans","曾遇堵路和库存问题，收到同伴通行建议，仍须复核物资");
+                add(out,"Plans",advice.hasUUID("Witness")?"同伴分别看到通行和取放，先复核该仓位":"曾遇堵路和库存问题，收到同伴通行建议，仍须复核物资");
             if (row.contains("Relief")) add(out,"Plans",action+"有备用地点建议");
         }
         var sample=comparisons.get(m);
@@ -125,6 +206,7 @@ public final class NpcDecision {
         if (elapsed>=0 && elapsed<1200 && world.equals(receipt.getString("World")))
             add(out,"Results",elapsed/20+" 秒前"+(NpcErrand.STORE.equals(receipt.getString("Need"))?"完成存放":"完成取用"));
         var life=data.getCompound("AstraLifeMap");
+        profile(out,data,life,now);
         String skill=life.getString("Latest");
         var page=life.getCompound("Practice").getCompound(skill);
         if (page.contains("ResultAt") && now>=page.getLong("ResultAt") && now-page.getLong("ResultAt")<=24000)

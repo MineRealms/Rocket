@@ -64,15 +64,48 @@ final class FactoryExperiment {
             if (r.contains("Verified") || ends.length<2 || ends.length>4) continue;
             if (!r.contains("Turn") || now-r.getLong("Turn")>=20 || now<r.getLong("Turn")) pending.add(r);
         }
-        pending.sort(Comparator.comparingLong((CompoundTag r)->r.contains("Turn")?r.getLong("Turn"):-1)
-                .thenComparingInt(r->r.getInt("Powered")==0?1:0));
+        if (pending.isEmpty()) return Set.of();
+        // At most 15 subsets. Insist on the oldest outstanding turn, then
+        // favour co-observation of competing explanations at a shared load.
+        // A perpetually unavailable endpoint cannot monopolise the window.
+        if (pending.size()>LIMIT) pending.subList(LIMIT,pending.size()).clear();
+        long oldest=Long.MAX_VALUE;
+        for (var r:pending) oldest=Math.min(oldest,r.contains("Turn")?r.getLong("Turn"):-1);
+        // Represent each possible contact by a bit. No set creation per
+        // candidate and no extra machine scans while comparing combinations.
+        int[] masks=new int[pending.size()];
+        long[] points=new long[LIMIT*LIMIT];
+        int n=0;
+        for (int i=0;i<pending.size();i++) {
+            for (long at:pending.get(i).getLongArray("Ends")) {
+                int bit=0;
+                while (bit<n && at!=points[bit]) bit++;
+                if (bit==n) points[n++]=at;
+                masks[i]|=1<<bit;
+            }
+        }
+        int best=0,value=-1,dueCount=0;
+        for (int mask=1;mask<(1<<pending.size());mask++) {
+            int due=0,score=0,union=0;
+            for (int i=0;i<pending.size();i++) {
+                if ((mask&(1<<i))==0) continue;
+                var row=pending.get(i);
+                if ((row.contains("Turn")?row.getLong("Turn"):-1)==oldest) due++;
+                score+=5+4*Integer.bitCount(union&masks[i]);
+                if (row.getInt("Powered")!=0 || row.getInt("Down")!=0) score+=2;
+                union|=masks[i];
+            }
+            if (Integer.bitCount(union)<=LIMIT && (due>dueCount || due==dueCount && score>value)) {
+                dueCount=due;
+                value=score;
+                best=mask;
+            }
+        }
         var selected=new LinkedHashSet<Long>();
-        for (var r:pending) {
-            long[] ends=r.getLongArray("Ends");
-            int count=selected.size();
-            for (long p:ends) if (!selected.contains(p)) count++;
-            if (count>LIMIT) continue;
-            for (long p:ends) selected.add(p);
+        for (int i=0;i<pending.size();i++) {
+            if ((best&(1<<i))==0) continue;
+            var r=pending.get(i);
+            for (long point:r.getLongArray("Ends")) selected.add(point);
             r.putLong("Turn",now);
             // Cut stale observations even if every endpoint was just unloaded.
             begin(r,now);
@@ -125,6 +158,35 @@ final class FactoryExperiment {
         }
     }
 
+    // One cut has cleared, a different cut remains down at this same
+    // consumer. Neither an incomplete reading nor a different world is a
+    // counterexample. Re-evaluate from the live frame so a correction wins.
+    private static boolean isolated(ListTag rows,CompoundTag down,long at,long now) {
+        if ((bit(down,at)&down.getInt("Down"))==0 || !down.contains("Read")
+                || now<down.getLong("Read") || now-down.getLong("Read")>=20) return false;
+        for (var item:rows) {
+            var other=(CompoundTag)item;
+            if (other==down || other.getLong("Read")!=down.getLong("Read")
+                    || !fresh(other,down.getString("Level"),now)
+                    || other.getString("Cause").equals(down.getString("Cause"))) continue;
+            int b=bit(other,at);
+            if ((b&other.getInt("Cleared"))!=0 && (b&other.getInt("Powered"))==0) return true;
+        }
+        return false;
+    }
+
+    static String nextProbe(CompoundTag trace,long now) {
+        var rows=trace.getList(KEY,10);
+        for (var item:rows) {
+            var down=(CompoundTag)item;
+            for (long end:down.getLongArray("Ends")) if (isolated(rows,down,end,now)) {
+                String which=down.getString("Cause").startsWith("Source/")?"发电端":"线路";
+                return "同一时刻对照，另一处已解除，"+which+"仍阻断。优先复查"+which+"，暂避该负载";
+            }
+        }
+        return "";
+    }
+
     static int attention(CompoundTag trace,long at,long now) {
         int priority=0;
         for (var raw:trace.getList(KEY,10)) {
@@ -132,6 +194,7 @@ final class FactoryExperiment {
             int b=bit(r,at);
             long age=now-r.getLong("Seen");
             if (b==0 || age<0 || age>600 || r.contains("Verified")) continue;
+            if (isolated(trace.getList(KEY,10),r,at,now)) return 5;
             // The two ends no longer agree. Probe the end without input
             // first, before proposing another switch repair.
             if ((r.getInt("Powered")&b)==0 && r.getInt("Powered")!=0 && (r.getInt("Cleared")&b)!=0)

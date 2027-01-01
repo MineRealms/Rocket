@@ -8,6 +8,21 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class Motion180Tests {
+    @GameTest(template="hand_meadow",batch="motion289_focus")
+    public static void newSpeakerChangesTheFirstSyllable(GameTestHelper t) {
+        Motion180Checks.redirectSpeech(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion289_care",timeoutTicks=140)
+    public static void medicChecksBothVisiblePatients(GameTestHelper t) {
+        Motion180Checks.twoPatients(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion289_rhythm")
+    public static void eyesLeadTheTurnBetweenPatients(GameTestHelper t) {
+        Motion180Checks.careRhythm(t);
+    }
+
     @GameTest(template="hand_meadow",batch="motion279_repair")
     public static void onlyTheOriginalHelperCanPromptGuardedThanks(GameTestHelper t) {
         Motion180Checks.guardedThanks(t);

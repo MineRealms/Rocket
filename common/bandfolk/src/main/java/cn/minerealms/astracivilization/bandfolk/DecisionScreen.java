@@ -27,7 +27,11 @@ public final class DecisionScreen extends Screen {
         OBSERVATIONS("Observations", 0xFF95D7F6),
         PLANS("Plans", GOLD),
         REASONS("Reasons", 0xFFD3B8F6),
-        RESULTS("Results", MINT);
+        RESULTS("Results", MINT),
+        HISTORY("History", 0xFF95D7F6),
+        SKILLS("Skills", GOLD),
+        RELATIONS("Relations", 0xFFD3B8F6),
+        TEACHING("Teaching", MINT);
 
         final String key;
         final int color;
@@ -40,6 +44,9 @@ public final class DecisionScreen extends Screen {
     private final int session = ++sequence;
     private final List<AbstractButton> controls = new ArrayList<>();
     private final List<Card> cards = new ArrayList<>();
+    private int page;
+    private DecisionPath route;
+    private boolean rotating;
     private int left, top, w, h, age;
     private CompoundTag data;
     private Section expanded;
@@ -51,7 +58,7 @@ public final class DecisionScreen extends Screen {
         this.target = target;
     }
 
-    private static Component text(String key, Object... args) {
+    static Component text(String key, Object... args) {
         return Component.translatable("bandfolk.inspect." + key, args);
     }
 
@@ -70,7 +77,7 @@ public final class DecisionScreen extends Screen {
         }
         var screen = new DecisionScreen(ledger, selected);
         mc.setScreen(screen);
-        if (selected != null) BandNetwork.observe(selected, screen.session);
+        if (selected != null) BandNetwork.observe(selected, screen.session, false);
     }
 
     static void receive(int session, CompoundTag report) {
@@ -81,14 +88,16 @@ public final class DecisionScreen extends Screen {
     }
 
     private boolean live() { return data != null && !data.isEmpty(); }
+    private int pages() { return live() && data.getBoolean("CanRoute") ? 3 : 2; }
 
     private void update(CompoundTag report) {
         boolean visible = live();
+        int count = pages();
         data = report;
-        if (visible != live()) {
-            expanded = null;
-            rebuildWidgets();
-        } else if (live()) cards.forEach(Card::refresh);
+        if (visible != live() || count != pages()) {
+            changePage(0);
+        } else if (route != null) route.update(data);
+        else if (live()) cards.forEach(Card::refresh);
     }
 
     @Override public void tick() {
@@ -100,7 +109,7 @@ public final class DecisionScreen extends Screen {
         }
         if (target == null || data != null && data.isEmpty()) return;
         if (++age >= 40 && live()) update(null);
-        if (age % DecisionWatch.INTERVAL == 0) BandNetwork.observe(target, session);
+        if (age % DecisionWatch.INTERVAL == 0) BandNetwork.observe(target, session, route != null);
     }
 
     @Override public boolean isPauseScreen() { return false; }
@@ -117,11 +126,42 @@ public final class DecisionScreen extends Screen {
         rebuildWidgets();
     }
 
+    private void changePage(int to) {
+        if (to < 0 || to >= pages()) return;
+        page = to;
+        rotating = false;
+        route = page == 2 ? new DecisionPath() : null;
+        select(null);
+    }
+
+    private boolean insideRoute(double x, double y) {
+        return route != null && x >= left + 8 && x < left + w - 8
+                && y >= top + HEADER && y < top + h - FOOTER;
+    }
+
     @Override public boolean mouseClicked(double x, double y, int button) {
+        if (insideRoute(x, y) && (button == 0 || button == 1)) {
+            rotating = button == 0;
+            if (!rotating) route.reset();
+            return true;
+        }
         boolean handled = super.mouseClicked(x, y, button);
         // Expanding a section replaces its button during the click.
         if (getFocused() != null && !children().contains(getFocused())) setFocused(null);
         return handled;
+    }
+
+    @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (rotating && route != null && button == 0) {
+            route.rotate(dx, dy);
+            return true;
+        }
+        return super.mouseDragged(x, y, button, dx, dy);
+    }
+
+    @Override public boolean mouseReleased(double x, double y, int button) {
+        rotating = false;
+        return super.mouseReleased(x, y, button);
     }
 
     @Override protected void init() {
@@ -131,10 +171,11 @@ public final class DecisionScreen extends Screen {
         top = (height - h) / 2;
         controls.clear();
         cards.clear();
-        if (live()) {
+        if (live() && route == null) {
             int span = (w - 22) / 2, stride = (h - HEADER - FOOTER - 6) / 2;
             for (var section : Section.values()) {
-                int i = section.ordinal();
+                if (section.ordinal() / 4 != page) continue;
+                int i = section.ordinal() % 4;
                 if (expanded != null && expanded != section) continue;
                 var card = expanded == null
                         ? new Card(left + 8 + i % 2 * (span + 6), top + HEADER + i / 2 * (stride + 6), span, stride, section)
@@ -143,15 +184,28 @@ public final class DecisionScreen extends Screen {
                 controls.add(addWidget(card));
             }
         }
-        controls.add(addWidget(new AbstractButton(left + w - 92, top + h - 24, 84, 18,
-                text(expanded != null ? "overview" : ledger == null ? "close" : "ledger")) {
-            @Override public void onPress() { onClose(); }
+        if (live() && expanded == null) {
+            int span = Math.min(80, (w - 104) / pages());
+            for (int i = 0; i < pages(); i++) {
+                int tab = i;
+                footer(left + 8 + span * i, span - 4, text("page." + i), page == i, () -> {
+                    if (tab != page) changePage(tab);
+                });
+            }
+        }
+        footer(left + w - 92, 84, text(expanded != null ? "overview" : ledger == null ? "close" : "ledger"),
+                false, this::onClose);
+    }
+
+    private void footer(int at, int span, Component label, boolean selected, Runnable action) {
+        controls.add(addWidget(new AbstractButton(at, top + h - 24, span, 18, label) {
+            @Override public void onPress() { action.run(); }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float dt) {
                 boolean focus = isHoveredOrFocused();
                 int x = getX(), y = getY();
-                g.fill(x, y, x + width, y + height, focus ? 0xFF69563A : 0xFF443F31);
-                g.fill(x, y, x + 2, y + height, GOLD);
-                g.drawCenteredString(font, getMessage(), x + width / 2, y + 5, focus ? INK : GOLD);
+                g.fill(x, y, x + width, y + height, selected ? 0xFF355445 : focus ? 0xFF69563A : 0xFF443F31);
+                g.fill(x, y, x + 2, y + height, selected ? MINT : GOLD);
+                g.drawCenteredString(font, getMessage(), x + width / 2, y + 5, selected ? MINT : focus ? INK : GOLD);
             }
             @Override protected void updateWidgetNarration(NarrationElementOutput out) { defaultButtonNarrationText(out); }
         }));
@@ -159,6 +213,10 @@ public final class DecisionScreen extends Screen {
 
     // Forge 1.20 and NeoForge 1.21 use different wheel signatures.
     public boolean mouseScrolled(double x, double y, double delta) {
+        if (insideRoute(x, y)) {
+            route.zoom(delta);
+            return true;
+        }
         return delta != 0 && scroll(delta > 0 ? -2 : 2);
     }
     public boolean mouseScrolled(double x, double y, double dx, double dy) { return mouseScrolled(x, y, dy); }
@@ -171,6 +229,14 @@ public final class DecisionScreen extends Screen {
     }
 
     @Override public boolean keyPressed(int key, int scan, int mods) {
+        if (live() && key >= GLFW.GLFW_KEY_1 && key < GLFW.GLFW_KEY_1 + pages()) {
+            if (page != key - GLFW.GLFW_KEY_1 || expanded != null) changePage(key - GLFW.GLFW_KEY_1);
+            return true;
+        }
+        if (route != null && key == GLFW.GLFW_KEY_R) {
+            route.reset();
+            return true;
+        }
         if (expanded != null) {
             if (key == GLFW.GLFW_KEY_UP) return scroll(-1);
             if (key == GLFW.GLFW_KEY_DOWN) return scroll(1);
@@ -269,12 +335,52 @@ public final class DecisionScreen extends Screen {
         label(g, name, x, y, split - 8, GOLD, mx, my);
         label(g, text("mood", field("Mood")), x + split, y, split, INK, mx, my);
         g.drawString(font, text("task"), x, y + 15, MUTED, false);
-        g.drawString(font, text("next"), x, y + 29, MINT, false);
         label(g, field("Task"), x + 52, y + 15, w - 76, INK, mx, my);
-        label(g, field("Next"), x + 52, y + 29, w - 76, MINT, mx, my);
-        var hint = expanded == null ? text("expand")
-                : cards.get(0).overflow() > 0 ? text("scroll") : text("collapse");
-        label(g, hint, x, top + h - 19, w - 112, MUTED, mx, my);
+        if (page != 0 && (data.contains("Progress") || data.contains("Elapsed") || data.contains("Duration"))) {
+            progress(g, x, y + 29, mx, my);
+        } else {
+            g.drawString(font, text("next"), x, y + 29, MINT, false);
+            label(g, field("Next"), x + 52, y + 29, w - 76, MINT, mx, my);
+        }
+        if (expanded != null) {
+            var hint = text(cards.get(0).overflow() > 0 ? "scroll" : "collapse");
+            label(g, hint, x, top + h - 19, w - 112, MUTED, mx, my);
+        } else if (route != null) {
+            var node = route.draw(g, font, left + 8, top + HEADER, w - 16, h - HEADER - FOOTER, mx, my);
+            if (node != null) tooltip = node;
+        } else if (w - 112 - pages() * 80 >= font.width(text("expand"))) {
+            g.drawString(font, text("expand"), x + pages() * 80, top + h - 19, MUTED, false);
+        }
+    }
+
+    private static String clock(long ticks) {
+        long seconds = ticks / 20;
+        return seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
+    }
+
+    private void progress(GuiGraphics g, int x, int y, int mx, int my) {
+        int end = left + w - 12;
+        if (data.contains("Scope")) {
+            var scope = field("Scope");
+            int size = Math.min(font.width(scope), w / 6);
+            label(g, scope, x, y, size, GOLD, mx, my);
+            x += size + 7;
+        }
+        var timing = Component.empty();
+        if (data.contains("Elapsed")) timing.append(text("elapsed", clock(data.getLong("Elapsed"))));
+        if (data.contains("Duration")) {
+            if (data.contains("Elapsed")) timing.append("   ");
+            timing.append(text("duration", clock(data.getLong("Duration"))));
+        }
+        if (data.contains("Progress")) {
+            int value = data.getInt("Progress");
+            int bar = Math.max(24, Math.min(w / 3, end - x - font.width(timing) - 43));
+            g.fill(x, y + 2, x + bar, y + 7, 0xFF3E5247);
+            g.fill(x, y + 2, x + bar * value / 100, y + 7, MINT);
+            g.drawString(font, value + "%", x + bar + 5, y, MINT, false);
+            x += bar + 43;
+        }
+        label(g, timing, x, y, end - x, INK, mx, my);
     }
 
     private void notice(GuiGraphics g) {

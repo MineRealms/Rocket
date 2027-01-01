@@ -1149,6 +1149,56 @@ public final class Insight180Tests {
         t.succeed();
     }
 
+    @GameTest(template="hand_meadow",batch="corner285")
+    public static void composeVisibleCornersAndAChangeOfLevel(GameTestHelper t) {
+        var l=t.getLevel();
+        var p=t.absolutePos(new BlockPos(1,1,2)).atY(214);
+        var m=at(t,p);
+        var saved=new java.util.LinkedHashMap<BlockPos,net.minecraft.world.level.block.state.BlockState>();
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        var air=net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        var end=p.east(4);
+        var left=end.south();
+        var right=end.east();
+        var entry=right.south().above();
+        var goal=entry.south(4);
+        try {
+            for (var cell:java.util.List.of(p,p.east(),p.east(2),p.east(3),end,left,right,entry,
+                    entry.south(),entry.south(2),entry.south(3),goal)) {
+                for (int y=-1;y<=3;y++) {
+                    var pos=cell.above(y);
+                    saved.putIfAbsent(pos,l.getBlockState(pos));
+                    l.setBlockAndUpdate(pos,y<0?stone:air);
+                }
+            }
+            for (int i=0;i<2;i++) {
+                var from=i==0?p:entry;
+                var to=i==0?end:goal;
+                m.setPos(Vec3.atBottomCenterOf(from));
+                NpcErrand.depart(m,to,NpcErrand.STORE);
+                for (int j=0;j<=4;j++) {
+                    m.setPos(Vec3.atBottomCenterOf(i==0?from.east(j):from.south(j)));
+                    m.setDeltaMovement(i==0?.12:0,0,i==0?0:.12);
+                    m.setOnGround(true);
+                    NpcLifeMap.tick(m);
+                }
+                NpcErrand.finish(m,to,NpcErrand.STORE);
+            }
+            m.setPos(Vec3.atBottomCenterOf(p));
+            var goals=java.util.List.of(goal);
+            l.setBlockAndUpdate(left.below(),air);
+            t.assertTrue(NpcPassage.approaches(m,goals).contains(p.asLong()),"missed right step");
+            l.setBlockAndUpdate(right.below(),net.minecraft.world.level.block.Blocks.MAGMA_BLOCK.defaultBlockState());
+            t.assertTrue(!NpcPassage.approaches(m,goals).contains(p.asLong()),"cut hazard or pit");
+            l.setBlockAndUpdate(left.below(),stone);
+            t.assertTrue(NpcPassage.approaches(m,goals).contains(p.asLong()),"did not switch corners");
+            l.setBlockAndUpdate(left.above(2),stone);
+            t.assertTrue(!NpcPassage.approaches(m,goals).contains(p.asLong()),"missed ceiling above lower tread");
+        } finally {saved.forEach(l::setBlockAndUpdate);}
+        System.out.println("CORNER285 change=1 pit=false magma=false ceiling=false replan=true");
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow",batch="landing275")
     public static void bridgeOnlyVisibleAndSupportedLandings(GameTestHelper t) {
         var l=t.getLevel();
@@ -1285,6 +1335,57 @@ public final class Insight180Tests {
         row.putLong("At",m.level().getGameTime()-42L*24000);
         t.assertTrue(NpcLifeMap.experience(m,"CRAFT")==0,"stale skill");
         System.out.println("SKILL267 direct="+direct+" related="+related+" unrelated=0 contrary=0 expired=0");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="adapt287")
+    public static void independentWitnessReciprocityAndHistory(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(2,1,2));
+        var listener=at(t,p);
+        var scout=at(t,p.south());
+        var porter=at(t,p.west());
+        var counter=p.east();
+        String fetch=NpcErrand.FETCH;
+        for (var actor:java.util.List.of(listener,scout,porter)) {
+            String duty=actor==listener?fetch:NpcErrand.STORE;
+            NpcErrand.depart(actor,counter,duty);
+            NpcErrand.finish(actor,counter,duty);
+        }
+        NpcErrand.fail(listener,p.north(),fetch,true);
+        NpcErrand.fail(listener,p.south(2),fetch,false);
+        t.assertTrue(NpcLifeMap.consult(listener,scout),"missing advice");
+        double first=NpcErrand.cost(listener,counter,fetch);
+        NpcLifeMap.consult(listener,scout);
+        t.assertTrue(NpcErrand.cost(listener,counter,fetch)==first,"one speaker counted twice");
+        t.assertTrue(NpcLifeMap.consult(listener,porter) && NpcErrand.cost(listener,counter,fetch)<first,
+                "missed independent porter");
+        var data=listener.getPersistentData();
+        long now=listener.level().getGameTime();
+        t.assertTrue(NpcPractice.secondOpinion(data,fetch,now)==0,"learned before doing");
+        NpcErrand.depart(listener,counter,fetch);
+        NpcErrand.finish(listener,counter,fetch);
+        double learned=NpcPractice.secondOpinion(data,fetch,now);
+        t.assertTrue(learned>0 && NpcPractice.secondOpinion(data,NpcErrand.STORE,now)==0,"wrong skill");
+        NpcPractice.review(data,fetch,true,now);
+        t.assertTrue(NpcPractice.secondOpinion(data,fetch,now)==learned,"one day farmed as two");
+        for (int day=1;day<=2;day++) NpcPractice.review(data,fetch,true,now+day*24000);
+        long future=now+48000;
+        t.assertTrue(NpcPractice.secondOpinion(data,NpcErrand.STORE,future)>0,"no transfer");
+        NpcPractice.review(data,NpcErrand.STORE,false,future);
+        t.assertTrue(NpcPractice.secondOpinion(data,NpcErrand.STORE,future)<0
+                && NpcPractice.secondOpinion(data,fetch,future+31*24000)==0,"counterexample or decay ignored");
+        NpcLifeMap.aided(scout,listener,23);
+        t.assertTrue(NpcLifeMap.returningCare(listener,scout.getUUID())>0
+                && NpcLifeMap.returningCare(listener,porter.getUUID())==0,"wrong benefactor");
+        NpcLifeMap.aided(listener,scout,25);
+        var before=data.copy();
+        var visible=NpcDecision.publicView(listener);
+        t.assertTrue(NpcLifeMap.returningCare(listener,scout.getUUID())==0 && data.equals(before)
+                && visible.getList("History",8).size()>=4 && visible.getList("Skills",8).size()>0
+                && visible.getList("Relations",8).size()>0 && !visible.toString().contains("UUID"),"bad journal "+visible);
+        t.assertTrue(!NpcLifeMap.fits(10,12,1,1000000,200) && NpcLifeMap.fits(10,12,1,1000000,50)
+                && !NpcLifeMap.fits(0,15,22000000,9000000,200) && !NpcLifeMap.fits(0,15,1,1,16),"pre-save budget");
+        System.out.println("ADAPT287 witnesses=2 replay=false transfer=true receipt=true budget=true");
         t.succeed();
     }
 

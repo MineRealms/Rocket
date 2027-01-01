@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,20 +18,26 @@ final class DecisionWatch {
     static final int RANGE = 32;
     static final int INTERVAL = 10;
     private static final Map<ServerPlayer, Long> LAST_REQUEST = new WeakHashMap<>();
-    private static final List<String> GROUPS = List.of("Observations", "Plans", "Reasons", "Results");
+    private static final List<String> GROUPS = List.of("Observations", "Plans", "Reasons", "Results",
+            "History", "Skills", "Relations", "Teaching");
+    static final int ROUTE_NODES = 32;
 
     private DecisionWatch() {}
 
     // null drops requests arriving too fast. An empty reply clears a previously visible report.
-    static CompoundTag poll(ServerPlayer player, UUID id) {
+    static CompoundTag poll(ServerPlayer player, UUID id, boolean route) {
         long now = player.serverLevel().getGameTime();
         Long last = LAST_REQUEST.get(player);
         if (last != null && now >= last && now - last < INTERVAL / 2) return null;
         LAST_REQUEST.put(player, now);
-        return inspect(player, id);
+        return inspect(player, id, route);
     }
 
     static CompoundTag inspect(ServerPlayer player, UUID id) {
+        return inspect(player, id, false);
+    }
+
+    static CompoundTag inspect(ServerPlayer player, UUID id, boolean route) {
         var denied = new CompoundTag();
         if (!player.isAlive() || player.isSpectator() || !BandLedger.held(player)) return denied;
         var level = player.serverLevel();
@@ -53,15 +60,52 @@ final class DecisionWatch {
         result.putInt("Actor", mob.getId());
         result.putString("Name", line(mob.getName().getString()));
         result.putInt("Distance", Math.round(player.distanceTo(mob)));
+        // A provider cannot grant map access. The server alone derives it from current crew ownership.
+        if (mob instanceof HandEntity hand && hand.commander() != null) {
+            var crew = BandData.get(level).forHand(id);
+            if (crew != null && crew.commander.equals(hand.commander()) && crew.canManage(player.getUUID())) {
+                result.putBoolean("CanRoute", true);
+                if (route) path(result, hand);
+            }
+        }
         return result;
     }
 
-    // Never forward a provider's entire tag. Only small, plain display strings can cross the network.
+    // Read the remaining path only. Never search, advance a node, fetch blocks, or send an absolute target.
+    private static void path(CompoundTag out, HandEntity hand) {
+        var path = hand.getNavigation().getPath();
+        if (path == null || path.isDone()) {
+            out.putByteArray("Route", new byte[0]);
+            return;
+        }
+        int start = path.getNextNodeIndex(), end = Math.min(path.getNodeCount(), start + ROUTE_NODES);
+        var origin = hand.blockPosition();
+        var points = new byte[3 * (end - start)];
+        int size = 0;
+        for (int i = start; i < end; i++) {
+            var p = path.getNodePos(i).subtract(origin);
+            if (Math.abs(p.getX()) > 64 || Math.abs(p.getY()) > 64 || Math.abs(p.getZ()) > 64) break;
+            points[size++] = (byte) p.getX();
+            points[size++] = (byte) p.getY();
+            points[size++] = (byte) p.getZ();
+        }
+        out.putByteArray("Route", size == points.length ? points : Arrays.copyOf(points, size));
+        out.putBoolean("Partial", !path.canReach() || size / 3 < path.getNodeCount() - start);
+    }
+
+    // Never forward a provider's entire tag, including any supplied route or access flag.
     static CompoundTag displayFields(CompoundTag report) {
         var out = new CompoundTag();
         out.putString("Task", line(report.getString("Task")));
         out.putString("Mood", line(report.getString("Mood")));
         out.putString("Next", line(report.getString("Next")));
+        if (report.contains("Progress", Tag.TAG_INT) && report.getInt("Progress") >= 0 && report.getInt("Progress") <= 100)
+            out.putInt("Progress", report.getInt("Progress"));
+        if (report.contains("Elapsed", Tag.TAG_LONG) && report.getLong("Elapsed") >= 0)
+            out.putLong("Elapsed", report.getLong("Elapsed"));
+        if (report.contains("Duration", Tag.TAG_LONG) && report.getLong("Duration") > 0)
+            out.putLong("Duration", report.getLong("Duration"));
+        if (!report.getString("Scope").isBlank()) out.putString("Scope", line(report.getString("Scope")));
         for (var key : GROUPS) {
             var rows = report.getList(key, Tag.TAG_STRING);
             var visible = new ListTag();

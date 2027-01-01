@@ -165,6 +165,34 @@ final class Factory258Checks {
         t.assertTrue(FactoryTrace.outageRisk(splitOrder,"Wire",b,"test_wire",120,0,0,10,20)==180
                 && FactoryTrace.outageRisk(splitOrder,"Wire",b,"test_wire",120,0,1,10,20)==0,
                 "Persistent split not reflected in routing, or live power ignored");
+        var dice=new java.util.Random(281);
+        for (int round=0;round<100;round++) {
+            var sim=new CompoundTag();
+            var joint=a.offset(dice.nextInt(20),dice.nextInt(8),dice.nextInt(20));
+            var attempts=new java.util.ArrayList<>(List.of("Source/1","Switch/2","Wire/3","Gate/4"));
+            java.util.Collections.shuffle(attempts,dice);
+            for (String id:attempts) {
+                var load=switch(id) {
+                    case "Source/1" -> Set.of(joint,joint.east(),joint.east(2));
+                    case "Switch/2" -> Set.of(joint,joint.south());
+                    default -> Set.of(joint.above(id.charAt(id.length()-1)-'0'),joint.below(id.charAt(id.length()-1)-'0'));
+                };
+                FactoryExperiment.suspect(sim,world,id,load,1);
+            }
+            long p=joint.asLong();
+            var window=FactoryExperiment.survey(sim,world,2);
+            t.assertTrue(window.size()==4 && window.contains(p),"Did not choose the discriminating shared load");
+            boolean source=dice.nextBoolean();
+            FactoryExperiment.check(sim,world,p,2,k->k.startsWith("Source")==source?0:1);
+            var saved=sim.copy();
+            t.assertTrue(FactoryExperiment.attention(saved,p,2)==5
+                    && FactoryExperiment.nextProbe(saved,2).contains(source?"发电端":"线路"),"Incorrect causal contrast");
+            FactoryExperiment.check(saved,world,p,2,k->k.startsWith("Source")==source?0:-1);
+            t.assertTrue(FactoryExperiment.attention(saved,p,2)!=5 && FactoryExperiment.nextProbe(sim,22).isEmpty(),
+                    "An unknown or expired observation still counted as evidence");
+            t.assertTrue(!FactoryExperiment.survey(sim,world,22).contains(p),"Unseen loads starved");
+        }
+        System.out.println("CAUSE281 shuffled=100 contradictions=100 retractions=100");
         System.out.println("CAUSE271 endpoints=10 maxProbe=4 repeat=isolated");
         int[] stock={1,10},free={0,9};
         var quote=new FactoryOutlook.Quote(2,4,2,0,0,0);

@@ -35,21 +35,24 @@ final class BandNetwork {
         });
         channel.playToServer(Observe.TYPE, Observe.CODEC, (q, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer player)) return;
-            var report = DecisionWatch.poll(player, q.actor());
+            var report = DecisionWatch.poll(player, q.actor(), q.route());
             if (report != null) PacketDistributor.sendToPlayer(player, new Report(q.session(), report));
         });
         channel.playToClient(Report.TYPE, Report.CODEC, (r, ctx) -> DecisionScreen.receive(r.session(), r.data()));
     }
 
-    static void observe(UUID actor, int session) {
-        PacketDistributor.sendToServer(new Observe(actor, session));
+    static void observe(UUID actor, int session, boolean route) {
+        PacketDistributor.sendToServer(new Observe(actor, session, route));
     }
 
-    private record Observe(UUID actor, int session) implements CustomPacketPayload {
+    private record Observe(UUID actor, int session, boolean route) implements CustomPacketPayload {
         static final Type<Observe> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "observe"));
         static final StreamCodec<RegistryFriendlyByteBuf, Observe> CODEC = StreamCodec.of(
-                (buf, q) -> { buf.writeUUID(q.actor()); buf.writeInt(q.session()); },
-                buf -> new Observe(buf.readUUID(), buf.readInt()));
+                (buf, q) -> {
+                    buf.writeUUID(q.actor());
+                    buf.writeInt(q.session());
+                    if (q.route()) buf.writeBoolean(true);
+                }, buf -> new Observe(buf.readUUID(), buf.readInt(), buf.isReadable() && buf.readBoolean()));
         @Override public Type<Observe> type() { return TYPE; }
     }
 
