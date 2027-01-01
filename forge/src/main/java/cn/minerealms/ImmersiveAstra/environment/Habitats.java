@@ -117,6 +117,8 @@ public final class Habitats {
         }
         var binding = IntegrationService.serverCatalog().binding(level.dimension());
         if (binding == null) {
+            if (level.dimension().location().equals(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("gcyr", "luna")))
+                return new Snapshot(null, false, -20, false, 0, false);
             var climate = PlanetClimate.expeditionAmbient(level);
             if (climate != null) return climate;
             return new Snapshot(null, true, level.dimensionType().ultraWarm() ? 45 : 20, true, 101, false);
