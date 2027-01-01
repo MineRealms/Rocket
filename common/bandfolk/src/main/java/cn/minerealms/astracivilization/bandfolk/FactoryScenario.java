@@ -16,6 +16,21 @@ final class FactoryScenario {
     private record Load(long cost,long stored) {}
     private final Map<Long,Load> power=new HashMap<>();
     private final long[] use,firstUse;
+    private long[] loans;
+
+    // A registered tool is present for the first cycle and returned before
+    // another stage may borrow it. Only a loan actually deducted at this
+    // station can reduce a forecast. Never discount a consumable twice.
+    void loan(int slot,int count) {
+        if (slot<0 || slot>=use.length || count<=0) return;
+        if (loans==null) loans=new long[use.length];
+        if (count>firstUse[slot]-loans[slot]) return;
+        loans[slot]+=count;
+        use[slot]-=product(repeats-1,count);
+    }
+
+    private long reusable(int slot) {return loans==null?0:loans[slot];}
+
     private long firstRuns=1;
     private final Map<Tank,Draw> tanks=new LinkedHashMap<>();
     private record Tank(long at,int slot,boolean output) {}
@@ -23,6 +38,28 @@ final class FactoryScenario {
     private final long repeats;
     private long runs,ticks,energy,fluid;
     private boolean outside;
+    private int branches;
+    private long longest,childCosts;
+    private final long ownTicks;
+
+    // A parent may merge several independent chains. Start a ready,
+    // slower prerequisite before a short one even when the latter is more
+    // expensive. This is a lower bound, not a claim that rigs run in parallel.
+    long criticalPath() {
+        long local=Math.max(0,add(delay,product(2,add(travel,detours)))-childCosts);
+        return add(ownTicks,add(longest,local));
+    }
+
+    static int earlier(FactoryScenario a, FactoryScenario b) {
+        if (a==null || b==null || a.outside || b.outside) return 0;
+        boolean readyA=a.fluidGap(true)==0 && a.gap()==0;
+        boolean readyB=b.fluidGap(true)==0 && b.gap()==0;
+        if (readyA!=readyB) return readyA?-1:1;
+        long x=a.criticalPath(),y=b.criticalPath();
+        if (Math.abs(x-y)<20) return 0;
+        return Long.compare(y,x);
+    }
+
     private final Map<String,Long> operations=new LinkedHashMap<>();
     private long travel,delay,detours;
     private double exposure,recovery;
@@ -32,6 +69,7 @@ final class FactoryScenario {
     FactoryScenario(FactoryOutlook.Quote quote,long at,long stored,int duration,int[] stock,int[] free) {
         runs=repeats=quote.runs();
         energy=quote.eu();
+        ownTicks=product(repeats,Math.max(1,duration));
         ticks=product(runs,duration);
         fluid=product(runs,quote.fluidPerLot());
         power.put(at,new Load(energy,Math.max(0,stored)));
@@ -52,9 +90,21 @@ final class FactoryScenario {
     // Project repeating that bill of materials, without assuming surplus reuse.
     void include(FactoryScenario child) {
         if (child==null) {outside=true;return;}
+        branches++;
+        longest=Math.max(longest,product(repeats,child.criticalPath()));
+        childCosts=add(childCosts,product(repeats,add(child.delay,product(2,add(child.travel,child.detours)))));
         outside|=child.outside;
         firstRuns=add(firstRuns,child.runs);
-        for (int i=0;i<use.length;i++) firstUse[i]=add(firstUse[i],child.use[i]);
+        for (int i=0;i<use.length;i++) {
+            long loan=child.reusable(i),extra=Math.max(0,loan-reusable(i));
+            long spent=child.use[i]-loan;
+            firstUse[i]=add(firstUse[i],add(spent,extra));
+            use[i]=add(use[i],add(product(repeats,spent),extra));
+            if (extra>0) {
+                if (loans==null) loans=new long[use.length];
+                loans[i]=loan;
+            }
+        }
         child.tanks.forEach((key,d)->draw(key,new Draw(d.available,d.total,product(repeats,d.total))));
         rollback=Math.max(rollback,child.rollback);
         unknownLeg|=child.unknownLeg;
@@ -68,7 +118,6 @@ final class FactoryScenario {
         ticks=add(ticks,product(repeats,child.ticks));
         energy=add(energy,product(repeats,child.energy));
         fluid=add(fluid,product(repeats,child.fluid));
-        for (int i=0;i<use.length;i++) use[i]=add(use[i],product(repeats,child.use[i]));
         child.power.forEach((at,load)->power.merge(at,new Load(product(repeats,load.cost),load.stored),
                 (a,b)->new Load(add(a.cost,b.cost),Math.min(a.stored,b.stored))));
     }
@@ -166,7 +215,7 @@ final class FactoryScenario {
     // Claim only this private search branch. A sibling must choose a
     // different feed if the first one already budgeted these exact slots.
     void accountFor(int[] remaining) {
-        for (int i=0;i<use.length;i++) remaining[i]=(int)Math.max(0,remaining[i]-use[i]);
+        for (int i=0;i<use.length;i++) remaining[i]=(int)Math.max(0,remaining[i]-(use[i]-reusable(i)));
     }
 
     long missing(int[] stock) {
@@ -201,7 +250,7 @@ final class FactoryScenario {
 
     boolean repeats(FactoryScenario other) {
         return other!=null && power.equals(other.power) && operations.equals(other.operations)
-                && java.util.Arrays.equals(use,other.use);
+                && java.util.Arrays.equals(use,other.use) && java.util.Arrays.equals(loans,other.loans);
     }
 
     // Both proposals already passed the live recipe, machine, port and
@@ -226,6 +275,7 @@ final class FactoryScenario {
     String describe(int[] stock,int left) {
         return "按原方案重复约 "+runs+" 批"+(runs>left?"（余 "+left+" 批，可能超限）":"")
                 +"，基础 "+ticks+" 刻 / "+energy+" EU，需补电 "+gap()+" EU"
+                +(branches>1?"，合流前 "+branches+" 路，最长前置约 "+longest+" 刻":"")
                 +(firstRuns>1?"，首批交货含上游 "+firstRuns+" 批":"")
                 +(fluidGap(false)>0?"，预装介质或回收空间预计差 "+fluidGap(false)+" mB":"")
                 +(fluid>0?"，注液 "+fluid+" mB":"")

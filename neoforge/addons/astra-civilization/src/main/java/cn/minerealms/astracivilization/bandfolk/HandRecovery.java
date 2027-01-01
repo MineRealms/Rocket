@@ -16,6 +16,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.pathfinder.Path;
 import net.neoforged.neoforge.event.EventHooks;
 
@@ -58,6 +59,10 @@ final class HandRecovery {
     boolean canGiveFieldAid(HandEntity fellow) {
         return !hand.isBaby() && !critical() && fellow.recovery.urgent()
                 && (fellow.recovery.usableSlot(hand.provisions) >= 0 || fellow.recovery.usableSlot(hand.getInventory()) >= 0);
+    }
+
+    Runnable cover(HandEntity fellow) {
+        return canGiveFieldAid(fellow) ? aid.cover(fellow) : null;
     }
 
     boolean fieldAid(HandEntity fellow) {
@@ -136,14 +141,16 @@ final class HandRecovery {
         // Spawned mobs have no ground contact on the first AI tick. A failed route then
         // consumes both search cooldowns and lets an unrelated WORK errand move the medic away.
         if (team != null && canLeave && hand.tickCount <= 1 && !hand.onGround() && !hand.isInWater()) return true;
-        if (hand.tickCount < nextSearch) return false;
+        if (hand.tickCount < nextSearch && !(canHelp && aid.summoned(level))) return false;
         nextSearch = hand.tickCount + 40 + hand.getRandom().nextInt(20);
 
         boolean needsMeal = hand.tickCount >= nextUse && (needsFood() || needsPotion());
         if (needsMeal && critical && recover(level, team, canLeave)) return true;
         if (!hand.protectedResident() && !hand.isBaby() && hand.brain.armFromGround(canLeave)) return true;
         if (canHelp) {
-            patient = aid.select(level, canLeave, other -> canTreat(other, team), (HandEntity other) -> hand.mind.aidCost(other),hand.mind.social);
+            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost, hand.mind.social,
+                    other -> other.recovery.usableSlot(hand.provisions) >= 0
+                            || other.recovery.usableSlot(hand.getInventory()) >= 0);
             if (patient != null && help(level, team, canLeave)) return true;
         }
         if (needsMeal && !critical && recover(level, team, canLeave)) return true;
@@ -182,7 +189,8 @@ final class HandRecovery {
         if (needsFood() && hand.getHealth() / hand.getMaxHealth() <= other.getHealth() / other.getMaxHealth()
                 && hand.hunger() >= other.hunger()) return false;
         if (!hand.hasLineOfSight(other) && enclosed(other)) return false;
-        if (team != null) return team.commander.equals(other.commander()) && team.hands.containsKey(other.getUUID());
+        if (team != null) return team.commander.equals(hand.commander()) && team.commander.equals(other.commander())
+                && team.hands.containsKey(hand.getUUID()) && team.hands.containsKey(other.getUUID());
         return hand.commander() == null && other.commander() == null && !hand.wasHired() && !other.wasHired()
                 && hand.homeVillage() != null && Objects.equals(hand.homeVillage(), other.homeVillage());
     }
@@ -204,6 +212,10 @@ final class HandRecovery {
     void tickApproach() {
         if (approaching == null || approaching != patient || !patient.isAlive() || !aid.assigned()) return;
         if (hand.getTarget() != null || hand.isSleeping() || hand.getTradingPlayer() != null) return;
+        if (critical() || !aid.owns((ServerLevel) hand.level())) {
+            stopSeeking();
+            return;
+        }
         double distance = hand.distanceTo(patient);
         if (distance < bestDistance - 0.25) {
             progressTick = hand.tickCount;
@@ -245,7 +257,21 @@ final class HandRecovery {
         hand.getMoveControl().setWantedPosition(patient.getX(), patient.getY(), patient.getZ(), 0.87);
     }
 
+    private net.minecraft.world.SimpleContainer volunteer(ServerLevel level, BandData.Band team, HandEntity other) {
+        if (!other.atLeisure(level) || other.recovery.needsFood() || other.recovery.needsPotion()) return null;
+        boolean peer = team == null ? hand.commander()==null && other.commander()==null
+                && !hand.wasHired() && !other.wasHired() && hand.homeVillage()!=null
+                && Objects.equals(hand.homeVillage(),other.homeVillage())
+                : team.commander.equals(hand.commander()) && team.commander.equals(other.commander())
+                && team.hands.containsKey(hand.getUUID()) && team.hands.containsKey(other.getUUID());
+        return peer ? other.provisions : null;
+    }
+
     private boolean help(ServerLevel level, BandData.Band team, boolean canLeave) {
+        if (!aid.owns(level)) {
+            stopSeeking();
+            return false;
+        }
         var needed = patient.recovery;
         Container source = hand.provisions;
         int slot = needed.usableSlot(source);
@@ -253,21 +279,13 @@ final class HandRecovery {
             source = hand.getInventory();
             slot = needed.usableSlot(source);
         }
-        if (slot < 0 && aid.askNearby(level, hand.provisions, other -> {
-            if (!other.atLeisure(level) || other.recovery.needsFood() || other.recovery.needsPotion()) return null;
-            boolean peer = team == null ? hand.commander()==null && other.commander()==null
-                    && !hand.wasHired() && !other.wasHired() && hand.homeVillage()!=null
-                    && Objects.equals(hand.homeVillage(),other.homeVillage())
-                    : team.commander.equals(hand.commander()) && team.commander.equals(other.commander())
-                    && team.hands.containsKey(hand.getUUID()) && team.hands.containsKey(other.getUUID());
-            return peer ? other.provisions : null;
-        }, needed::usableSlot)) {
+        if (slot < 0 && aid.askNearby(level, hand.provisions, other -> volunteer(level,team,other), needed::usableSlot)) {
             source=hand.provisions;
             slot=needed.usableSlot(source);
         }
         if (slot < 0) {
             if (seekBox(level, team, canLeave, Errand.AID)) return true;
-            aid.requestSupport();
+            aid.requestSupport(other -> volunteer(level,team,other), needed::usableSlot);
         } else if (aid.inReach(patient)) {
             var dose = source.removeItem(slot, 1);
             if (!dose.isEmpty()) {
@@ -336,7 +354,7 @@ final class HandRecovery {
         int routes = 0;
         var stops = boxes.stream().sorted(Comparator.comparingDouble(p -> p.distToCenterSqr(hand.position()))).limit(16).toList();
         if (task == Errand.AID) {
-            stops = aid.supplies(level, stops, pos -> supplies(level, team, pos, null), container -> {
+            stops = aid.supplies(level, stops, pos -> medicalStore(level, team, pos), container -> {
                 int i = slot(container, task);
                 return i >= 0 && hand.provisions.canAddItem(container.getItem(i).copyWithCount(1)) ? i : -1;
             }, pos -> Math.sqrt(pos.distToCenterSqr(hand.position())));
@@ -408,13 +426,13 @@ final class HandRecovery {
     private boolean takeFromBox(ServerLevel level, BandData.Band team, BlockPos pos, Errand task) {
         if (!HandStorage.inReach(level, hand, pos)) return false;
         String key = foodStore(level,team,pos,task);
-        var container = supplies(level,team,pos,key);
+        var container = task == Errand.AID ? medicalStore(level, team, pos) : supplies(level,team,pos,key);
         if (container == null || !EventHooks.canEntityGrief(level, hand)) return false;
         if (supplySlot(container,task,team,key,pos)<0 || !HandJobs.turn(level,pos,hand,task==Errand.AID || urgent())) return false;
         boolean took = switch (task) {
             case MEAL -> takeMeal(container, supplySlot(container,task,team,key,pos));
             case GEAR -> takeGear(container, supplySlot(container,task,team,key,pos));
-            case AID -> packMedicine(container);
+            case AID -> aid.pack(level, container, slot(container, task), hand.provisions);
         };
         if (!took) return false;
         if (task == Errand.AID) aid.collected(pos);
@@ -465,12 +483,13 @@ final class HandRecovery {
         };
     }
 
-    private boolean packMedicine(Container inventory) {
-        int slot = slot(inventory, Errand.AID);
-        if (slot < 0 || !hand.provisions.canAddItem(inventory.getItem(slot).copyWithCount(1))) return false;
-        hand.provisions.addItem(inventory.removeItem(slot, 1));
-        inventory.setChanged();
-        return true;
+    Container medicalStore(ServerLevel level, BandData.Band team, BlockPos pos) {
+        var owner = team == null ? hand.getUUID() : team.commander;
+        if (!NpcAid.mayFetch(level, pos, half -> level.getBlockEntity(half) instanceof BaseContainerBlockEntity box
+                && !box.getPersistentData().getBoolean("astrathief:generated_loot")
+                && !HandStorage.streetBin(level, half) && HandJobs.availableTo(level, half, hand)
+                && CrewSpace.mayUse(level, half, owner))) return null;
+        return supplies(level, team, pos, null);
     }
 
     private int gearSlot(Container inventory) {

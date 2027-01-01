@@ -107,12 +107,13 @@ final class FactoryAccount {
         if (!paused && !done) return true;
         var machine=(MetaMachine)port.machine;
         var input=read(machine,tag,true);
-        boolean ok=input!=null && (started?input.isEmpty():matches(tag.getList("Bill",10),input,new ListTag(),true));
+        boolean ok=input!=null && (started?LessonReturns.remaining(lot,input):matches(tag.getList("Bill",10),input,new ListTag(),true));
         if (lot.contains("TankRead") && (lot.contains("LiquidNeeds") || paused))
             ok&=FactoryLiquid.remaining(port,lot,started);
         if (done) {
             ok&=tag.contains("ObservedItems") && matches(tag.getList("ObservedItems",10),read(machine,tag,false),
                     lot.getList("TakenItems",10),false);
+            if (tag.contains("Taught")) ok&=LessonReturns.products(tag.getCompound("Taught"),tag.getList("ObservedItems",10));
             if (lot.getBoolean("ExactOutput")) {
                 int n=0;
                 var goal=ItemStack.of(lot.getCompound("Goal"));

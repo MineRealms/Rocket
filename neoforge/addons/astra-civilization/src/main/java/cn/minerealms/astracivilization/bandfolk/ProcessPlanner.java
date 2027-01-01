@@ -323,14 +323,23 @@ final class ProcessPlanner {
         if (!room) {
             faults.add(p.key+" 输出槽或流体输出空间不足"); return null;
         }
+        var taught=!fluid && (r.getOutputContents(ITEM).size()>1
+                || r.getInputContents(ITEM).stream().anyMatch(entry->entry.chance==0))
+                ?LessonReturns.example(w,p,r.id.toString(),target):null;
         var ingredients=new ArrayList<GtPart.Item>();
         for (var entry:r.getInputContents(ITEM)) {
             var ingredient=GtPart.item(entry.content);
             if (ingredient==null) return null;
             if (entry.chance==0) {
                 if (p.circuit.isEmpty() || !ingredient.test(p.circuit)) {
+                    if (taught!=null && taught.contains("Retained")) continue;
                     if (!comparing) inquiry.fixed(p,r,ingredient.ingredient(),FactoryOffice.minimum(w,p,eu),stock);
-                    if (faults.size()<16) faults.add(p.key+" "+r.id+" 的电路或固定催化剂不匹配");
+                    if (faults.size()<16) {
+                        var choices=ingredient.getItems();
+                        if (!fluid && p.machine instanceof SimpleTieredMachine && choices.length==1 && WitnessGT.plain(choices[0]))
+                            faults.add(p.key+" 需要 "+choices[0].getHoverName().getString()+"。能否从原仓借用？请先核对机台，结束订单后用 教学 观察 示范借还");
+                        else faults.add(p.key+" "+r.id+" 的电路或固定催化剂不匹配");
+                    }
                     return null;
                 }
             } else if (entry.chance!=entry.maxChance || p.inputs.isEmpty()) return null;
@@ -359,6 +368,11 @@ final class ProcessPlanner {
         var rows=new ListTag();
         var reagents=new ArrayList<Reagent>();
         if (!liquids(p,r,rows,free,reagents)) return null;
+        Map<Integer,Integer> loans=taught==null?Map.of():LessonReturns.borrow(taught,stock,free,rows);
+        if (loans==null) {
+            if (faults.size()<16) faults.add(p.key+" 请在登记仓库备齐示范模具 "+taught.getCompound("Retained")+"，保留库存不外借");
+            return null;
+        }
         var missing=new ArrayList<Shortfall>();
         double scarcity=0;
         int[][] planned=null;
@@ -419,6 +433,7 @@ final class ProcessPlanner {
                         mill.energyContainer.getInputPerSec(),eu,r.duration):0;
         cost+=outage/useful;
         var scenario=new FactoryScenario(estimate,p.at.asLong(),p.energy,r.duration,pool,free);
+        loans.forEach(scenario::loan);
         if (r.getInputContents(FLUID).size()==1 && reagents.isEmpty() && !rows.isEmpty()
                 && rows.getCompound(0).contains("mB") && (rows.size()==1 || !rows.getCompound(1).contains("mB"))
                 && GtPart.fluid(r.getInputContents(FLUID).get(0).content) instanceof GtPart.Fluid feed) {
@@ -502,6 +517,12 @@ final class ProcessPlanner {
         }
         if (rows.isEmpty() || rows.size()>7) return null;
         var lot=new CompoundTag();
+        if (taught!=null) {
+            if (!LessonReturns.matches(taught,rows)) return null;
+            lot.put("Taught",taught);
+            if (taught.contains("Retained")) name+="，模具按票借还 "+taught.getCompound("Retained");
+            if (taught.contains("Byproducts")) name+="，逐件收回副产物 "+taught.getCompound("Byproducts");
+        }
         if (fluid) {
             if (rows.size()>=7) return null;
             int max=0;
@@ -584,7 +605,7 @@ final class ProcessPlanner {
                 +(fluid?" mB，基础 ":" 件，基础 ")+eu+" EU/t，储能 "+p.energy+" EU",scenario);
     }
 
-    private static CompoundTag row(Stock src,int amount) {
+    static CompoundTag row(Stock src,int amount) {
         var n=NeoCivilCompat.save(src.kind());
         n.putString("From",src.key());
         n.putInt("Qty",amount);

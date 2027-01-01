@@ -122,6 +122,12 @@ public final class Factory180Tests {
     }
 
 
+    @GameTest(template="hand_meadow",batch="factory263_fork")
+    public static void retestBranchesBeforeReleasingTheJoin(GameTestHelper t) {
+        if (!Response.gt()) {t.succeed();return;}
+        Factory258Checks.branches(t);
+    }
+
     @GameTest(template="hand_meadow",batch="forge_factory251_checks")
     public static void retestOnlyMeasuredFaultsAndPriceTheNextCheck(GameTestHelper t) {
         if (!Response.gt()) {t.succeed();return;}

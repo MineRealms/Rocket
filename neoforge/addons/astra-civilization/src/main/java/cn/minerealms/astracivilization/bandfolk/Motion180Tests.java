@@ -8,6 +8,16 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class Motion180Tests {
+    @GameTest(template="hand_meadow",batch="motion269_apology")
+    public static void missedHandoverHesitatesBeforeMakingAmends(GameTestHelper t) {
+        Motion180Checks.apology(t);
+    }
+
+    @GameTest(template="hand_meadow",batch="motion269_restraint")
+    public static void heldSmileBreaksBeforeDelayedRelease(GameTestHelper t) {
+        Motion180Checks.restraint(t);
+    }
+
     @GameTest(template="hand_meadow",batch="motion259_care")
     public static void wearyHelperComfortsMourner(GameTestHelper t) {
         Motion180Checks.care(t);

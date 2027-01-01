@@ -46,7 +46,10 @@ final class LessonPlan {
             units=live.product().count();
             if (output==null) output=WitnessGT.product(l,b,key,recipe);
         }
-        if (units<=0 || !WitnessGT.matches(l,b,key,recipe,inputs,output,units)) return null;
+        if (units<=0) return null;
+        if (LessonRecipe.returnsStock(example)) {
+            if (!output.equals(example.getString("Made")) || !LessonRecipe.fits(l,b,key,example)) return null;
+        } else if (!WitnessGT.matches(l,b,key,recipe,inputs,output,units)) return null;
         return new Step(match,key,recipe,inputs,output,units);
     }
 
@@ -95,6 +98,7 @@ final class LessonPlan {
 
     private final ServerLevel level;
     private final Band band;
+    private final HandEntity worker;
     private final List<String> sites=new ArrayList<>();
     private final List<CompoundTag> courses;
     private final Map<String,List<Step>> methods=new HashMap<>();
@@ -103,11 +107,12 @@ final class LessonPlan {
     private final Map<ObservedLine.Form,List<String>> stockedForms=new HashMap<>();
     private final Set<String> blocked=new LinkedHashSet<>();
     private int lookups=128,branches=384,compared;
-    private boolean limited,preview;
+    private boolean limited;
 
     private LessonPlan(ServerLevel level,Band band,HandEntity hand) {
         this.level=level;
         this.band=band;
+        this.worker=hand;
         courses=ObservedLine.verified(level,hand,band);
         for (var course:courses) teachers.add(course.getUUID("Teacher"));
         if (courses.isEmpty()) return;
@@ -126,20 +131,19 @@ final class LessonPlan {
         if (methods.containsKey(output)) return methods.get(output);
         var options=new ArrayList<Step>();
         methods.put(output,options);
-        // An exact on-site example may need manual loading and unloading.
-        // Keep these routes out of all automatic planners and receipts.
-        if (preview) for (var course:courses) {
+        for (var course:courses) {
             var tried=new HashSet<String>();
-            for (var raw:course.getList("Operations",10)) {
-                var example=(CompoundTag)raw;
-                if (!LessonRecipe.manual(example) || !output.equals(example.getString("Made"))) continue;
-                String key=example.getString("Key"),recipe=example.getString("Recipe");
-                if (!sites.contains(key) || !tried.add(key+"/"+recipe)
-                        || NpcRehearsal.confidence(course,key+"/"+recipe,level.getGameTime())<=0
-                        || !WitnessGT.powered(level,WitnessGT.machine(level,band,key),recipe)
-                        || !LessonRecipe.fits(level,band,key,example)) continue;
-                options.add(new Step(new ObservedLine.Match(course,-4,key,example),key,recipe,ObservedLine.debit(example),
-                        output,example.getInt("Amount")));
+            for (var raw:LessonVariant.methods(course)) {
+                var op=(CompoundTag)raw;
+                String key=op.getString("Key"),recipe=op.getString("Recipe");
+                if (!LessonPorts.recorded(course,key) || !output.equals(op.getString("Made"))
+                        || !tried.add(key+"/"+recipe)) continue;
+                var match=ObservedLine.find(level,worker,band,courses,key,recipe,true);
+                if (match==null || match.course()!=course) {
+                    if (blocked.size()<4) blocked.add(key+" 请核对仓口、预装介质和回收空间");
+                    continue;
+                }
+                options.add(new Step(match,key,recipe,ObservedLine.debit(op),output,op.getInt("Amount")));
             }
         }
         for (var key:sites) for (var recipe:WitnessGT.producing(level,band,key,output)) {
@@ -169,6 +173,10 @@ final class LessonPlan {
     // only nominate a substitute. The installed recipe must accept that
     // exact allocation (including all other inputs) and the inlet must fit.
     private void alternatives(Step original,List<Step> options) {
+        if (LessonRecipe.returnsStock(original.match.example())) {
+            options.add(original);
+            return;
+        }
         var substitutions=new ArrayList<Map<String,Integer>>();
         substitutions.add(original.inputs);
         for (var part:original.inputs.entrySet()) {
@@ -205,7 +213,8 @@ final class LessonPlan {
             return (step.match.course().contains(LessonVariant.KEY)?"换型 ":step.analogy()?"类推 ":"")
                     +(step.match.source().equals(step.key)?"":"换机 ")
                     +step.key+" "+runs+" 批 "+step.product+" ×"+(runs*step.units)+(extra>0?"，余 "+extra:"")
-                    +(LessonRecipe.manual(step.match.example())?"，需人工操作":"")
+                    +(LessonRecipe.returnsStock(step.match.example())?"，按票核对退库":"")
+                    +LessonPorts.describe(LessonPorts.evidence(step.match.course(),step.match.example()),runs)
                     +(actions.getBoolean("Cleared")?"，输出已空，跳过清理":"")
                     +(actions.getBoolean("Circuit")?"，电路已符，跳过调机":"");
         }
@@ -216,6 +225,8 @@ final class LessonPlan {
         final List<Batch> batches=new ArrayList<>();
         final Map<String,Integer> used=new TreeMap<>(),surplus=new HashMap<>(),missing=new TreeMap<>();
         final Map<String,Integer> fixtures=new TreeMap<>(),side=new TreeMap<>();
+        final Map<String,Integer> cycles=new HashMap<>();
+        final Map<String,String> media=new HashMap<>();
         UUID teacher;
         int total,unfilled;
         boolean split;
@@ -227,6 +238,8 @@ final class LessonPlan {
             batches.addAll(from.batches);
             used.putAll(from.used);
             fixtures.putAll(from.fixtures);
+            cycles.putAll(from.cycles);
+            media.putAll(from.media);
             side.putAll(from.side);
             surplus.putAll(from.surplus);
             missing.putAll(from.missing);
@@ -277,6 +290,16 @@ final class LessonPlan {
     private boolean schedule(Route route,Step step,int runs,int extra,List<String> path,int limit) {
         if (runs<1 || runs>limit-route.total || step.inputs.values().stream().anyMatch(n->(long)n*runs>1_000_000)) return false;
         var example=step.match.example();
+        if (LessonPorts.recorded(step.match.course(),step.key)) {
+            var method=LessonPorts.evidence(step.match.course(),example);
+            // An isolated cell can only repeat within its current measured
+            // supply. Do not promise one tank to two different wet recipes.
+            if (!route.media.computeIfAbsent(step.key,k->step.recipe).equals(step.recipe)
+                    || route.cycles.merge(step.key,runs,Integer::sum)>LessonPorts.capacity(new CrewOrder(level,worker,band),step.key,method)) {
+                if (blocked.size()<4) blocked.add(step.key+" 预装介质或回收空间不足，请先核对仓口");
+                return false;
+            }
+        }
         for (var part:NpcRehearsal.items(example,"Retained").entrySet()) {
             String id=part.getKey();
             int prior=route.fixtures.getOrDefault(id,0);
@@ -359,7 +382,7 @@ final class LessonPlan {
                 if (need.path.contains(need.id)) {route=null;break;}
                 int amount=root?need.amount:route.reserve(need.id,need.amount,stock.getOrDefault(need.id,0));
                 if (amount==0) continue;
-                if (need.path.size()>=12) {route=null;break;}
+                if (need.path.size()>=FactoryFleet.DEPTH) {route=null;break;}
                 var options=choices(need.id);
                 var path=new ArrayList<>(need.path);
                 path.add(need.id);
@@ -399,7 +422,7 @@ final class LessonPlan {
         if (!h.getPersistentData().contains(ObservedLine.KEY) || need<1 || need>4096 || remaining<1
                 || !WitnessGT.plain(goal) || !h.isAlive() || h.level()!=l || survey.size()>128) return Advice.NONE;
         var plan=new LessonPlan(l,b,h);
-        if (plan.sites.isEmpty()) return Advice.NONE;
+        if (plan.courses.isEmpty()) return Advice.NONE;
         for (var entry:survey) if (entry.free()>0 && WitnessGT.plain(entry.sample()))
             plan.stock.merge(BuiltInRegistries.ITEM.getKey(entry.sample().getItem()).toString(),Math.min(1_000_000,entry.free()),Integer::sum);
         var result=plan.search(BuiltInRegistries.ITEM.getKey(goal.getItem()).toString(),need,Math.min(4096,remaining));
@@ -423,7 +446,6 @@ final class LessonPlan {
         if (warehouse==null || !WitnessGT.authorized(l,b,"交付箱")
                 || !l.mayInteract(p,BlockPos.of(b.workOrder.getCompound("仓库").getLong("At")))) return "请核对仓库和交付箱授权";
         var plan=new LessonPlan(l,b,h);
-        plan.preview=true;
         for (int i=0;i<warehouse.getContainerSize();i++) {
             var item=warehouse.getItem(i);
             if (WitnessGT.plain(item)) plan.stock.merge(BuiltInRegistries.ITEM.getKey(item.getItem()).toString(),item.getCount(),Integer::sum);

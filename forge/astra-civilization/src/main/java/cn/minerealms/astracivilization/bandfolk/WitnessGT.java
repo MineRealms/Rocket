@@ -15,6 +15,8 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 final class WitnessGT {
     private WitnessGT() {}
 
+    static ItemStack unpack(net.minecraft.nbt.CompoundTag row) { return ItemStack.of(row); }
+
     static boolean plain(ItemStack stack) { return WorkshopRecipes.plain(stack); }
     static int reserve(ServerLevel l,Band b,ItemStack stack) {
         return CrewOrder.reserve(b.workOrder,"仓库",stack);

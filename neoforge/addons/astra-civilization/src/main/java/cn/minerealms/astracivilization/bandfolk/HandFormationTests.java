@@ -139,6 +139,9 @@ public final class HandFormationTests {
         test.assertTrue(patient.blockPosition().equals(destination) && patient.getHealth() == 2
                         && medic.provisions.countItem(Items.BREAD) == 2 && guard.getTarget() == target,
                 "No approach under cover, or treatment at a distance " + destination);
+        guard.provisions.setItem(0, new ItemStack(Items.BREAD, 2));
+        test.assertTrue(guard.recovery.canGiveFieldAid(patient) && guard.recovery.cover(patient) == null,
+                "The covering guard also left its post for the same casualty");
         medic.setPos(Vec3.atBottomCenterOf(center.east(2)));
         medic.brain.defendVillage(target);
         test.assertTrue(patient.getHealth() > 2 && medic.getNavigation().isDone()

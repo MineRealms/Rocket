@@ -14,7 +14,7 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.npc.AbstractVillager;
 
 /** Personal history. No global reputation, orders, path changes, inventory or target writes. */
-public final class NpcSocial {
+public final class NpcSocial implements NpcAid.Signals {
     private static final int FRIEND = 3, LIMIT = 16;
     private final PathfinderMob self;
     private final Supplier<CompoundTag> journal;
@@ -428,6 +428,11 @@ public final class NpcSocial {
 
     // Remember the actual handover separately from treatment. Medicine in
     // the carer's pocket is not yet proof that the patient was rescued.
+    @Override public void suppliedBy(PathfinderMob helper) {
+        var donor = ResidentPose.resident(helper);
+        if (donor != null) suppliedBy(donor);
+    }
+
     void suppliedBy(NpcSocial donor) {
         if (self==donor.self || self.level()!=donor.self.level()) return;
         memory.together(link(donor.self),"DELIVER");
@@ -555,31 +560,31 @@ public final class NpcSocial {
         d.putInt("FieldExperience",Math.min(100,d.getInt("FieldExperience")+1));
     }
 
-    boolean surveyAid(LivingEntity patient) {
+    @Override public boolean surveyAid(LivingEntity patient) {
         // Trained carers check every unfamiliar approach. Cautious ones recall prior danger here.
         return veteran() || feelings.guarded() || data().getInt("Caution")>=60 && routeRisk(patient.blockPosition(),"AID")>0;
     }
 
-    void scanAid(LivingEntity patient,boolean direct) {
+    @Override public void scanAid(LivingEntity patient,boolean direct) {
         if (direct) self.getLookControl().setLookAt(patient,40,25);
         NpcExpression.gesture(self,"LOOK");
         plan(direct?"我先看看同伴周围还有没有危险。":"听到了求援，我先确认路上安全。",100);
     }
 
-    void holdAid(LivingEntity danger) {
+    @Override public void holdAid(LivingEntity danger) {
         self.getLookControl().setLookAt(danger,45,30);
         NpcExpression.gesture(self,"POINT");
         plan("那边还在交战，等安全了再靠近。",100);
     }
 
-    void respondToAid(LivingEntity patient,boolean direct) {
+    @Override public void respondToAid(LivingEntity patient,boolean direct) {
         if (direct) self.getLookControl().setLookAt(patient,40,25);
         NpcExpression.gesture(self,reserved()?"NOD":outgoing()>=70?"WAVE":"LOOK");
         plan(!direct?"听见有人求助，我去看看。":reserved()?"我去帮忙。"
                 :patient.getHealth()<patient.getMaxHealth()?"我看见有人受伤了，这就去帮忙。":"同伴缺口粮，我去帮忙。",120);
     }
 
-    void callForAid(LivingEntity patient) {
+    @Override public void callForAid(LivingEntity patient) {
         self.getLookControl().setLookAt(patient,40,25);
         NpcExpression.gesture(self,"POINT");
         plan(patient.getHealth()<patient.getMaxHealth()?"我手头缺药，需要有人来帮忙。":"我手头缺口粮，需要有人来帮忙。",100);

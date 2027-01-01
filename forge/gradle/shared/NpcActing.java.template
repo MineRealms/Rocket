@@ -280,7 +280,8 @@ public final class NpcActing {
                     }
                 }
                 case "EMBARRASSED" -> {
-                    float avoid = pulse(age, 1, 7, 29, 38) + .77f * pulse(age, 46, 52, 70, 91);
+                    float avoid = pose.remorseful() ? pulse(age,10,17,29,44)+.51f*pulse(age,44,48,52,63)
+                            : pulse(age, 1, 7, 29, 38) + .77f * pulse(age, 46, 52, 70, 91);
                     shy = Math.max(shy, blend * (.31f + .69f * avoid));
                 }
                 case "RELIEVED", "RESCUE", "COMFORT", "AMENDS" -> {
@@ -470,10 +471,18 @@ public final class NpcActing {
         // turns out. Use the blended roll so an interruption can unwind it.
         float uneven=effort*(motion.roll()*(f.attention.feeling().press()-.7f*f.attention.feeling().smile())
                 +side*.19f*f.attention.accent().breath());
+        var composure=f.attention.regulation();
+        if (composure!=NpcGaze.Regulation.STILL) {
+            // Catch one shoulder first. The arm which finally opens rotates
+            // out, opposed by a small retraction of the other shoulder.
+            uneven+=side*effort*(.31f*composure.slip()-.28f*composure.throat()-.26f*composure.offer());
+            turn-=side*.054f*effort*composure.offer();
+        }
         if (rightArm != null) {
             rightArm.zRot += spread;
             rightArm.z -= rightArm.x*turn;
             rightArm.yRot += turn - fold*Math.min(1,1.65f*motion.right());
+            if (side>0) rightArm.yRot+=.29f*effort*composure.offer();
             rightArm.y -= motion.lift()+uneven;
             rightArm.xRot -= motion.right()*effort;
             if (n.side()<0) rightArm.xRot -= guard;
@@ -482,6 +491,7 @@ public final class NpcActing {
             leftArm.zRot -= spread;
             leftArm.z -= leftArm.x*turn;
             leftArm.yRot += turn + fold*Math.min(1,1.65f*motion.left());
+            if (side<0) leftArm.yRot-=.29f*effort*composure.offer();
             leftArm.y -= motion.lift()-uneven;
             leftArm.xRot -= motion.left()*effort;
             if (n.side()>0) leftArm.xRot -= guard;
@@ -685,6 +695,17 @@ public final class NpcActing {
             height += .47f*gaze.brow(side) - .19f*gaze.tension() - .21f*gaze.warmth();
             height += .7f*reaction.surprise()-.31f*reaction.inspect();
             inner += .49f*reaction.inspect()-.35f*reaction.surprise();
+            if (composure!=NpcGaze.Regulation.STILL) {
+                // A social smile lifts the mouth, but leaves the eyes open
+                // and the inner brow worried. The outer lid catches first.
+                float held=composure.mask();
+                float slip=composure.slip();
+                lower*=1-.52f*held;
+                height=Mth.lerp(held,height,2.19f+.28f*leading);
+                inner-=.52f*held+.28f*slip;
+                outer+=.46f*held+.36f*slip*(1+leading);
+                height=Math.max(height,1.25f*slip);
+            }
             inner = Mth.clamp(inner, 5.3f, 8);
             outer = Mth.clamp(outer, 5.3f, Math.min(8, inner + 1.88f));
             if (glasses) {
@@ -741,7 +762,12 @@ public final class NpcActing {
                 }
                 if (grief > .5f && (look == Look.SAD && strong || f.warmth() > .45f)) {
                     float tear = left ? x : x + 3;
-                    if (left || f.warmth() < .45f) rect(TEAR, tear, glasses ? 12 : 11-lower, 1, 1.4f - .5f * f.warmth());
+                    if (left || f.warmth() < .45f) {
+                        float held=composure.mask();
+                        float trail=composure.slip()+.61f*composure.throat();
+                        rect(TEAR,tear,glasses ? 12 : 11-lower,1-.38f*held,
+                                1.4f-.5f*f.warmth()-.48f*held+.63f*trail);
+                    }
                     rect(SPARK, tear, 10.5f-lower, 1, .5f);
                 }
             }
@@ -802,12 +828,14 @@ public final class NpcActing {
                 width+=1.46f*brace+.43f*feeling.smile()-.62f*feeling.swallow();
                 width = Mth.lerp(voiced,width+.42f*press,2.51f+1.76f*jaw-.99f*round);
                 float catchLip=gaze.accent().lip()*(1-voiced);
-                float mid = 8 + .25f*gaze.curl() + .26f*catchLip;
-                width-=.38f*Math.abs(catchLip);
+                float swallow=composure.throat()*(1-voiced);
+                float mid = 8 + .25f*gaze.curl() + .26f*catchLip + .24f*swallow*catchLip;
+                width+=.59f*composure.mask()*(1-voiced)-.38f*Math.abs(catchLip)-.46f*swallow;
                 float y = 13.65f + .14f*f.shy - .21f*smile + .24f*n.tremor() + .21f*n.wince();
-                y+=.22f*feeling.swallow()-.13f*feeling.press();
+                y+=.22f*feeling.swallow()-.13f*feeling.press()-.53f*swallow;
                 float h = .78f + (1.46f+.37f*voiced)*jaw + .25f*round - .27f*press*(1-voiced);
                 h=Mth.lerp(brace*(1-voiced),h,.96f+.74f*n.fear());
+                h=Mth.lerp(swallow,h,.48f);
                 float bend = .6f*smile + .49f*relief + .45f*gaze.warmth() - .78f*hurt - .23f*gaze.tension()
                         + .18f*f.amount("PRIDE") + .31f*f.amount("HELP");
                 float mixed = f.grief()*f.warmth();
@@ -816,9 +844,21 @@ public final class NpcActing {
                 bend+=.39f*feeling.smile()-.29f*feeling.concern();
                 bend*=1-.75f*brace;
                 float twist = .27f*n.study() + .39f*f.amount("EMBARRASSED") + n.side()*.54f*n.gratitude();
+                // A local crease immediately below the pinched lower lip
+                // rises with the jaw. Keep the plane inside the chin.
+                if (swallow>.06f) rect(LID,mid-.84f,y+.99f-.27f*swallow,1.68f,.45f*swallow);
                 rect(jaw>.14f || brace>.2f ? OPEN : LIP,mid-width/2,y-h/2,width,h);
                 for (int s=-1;s<=1;s+=2) {
-                    float corner = Mth.clamp(bend+.74f*gaze.corner(s)+twist*s,-.88f,.88f)*(1-.58f*voiced);
+                    float slope=bend+.74f*gaze.corner(s)+twist*s;
+                    if (composure!=NpcGaze.Regulation.STILL) {
+                        // A deliberately raised corner can fail while the
+                        // opposite one is still holding its polite curve.
+                        float lead=Mth.clamp(s*gaze.curl()*2,-1,1);
+                        slope=Mth.lerp(composure.mask(),slope,.43f+.44f*lead);
+                        slope=Mth.lerp(composure.slip(),slope,-.14f+.61f*lead);
+                        slope*=1-.68f*swallow;
+                    }
+                    float corner = Mth.clamp(slope,-.88f,.88f)*(1-.58f*voiced);
                     float span = .93f-.46f*voiced+.21f*s*catchLip;
                     float thickness = .79f+.36f*Math.abs(corner);
                     float limit=(h+thickness)*.5f-.07f;
@@ -901,6 +941,8 @@ public final class NpcActing {
             float z = -(4.035f + layer * .018f) / 16;
             float x0 = (x - 8) / 32, x1 = x0 + width / 32;
             float y0 = (y - 16) / 32, y1 = y0 + height / 32;
+            // Reject a fully closed span before the shader derives tangents.
+            if (x1<=x0 || y1<=y0) return;
             float u = (swatch % 8 + .25f) / 64, v = (swatch / 8 + .25f) / 64;
             float du = 1 / 128f;
             vertex(x0, y0, z, u, v);

@@ -262,6 +262,76 @@ public final class NpcWayfinder {
         }
     }
 
+    // Connect independently walked corridors at an exact XYZ intersection,
+    // including staircases learnt coming the other way. Sparse samples are
+    // only a hypothesis. Reject diagonals, gaps and non-unit slopes; test
+    // every intermediate block and swept head space before emitting a hint.
+    static void joinFloors(Mob actor, BlockPos start, List<BlockPos> goals,
+                           List<net.minecraft.nbt.CompoundTag> trails, long now,
+                           Predicate<BlockPos> usable, Map<Long,Double> hints) {
+        if (trails.size()<2 || hints.containsKey(start.asLong()) || !(actor.level() instanceof ServerLevel l)
+                || goals.isEmpty()) return;
+        var graph=new HashMap<BlockPos,List<BlockPos>>();
+        int edges=0;
+        outer: for (var t:trails) {
+            long age=now-t.getLong("At");
+            if (age<0 || age>=24000 || t.getInt("Good")<=0 || !t.contains("Landing")
+                    || !t.contains("From") || t.contains("Failure") || t.getBoolean("Disjoint")) continue;
+            var walk=t.getLongArray("Walk");
+            if (walk.length<2 || walk.length>24) continue;
+            var p=BlockPos.of(t.getLong("From"));
+            for (int i=0;i<=walk.length;i++) {
+                var end=BlockPos.of(i<walk.length?walk[i]:t.getLong("Landing"));
+                int dx=end.getX()-p.getX(),dy=end.getY()-p.getY(),dz=end.getZ()-p.getZ();
+                int n=Math.abs(dx)+Math.abs(dz);
+                if (n<=8 && (dx==0 || dz==0) && (dy==0 || Math.abs(dy)==n)
+                        && start.distSqr(p)<=1089 && start.distSqr(end)<=1089) {
+                    for (int j=0;j<n;j++) {
+                        if (++edges>72) break outer;
+                        var q=p.offset(Integer.signum(dx),Integer.signum(dy),Integer.signum(dz));
+                        graph.computeIfAbsent(p,k->new ArrayList<>(3)).add(q);
+                        graph.computeIfAbsent(q,k->new ArrayList<>(3)).add(p);
+                        p=q;
+                    }
+                }
+                p=end;
+            }
+        }
+        if (!graph.containsKey(start)) return;
+        var frontier=new java.util.ArrayDeque<BlockPos>();
+        var toward=new HashMap<BlockPos,BlockPos>();
+        var seen=new HashMap<BlockPos,Site>();
+        for (var g:goals) {
+            if (!graph.containsKey(g) || toward.containsKey(g) || seen.size()>=8) continue;
+            var site=check(actor,l,g,usable);
+            seen.put(g,site);
+            if (site!=null) {frontier.add(g);toward.put(g,g);}
+        }
+        while (!frontier.isEmpty()) {
+            var p=frontier.removeFirst();
+            if (p.equals(start)) {
+                var path=new ArrayList<BlockPos>();
+                for (var cursor=p;;cursor=toward.get(cursor)) {
+                    path.add(cursor);
+                    if (toward.get(cursor).equals(cursor)) break;
+                }
+                for (int i=0;i<path.size();i++)
+                    hints.merge(path.get(i).asLong(),(double)(path.size()-1-i),Math::min);
+                return;
+            }
+            for (var q:graph.get(p)) {
+                if (toward.containsKey(q)) continue;
+                if (!seen.containsKey(q)) {
+                    if (seen.size()>=36) continue;
+                    seen.put(q,check(actor,l,q,usable));
+                }
+                if (seen.get(q)==null || !crossing(l,actor,seen.get(q),seen.get(p))) continue;
+                toward.put(q,p);
+                frontier.addLast(q);
+            }
+        }
+    }
+
     private static boolean crossing(ServerLevel level,Mob actor,Site a,Site b) {
         double rise=b.height-a.height;
         if (Math.abs(rise)>1.001) return false;

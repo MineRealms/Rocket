@@ -38,85 +38,168 @@ final class LessonVariant {
         return 0;
     }
 
-    private static boolean fits(CompoundTag old,CompoundTag next,boolean last) {
-        if (next==null || LessonRecipe.manual(next) || !old.getString("Key").equals(next.getString("Key"))) return false;
-        var debit=ObservedLine.debit(old);
-        var feed=ObservedLine.debit(next);
-        if (debit.size()!=1 || feed.size()!=1) return false;
-        var a=debit.entrySet().iterator().next();
-        var b=feed.entrySet().iterator().next();
-        var before=form(a.getKey(),a.getValue());
-        var after=form(b.getKey(),b.getValue());
-        var original=form(old.getString("Made"),old.getInt("Amount"));
-        var product=form(next.getString("Made"),next.getInt("Amount"));
-        if (before==null || after==null || original==null || product==null || before.prefix()!=after.prefix()
-                || before.material()!=original.material() || after.material()!=product.material()) return false;
-        int left=1,right=1;
-        if (original.prefix()!=product.prefix()) {
-            if (!last || (left=gauge(original.prefix()))==0 || (right=gauge(product.prefix()))==0) return false;
+    // Keep the same role across the whole graph, even when two arms share
+    // a press. Two different materials cannot collapse into one by accident.
+    private static final class Mapping {
+        final Map<String,String> items=new HashMap<>();
+        final Map<Object,Object> metals=new IdentityHashMap<>();
+
+        Mapping(String target,String goal) {items.put(target,goal);}
+        Mapping(Mapping source) {items.putAll(source.items);metals.putAll(source.metals);}
+
+        int changes() {
+            int changed=0;
+            for (var metal:metals.entrySet()) if (metal.getKey()!=metal.getValue()) changed++;
+            return changed;
         }
-        // One double wire replaces two singles. Compare metal per strand,
-        // not pieces per cycle. The actual recipe still dictates the batch.
-        return (long)before.count()*product.count()*right==(long)after.count()*original.count()*left;
+
+        boolean bind(String from,String to,ObservedLine.Form a,ObservedLine.Form b) {
+            if (items.containsKey(from) && !to.equals(items.get(from))
+                    || !items.containsKey(from) && items.containsValue(to)) return false;
+            var previous=metals.get(a.material());
+            if (previous==null?metals.containsValue(b.material()):previous!=b.material()) return false;
+            items.put(from,to);
+            metals.put(a.material(),b.material());
+            return true;
+        }
+
+        boolean fit(CompoundTag old,CompoundTag next,boolean last) {
+            String made=old.getString("Made"),output=next.getString("Made");
+            if (!output.equals(items.get(made)) || LessonRecipe.returnsStock(next)
+                    || !old.getString("Key").equals(next.getString("Key"))) return false;
+            var debit=ObservedLine.debit(old);
+            var feed=ObservedLine.debit(next);
+            var original=form(made,old.getInt("Amount"));
+            var product=form(output,next.getInt("Amount"));
+            if (original==null || product==null || debit.isEmpty() || debit.size()!=feed.size()
+                    || debit.size()>7 || !bind(made,output,original,product)) return false;
+            int left=1,right=1;
+            if (original.prefix()!=product.prefix()) {
+                if (!last || debit.size()!=1 || (left=gauge(original.prefix()))==0
+                        || (right=gauge(product.prefix()))==0) return false;
+            }
+            var before=new TreeMap<String,ObservedLine.Form>();
+            var after=new TreeMap<String,ObservedLine.Form>();
+            debit.forEach((id,n)->before.put(id,form(id,n)));
+            feed.forEach((id,n)->after.put(id,form(id,n)));
+            if (before.containsValue(null) || after.containsValue(null)) return false;
+            boolean changed=false;
+            // Keep fixed contributors first. For the remaining branches,
+            // require a unique form and ratio per unit of finished material.
+            for (boolean fixed:new boolean[]{true,false}) for (var id:new TreeSet<>(before.keySet())) {
+                var a=before.get(id);
+                String match=null;
+                for (var entry:after.entrySet()) {
+                    var b=entry.getValue();
+                    if ((a.material()==b.material())!=fixed || a.prefix()!=b.prefix()
+                            || (long)a.count()*product.count()*right!=(long)b.count()*original.count()*left) continue;
+                    if (match!=null) return false;
+                    match=entry.getKey();
+                }
+                if (match==null) {
+                    if (fixed) continue;
+                    return false;
+                }
+                var b=after.remove(match);
+                if (debit.size()==1 && (a.material()!=original.material() || b.material()!=product.material())) return false;
+                if (!bind(id,match,a,b)) return false;
+                before.remove(id);
+                changed|=!fixed;
+            }
+            return before.isEmpty() && after.isEmpty() && changed==(original.material()!=product.material());
+        }
     }
 
-    private static List<CompoundTag> chain(CompoundTag course) {
-        var path=new ArrayList<CompoundTag>();
-        var stations=new HashSet<String>();
+    // A product can have several repeated receipts at the same station.
+    // Different origins for one product cannot be guessed from a sample.
+    private static List<CompoundTag> graph(CompoundTag course) {
         var trace=course.getList("Operations",10);
-        if (trace.size()>NpcRehearsal.LIMIT) return List.of();
+        if (trace.isEmpty() || trace.size()>NpcRehearsal.LIMIT) return List.of();
+        var byOutput=new LinkedHashMap<String,CompoundTag>();
         for (var raw:trace) {
             var step=(CompoundTag)raw;
-            if (LessonRecipe.manual(step) || step.getCompound("Debit").size()!=1) return List.of();
-            if (!path.isEmpty()) {
-                var prior=path.get(path.size()-1);
-                if (NpcRehearsal.sameBatch(prior,step)) continue;
-                if (!step.getCompound("Debit").contains(prior.getString("Made"))) return List.of();
-            }
-            if (!stations.add(step.getString("Key")) || path.size()>=8) return List.of();
-            path.add(step);
+            if (LessonRecipe.returnsStock(step)) return List.of();
+            var prior=byOutput.putIfAbsent(step.getString("Made"),step);
+            if (prior!=null && !NpcRehearsal.sameBatch(prior,step)) return List.of();
         }
-        return path;
+        var steps=new ArrayList<>(byOutput.values());
+        if (!steps.get(steps.size()-1).getString("Made").equals(course.getString("Target"))) return List.of();
+        var depths=new HashMap<String,Integer>();
+        for (var step:steps) {
+            int depth=1;
+            for (var id:step.getCompound("Debit").getAllKeys()) if (byOutput.containsKey(id)) {
+                if (!depths.containsKey(id)) return List.of();
+                depth=Math.max(depth,depths.get(id)+1);
+            }
+            if (depth>FactoryFleet.DEPTH) return List.of();
+            depths.put(step.getString("Made"),depth);
+        }
+        return steps;
     }
 
-    static ListTag propose(ServerLevel l,Band b,CompoundTag course,String goal) {
-        var path=chain(course);
-        var result=new ListTag();
-        String output=goal;
-        for (int i=path.size()-1;i>=0;i--) {
+    // Resolve an entire route before selecting it. GT may offer both copper
+    // and annealed copper for brass. Keep demonstrated materials wherever
+    // possible, then ask for a demonstration if two complete routes still tie.
+    private static final class Search {
+        final ServerLevel level;
+        final Band band;
+        final List<CompoundTag> path;
+        final ListTag steps=new ListTag();
+        int budget=256,changes=Integer.MAX_VALUE;
+        ListTag best=new ListTag();
+
+        Search(ServerLevel level,Band band,List<CompoundTag> path) {
+            this.level=level;
+            this.band=band;
+            this.path=path;
+        }
+
+        void visit(int i,Mapping roles) {
+            if (roles.changes()>changes || budget<0) return;
+            if (i<0) {
+                best=roles.changes()<changes?steps.copy():new ListTag();
+                changes=roles.changes();
+                return;
+            }
             var original=path.get(i);
             String key=original.getString("Key");
-            CompoundTag candidate=null;
-            for (String id:WitnessGT.producing(l,b,key,output)) {
-                var live=WitnessGT.pattern(l,b,key,id);
-                if (live==null || live.inputs().size()!=1) continue;
+            String output=roles.items.get(original.getString("Made"));
+            if (output==null) return;
+            for (String id:WitnessGT.producing(level,band,key,output)) {
+                if (--budget<0) return;
+                var live=WitnessGT.pattern(level,band,key,id);
+                if (live==null || live.inputs().size()!=original.getCompound("Debit").size()) continue;
                 var next=new CompoundTag();
                 var feed=new CompoundTag();
-                feed.putInt(live.itemIds().get(0),live.inputs().get(0).count());
+                for (int j=0;j<live.inputs().size();j++) feed.putInt(live.itemIds().get(j),live.inputs().get(j).count());
                 next.put("Debit",feed);
                 next.putString("Key",key);
                 next.putString("Recipe",id);
                 next.putString("Made",output);
                 next.putInt("Amount",live.product().count());
-                if (!fits(original,next,i==path.size()-1)) continue;
-                if (candidate!=null) return new ListTag();
-                candidate=next;
+                var proposal=new Mapping(roles);
+                if (!proposal.fit(original,next,i==path.size()-1)) continue;
+                steps.add(0,next);
+                visit(i-1,proposal);
+                steps.remove(0);
             }
-            if (candidate==null) return new ListTag();
-            result.add(0,candidate);
-            output=candidate.getCompound("Debit").getAllKeys().iterator().next();
         }
-        return result;
+    }
+
+    static ListTag propose(ServerLevel l,Band b,CompoundTag course,String goal) {
+        var search=new Search(l,b,graph(course));
+        search.visit(search.path.size()-1,new Mapping(course.getString("Target"),goal));
+        return search.budget<0?new ListTag():search.best;
     }
 
     static boolean valid(CompoundTag course) {
-        var path=chain(course);
+        var path=graph(course);
         var local=methods(course);
         if (!course.contains("Origin") || path.isEmpty() || path.size()!=local.size()) return false;
-        for (int i=0;i<path.size();i++) {
+        var roles=new Mapping(course.getString("Target"),local.getCompound(local.size()-1).getString("Made"));
+        for (int i=path.size()-1;i>=0;i--) {
             var next=local.getCompound(i);
-            if (!fits(path.get(i),next,i==path.size()-1) || next.getBoolean("Joined") || next.getBoolean("Linked")
-                    || i>0 && !next.getCompound("Debit").contains(local.getCompound(i-1).getString("Made"))) return false;
+            if (!roles.fit(path.get(i),next,i==path.size()-1) || next.getBoolean("Joined") || next.getBoolean("Linked")) return false;
         }
         return true;
     }

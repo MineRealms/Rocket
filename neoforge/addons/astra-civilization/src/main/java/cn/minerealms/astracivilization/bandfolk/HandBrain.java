@@ -696,6 +696,7 @@ final class HandBrain {
             if (cooperate && formation.survey(level, target, this::squadMate,
                     other -> other instanceof HandEntity fellow && hand.recovery.canGiveFieldAid(fellow),
                     other -> other instanceof HandEntity fellow && hand.recovery.fieldAid(fellow),
+                    other -> other instanceof HandEntity fellow ? hand.recovery.cover(fellow) : null,
                     pos -> !lockedFromAssistance && formationAllowed(pos))) {
                 stopRangedAttack();
                 combat.stopDig();

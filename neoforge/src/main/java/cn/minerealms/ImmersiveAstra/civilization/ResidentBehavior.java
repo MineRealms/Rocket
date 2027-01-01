@@ -16,6 +16,10 @@ import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.NpcSight;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.storage.NpcFormation;
+import cn.minerealms.ImmersiveAstra.storage.NpcLoot;
+import cn.minerealms.ImmersiveAstra.storage.NpcPassage;
+import cn.minerealms.ImmersiveAstra.storage.NpcStoragePath;
 import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
 import cn.minerealms.ImmersiveAstra.storage.NpcFuse;
 import cn.minerealms.ImmersiveAstra.storage.NpcKitchen;
@@ -90,6 +94,7 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 public final class ResidentBehavior {
     public interface Resident {
         @Nullable ResidentBehavior residentBehavior();
+        default boolean onPersonalErrand() { return false; }
         default boolean protectsTerritory() { return true; }
         default void witnessedTrespass(Player player) {}
         default int territoryLeaderPriority() { return 0; }
@@ -111,6 +116,8 @@ public final class ResidentBehavior {
     private final Role role;
     private final BooleanSupplier active;
     private final NpcAid<PathfinderMob> aid;
+    private final ResidentSocial learning;
+    private final NpcFormation formation;
     final NpcFuse fuse;
     private SimpleContainer supplies;
     private int useAgain, recoveredAfter, lastInjury;
@@ -132,6 +139,8 @@ public final class ResidentBehavior {
         this.role = role;
         this.active = active;
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
+        learning = new ResidentSocial(mob);
+        formation = new NpcFormation(mob);
         fuse = new NpcFuse(mob);
     }
 
@@ -212,6 +221,14 @@ public final class ResidentBehavior {
         return claim;
     }
 
+    /** A workstation keeps a resident close by, but its errands may cover the whole settlement. */
+    private boolean local(BlockPos pos) {
+        if (mob.isWithinRestriction(pos)) return true;
+        if (role != Role.CIVILIAN || !(mob.level() instanceof ServerLevel level)) return false;
+        var home = claim(level);
+        return home != null && home.contains(pos);
+    }
+
     void report(Player player) {
         trespasser = player.getUUID();
         alertUntil = mob.level().getGameTime() + 240;
@@ -285,7 +302,8 @@ public final class ResidentBehavior {
         if (!needsCare()) return -1;
         if (biological()) return NpcMedicine.treatmentSlot(box, mob, false);
         for (int slot = 0; slot < box.getContainerSize(); slot++)
-            if (box.getItem(slot).is(Items.COPPER_INGOT)) return slot;
+            if (box.getItem(slot).is(Items.COPPER_INGOT)
+                    && cn.minerealms.ImmersiveAstra.storage.NpcFood.ordinary(box.getItem(slot))) return slot;
         return -1;
     }
 
@@ -375,7 +393,8 @@ public final class ResidentBehavior {
     }
 
     boolean free() {
-        return (active() || ExchangeSecurity.staff(mob)) && !busy && !aid.assigned()
+        return (!(mob instanceof Resident resident) || !resident.onPersonalErrand())
+                && (active() || ExchangeSecurity.staff(mob)) && !busy && !aid.assigned()
                 && (farming == null || !farming.working()) && !fuse.live();
     }
 
@@ -467,7 +486,7 @@ public final class ResidentBehavior {
         }
         lastInjury = mob.getLastHurtByMobTimestamp();
         if (mob.isSleeping() || trading()) return;
-        if (biological() && mob.getTarget() == null) NpcMeals.tick(mob, inventory(), -1, amount -> {});
+        if (biological() && !aid.assigned() && mob.getTarget() == null) NpcMeals.tick(mob, inventory(), -1, amount -> {});
         boolean critical = mob.getHealth() <= mob.getMaxHealth() * .4f;
         boolean treated = (!aid.assigned() || critical) && treat(inventory());
         equip(inventory());
@@ -504,16 +523,16 @@ public final class ResidentBehavior {
         var territory = claim(level);
         if (territory == null) return List.of();
         List<BlockPos> found = new ArrayList<>();
-        for (int x = SectionPos.blockToSectionCoord(center.getX() - REACH);
-                x <= SectionPos.blockToSectionCoord(center.getX() + REACH); x++) {
-            for (int z = SectionPos.blockToSectionCoord(center.getZ() - REACH);
-                    z <= SectionPos.blockToSectionCoord(center.getZ() + REACH); z++) {
+        for (int x = SectionPos.blockToSectionCoord(center.getX() - NpcLoot.STORAGE_RADIUS);
+                x <= SectionPos.blockToSectionCoord(center.getX() + NpcLoot.STORAGE_RADIUS); x++) {
+            for (int z = SectionPos.blockToSectionCoord(center.getZ() - NpcLoot.STORAGE_RADIUS);
+                    z <= SectionPos.blockToSectionCoord(center.getZ() + NpcLoot.STORAGE_RADIUS); z++) {
                 var chunk = level.getChunkSource().getChunkNow(x, z);
                 if (chunk == null) continue;
                 chunk.getBlockEntities().forEach((pos, entity) -> {
                     if ((entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity)
-                            && territory.contains(pos) && pos.closerToCenterThan(mob.position(), REACH)
-                            && mob.isWithinRestriction(pos)) found.add(pos);
+                            && territory.contains(pos) && pos.closerToCenterThan(mob.position(), NpcLoot.STORAGE_RADIUS)
+                            && (mob.isWithinRestriction(pos) || role == Role.CIVILIAN)) found.add(pos);
                 });
             }
         }
@@ -545,7 +564,7 @@ public final class ResidentBehavior {
     }
 
     private boolean allowedStore(AlienTerritory.Claim home, BlockPos pos) {
-        return home.contains(pos) && mob.isWithinRestriction(pos);
+        return home.contains(pos) && (role == Role.CIVILIAN || mob.isWithinRestriction(pos));
     }
 
     private boolean reaches(ServerLevel level, BlockPos pos) {
@@ -590,35 +609,48 @@ public final class ResidentBehavior {
         @Override public void stop() { fuse.stop(); }
     }
 
-    private final class SuppliesRun extends Goal {
+    final class SuppliesRun extends Goal {
         @Nullable private BlockPos box;
         @Nullable private ItemEntity drop;
         @Nullable private PathfinderMob patient;
         @Nullable private Path route;
+        private final NpcStoragePath.Progress progress = new NpcStoragePath.Progress();
         private int nextSearch, deadline;
-        private boolean done;
+        private boolean done, redirected;
 
         SuppliesRun() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
         private boolean calm() {
-            return active() && !mob.isSleeping() && !trading() && mob.getTarget() == null
-                    && (!mob.hasRestriction() || mob.isWithinRestriction());
+            return active() && !mob.isSleeping() && !trading() && mob.getTarget() == null && local(mob.blockPosition());
         }
 
         private boolean eligible(PathfinderMob other) {
             var mind = of(other);
             return mind != null && mind.active() && mind.role != Role.TERRITORY_ONLY && mind.biological() == biological()
-                    && sameGroup(mind) && !other.isSleeping() && !mind.trading() && other.getTarget() == null
-                    && mind.needsCare() && mob.getHealth() / mob.getMaxHealth() > other.getHealth() / other.getMaxHealth();
+                    && !other.isSleeping() && !mind.trading() && other.getTarget() == null && mind.needsCare()
+                    && mob.getHealth() / mob.getMaxHealth() > other.getHealth() / other.getMaxHealth() && sameGroup(mind);
+        }
+
+        private SimpleContainer volunteer(PathfinderMob peer) {
+            var helper = of(peer);
+            return helper != null && helper.active() && helper.role != Role.TERRITORY_ONLY
+                    && helper.biological() == biological() && sameGroup(helper)
+                    && helper.freeForHandoff() && !helper.needsCare() ? helper.inventory() : null;
+        }
+
+        private void callForSupplies() {
+            if (patient != null) aid.requestSupport(this::volunteer, of(patient)::medicine);
         }
 
         @Override public boolean canUse() {
-            if (!calm() || mob.tickCount < nextSearch || !(mob.level() instanceof ServerLevel level)) return false;
+            if (!calm() || !(mob.level() instanceof ServerLevel level)) return false;
+            boolean called = aid.summoned(level);
+            if (!called && mob.tickCount < nextSearch) return false;
             // Minor injuries after a bulk reload used to bypass the entire
-            // allocation. Only life-threatening care can bypass a cold start.
+            // allocation. Critical injuries and direct calls can bypass a cold start.
             if (mob.getHealth()>mob.getMaxHealth()*.4f && !mob.isOnFire()
-                    && !aid.assigned() && !NpcLifeMap.survey(mob)) return false;
-            nextSearch = mob.tickCount + 40 + (mob.getId() & 15);
+                    && !called && !aid.assigned() && !NpcLifeMap.survey(mob)) return false;
+            nextSearch = mob.tickCount + 24 + (mob.getId() & 15);
             boolean allowed = EventHooks.canEntityGrief(level, mob);
             List<BlockPos> stores = null;
             boolean urgent = mob.getHealth() <= mob.getMaxHealth() * .4f;
@@ -626,20 +658,7 @@ public final class ResidentBehavior {
                 stores = boxes(level);
                 if (findBox(level, stores, candidate -> medicine(candidate) >= 0)) return true;
             }
-            if (!urgent) {
-                patient = aid.select(level, true, this::eligible);
-                if (patient != null) {
-                    var care = of(patient);
-                    if (care.medicine(inventory()) >= 0) return true;
-                    if (stores == null && allowed) stores = boxes(level);
-                    if (stores != null && findBox(level, stores, candidate -> {
-                        int slot = care.medicine(candidate);
-                        return slot >= 0 && inventory().canAddItem(candidate.getItem(slot).copyWithCount(1));
-                    })) return true;
-                    aid.stop();
-                    patient = null;
-                }
-            }
+            if (!urgent && planAid(level, allowed)) return true;
             boolean carrying = inventory().hasAnyMatching(ResidentBehavior.this::valuable);
             if (!allowed) return false;
             if (needsCare() || carrying || needsGear()) {
@@ -647,10 +666,7 @@ public final class ResidentBehavior {
                 if (findBox(level, stores, candidate -> medicine(candidate) >= 0
                         || equipmentSlot(candidate) >= 0 || carrying && canCarryToStore(candidate))) return true;
             }
-            var items = level.getEntitiesOfClass(ItemEntity.class, mob.getBoundingBox().inflate(6, 2, 6),
-                    item -> validDrop(item) && mob.hasLineOfSight(item));
-            items.sort(Comparator.comparingDouble(mob::distanceToSqr));
-            for (var item : items.stream().limit(3).toList()) {
+            for (var item : NpcLoot.visibleDrops(mob, NpcLoot.PICKUP_RADIUS, this::validDrop)) {
                 if (mob.distanceToSqr(item) <= 3 || plan(item.blockPosition(), 0)) {
                     drop = item;
                     return true;
@@ -659,9 +675,60 @@ public final class ResidentBehavior {
             return false;
         }
 
+        boolean planAid(ServerLevel level, boolean allowed) {
+            if (role == Role.TERRITORY_ONLY || !calm() || mob.level() != level || mob.isBaby()
+                    || mob.getHealth() <= mob.getMaxHealth() * .4F) return false;
+            patient = aid.select(level, true, this::eligible, learning::careCost, learning,
+                    other -> of(other).medicine(inventory()) >= 0);
+            if (patient != null) {
+                var care = of(patient);
+                if (care.medicine(inventory()) >= 0
+                        || aid.askNearby(level, inventory(), this::volunteer, care::medicine)) return true;
+                if (allowed && findMedicine(level, boxes(level), care)) return true;
+                callForSupplies();
+                aid.stop();
+                patient = null;
+            }
+            return false;
+        }
+
+        private Container medicalStore(ServerLevel level, BlockPos pos, boolean transfer) {
+            return NpcAid.mayFetch(level, pos, half -> Habitats.mayModify(level, half, mob.getUUID()))
+                    ? storage(level, pos, transfer) : null;
+        }
+
+        private boolean findMedicine(ServerLevel level, List<BlockPos> stores, ResidentBehavior care) {
+            purpose=NpcErrand.CARE;
+            var choices = aid.supplies(level, stores, pos -> local(pos) ? medicalStore(level, pos, false) : null,
+                    candidate -> {
+                        int i = care.medicine(candidate);
+                        return i >= 0 && inventory().canAddItem(candidate.getItem(i).copyWithCount(1)) ? i : -1;
+                    }, point -> Math.sqrt(point.distToCenterSqr(mob.position())) + .23 * NpcStoragePath.delay(level, mob, point)
+                            + NpcStoragePath.floorCost(mob.position(), point) + NpcPassage.estimate(mob,point) + NpcSupplyLesson.rank(mob,point,true) + NpcErrand.cost(mob,point,purpose));
+            int attempts = 0;
+            for (var at : choices) {
+                if (!reaches(level, at)) {
+                    if (progress.deferred(level, mob, at) || attempts++ >= 3) continue;
+                    var approach = NpcStoragePath.approach(level, mob, at);
+                    if (approach == null || !approach.canReach() || approach.isDone()) {
+                        progress.failed(level, mob, at);
+                        if (!progress.congested(at)) NpcSupplyLesson.blocked(mob,at);
+                        if (cn.minerealms.ImmersiveAstra.storage.NpcWayfinder.pending(mob,at)) continue;
+                        aid.missed(at, true);
+                        continue;
+                    }
+                    route = approach;
+                }
+                box = at;
+                aid.collecting(at, choices.size());
+                return true;
+            }
+            return false;
+        }
+
         private boolean validDrop(ItemEntity item) {
-            return item.isAlive() && !item.hasPickUpDelay() && mob.isWithinRestriction(item.blockPosition())
-                    && acceptsDrop(item.getItem());
+            return local(item.blockPosition()) && acceptsDrop(item.getItem())
+                    && NpcLoot.available(item, mob);
         }
 
         private String purpose=NpcErrand.FETCH;
@@ -693,23 +760,36 @@ public final class ResidentBehavior {
             purpose=patient!=null || needsCare()?NpcErrand.CARE:carried.isEmpty()?NpcErrand.FETCH:NpcErrand.STORE;
             learnedShelf=lesson(level,stores,carried);
             int routes = 0;
-            var ranked=new ArrayList<>(stores.stream().limit(12).toList());
-            var cargo=carried;
-            NpcSupplyLesson.sort(mob,ranked,purpose.equals(NpcErrand.CARE),
-                    pos->NpcDiagnosis.rank(mob,pos)+intention(pos,cargo));
-            for (var pos : ranked) {
+            record Stop(BlockPos pos,double cost) {}
+            var ranked=new ArrayList<Stop>();
+            for (var point:stores.stream().limit(12).toList()) {
+                if (!level.hasChunkAt(point) || !local(point)) continue;
+                int delay=NpcStoragePath.delay(level,mob,point);
+                double stairs = NpcStoragePath.floorCost(mob.position(), point);
+                ranked.add(new Stop(point,Math.sqrt(point.distToCenterSqr(mob.position())) + NpcDiagnosis.extra(mob,point)+.23*delay+stairs
+                        + NpcPassage.estimate(mob,point) + NpcSupplyLesson.rank(mob,point,patient!=null || needsCare()) + intention(point,carried)));
+            }
+            ranked.sort(Comparator.comparingDouble(Stop::cost));
+            for (var candidate:ranked) {
+                var pos=candidate.pos();
                 var inventory = storage(level, pos, false);
                 if (inventory == null || !useful.test(inventory)) continue;
                 if (reaches(level, pos)) {
                     box = pos;
                     return true;
                 }
+                if (progress.deferred(level,mob,pos)) continue;
                 if (routes++ >= 3) break;
-                if (plan(pos, 1)) {
+                var approach = NpcStoragePath.approach(level, mob, pos);
+                if (approach != null && approach.canReach() && !approach.isDone()) {
+                    route = approach;
                     box = pos;
                     return true;
                 }
-                NpcSupplyLesson.blocked(mob,pos);
+                progress.failed(level,mob,pos);
+                if (!progress.congested(pos)) NpcSupplyLesson.blocked(mob,pos);
+                if (cn.minerealms.ImmersiveAstra.storage.NpcWayfinder.pending(mob,pos)) continue;
+                NpcDiagnosis.failed(mob,pos);
             }
             return false;
         }
@@ -728,11 +808,16 @@ public final class ResidentBehavior {
 
         @Override public void start() {
             done = false;
+            redirected = false;
             busy = true;
+            if (drop != null) NpcLoot.reserve(drop, mob);
             deadline = mob.tickCount + 145;
             if (box!=null && NpcErrand.defer(mob,box,purpose)) { done=true; return; }
             if (box!=null) NpcErrand.depart(mob,box,purpose);
-            if (route != null && !mob.getNavigation().moveTo(route, .85)) done = true;
+            if (route != null && !mob.getNavigation().moveTo(route, .85)) {
+                if (box != null) NpcDiagnosis.failed(mob,box);
+                done = true;
+            }
         }
 
         @Override public boolean canContinueToUse() {
@@ -745,20 +830,33 @@ public final class ResidentBehavior {
             if (box != null) {
                 if (NpcErrand.defer(mob,box,purpose)) { done=true; return; }
                 if (!reaches(level, box)) {
+                    if (!level.hasChunkAt(box)) { done=true; return; }
+                    if (progress.repath(level,mob,box,route)) {
+                        if (progress.deferred(level,mob,box)) { done=true; return; }
+                        var next=progress.alternate(level,mob,box,null);
+                        if (next==null) next=NpcStoragePath.approach(level,mob,box);
+                        if (next!=null && next.canReach() && !next.isDone() && mob.getNavigation().moveTo(next,.85)) {
+                            route=mob.getNavigation().getPath();
+                            return;
+                        }
+                    }
                     done = mob.getNavigation().isDone();
-                    if (done && level.hasChunkAt(box)) {
-                        NpcErrand.fail(mob,box,purpose,true);
-                        NpcSupplyLesson.blocked(mob,box);
+                    if (done) {
+                        progress.failed(level,mob,box);
+                        if (!progress.congested(box)) {
+                            if (box != null) NpcDiagnosis.failed(mob,box);
+                            NpcErrand.fail(mob,box,purpose,true);
+                            NpcSupplyLesson.blocked(mob,box);
+                        }
                     }
                     return;
                 }
+                progress.clear();
                 NpcDiagnosis.arrived(mob,box);
-                var container = storage(level, box, true);
-                if (container == null || !EventHooks.canEntityGrief(level, mob)) {
-                    if (container==null) NpcErrand.fail(mob,box,purpose,false);
-                    done = true;
-                    return;
-                }
+                if (!EventHooks.canEntityGrief(level, mob) || !local(box)) { done = true; return; }
+                var container = patient == null ? storage(level, box, true) : medicalStore(level, box, true);
+                if (container == null) { replaceSource(level); return; }
+                if (!NpcStoragePath.turn(level,mob,box,patient!=null || mob.getHealth()<=.4f*mob.getMaxHealth())) return;
                 if (box.equals(learnedShelf) && !box.equals(lesson(level,boxes(level),carried()))) {
                     done=true;
                     return;
@@ -772,14 +870,14 @@ public final class ResidentBehavior {
                     done = true;
                 } else {
                     int slot = of(patient).medicine(container);
-                    used = slot >= 0 && inventory().canAddItem(container.getItem(slot).copyWithCount(1));
+                    used = aid.pack(level, container, slot, inventory());
                     if (used) {
-                        var dose=container.removeItem(slot, 1);
-                        used=!dose.isEmpty();
-                        if (used) inventory().addItem(dose);
-                        else done=true;
-                        container.setChanged();
-                    } else done = true;
+                        aid.collected(box);
+                    } else {
+                        if (slot<0) NpcSupplyLesson.arrived(mob,box,container,supply,false,mob.tickCount+145-deadline);
+                        replaceSource(level);
+                        return;
+                    }
                 }
                 if (used) NpcErrand.finish(mob,box,purpose);
                 else NpcErrand.fail(mob,box,purpose,false);
@@ -790,11 +888,10 @@ public final class ResidentBehavior {
             } else if (patient != null) {
                 if (aid.inReach(patient)) {
                     if (of(patient).treat(inventory())) {
-                        social(patient).aidedBy(mob);
-                        NpcLifeMap.aided(mob,patient,20);
+                        social(patient).aidedBy(mob, mob.tickCount + 145 - deadline);
                         mob.getLookControl().setLookAt(patient);
                         mob.swing(InteractionHand.MAIN_HAND);
-                    }
+                    } else callForSupplies();
                     done = true;
                 } else if (!aid.approach(level, patient, true)) done = true;
             } else if (drop != null) {
@@ -806,18 +903,48 @@ public final class ResidentBehavior {
                     if (picked > 0) {
                         mob.take(drop, picked);
                         if (left.isEmpty()) drop.discard(); else drop.setItem(left);
+                        nextSearch = mob.tickCount + 2;
                     }
                     done = true;
                 } else if (mob.getNavigation().isDone()) done = true;
             }
         }
 
+        private void replaceSource(ServerLevel level) {
+            if (box!=null) NpcErrand.fail(mob,box,purpose,false);
+            if (patient == null || redirected || deadline - mob.tickCount < 15) {
+                callForSupplies();
+                done = true;
+                return;
+            }
+            redirected = true;
+            var previous = box;
+            aid.missed(previous, false);
+            releaseRoute();
+            box = null;
+            var alternatives = new ArrayList<>(boxes(level));
+            alternatives.remove(previous);
+            if (!findMedicine(level, alternatives, of(patient))) {
+                callForSupplies();
+                done = true;
+                return;
+            }
+            NpcErrand.depart(mob,box,purpose);
+            if (route != null && !mob.getNavigation().moveTo(route, .85)) {
+                if (box != null) NpcDiagnosis.failed(mob,box);
+                done = true;
+            }
+        }
+
         @Override public void stop() {
             busy = false;
             learnedShelf = null;
+            if (box != null && mob.tickCount >= deadline && calm() && mob.level().hasChunkAt(box))
+                NpcDiagnosis.failed(mob,box);
             releaseRoute();
             aid.stop();
             box = null;
+            if (drop != null) NpcLoot.release(drop, mob);
             drop = null;
             patient = null;
         }
@@ -836,6 +963,28 @@ public final class ResidentBehavior {
             if (slot.isArmor() && mob.getItemBySlot(slot).isEmpty()) return true;
         }
         return false;
+    }
+
+    private boolean belongsToMyGroup(PathfinderMob other) {
+        var behavior = of(other);
+        return sameGroup(behavior) && behavior.active() && !behavior.trading();
+    }
+
+    private boolean canGiveFieldAid(PathfinderMob patient) {
+        var care = of(patient);
+        return care != null && care.role != Role.TERRITORY_ONLY && role != Role.TERRITORY_ONLY
+                && care.biological() == biological() && care.medicine(inventory()) >= 0;
+    }
+
+    private boolean fieldAid(PathfinderMob patient) {
+        var care = of(patient);
+        if (care == null || care.role == Role.TERRITORY_ONLY || role == Role.TERRITORY_ONLY
+                || care.biological() != biological() || !care.needsCare()
+                || !aid.fieldAid(patient, () -> care.treat(inventory()))) return false;
+        social(patient).aidedBy(mob, 0);
+        mob.getLookControl().setLookAt(patient);
+        mob.swing(InteractionHand.MAIN_HAND);
+        return true;
     }
 
     private final class Defend extends Goal {
@@ -885,6 +1034,7 @@ public final class ResidentBehavior {
 
         @Override public void start() {
             mob.setTarget(target);
+            formation.engaged(target);
             if (mob instanceof AbstractVillager villager && villager.isTrading()) villager.setTradingPlayer(null);
             lastSeen = mob.tickCount;
             nextMove = 0;
@@ -904,6 +1054,10 @@ public final class ResidentBehavior {
                     && (role == Role.MACHINE || mob.getHealth() <= mob.getMaxHealth() * (retreat ? .55 : .35)
                     || danger >= mob.getHealth());
             mob.getLookControl().setLookAt(target, 30, 30);
+            if (!retreat && mob.level() instanceof ServerLevel level
+                    && formation.survey(level, target, ResidentBehavior.this::belongsToMyGroup,
+                        ResidentBehavior.this::canGiveFieldAid, ResidentBehavior.this::fieldAid,
+                        aid::cover, mob::isWithinRestriction)) return;
             if (!retreat && mob.distanceToSqr(target) <= 4 && mob.hasLineOfSight(target)) {
                 mob.getNavigation().stop();
                 if (mob.tickCount >= nextHit) {
@@ -921,11 +1075,13 @@ public final class ResidentBehavior {
                                 && mob.level().getBlockState(pos.below()).isFaceSturdy(mob.level(), pos.below(), Direction.UP))
                             mob.getNavigation().moveTo(escape.x, escape.y, escape.z, 1.2);
                     }
-                } else mob.getNavigation().moveTo(target, 1.1);
+                } else if (!formation.approach((ServerLevel) mob.level(), target, mob::isWithinRestriction))
+                    mob.getNavigation().moveTo(target, 1.1);
             }
         }
 
         @Override public void stop() {
+            formation.finish(ResidentBehavior.this::belongsToMyGroup, biological(), inventory());
             if (mob.getTarget() == target) mob.setTarget(null);
             mob.getNavigation().stop();
             target = null;

@@ -23,6 +23,11 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("immersiveastra")
 @PrefixGameTestTemplate(false)
 public final class ResidentErrand170Tests {
+    @GameTest(template="drift_empty",batch="resident268_aid",timeoutTicks=400)
+    public static void residentMedicalRelay268(GameTestHelper t) {
+        ResidentCare268Checks.run(t);
+    }
+
     @GameTest(template="drift_empty",batch="resident170_transfers",timeoutTicks=400)
     public static void recognizeRepeatedTransfer(GameTestHelper t) {
         var level=t.getLevel();
@@ -105,6 +110,8 @@ public final class ResidentErrand170Tests {
         var end=rotated.east(2);
         var turned=java.util.List.of(end,rotated);
         var l=t.getLevel();
+        var relay=first.north().west(2).above();
+        var staging=(Container)l.getBlockEntity(relay);
         var moved=(Container)l.getBlockEntity(rotated);
         var extra=(Container)l.getBlockEntity(end);
         java.util.function.Function<BlockPos,Container> local=pos->(Container)l.getBlockEntity(pos);
@@ -122,6 +129,10 @@ public final class ResidentErrand170Tests {
                 for (int slot=1;slot<primary.getContainerSize();slot++) primary.setItem(slot,new ItemStack(Items.STONE,64));
             }
             transferLeg(p,source,false,0,5);
+            if (sample!=Items.ACACIA_LOG) {
+                transferLeg(p,staging,true,0,5);
+                transferLeg(p,staging,false,0,5);
+            }
             transferLeg(p,primary,true,0,fill);
             if (sample==Items.BIRCH_LOG) {
                 transferLeg(p,overflow,true,0,1);
@@ -132,6 +143,14 @@ public final class ResidentErrand170Tests {
             primary.setItem(0,cargo.copyWithCount(60));
             var next=NpcSupplyLesson.nextShelf(m,layout,cargo,p.getUUID(),available);
             if (sample==Items.BIRCH_LOG) {
+                int chained=0;
+                for (var raw:m.getPersistentData().getList("AstraShelves",10)) {
+                    var shelf=(net.minecraft.nbt.CompoundTag)raw;
+                    if (shelf.getLong("Overflow")==backup.asLong() && shelf.contains("Origin")
+                            && shelf.getLong("Origin")==first.north().west().asLong()
+                            && java.util.Arrays.equals(shelf.getLongArray("Via"),new long[]{relay.asLong()})) chained++;
+                }
+                t.assertTrue(chained==2,"lost staging shelf during a split "+m.getType()+" "+chained);
                 t.assertTrue(first.equals(next),"Did not learn first shelf "+m.getType());
                 t.assertTrue(rotated.equals(NpcSupplyLesson.nextShelf(m,turned,cargo,null,local))
                         && NpcSupplyLesson.nextShelf(m,turned,cargo,UUID.randomUUID(),local)==null
@@ -173,7 +192,7 @@ public final class ResidentErrand170Tests {
         var extra=site.north();
         l.setBlockAndUpdate(extra,Blocks.BARREL.defaultBlockState());
         var secondSource=(Container)l.getBlockEntity(extra);
-        for (var pos:java.util.List.of(dest.east(2),dest.east(4),dest.east(4).above(3)))
+        for (var pos:java.util.List.of(dest.east(2),dest.east(4),dest.east(4).above(3),site.west(2).above()))
             l.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
         int total=0;
         for (var type:BuiltInRegistries.ENTITY_TYPE) {
@@ -308,6 +327,7 @@ public final class ResidentErrand170Tests {
             } finally { m.discard(); }
         }
         t.assertTrue(total>=33,"Missing residents "+total);
+        System.out.println("RESIDENT265 relay=true overflow=true examples=2 count="+total);
         System.out.println("RESIDENT253_254 undo=1+1 otherFloor=true floorConflict=blocked permission=blocked total="+total);
         System.out.println("RESIDENT244 quarterTurn=true splitRemainder=true denied=true contradicted=true total="+total);
         System.out.println("RESIDENT235_236 overflow=true exception=true access=true total="+total);

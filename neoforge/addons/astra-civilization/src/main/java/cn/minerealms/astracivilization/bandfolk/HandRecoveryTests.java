@@ -2,6 +2,7 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -15,6 +16,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -22,6 +25,65 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class HandRecoveryTests {
+    @GameTest(template="hand_meadow", batch="bandfolk_medical268", timeoutTicks=240)
+    public static void medicineHandoff268(GameTestHelper test) {
+        var center = new BlockPos(5, 49, 5);
+        clinic(test, center);
+        var level = test.getLevel();
+        var first = (HandEntity) test.spawn(EntityType.VILLAGER, center.west(2));
+        var relief = (HandEntity) test.spawn(EntityType.VILLAGER, center.east(2));
+        var crew = hire(test, first);
+        var helper = new BandData.Member("Relief", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        BandData.get(level).addHand(crew, relief.getUUID(), helper);
+        relief.syncBand(crew, helper);
+        first.setNoAi(true);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(relief.lastDepotTick != Long.MIN_VALUE
+                && relief.atLeisure(level), "Responder still restoring its order"))
+            .thenExecute(() -> {
+                first.setNoAi(false);
+                first.moveTo(test.absolutePos(center.west(2)), -90, 0);
+                relief.moveTo(test.absolutePos(center.east(2)), 90, 0);
+                for (var hand : java.util.List.of(first, relief)) {
+                    hand.setHealth(hand.getMaxHealth());
+                    hand.provisions.clearContent();
+                    hand.getInventory().clearContent();
+                }
+                var casualty = stillPatient(test, center, 4);
+                var patient = new BandData.Member("Patient", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+                BandData.get(level).addHand(crew, casualty.getUUID(), patient);
+                casualty.syncBand(crew, patient);
+                casualty.setHealth(4);
+                var outsider = stillPatient(test, center.south(2), 2);
+                var medicine = PotionContents.createItemStack(Items.POTION, Potions.HEALING);
+                var left = test.absolutePos(center.west(2).north());
+                var right = left.east();
+                var chest = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH);
+                level.setBlock(left, chest.setValue(ChestBlock.TYPE, ChestType.LEFT), 2);
+                level.setBlock(right, chest.setValue(ChestBlock.TYPE, ChestType.RIGHT), 2);
+                var stock = (Container) level.getBlockEntity(left);
+                stock.setItem(0, medicine.copy());
+                var opened = first.recovery.medicalStore(level, crew, left);
+                test.assertTrue(opened != null && opened.getContainerSize() == 54, "Double medicine chest unavailable");
+                level.getBlockEntity(right).getPersistentData().putBoolean("astrathief:generated_loot", true);
+                test.assertTrue(first.recovery.medicalStore(level, crew, left) == null
+                        && first.recovery.medicalStore(level, crew, right) == null, "Partner protection bypassed");
+                relief.provisions.setItem(0, medicine.copy());
+                relief.provisions.setItem(1, medicine.copy());
+                first.valuables.setItem(0, medicine.copy());
+                first.provisions.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.HARMING));
+                first.recovery.seek(level, crew, false);
+                test.assertTrue(!first.recovery.occupied() && casualty.getHealth() == 4
+                        && relief.provisions.countItem(Items.POTION) == 2, "Claim retained or remote transfer");
+                test.assertTrue(relief.recovery.seek(level, crew, false) && casualty.getHealth() == 8
+                        && relief.provisions.countItem(Items.POTION) == 1, "Relief did not use exactly one healing potion");
+                test.assertTrue(outsider.getHealth() == 2 && first.valuables.countItem(Items.POTION) == 1
+                        && first.provisions.countItem(Items.POTION) == 1 && first.getTarget() == null && relief.getTarget() == null
+                        && crew.order == BandData.Order.STAY, "Aid changed cargo, post, allegiance or combat authority");
+                test.assertTrue(stock.getItem(0).is(Items.POTION), "Medicine taken after partner access was revoked");
+                System.out.println("HAND268 takeover=true dose=1 cargo=untouched outsider=untouched order=STAY doubleChest=blocked");
+            }).thenSucceed();
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_food_recovery", timeoutTicks = 280)
     public static void hiredAndUnhiredHandsEatFromNearbyChests(GameTestHelper test) {
         var residentPos = new BlockPos(4, 45, 3);

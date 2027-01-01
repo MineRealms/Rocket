@@ -107,6 +107,56 @@ final class Factory258Checks {
         });
     }
 
+    static void branches(GameTestHelper t) {
+        String world=t.getLevel().dimension().location().toString();
+        var data=new CompoundTag();
+        var a=BlockPos.ZERO;
+        var b=a.east();
+        var c=a.south();
+        var ends=Set.of(a,b,c);
+        FactoryExperiment.suspect(data,world,"Transformer/1",ends,1);
+        FactoryExperiment.suspect(data,world,"Source/2",ends,1);
+        var state=data.copy();
+        t.assertTrue(!FactoryExperiment.needs(state,"other",b.asLong(),5)
+                && !FactoryExperiment.needs(state,world,a.above().asLong(),5),"Leak to another line");
+        for (var point:ends)
+            FactoryExperiment.check(state,world,point.asLong(),10,id->id.startsWith("Source")
+                    ?FactoryExperiment.UNKNOWN:point.equals(b)?FactoryExperiment.CLEAR:FactoryExperiment.POWERED);
+        t.assertTrue(FactoryExperiment.attention(state,b.asLong(),10)==3
+                && FactoryExperiment.describe(state).contains("入电 2/3")
+                && FactoryExperiment.describe(state).contains("入电 0/3"),"A hidden source credited the wrong end");
+        FactoryExperiment.check(state,world,b.asLong(),32,id->FactoryExperiment.POWERED);
+        t.assertTrue(!FactoryExperiment.describe(state).contains("各端均见"),"Different ticks combined as one observation");
+        for (var point:ends)
+            FactoryExperiment.check(state,world,point.asLong(),55,id->FactoryExperiment.POWERED);
+        t.assertTrue(!FactoryExperiment.needs(state,world,a.asLong(),80)
+                && FactoryExperiment.describe(state).contains("待同票出料"),"All ends live did not retire prediction");
+        t.assertTrue(!FactoryExperiment.needs(state,world,a.asLong(),700)
+                && FactoryExperiment.describe(state).isEmpty(),"Stale predictions persisted");
+
+        int[] stock={1,10},free={0,9};
+        var quote=new FactoryOutlook.Quote(2,4,2,0,0,0);
+        var join=new FactoryScenario(quote,1,64,20,stock,free);
+        var fast=new FactoryScenario(quote,2,64,20,stock,free);
+        var slow=new FactoryScenario(quote,3,64,100,stock,free);
+        for (var lot:List.of(join,fast,slow)) lot.loan(0,1);
+        join.include(slow);
+        join.include(fast);
+        t.assertTrue(join.missing(stock)==0 && join.blocked(stock,10).isEmpty()
+                && join.missing(new int[]{0,10})==1 && join.missing(new int[]{1,9})==1,
+                "Tool return must not produce or consume a spare "+join.describe(stock,20));
+        int[] balance=stock.clone();
+        join.accountFor(balance);
+        t.assertTrue(balance[0]==1 && balance[1]==0 && join.criticalPath()==440,"Wrong loan or parallel depth");
+        var a1=new ProcessPlanner.Option(new CompoundTag(),120,"quick",fast);
+        var a2=new ProcessPlanner.Option(new CompoundTag(),2,"slow",slow);
+        t.assertTrue(FactoryInquiry.first(a1,a2)==a2,"A costly short step took priority over the longer branch");
+        a1.lot().putUUID("RestockRule",UUID.randomUUID());
+        t.assertTrue(FactoryInquiry.first(a1,a2)==a1,"Lost asynchronous replenishment");
+        System.out.println("BAND263_OK hypotheses=2 ends=3 stale=false branch=440 loans=1 consumed=10");
+        t.succeed();
+    }
+
     static void diagnosis(GameTestHelper t) {
         var history=new CompoundTag();
         var initial=new FactoryEvidence();

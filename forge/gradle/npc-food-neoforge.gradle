@@ -6,9 +6,12 @@ def foodSources = tasks.register('generateNpcFood', Sync) {
         include 'NpcFood.java.template', 'NpcKitchen.java.template', 'NpcFarm.java.template', 'NpcMeals.java.template', 'NpcFoodEvents.java.template'
         include 'NpcLifeMap.java.template', 'NpcWayfinder.java.template', 'NpcDiagnosis.java.template', 'NpcRehearsal.java.template'
         include 'NpcSupplyLesson.java.template', 'NpcErrand.java.template', 'NpcPassage.java.template', 'NpcFuse.java.template'
+        include 'NpcAid.java.template'
+        if (!addon) include 'NpcStoragePath.java.template', 'NpcLoot.java.template', 'NpcFormation.java.template'
         if (addon) include 'Errand170Tests.java.template', 'Insight180Tests.java.template'
         if (addon) include 'NpcFoodGameTests.java.template', 'ObservedLine.java.template', 'Life160Tests.java.template'
         filter { line -> line.replace('net.minecraftforge.event.OnDatapackSyncEvent', 'net.neoforged.neoforge.event.OnDatapackSyncEvent')
+                .replace('net.minecraftforge.event.entity.EntityJoinLevelEvent', 'net.neoforged.neoforge.event.entity.EntityJoinLevelEvent')
                 .replace('closeBudget(net.minecraftforge.event.TickEvent.ServerTickEvent event)', 'closeBudget(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event)')
                 .replace('if (event.phase==net.minecraftforge.event.TickEvent.Phase.END)', '')
                 .replace('net.minecraftforge.event.TickEvent.ServerTickEvent event', 'net.neoforged.neoforge.event.tick.ServerTickEvent.Pre event')
@@ -17,6 +20,11 @@ def foodSources = tasks.register('generateNpcFood', Sync) {
                 .replace('net.minecraftforge.eventbus.api.SubscribeEvent', 'net.neoforged.bus.api.SubscribeEvent')
                 .replace('net.minecraftforge.fml.common.Mod.EventBusSubscriber', 'net.neoforged.fml.common.EventBusSubscriber')
                 .replace('net.minecraftforge.gametest.', 'net.neoforged.neoforge.gametest.')
+                .replace('ItemStack.isSameItemSameTags', 'ItemStack.isSameItemSameComponents')
+                .replace('Mob.getEquipmentSlotForItem(stack).isArmor()', '(stack.getItem() instanceof net.minecraft.world.item.Equipable armor && armor.getEquipmentSlot().isArmor())')
+                .replace('NpcCombat.canSee(actor, target)', 'NpcAidMemory.canSee(actor, target)')
+                .replace('NpcCombat.canNotice(actor, other)', 'NpcAidMemory.canNotice(actor, other)')
+                .replace('stack.hasCustomHoverName()', 'stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)')
                 .replace('stack.setTag(tag);', 'stack.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(tag));')
                 .replace('named.setHoverName(Component.literal("Reserved lunch"));', 'named.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("Reserved lunch"));')
                 .replace('new ShapelessRecipe(recipeId, "npc-food",', 'new ShapelessRecipe("npc-food",')

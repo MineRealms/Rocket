@@ -3,6 +3,10 @@ package @PACKAGE@;
 import java.util.LinkedHashSet;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.PathfinderMob;
@@ -14,6 +18,41 @@ import net.minecraft.world.phys.Vec3;
 
 public final class NpcStoragePath {
     private NpcStoragePath() {}
+
+    /** Optional extensions used by the settlement navigator. Other mobs keep their native navigation. */
+    public interface WorkNavigation {
+        void bypass(Path failed);
+        @Nullable Path workPath(java.util.Set<BlockPos> destinations, boolean extended, @Nullable BlockPos target);
+    }
+
+    public static double floorCost(Vec3 here, BlockPos site) {
+        double dy = Math.abs(site.getY() - net.minecraft.util.Mth.floor(here.y));
+        return Math.max(0, dy - 1) * 2;
+    }
+
+    public static boolean loaded(Level level, BlockPos a, BlockPos b) {
+        return level.hasChunksAt(Math.min(a.getX(), b.getX()), Math.min(a.getZ(), b.getZ()),
+                Math.max(a.getX(), b.getX()), Math.max(a.getZ(), b.getZ()));
+    }
+
+    static boolean hazard(BlockState state) {
+        return state.is(BlockTags.FIRE) || state.is(Blocks.MAGMA_BLOCK) || state.is(Blocks.CACTUS)
+                || state.is(Blocks.CAMPFIRE) || state.is(Blocks.SOUL_CAMPFIRE) || state.is(Blocks.LAVA)
+                || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SWEET_BERRY_BUSH);
+    }
+
+    /** Candidate feet on a solid block or tread. This grants no build or inventory permission. */
+    public static boolean footing(Level level, BlockPos feet) {
+        if (!level.hasChunkAt(feet) || !level.getWorldBorder().isWithinBounds(feet)) return false;
+        var floor = feet.below();
+        var state = level.getBlockState(floor);
+        if (state.isAir() || hazard(state) || !(state.isFaceSturdy(level, floor, Direction.UP)
+                || state.is(BlockTags.STAIRS) || state.is(BlockTags.SLABS)
+                || state.is(Blocks.DIRT_PATH) || state.is(Blocks.FARMLAND))) return false;
+        var lower = level.getBlockState(feet);
+        var upper = level.getBlockState(feet.above());
+        return lower.getFluidState().isEmpty() && upper.getFluidState().isEmpty() && !hazard(lower) && !hazard(upper);
+    }
 
     /** Per traveller, never a global map of paths. Progress is measured from
      * real feet, not the number of navigation resets or client animations. */
@@ -124,7 +163,7 @@ public final class NpcStoragePath {
             crowded=!nearby.isEmpty();
             // Stable tie-break: do not ask two head-on porters to mirror each other.
             yield=crowded && now>=yieldAfter && nearby.stream().anyMatch(e->e.getId()<mob.getId());
-            if (mob.getNavigation() instanceof NpcGroundNavigation ground) ground.bypass(path);
+            if (mob.getNavigation() instanceof WorkNavigation ground) ground.bypass(path);
             if (path!=null && path==mob.getNavigation().getPath()) mob.getNavigation().stop();
             if (++failures>=3) failed(level,mob,at);
             return true;
@@ -337,13 +376,13 @@ public final class NpcStoragePath {
             if (dx==0 && dz==0) continue;
             for (int dy=-1;dy<=1;dy++) {
                 var feet=center.offset(dx,dy,dz);
-                if (!NpcSpatial.footing(level,feet) || !mob.isWithinRestriction(feet)) continue;
+                if (!footing(level,feet) || !mob.isWithinRestriction(feet)) continue;
                 var stand=Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y,WalkNodeEvaluator.getFloorLevel(level,feet));
                 if (stand.distanceToSqr(other.position())>6.25) continue;
                 var body=mob.getBoundingBox().move(stand.subtract(mob.position()));
                 if (body.intersects(other.getBoundingBox()) || level.getBlockCollisions(mob,body).iterator().hasNext()) continue;
                 var eyes=stand.add(0,mob.getEyeHeight(),0);
-                if (NpcSpatial.loaded(level,BlockPos.containing(eyes),center)
+                if (loaded(level,BlockPos.containing(eyes),center)
                         && level.clip(new ClipContext(eyes,other.getEyePosition(),ClipContext.Block.COLLIDER,
                             ClipContext.Fluid.NONE,mob)).getType()==HitResult.Type.MISS) sites.add(feet);
             }
@@ -353,9 +392,12 @@ public final class NpcStoragePath {
 
     private static @Nullable Path path(PathfinderMob mob,BlockPos container,LinkedHashSet<BlockPos> sites) {
         if (sites.isEmpty()) return null;
-        if (mob.getNavigation() instanceof NpcGroundNavigation ground)
+        if (mob.getNavigation() instanceof WorkNavigation ground)
             return ground.workPath(sites, !container.closerToCenterThan(mob.position(),8), container);
-        return mob.getNavigation().createPath(sites,0);
+        var direct = mob.getNavigation().createPath(sites,0);
+        if (direct != null && direct.canReach()) return direct;
+        var detour = NpcWayfinder.find(mob, sites, 0, mob::isWithinRestriction, (from, to) -> true);
+        return detour != null ? detour : direct;
     }
 
     private static void collect(ServerLevel level, PathfinderMob mob, BlockPos container,
@@ -382,7 +424,7 @@ public final class NpcStoragePath {
 
     private static void offer(ServerLevel level,PathfinderMob mob,BlockPos container,
                               @Nullable BlockPos other,LinkedHashSet<BlockPos> sites,BlockPos feet,boolean extra) {
-        if (sites.contains(feet) || !NpcSpatial.footing(level,feet) || extra && !mob.isWithinRestriction(feet)) return;
+        if (sites.contains(feet) || !footing(level,feet) || extra && !mob.isWithinRestriction(feet)) return;
         var standing=Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y,WalkNodeEvaluator.getFloorLevel(level,feet));
         if (!container.closerToCenterThan(standing,2.75)) return;
         if (other!=null && !other.closerToCenterThan(standing,2.75)) return;
@@ -394,7 +436,7 @@ public final class NpcStoragePath {
     }
 
     public static boolean canReachFrom(ServerLevel level, PathfinderMob mob, BlockPos pos, Vec3 eyes) {
-        if (!NpcSpatial.loaded(level, BlockPos.containing(eyes), pos)) return false;
+        if (!loaded(level, BlockPos.containing(eyes), pos)) return false;
         var hit = level.clip(new ClipContext(eyes, Vec3.atCenterOf(pos),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mob));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);

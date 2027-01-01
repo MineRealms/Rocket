@@ -119,6 +119,13 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                     breath=.67f*pulse(t,17,23,26,36);
                 }
                 case "EMBARRASSED" -> {
+                    if (p.remorseful()) {
+                        squeeze=.78f*pulse(t,13,17,20,28);
+                        lip=-pulse(t,10,14,18,23)+.63f*pulse(t,23,26,27,33)
+                                -.53f*pulse(t,36,39,42,50);
+                        breath=.58f*pulse(t,12,17,20,25)-.8f*pulse(t,23,29,33,43);
+                        break;
+                    }
                     // A caught corner and shallow inhale, then a risky peek.
                     // After a repeated mistake even a bold smile can falter.
                     float guarded=p.tense()?1:quiet?.77f:.48f;
@@ -221,7 +228,7 @@ public record NpcGaze(float x, float y, float follow, float convergence,
 
         private static Feeling at(ResidentPose p,int seed,float partial,float phase,float clock,
                                   NpcNuance.Attempt attempt,NpcNuance.SecondLook look,NpcNuance.Recovery recovery,
-                                  NpcNuance.Afterthought echo) {
+                                  NpcNuance.Afterthought echo,Regulation composure) {
             float worry=0, smile=0, press=0, swallow=0, glance=0;
             boolean quiet=p.style()==0, bold=p.style()==2;
             float delay=(quiet?2.5f:bold?0:1)+((seed>>>13)&7)*.21f;
@@ -279,6 +286,14 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 swallow=.68f*pulse(t,10,13,14,20);
             } else switch (p.mood()) {
                 case "EMBARRASSED" -> {
+                    if (p.remorseful()) {
+                        // The polite smile is in the mouth only. The raised
+                        // inner brows persist well into the second attempt.
+                        worry=pulse(t,2,8,37,79);
+                        press=.91f*pulse(t,12,17,23,32)+.57f*pulse(t,38,42,44,54);
+                        glance=-.67f*pulse(t,24,26,27,30);
+                        break;
+                    }
                     press=pulse(t,0,5,14,25)+.63f*pulse(t,34,38,42,53);
                     worry=.64f*pulse(t,1,6,18,35);
                     swallow=pulse(t,12,16,17,24);
@@ -339,6 +354,12 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 smile=Math.max(smile,echo.smile());
                 press=Math.max(press,.74f*echo.dip()+.21f*echo.concern());
                 swallow=Math.max(swallow,echo.dip()*echo.reach());
+            }
+            if (composure!=Regulation.STILL && !p.speaking() && !p.inConversation()) {
+                swallow=Math.max(swallow,composure.throat);
+                press=Math.max(press,.9f*composure.throat);
+                worry=Math.max(worry,.79f*composure.slip);
+                smile*=1-.73f*composure.throat;
             }
             if (worry==0 && smile==0 && press==0 && swallow==0 && glance==0) return STILL;
             return new Feeling(worry,smile,press,swallow,glance);
@@ -517,11 +538,77 @@ public record NpcGaze(float x, float y, float follow, float convergence,
 
     /** Public composure and the shorter involuntary tells underneath it.
      * These are samples, not memories. No extra phase, seed or motive goes on the wire. */
-    public record Regulation(float mask,float slip,float brace,float settle) {
+    public record Regulation(float mask,float slip,float brace,float settle,float throat,float offer) {
+        public Regulation(float mask,float slip,float brace,float settle) {
+            this(mask,slip,brace,settle,0,0);
+        }
         public static final Regulation STILL = new Regulation(0,0,0,0);
 
-        private static Regulation at(ResidentPose p,int seed,float partial,float clock) {
-            if (p.scanning() || p.proposing() || !(p.tense() || p.grieving() || p.embarrassed())) return STILL;
+        // A social smile, a break in it, then the delayed physical release.
+        // Keep these on the event clock even if the resident is off camera.
+        // Ordinary help, a first failure and routine deliveries skip this pass.
+        private static Regulation outcome(ResidentPose p,float t,NpcNuance.Afterthought echo) {
+            if (t<=0 || t>=89 || !(p.gesture().equals("NONE") || p.gesture().equals("NOD")
+                    || p.gesture().equals("COMFORT"))) return STILL;
+            float mask, slip, brace, settle, throat, offer=0;
+            float restraint=p.style()==0?1:p.style()==1?.85f:.69f;
+            if (p.remorseful()) {
+                // Meet their eyes politely, then look down. One false start
+                // precedes the open palm. No smile of relief until actual repair.
+                mask=restraint*pulse(t,1,6,10,16);
+                slip=pulse(t,10,13,17,25)+.55f*pulse(t,36,39,41,48);
+                brace=pulse(t,12,18,23,36);
+                throat=pulse(t,18,21,22,28);
+                settle=0;
+                offer=.43f*pulse(t,32,37,38,44)+pulse(t,46,57,64,81);
+            } else if (p.embarrassed() && p.tense()) {
+                mask=restraint*pulse(t,1,5,8,14);
+                slip=.83f*pulse(t,8,11,14,21);
+                brace=.52f*pulse(t,11,15,17,26);
+                throat=.76f*pulse(t,14,17,18,24);
+                settle=0;
+            } else if (p.waryRelief()) {
+                // The checked route has a second fixation. Follow its actual
+                // effort, so a decisive traveller spends less time braced.
+                mask=.78f*restraint*pulse(t,17,22,26,33);
+                slip=echo.concern()*(1-echo.release());
+                brace=.53f*echo.dip();
+                throat=echo.dip()*pulse(t,32,35,36,41);
+                settle=.66f*echo.release();
+            } else if (p.mood().equals("HELP") && (p.fatigued() || p.grieving())) {
+                // Stay steady for the patient. A tired helper conceals the
+                // strain until the supporting hand is already coming away.
+                mask=restraint*pulse(t,7,13,26,37);
+                slip=pulse(t,27,32,36,46);
+                brace=.54f*pulse(t,29,33,34,40);
+                throat=pulse(t,33,37,38,44);
+                settle=.5f*pulse(t,47,53,56,67);
+            } else if (p.grieving() && p.grateful() && (p.mood().equals("COMFORT")
+                    || p.mood().equals("RESCUE") || p.mood().equals("KEPT"))) {
+                mask=restraint*pulse(t,16,23,31,42);
+                slip=echo.concern()*(1-echo.release());
+                brace=.54f*echo.dip();
+                throat=echo.dip()*pulse(t,42,47,49,55);
+                settle=.52f*echo.release();
+            } else if (p.mood().equals("AMENDS") && p.shy() && p.tense()) {
+                mask=.58f*restraint*pulse(t,2,6,9,16);
+                slip=.73f*pulse(t,11,15,18,25);
+                brace=.65f*pulse(t,13,18,21,31);
+                throat=.83f*pulse(t,18,22,23,29);
+                settle=.8f*pulse(t,26,33,39,52);
+            } else return STILL;
+            if (mask==0 && slip==0 && brace==0 && throat==0 && settle==0 && offer==0) return STILL;
+            return new Regulation(mask,slip,brace,settle,throat,offer);
+        }
+
+        private static Regulation at(ResidentPose p,int seed,float partial,float clock,float phase,
+                                     NpcNuance.Afterthought echo) {
+            if (p.scanning() || p.proposing()) return STILL;
+            if (!p.inConversation() && !p.speaking() && (p.tense() || p.grieving() || p.fatigued())) {
+                var outcome=outcome(p,NpcNuance.reflectTime(p,seed,phase),echo);
+                if (outcome!=STILL) return outcome;
+            }
+            if (!(p.tense() || p.grieving() || p.embarrassed())) return STILL;
             float lag = ((seed>>>8)&7)*.22f;
             if (p.inConversation() || p.speaking()) {
                 // A momentary asymmetric catch, then a social half-smile.
@@ -544,8 +631,12 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             float brace = pulse(t,0,10,15,27);
             float settle = pulse(t,15,26,32,52);
             if (brace==0 && settle==0) return STILL;
+            // A private breathing cycle may already be halfway through when
+            // a visitor leaves. Fade it in after the last deliberate gesture.
+            float resume=p.grieving() && p.grateful() && !p.mood().equals("LOSS") ? ease(phase,94,108) : 1;
+            if (resume==0) return STILL;
             float trust = p.grateful()?1:.68f;
-            return new Regulation(0,0,brace*(p.grateful()?.74f:1),settle*trust);
+            return new Regulation(0,0,resume*brace*(p.grateful()?.74f:1),resume*settle*trust);
         }
 
         private Regulation blend(Regulation last,float dt,boolean alarm) {
@@ -554,7 +645,8 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             float face = ease(dt,0,alarm?2:5);
             float body = ease(dt,0,alarm?3:9);
             return new Regulation(Mth.lerp(face,last.mask,mask),Mth.lerp(face,last.slip,slip),
-                    Mth.lerp(body,last.brace,brace),Mth.lerp(body,last.settle,settle));
+                    Mth.lerp(body,last.brace,brace),Mth.lerp(body,last.settle,settle),
+                    Mth.lerp(face,last.throat,throat),Mth.lerp(body,last.offer,offer));
         }
     }
 
@@ -641,10 +733,10 @@ public record NpcGaze(float x, float y, float follow, float convergence,
         var glanceBack=NpcNuance.SecondLook.at(p,seed,phase);
         var recovery=NpcNuance.Recovery.at(p,seed,phase);
         var echo=NpcNuance.Afterthought.at(p,seed,phase);
-        var feeling = Feeling.at(p,seed,partial,phase,clock,attempt,glanceBack,recovery,echo);
+        var regulation = Regulation.at(p,seed,partial,clock,phase,echo);
+        var feeling = Feeling.at(p,seed,partial,phase,clock,attempt,glanceBack,recovery,echo,regulation);
         var reaction = Reaction.at(p,seed,partial,phase,attempt);
         var response = Response.at(p,seed,partial,clock,attempt,recovery);
-        var regulation = Regulation.at(p,seed,partial,clock);
         float x=0, y=0, follow=0, depth=0, brow=0, arch=0, lift=0, curl=0, jaw=0;
         float first=0, second=0;
         if (talking && !alarm) {
@@ -907,6 +999,22 @@ public record NpcGaze(float x, float y, float follow, float convergence,
                 jaw = .26f*pulse(beatSleep,9,15,21,30);
             }
             case "EMBARRASSED" -> {
+                if (p.remorseful()) {
+                    float t=NpcNuance.reflectTime(p,seed,phase);
+                    float avert=pulse(t,9,11,21,26), peek=pulse(t,25,27,32,37);
+                    float retreat=pulse(t,36,38,42,49), meet=pulse(t,46,49,64,78);
+                    x=side*(.81f*avert-.85f*peek+.73f*retreat);
+                    y=.78f*avert-.61f*peek+.81f*retreat-.49f*meet;
+                    follow=side*(.61f*pulse(t,13,18,26,33)-.48f*pulse(t,30,34,37,44)
+                            +.46f*pulse(t,40,45,47,55));
+                    first=pulse(t,17,19,21,24);
+                    second=pulse(t-delay,17,19,22,25);
+                    arch+=side*(.55f*peek-.39f*retreat);
+                    depth=.37f*meet;
+                    brow+=.38f*peek+.29f*meet;
+                    lift=-.31f*avert-.19f*meet;
+                    break;
+                }
                 float away = pulse(phase,0,3,25,34) + .75f*pulse(phase,45,49,64,88);
                 float peek = pulse(phase,30,33,40,44);
                 x = side*(.96f*away-.69f*peek);
@@ -1008,11 +1116,11 @@ public record NpcGaze(float x, float y, float follow, float convergence,
             y += .48f*slip+.41f*brace-.18f*settle;
             arch += side*(.58f*slip-.14f*mask);
             brow += .37f*slip+.18f*brace-.23f*settle;
-            first = Math.max(first,.36f*slip+.8f*settle);
-            second = Math.max(second,.16f*slip+.68f*settle);
+            first = Math.max(first,.36f*slip+.8f*settle+.22f*regulation.throat);
+            second = Math.max(second,.16f*slip+.68f*settle+.11f*regulation.throat);
             lift = Mth.lerp(mask,lift,.42f) - .24f*slip + .15f*settle;
             curl += side*(.32f*mask-.58f*slip-.19f*brace);
-            jaw += .41f*settle-.22f*brace;
+            jaw += .41f*settle-.22f*brace-.37f*regulation.throat;
             tension *= 1-.48f*settle;
         }
         if (feeling!=Feeling.STILL) {

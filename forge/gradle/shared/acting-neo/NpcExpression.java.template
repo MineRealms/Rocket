@@ -152,6 +152,7 @@ final class NpcExpression {
                 talk = -1;
             }
             var work = d == null ? null : ResidentPose.work(mob, now, interrupted);
+            long apology=ResidentPose.apology(mob,now,interrupted);
             String reaction = work == null ? chapter(mob, d, important) : work.mood();
             if (reaction==null && talk<0 && comfort<0 && aided<0 && rescued<0
                     && (greeting<0 || greeting>now || now-greeting>=36)) {
@@ -175,6 +176,11 @@ final class NpcExpression {
             } else if (loss>=0) {
                 mood="LOSS";
                 onset=loss;
+            } else if (apology>=0 && talk<0 && (greeting<0 || greeting>now || now-greeting>=36)) {
+                mood="EMBARRASSED";
+                onset=apology;
+                cues|=ResidentPose.SHY|ResidentPose.TENSE|ResidentPose.WORK;
+                work=null;
             } else if (reaction != null && talk < 0) {
                 mood = reaction;
                 onset = work == null ? important : work.at();

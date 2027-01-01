@@ -95,6 +95,11 @@ public final class NpcErrand {
             var fail=(CompoundTag)raw;
             if (fail.getLong("At")!=at.asLong()) continue;
             long left=fail.getLong("Retry")-now;
+            if (left>0 && fail.getBoolean("Path") && NpcDiagnosis.opened(m,fail)) {
+                fail.putLong("Retry",now);
+                fail.remove("Gate");
+                continue;
+            }
             if (left>0) score+=6+Math.min(12,fail.getInt("Misses")*2);
         }
         // Do not make an old workaround a permanent detour. Only consider
@@ -894,6 +899,7 @@ public final class NpcErrand {
         var note=new CompoundTag();
         note.putLong("At",pos.asLong());
         note.putBoolean("Path",path);
+        if (path) NpcDiagnosis.observeGate(m,pos,note);
         note.putLong("When",now);
         note.putInt("Misses",Math.min(5,misses+1));
         note.putLong("Retry",now+((path?40L:100L)<<Math.min(3,misses)));

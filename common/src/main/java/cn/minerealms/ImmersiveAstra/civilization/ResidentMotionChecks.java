@@ -54,6 +54,10 @@ final class ResidentMotionChecks {
             var hand=sample(checkedAgain,40);
             test.assertTrue(checkedAgain.waryRelief() && !checkedAgain.workingThrough()
                             && concern.x()<-.31f && concern.feeling().concern()>.4f && concern.feeling().smile()>.28f
+                            && sample(checkedAgain,25).regulation().mask()>.49f
+                            && sample(checkedAgain,37).regulation().throat()>.35f
+                            && sample(checkedAgain,47).regulation().settle()>.32f
+                            && sample(recovered,37).regulation().throat()==0
                             && hand.motion().fold()>.2f && hand.motion().left()>.32f
                             && sample(checkedAgain,59).motion()==cn.minerealms.ImmersiveAstra.storage.NpcNuance.Motion.STILL,
                     "No delayed check or recovery for "+id+" "+checkedAgain);
@@ -106,9 +110,30 @@ final class ResidentMotionChecks {
                     && nod.response().nod()>.3f && nod.motion().left()>.7f && nod.motion().fold()>.45f
                     && nod.voice()==NpcGaze.Voice.SILENT && !sample(helped,79).motion().usesArms(),
                     "No acknowledgement after a verified suggestion for "+id+" "+helped);
+            // Restore the two records produced by a missed handover. The
+            // actual receipt, repair and reload run in motion269_apology.
+            var feelings=new CompoundTag();
+            var regret=new CompoundTag();
+            var note=new CompoundTag();
+            var peer=new java.util.UUID(269,19);
+            long now=level.getGameTime();
+            note.putUUID("OwedTo",peer);
+            note.putLong("EmbarrassedAt",now);
+            note.putLong("EmbarrassedUntil",now+100);
+            mob.getPersistentData().put("AstraDeliberation",note);
+            feelings.put("Regrets",regret);
+            mob.getPersistentData().put("AstraFeelings",feelings);
+            test.assertTrue(!ResidentPose.read(mob).remorseful(),"Missing debt triggered an apology for "+id);
+            regret.putLong(peer.toString(),now);
+            var sorry=ResidentPose.read(mob);
+            test.assertTrue(sorry.remorseful() && !sorry.workingThrough() && sorry.age()==0
+                            && sample(sorry,9).regulation().mask()>.65f && sample(sorry,22).regulation().throat()>.6f
+                            && sample(sorry,22).motion().fold()>.5f && sample(sorry,60).motion().right()>.8f
+                            && !sample(sorry,90).motion().usesArms(),"No hesitation and second reach for "+id+" "+sorry);
             mob.setHealth(mob.getMaxHealth()*.1f);
             var alarm=ResidentPose.read(mob);
-            test.assertTrue(alarm.scanning() && !alarm.savoring() && !alarm.sharingRelief() && sample(alarm,11).feeling().concern()>.9f
+            test.assertTrue(alarm.scanning() && !alarm.savoring() && !alarm.sharingRelief() && !alarm.remorseful()
+                    && sample(alarm,11).feeling().concern()>.9f
                     && sample(alarm,11).feeling().smile()==0,"Recovery overrode alarm for "+id);
             seen.add(id.getPath());
             count++;

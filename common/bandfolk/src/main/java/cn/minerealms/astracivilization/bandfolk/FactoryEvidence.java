@@ -9,6 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 final class FactoryEvidence {
     interface Grid extends java.util.function.LongFunction<String> {
         BlockPos consumer();
+        default String world() {return "";}
         default int effort() {return 1;}
         Map<BlockPos,Generator> generators();
         boolean onlyIdleSource(BlockPos source,long required);
@@ -19,6 +20,7 @@ final class FactoryEvidence {
     record Generator(boolean empty,boolean enabled,boolean working,boolean buffered,
                      Map<String,Boolean> valves,java.util.function.Function<List<FactoryTrace.Stock>,String> fuel) {}
 
+    private String dimension="";
     private final Map<String,String> faults=new LinkedHashMap<>();
     private final Map<BlockPos,BlockPos> consumers=new LinkedHashMap<>();
     private final Set<String> measured=new HashSet<>();
@@ -35,6 +37,7 @@ final class FactoryEvidence {
     }
 
     void read(Grid grid,long required,List<FactoryTrace.Stock> stock) {
+        dimension=grid.world();
         for (var id:grid.cleared()) condition(id,"",false);
         grid.stops().forEach((id,label)->{
             condition(id,label,true);
@@ -88,6 +91,7 @@ final class FactoryEvidence {
             root.putLong("When",now);
             trace.put("CommonStop",root);
             trace.put("Retest",root.copy());
+            FactoryExperiment.suspect(trace,dimension,id,affected,now);
             parts.add("共因候选 "+faults.get(id)+" → "+affected.size()+" 处启动储能不足，复查修复后各端入电");
         }
         for (var entry:fuelStops.entrySet()) {
@@ -115,6 +119,7 @@ final class FactoryEvidence {
             root.putBoolean("Closed",closed);
             root.putBoolean("Empty",faults.containsKey("Tank/"+pos.asLong()));
             trace.put("Cascade",root);
+            FactoryExperiment.suspect(trace,dimension,"Source/"+pos.asLong(),affected,now);
             boolean empty=root.getBoolean("Empty");
             String reason=closed?"发电开关关闭"+(empty?"且燃料仓空":""):"燃料仓空";
             parts.add(source+"。共因候选 "+reason+" → 发电端无储能 → 两处启动储能不足。"

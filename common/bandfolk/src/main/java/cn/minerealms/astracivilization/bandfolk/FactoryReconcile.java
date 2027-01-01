@@ -11,7 +11,7 @@ final class FactoryReconcile {
     private FactoryReconcile() {}
 
     private static final java.util.List<String> TERMS=java.util.List.of("Blend","Roll","RollMax","Extras","Multi","TankRead","LiquidNeeds",
-            "Reagent","DemandMB","PriorMB","Inject","ExactOutput","YieldEach","Goal","Ports","Peers","Locks","Hatches");
+            "Reagent","DemandMB","PriorMB","Inject","ExactOutput","YieldEach","Goal","Ports","Peers","Locks","Hatches","Taught");
 
     static void sign(CompoundTag lot,CompoundTag receipt) {
         receipt.putBoolean("Sealed",true);
@@ -22,7 +22,7 @@ final class FactoryReconcile {
             var row=rows.getCompound(i);
             row.remove("Loaded");
             row.remove("Done");
-            if (row.getBoolean("Carrier")) continue;
+            if (row.getBoolean("Carrier") || row.getBoolean("Loan")) continue;
             if (row.contains("mB")) fill+=row.getInt("mB");
             else units+=row.getInt("Qty");
         }
@@ -83,7 +83,9 @@ final class FactoryReconcile {
         long remaining=liquid(machine,true),produced=liquid(machine,false);
         boolean done=receipt.getBoolean("Done");
         String status=started?done?"完工待取":"已启动，保留原机加工":"等待原机启动";
-        boolean consistent=!lot.getBoolean("BalanceConflict") && paid(lot,receipt) && validFluid && (started?in==0:in==lot.getInt("Debited"))
+        int tools=lot.getBoolean("RecoveredTools")?0:LessonReturns.retained(lot);
+        boolean consistent=!lot.getBoolean("BalanceConflict") && paid(lot,receipt) && validFluid
+                && in==tools+(started?0:lot.getInt("Debited"))
                 && (done || out==0 && produced==0);
         if (started && !done) {
             var logic=machine.getRecipeLogic();
@@ -106,7 +108,7 @@ final class FactoryReconcile {
         return left>0 && job.getBoolean("Active") && !job.getBoolean("Cancel") && !job.contains("Trial")
                 && !job.hasUUID("BaseRule") && !job.hasUUID("Rule") && !job.contains("Freight")
                 && !job.contains("Tank") && !lot.getBoolean("Relieved") && !lot.contains("Carrier")
-                && !lot.contains("Blend") && !lot.contains("Roll") && !lot.contains("TankRead") && !lot.contains("Reagent")
+                && !lot.contains("Taught") && !lot.contains("Blend") && !lot.contains("Roll") && !lot.contains("TankRead") && !lot.contains("Reagent")
                 && !lot.getBoolean("Multi") && !lot.getBoolean("OutputChanged")
                 && job.hasUUID("Id") && stalled.hasUUID("Order") && job.getUUID("Id").equals(stalled.getUUID("Order"))
                 && lot.getLong("At")==stalled.getLong("At") && lot.getString("Recipe").equals(stalled.getString("Recipe"))

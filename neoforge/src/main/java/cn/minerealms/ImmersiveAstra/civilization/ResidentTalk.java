@@ -188,6 +188,8 @@ final class ResidentTalk {
     }
 
     private static String thinking(ResidentSocial mind) {
+        var plan = cn.minerealms.ImmersiveAstra.storage.NpcAidMemory.thought(mind.self());
+        if (!plan.isEmpty()) return plan;
         String known = NpcLifeMap.describe(mind.self()).strip();
         return known.isEmpty() ? intent(mind) : known;
     }
@@ -298,6 +300,8 @@ final class ResidentTalk {
             case "Trade" -> "做过买卖";
             case "Aid" -> "得到救治";
             case "Treated" -> "救治过";
+            case "Supply" -> "接过救治补给";
+            case "Provided" -> "递过救治补给";
             case "Comfort" -> "得到安慰";
             case "Chat" -> "聊过天";
             case "Meal" -> "分过食物";

@@ -1103,4 +1103,121 @@ public final class Insight180Tests {
             t.succeed();
         });
     }
+
+    @GameTest(template="hand_meadow",batch="rooms266")
+    public static void turnAtTheIntersectionOfTwoKnownTrips(GameTestHelper t) {
+        var level=t.getLevel();
+        var p=t.absolutePos(new BlockPos(2,1,2)).atY(210);
+        var turn=p.east(3);
+        var top=turn.south(3).above(3);
+        var m=at(t,p);
+        var saved=new java.util.LinkedHashMap<BlockPos,net.minecraft.world.level.block.state.BlockState>();
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        var air=net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        try {
+            for (int trip=0;trip<2;trip++) {
+                var from=trip==0?p:turn.north(2);
+                var to=trip==0?p.east(6):top;
+                m.setPos(Vec3.atBottomCenterOf(from));
+                NpcErrand.depart(m,to,NpcErrand.STORE);
+                for (int i=0;i<=(trip==0?6:5);i++) {
+                    var step=trip==0?p.east(i):from.south(i).above(Math.max(0,i-2));
+                    for (int y=-1;y<=2;y++) {
+                        var cell=step.above(y);
+                        saved.putIfAbsent(cell,level.getBlockState(cell));
+                        level.setBlockAndUpdate(cell,y<0?stone:air);
+                    }
+                    m.setPos(Vec3.atBottomCenterOf(step));
+                    m.setDeltaMovement(trip==0?.12:0,0,trip==0?0:.12);
+                    m.setOnGround(true);
+                    NpcLifeMap.tick(m);
+                }
+                NpcErrand.finish(m,to,NpcErrand.STORE);
+            }
+            var goals=java.util.List.of(p);
+            t.assertTrue(NpcPassage.approaches(m,goals).contains(top.asLong()),"missed turn in two separate walks");
+            level.setBlockAndUpdate(turn.above(2),stone);
+            t.assertTrue(!NpcPassage.approaches(m,goals).contains(top.asLong()),"ceiling at a bend");
+            level.setBlockAndUpdate(turn.above(2),air);
+            level.setBlockAndUpdate(p.east().below(),air);
+            t.assertTrue(!NpcPassage.approaches(m,goals).contains(top.asLong()),"gap on the second walk");
+            level.setBlockAndUpdate(p.east().below(),stone);
+            m.setPos(Vec3.atBottomCenterOf(p));
+            t.assertTrue(NpcPassage.approaches(m,java.util.List.of(top)).contains(p.asLong()),"forward route");
+        } finally {saved.forEach(level::setBlockAndUpdate);}
+        System.out.println("ROOM266 walks=2 turn=1 directions=2 gap=false ceiling=false");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="skills267")
+    public static void practiceNeedsDistinctWorkDays(GameTestHelper t) {
+        var m=at(t,t.absolutePos(new BlockPos(2,1,2)));
+        for (int i=0;i<20;i++) NpcLifeMap.learn(m,"CRAFT",true,180);
+        t.assertTrue(NpcLifeMap.experience(m,"CRAFT")==0,"one afternoon was treated as a career");
+        var d=m.getPersistentData().getCompound("AstraLifeMap");
+        var row=d.getCompound("Experience").getCompound("CRAFT");
+        for (int i=0;i<2;i++) {
+            row.putLong("Day",row.getLong("Day")-1);
+            d.getCompound("Practice").getCompound("CRAFT").remove("ResultAt");
+            NpcLifeMap.learn(m,"CRAFT",true,100);
+        }
+        d.remove("Practice");
+        double direct=NpcLifeMap.experience(m,"CRAFT"), related=NpcLifeMap.experience(m,"REPAIR");
+        t.assertTrue(direct>related && related>0 && NpcLifeMap.experience(m,"HAUL")==0,"trade transfer");
+        NpcLifeMap.learn(m,"REPAIR",false,140);
+        t.assertTrue(NpcLifeMap.experience(m,"REPAIR")==0,"analogy beat local facts");
+        row.putLong("At",m.level().getGameTime()-42L*24000);
+        t.assertTrue(NpcLifeMap.experience(m,"CRAFT")==0,"stale skill");
+        System.out.println("SKILL267 direct="+direct+" related="+related+" unrelated=0 contrary=0 expired=0");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="stream270")
+    public static void loadingCrowdsDefersIdleWorkOnly(GameTestHelper t) {
+        var p=t.absolutePos(new BlockPos(2,1,2));
+        for (int i=0;i<20;i++) {
+            var m=at(t,p);
+            NpcFoodEvents.restored(new net.minecraftforge.event.entity.EntityJoinLevelEvent(m,t.getLevel(),true));
+        }
+        var worker=at(t,p);
+        worker.tickCount=160;
+        int checks=0;
+        for (int i=0;i<100;i++) if (NpcLifeMap.survey(worker)) checks++;
+        t.assertTrue(checks<=2,"burst released idle scans together");
+        worker.setHealth(2);
+        t.assertTrue(NpcLifeMap.routine(worker),"streaming delayed treatment");
+        System.out.println("STREAM270 scans="+checks+" injured=immediate");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="contrast262")
+    public static void anOpenGateDoesNotRefillTheWarehouse(GameTestHelper t) {
+        var level=t.getLevel();
+        var here=t.absolutePos(new BlockPos(2,1,2)).atY(211);
+        var gate=here.east();
+        var first=here.east(4);
+        var second=here.east(5);
+        var m=at(t,here);
+        var before=level.getBlockState(gate);
+        var fence=net.minecraft.world.level.block.Blocks.OAK_FENCE_GATE.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,net.minecraft.core.Direction.EAST);
+        try {
+            level.setBlockAndUpdate(gate,fence);
+            NpcErrand.fail(m,first,NpcErrand.FETCH,true);
+            NpcErrand.fail(m,second,NpcErrand.FETCH,false);
+            NpcDiagnosis.failed(m,first);
+            NpcDiagnosis.failed(m,second);
+            double path=NpcErrand.cost(m,first,NpcErrand.FETCH);
+            double stock=NpcErrand.cost(m,second,NpcErrand.FETCH);
+            t.assertTrue(NpcDiagnosis.extra(m,here.east(6))>0,"two stops did not share a cause");
+            level.setBlockAndUpdate(gate,fence.setValue(net.minecraft.world.level.block.FenceGateBlock.OPEN,true));
+            t.assertTrue(NpcDiagnosis.extra(m,here.east(6))==0 &&
+                    NpcErrand.cost(m,first,NpcErrand.FETCH)<path-5 &&
+                    NpcErrand.cost(m,second,NpcErrand.FETCH)==stock,"opening credited stock or failed to trigger retry");
+            NpcErrand.fail(m,first,NpcErrand.FETCH,true);
+            t.assertTrue(NpcErrand.cost(m,first,NpcErrand.FETCH)>=path,"open gate caused a retry loop");
+        } finally {level.setBlockAndUpdate(gate,before);}
+        System.out.println("GATE262 stops=2 retry=1 supply=unconfirmed");
+        t.succeed();
+    }
 }

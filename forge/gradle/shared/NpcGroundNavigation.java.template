@@ -17,7 +17,7 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 
 /** Uses vanilla ground navigation while keeping routine routes on stairs and supported paths. */
-public final class NpcGroundNavigation extends GroundPathNavigation {
+public final class NpcGroundNavigation extends GroundPathNavigation implements NpcStoragePath.WorkNavigation {
     private static final double MAX_STEP_DOWN = 1.25;
     private BlockPos lastFooting, intended;
     private BlockPos controlledLanding;
@@ -71,7 +71,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         return workPath(destinations, true, null);
     }
 
-    @Nullable Path workPath(Set<BlockPos> destinations, boolean extended, @Nullable BlockPos target) {
+    @Override public @Nullable Path workPath(Set<BlockPos> destinations, boolean extended, @Nullable BlockPos target) {
         // Compare whole known approaches before committing to yesterday's
         // last return. The ordinary local search is still the fallback.
         var back = learnedPath(target,destinations,true);
@@ -161,7 +161,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
 
     // The same short-lived edge veto as a failed step. Never penalise a whole
     // corridor, another worker or a different order's unobstructed approach.
-    public void bypass(Path failed) {
+    @Override public void bypass(Path failed) {
         if (failed == null || failed.isDone()) return;
         var here = NpcSpatial.feet(mob);
         var next = failed.getNextNodePos();

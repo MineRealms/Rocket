@@ -24,7 +24,7 @@ final class SignedProcess {
                 p.machine.getRecipeType()+"/"+p.voltage+"/"+face;
     }
 
-    private static String arrangement(CrewOrder w,IndustryPort port) {
+    static String arrangement(CrewOrder w,IndustryPort port) {
         int face=w.book.getCompound(port.key).getInt("Face");
         if (face<0 || face>5) return "";
         if (port.machine instanceof SimpleTieredMachine mill) return MethodTrial.arrangement(mill,face,false);
@@ -34,7 +34,7 @@ final class SignedProcess {
                 +"/"+port.sources.size()+"/"+port.drains.size()+"/"+port.peers.size();
     }
 
-    private static String definition(CrewOrder w,String recipe) {
+    static String definition(CrewOrder w,String recipe) {
         try {
             return MethodTrial.recipeKey(WetDesignGT.describe(WetDesignGT.byId(w.level,recipe)));
         } catch (IllegalArgumentException unsupported) { return ""; }
@@ -52,7 +52,7 @@ final class SignedProcess {
         return true;
     }
 
-    private static String liquid(FluidStack fluid) {
+    static String liquid(FluidStack fluid) {
         if (fluid==null || fluid.isEmpty()) return "";
         var id=NeoCivilCompat.save(fluid.copyWithAmount(1)).toString();
         return id.length()>380?"":"mB/"+id;
@@ -65,7 +65,7 @@ final class SignedProcess {
         var parts=new CompoundTag();
         for (var raw:lot.getList("Rows",10)) {
             var row=(CompoundTag)raw;
-            if (row.getBoolean("Carrier") || row.contains("Recycle")) continue;
+            if (row.getBoolean("Carrier") || row.getBoolean("Loan") || row.contains("Recycle")) continue;
             var stack=NeoCivilCompat.item(row);
             String key=MethodTrial.material(stack);
             int n=row.getInt("Qty");

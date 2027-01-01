@@ -8,6 +8,7 @@ import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.diplomacy.Envoys;
 import cn.minerealms.ImmersiveAstra.frontier.raid.StarRaider;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.environment.Habitats;
 import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import cn.minerealms.ImmersiveAstra.storage.NpcSocial;
@@ -484,7 +485,8 @@ public final class ResidentBehavior {
         if (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target)) return;
         java.util.function.Predicate<BlockPos> allowed = pos -> mob.isWithinRestriction(pos)
                 && (!(target instanceof ServerPlayer) || withinTerritory(pos));
-        if (formation.survey(level, target, this::belongsToMyGroup, this::canGiveFieldAid, this::fieldAid, allowed)) {
+        if (formation.survey(level, target, this::belongsToMyGroup, this::canGiveFieldAid, this::fieldAid,
+                aid::cover, allowed)) {
             combat.stopBow();
             combat.stopDig();
             return;
@@ -620,7 +622,8 @@ public final class ResidentBehavior {
         if (!needsCare()) return -1;
         if (biological()) return NpcMedicine.treatmentSlot(box, mob, false);
         for (int slot = 0; slot < box.getContainerSize(); slot++)
-            if (box.getItem(slot).is(Items.COPPER_INGOT)) return slot;
+            if (box.getItem(slot).is(Items.COPPER_INGOT)
+                    && cn.minerealms.ImmersiveAstra.storage.NpcFood.ordinary(box.getItem(slot))) return slot;
         return -1;
     }
 
@@ -880,7 +883,7 @@ public final class ResidentBehavior {
         return moved;
     }
 
-    private final class SuppliesRun extends Goal {
+    final class SuppliesRun extends Goal {
         @Nullable private BlockPos box;
         @Nullable private ItemEntity drop;
         @Nullable private PathfinderMob patient;
@@ -902,12 +905,25 @@ public final class ResidentBehavior {
                     && mob.getHealth() / mob.getMaxHealth() > other.getHealth() / other.getMaxHealth() && sameGroup(mind);
         }
 
+        private SimpleContainer volunteer(PathfinderMob peer) {
+            var helper = of(peer);
+            return helper != null && helper.active() && helper.role != Role.TERRITORY_ONLY
+                    && helper.biological() == biological() && sameGroup(helper)
+                    && available(peer, helper) && !helper.needsCare() ? helper.inventory() : null;
+        }
+
+        private void callForSupplies() {
+            if (patient != null) aid.requestSupport(this::volunteer, of(patient)::medicine);
+        }
+
         @Override public boolean canUse() {
-            if (!calm() || mob.tickCount < nextSearch || !(mob.level() instanceof ServerLevel level)) return false;
+            if (!calm() || !(mob.level() instanceof ServerLevel level)) return false;
+            boolean called = aid.summoned(level);
+            if (!called && mob.tickCount < nextSearch) return false;
             // Minor injuries after a bulk reload used to bypass the entire
-            // allocation. Only life-threatening care can bypass a cold start.
+            // allocation. Critical injuries and direct calls can bypass a cold start.
             if (mob.getHealth()>mob.getMaxHealth()*.4f && !mob.isOnFire()
-                    && !aid.assigned() && !NpcLifeMap.survey(mob)) return false;
+                    && !called && !aid.assigned() && !NpcLifeMap.survey(mob)) return false;
             nextSearch = mob.tickCount + 24 + (mob.getId() & 15);
             boolean allowed = ForgeEventFactory.getMobGriefingEvent(level, mob);
             List<BlockPos> stores = null;
@@ -916,23 +932,7 @@ public final class ResidentBehavior {
                 stores = boxes(level);
                 if (findBox(level, stores, candidate -> medicine(candidate) >= 0)) return true;
             }
-            if (!urgent) {
-                patient = aid.select(level, true, this::eligible, learning::careCost,learning.social);
-                if (patient != null) {
-                    var care = of(patient);
-                    if (care.medicine(inventory()) >= 0 || aid.askNearby(level,inventory(),peer -> {
-                        var helper=of(peer);
-                        return helper!=null && helper.active() && helper.role!=Role.TERRITORY_ONLY
-                                && helper.biological()==biological() && sameGroup(helper)
-                                && available(peer,helper) && !helper.needsCare() ? helper.inventory() : null;
-                    }, care::medicine)) return true;
-                    if (stores == null && allowed) stores = boxes(level);
-                    if (stores != null && findMedicine(level, stores, care)) return true;
-                    aid.requestSupport();
-                    aid.stop();
-                    patient = null;
-                }
-            }
+            if (!urgent && planAid(level, allowed)) return true;
             boolean carrying = inventory().hasAnyMatching(ResidentBehavior.this::valuable);
             if (!allowed) return false;
             if (needsCare() || carrying || needsGear()) {
@@ -949,9 +949,31 @@ public final class ResidentBehavior {
             return false;
         }
 
+        boolean planAid(ServerLevel level, boolean allowed) {
+            if (role == Role.TERRITORY_ONLY || !calm() || mob.level() != level || mob.isBaby()
+                    || mob.getHealth() <= mob.getMaxHealth() * .4F) return false;
+            patient = aid.select(level, true, this::eligible, learning::careCost, learning.social,
+                    other -> of(other).medicine(inventory()) >= 0);
+            if (patient != null) {
+                var care = of(patient);
+                if (care.medicine(inventory()) >= 0
+                        || aid.askNearby(level, inventory(), this::volunteer, care::medicine)) return true;
+                if (allowed && findMedicine(level, boxes(level), care)) return true;
+                callForSupplies();
+                aid.stop();
+                patient = null;
+            }
+            return false;
+        }
+
+        private Container medicalStore(ServerLevel level, BlockPos pos, boolean transfer) {
+            return NpcAid.mayFetch(level, pos, half -> Habitats.mayModify(level, half, mob.getUUID()))
+                    ? storage(level, pos, transfer) : null;
+        }
+
         private boolean findMedicine(ServerLevel level, List<BlockPos> stores, ResidentBehavior care) {
             purpose=NpcErrand.CARE;
-            var choices = aid.supplies(level, stores, pos -> local(pos) ? storage(level, pos, false) : null,
+            var choices = aid.supplies(level, stores, pos -> local(pos) ? medicalStore(level, pos, false) : null,
                     candidate -> {
                         int i = care.medicine(candidate);
                         return i >= 0 && inventory().canAddItem(candidate.getItem(i).copyWithCount(1)) ? i : -1;
@@ -1105,7 +1127,7 @@ public final class ResidentBehavior {
                 progress.clear();
                 learning.arrive(true);
                 if (!ForgeEventFactory.getMobGriefingEvent(level, mob) || !local(box)) { done = true; return; }
-                var container = storage(level, box, true);
+                var container = patient == null ? storage(level, box, true) : medicalStore(level, box, true);
                 if (container == null) { replaceSource(level); return; }
                 if (!NpcStoragePath.turn(level,mob,box,patient!=null || mob.getHealth()<=.4f*mob.getMaxHealth())) return;
                 if (box.equals(learnedShelf) && !box.equals(lesson(level,boxes(level),carried()))) {
@@ -1121,12 +1143,8 @@ public final class ResidentBehavior {
                     done = true;
                 } else {
                     int slot = of(patient).medicine(container);
-                    used = slot >= 0 && inventory().canAddItem(container.getItem(slot).copyWithCount(1));
+                    used = aid.pack(level, container, slot, inventory());
                     if (used) {
-                        var dose = container.removeItem(slot, 1);
-                        if (dose.isEmpty()) { replaceSource(level); return; }
-                        inventory().addItem(dose);
-                        container.setChanged();
                         aid.collected(box);
                     } else {
                         if (slot<0) NpcSupplyLesson.arrived(mob,box,container,supply,false,mob.tickCount+145-deadline);
@@ -1146,7 +1164,7 @@ public final class ResidentBehavior {
                         learning.aided(patient, mob.tickCount + 145 - deadline);
                         mob.getLookControl().setLookAt(patient);
                         mob.swing(InteractionHand.MAIN_HAND);
-                    }
+                    } else callForSupplies();
                     done = true;
                 } else if (!aid.approach(level, patient, true)) done = true;
             } else if (drop != null) {
@@ -1167,7 +1185,11 @@ public final class ResidentBehavior {
 
         private void replaceSource(ServerLevel level) {
             if (box!=null) NpcErrand.fail(mob,box,purpose,false);
-            if (patient == null || redirected || deadline - mob.tickCount < 15) { done = true; return; }
+            if (patient == null || redirected || deadline - mob.tickCount < 15) {
+                callForSupplies();
+                done = true;
+                return;
+            }
             redirected = true;
             var previous = box;
             aid.missed(previous, false);
@@ -1176,7 +1198,7 @@ public final class ResidentBehavior {
             var alternatives = new ArrayList<>(boxes(level));
             alternatives.remove(previous);
             if (!findMedicine(level, alternatives, of(patient))) {
-                aid.requestSupport();
+                callForSupplies();
                 done = true;
                 return;
             }

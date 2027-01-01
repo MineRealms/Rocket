@@ -1,0 +1,33 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** Map the shared medical decisions onto the full resident journal. */
+final class NpcAidMemory {
+    private NpcAidMemory() {}
+
+    static void consider(Mob medic, String action, String reason, boolean waiting) {
+        NpcDeliberation.consider(medic, action, reason, waiting);
+    }
+
+    static double cost(Mob medic, BlockPos at) {
+        return NpcReasoning.risk(medic, "取药", at) + NpcReasoning.approachCost(medic, "取药", at)
+                - (medic instanceof PathfinderMob worker && NpcRooms.medicine(worker, at) ? .5 : 0);
+    }
+
+    static void collecting(Mob medic, BlockPos at, int options) {
+        NpcReasoning.plan(medic, "取药", at, "到 " + at.toShortString()
+                + " 取一份合用的补给，再回伤员身边复查", options);
+    }
+
+    static void collected(Mob medic, BlockPos at) {
+        if (medic instanceof PathfinderMob worker) NpcRooms.survey(worker, at, true);
+        NpcReasoning.verified(medic, "取药", at);
+    }
+
+    static void missed(Mob medic, BlockPos at, boolean blocked) {
+        NpcReasoning.failed(medic, "取药", at, blocked ? NpcReasoning.Cause.PATH : NpcReasoning.Cause.CHANGED);
+    }
+}

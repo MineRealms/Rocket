@@ -18,6 +18,7 @@ def lidsSources = tasks.register('generateNpcStorageLids', Sync) {
         if (project.path == ':astra-civilization') from(rootProject.file('gradle/shared/ObservedLine.java.template'))
         if (project.path == ':astra-civilization') from(rootProject.file('gradle/shared/Life160Tests.java.template'))
         from(rootProject.file('gradle/shared/NpcAid.java.template'))
+        from(rootProject.file('gradle/shared/NpcAidMemory.java.template'))
         from(rootProject.file('gradle/shared/NpcCombat.java.template'))
         from(rootProject.file('gradle/shared/NpcTactics.java.template'))
         from(rootProject.file('gradle/shared/NpcLoadout.java.template'))

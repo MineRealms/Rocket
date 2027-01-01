@@ -28,6 +28,35 @@ public final class NpcDiagnosis {
         return dot>8 && dot*dot*4>3*(u*u+v*v)*(x*x+z*z);
     }
 
+    // A gate under the actor's nose is a testable explanation for a failed
+    // trip. Only reconsider a straight approach from the same side. A changed
+    // door buys one cheap retry, never evidence of arrival or available goods.
+    static void observeGate(Entity actor,BlockPos target,CompoundTag observation) {
+        var here=actor.blockPosition();
+        int dx=Integer.compare(target.getX(),here.getX()),dz=Integer.compare(target.getZ(),here.getZ());
+        if ((dx==0)==(dz==0) || here.distSqr(target)<4) return;
+        var gate=here.offset(dx,0,dz);
+        var level=actor.level();
+        if (!level.hasChunkAt(gate)) return;
+        var state=level.getBlockState(gate);
+        if (!(state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock
+                || state.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock)
+                || state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN)) return;
+        observation.putLong("Gate",gate.asLong());
+        observation.putLong("Side",here.asLong());
+    }
+
+    static boolean opened(Entity actor,CompoundTag observation) {
+        if (!observation.contains("Gate") || actor.blockPosition().asLong()!=observation.getLong("Side")) return false;
+        var gate=BlockPos.of(observation.getLong("Gate"));
+        if (gate.distManhattan(actor.blockPosition())!=1 || !actor.level().hasChunkAt(gate)) return false;
+        var state=actor.level().getBlockState(gate);
+        if (state.isAir()) return true;
+        return (state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock
+                || state.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock)
+                && state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN);
+    }
+
     public static void failed(Entity actor,BlockPos site) {
         if (actor instanceof net.minecraft.world.entity.Mob m && NpcWayfinder.pending(m,site)) return;
         if (!(actor.level() instanceof ServerLevel level) || !level.hasChunkAt(site)
@@ -50,6 +79,7 @@ public final class NpcDiagnosis {
             list.remove(i);
         }
         var r=new CompoundTag();
+        observeGate(actor,site,r);
         r.putLong("To",site.asLong());
         r.putLong("At",actor.blockPosition().asLong());
         r.putLong("When",now);
@@ -97,7 +127,7 @@ public final class NpcDiagnosis {
             if (dt<0 || dt>=AGE) continue;
             var goal=BlockPos.of(r.getLong("To"));
             var from=BlockPos.of(r.getLong("At"));
-            if (!comparable(from,goal,start,candidate)) continue;
+            if (!comparable(from,goal,start,candidate) || opened(actor,r)) continue;
             double weight=1.0-dt/(double)AGE;
             if (candidate.equals(goal)) direct=3*weight;
             if (start.distSqr(candidate)+4<from.distSqr(goal)) continue;

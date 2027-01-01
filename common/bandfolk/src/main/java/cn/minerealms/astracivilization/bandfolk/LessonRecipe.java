@@ -61,7 +61,7 @@ final class LessonRecipe {
 
     // An ambiguous tag may match more than one distinct ingredient. Consume
     // each observed unit once and reject unresolved assignments at the bound.
-    private static boolean fit(List<Part> parts,int index,Map<String,Integer> available,int[] budget) {
+    static boolean fit(List<Part> parts,int index,Map<String,Integer> available,int[] budget) {
         if (--budget[0]<0) return false;
         if (index==parts.size()) return available.isEmpty() || available.values().stream().allMatch(value->value==0);
         var need=parts.get(index);
@@ -99,7 +99,7 @@ final class LessonRecipe {
         return recipe!=null && (!requireCircuit || recipe.circuit) && recipe.matches(step);
     }
 
-    static boolean manual(CompoundTag step) {
+    static boolean returnsStock(CompoundTag step) {
         return step.contains("Retained") || step.contains("Byproducts");
     }
 
@@ -133,7 +133,12 @@ final class LessonRecipe {
     static boolean fits(ServerLevel l,Band b,String key,CompoundTag step) {
         var mill=WitnessGT.machine(l,b,key);
         var recipe=read(l,mill,step.getString("Recipe"));
-        if (recipe==null || !recipe.matches(step) || mill.exportItems.getSlots()<recipe.outputs.size()) return false;
+        if (recipe==null || !recipe.matches(step) || mill.exportItems.getSlots()<recipe.outputs.size()
+                || step.getCompound("Retained").size()+recipe.outputs.size()>8) return false;
+        // Returning a tool requires the witnessed on-site action. Do not
+        // bypass a cover that controls access to this machine.
+        if (step.contains("Retained")) for (var face:net.minecraft.core.Direction.values())
+            if (mill.getCoverContainer().hasCover(face)) return false;
         var inputs=ObservedLine.debit(step);
         inputs.putAll(NpcRehearsal.items(step,"Retained"));
         return WitnessGT.accepts(l,b,key,inputs);

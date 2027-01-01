@@ -103,6 +103,10 @@ final class FactoryProcess {
                 issue(w,state,lot,reason.isEmpty()?"电源或占用情况变动":reason);
                 return;
             }
+            if (!LessonReturns.ready(w,p,lot)) {
+                issue(w,state,lot,"示范凭据、授权或配方变化，请复核原机和退库要求");
+                return;
+            }
             if (job.contains("Trial")?!CommissionGT.buffers(w,lot,p):!PlantDiagnosis.sideRoom(w,lot)) return;
             if (!load(w,state,lot)) return;
         }
@@ -377,7 +381,7 @@ final class FactoryProcess {
                 w.job.putLong("LiquidIn",w.job.getLong("LiquidIn")+amount);
             } else {
                 var left=ItemHandlerHelper.insertItemStacked(p.inputs.get(dock),held.copy(),false);
-                FactoryOutlook.debit(lot,held.getCount()-left.getCount());
+                if (!row.getBoolean("Loan")) FactoryOutlook.debit(lot,held.getCount()-left.getCount());
                 w.bag.setItem(i+1,left);
                 if (!left.isEmpty()) {
                     row.putInt("Qty",left.getCount());
@@ -430,6 +434,7 @@ final class FactoryProcess {
         if (!lot.getBoolean("Sent")) { w.pause("未投完即启动，请检查自动输入或配方冲突"); return; }
         if (!lot.getBoolean("Checked")) {
             if (p.busy()) { w.pause("产线连续加工，请隔离其他输入"); return; }
+            if (!LessonReturns.recover(w,p,lot)) return;
             var goal=ItemStack.of(lot.getCompound("Goal"));
             for (var out:p.outputs.entrySet()) for (int i=0;i<out.getValue().getSlots();i++) {
                 var stack=out.getValue().extractItem(i,64,true);
@@ -461,6 +466,8 @@ final class FactoryProcess {
             job.putLong("LiquidOut",job.getLong("LiquidOut")+produced);
             lot.putBoolean("Checked",true);
             if (lot.contains("Forecast")) FactoryOutlook.close(job,lot,lot.getInt("Actual"));
+            if (lot.contains("Taught")) job.putString("BatchEvidence",job.getString("BatchEvidence")
+                    +"，同票取回工具 "+LessonReturns.retained(lot)+" 件，副产物 "+lot.getCompound("Taught").getCompound("Byproducts"));
             FactoryTrace.received(job,lot,lot.getUUID("Ticket"),lot.getInt("Actual"),w.now);
             FactoryDelays.finish(w.band.workOrder,w.level.dimension().location().toString(),lot,lot.getUUID("Ticket"),w.now);
             OfficeRelief.recordOutput(w,lot);
@@ -549,7 +556,12 @@ final class FactoryProcess {
             var rows=lot.getList("Rows",10);
             if (i>0 && i<=rows.size()) {
                 var row=rows.getCompound(i-1);
-                if ((rollback || row.contains("mB") || row.contains("Recycle") || i==lot.getInt("Carrier") && !lot.contains("Reagent")) && !row.getString("From").startsWith("@")) store=row.getString("From");
+                if ((rollback || row.getBoolean("Loan") || row.contains("mB") || row.contains("Recycle") || i==lot.getInt("Carrier") && !lot.contains("Reagent")) && !row.getString("From").startsWith("@")) store=row.getString("From");
+            }
+            if (lot.contains("Taught") && store.equals("仓库")
+                    && !lot.getCompound("Taught").getCompound("Shelf").equals(w.book.getCompound(store))) {
+                w.pause("原仓登记有变，请恢复借出时的仓库后再退料");
+                return;
             }
             var box=w.box(store);
             if (box==null) return;

@@ -7,6 +7,10 @@ import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 // logic, which intentionally does not inherit the general SuppliesRun goal.
 public final class VenusDelivery160Tests {
     private VenusDelivery160Tests() {}
+    public static net.minecraft.world.entity.ai.goal.Goal planCare(VenusResident medic) {
+        var run = medic.supplies().storeRun();
+        return run.canUse() ? run : null;
+    }
     public static void consume(GameTestHelper test,VenusResident resident,BarrelBlockEntity barrel) {
         resident.setHealth(4);
         resident.moveTo(barrel.getBlockPos().east(2),90,0);

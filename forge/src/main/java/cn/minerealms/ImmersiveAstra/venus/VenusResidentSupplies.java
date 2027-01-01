@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.environment.Habitats;
 import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
 import cn.minerealms.ImmersiveAstra.storage.NpcLoot;
 import cn.minerealms.ImmersiveAstra.storage.NpcStoragePath;
@@ -186,11 +187,13 @@ final class VenusResidentSupplies {
     }
 
     private Container availableStore(ServerLevel level, BlockPos pos) {
-        if (!unlocked(level, pos)) return null;
+        if (!resident.hasRestriction() || !resident.isWithinRestriction(pos) || !unlocked(level, pos)) return null;
         var state = level.getBlockState(pos);
         if (state.getBlock() instanceof ChestBlock chest) {
-            if (state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
-                    && !unlocked(level, pos.relative(ChestBlock.getConnectedDirection(state)))) return null;
+            if (state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                var partner = pos.relative(ChestBlock.getConnectedDirection(state));
+                if (!resident.isWithinRestriction(partner) || !unlocked(level, partner)) return null;
+            }
             return ChestBlock.getContainer(chest, state, level, pos, false);
         }
         return level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel ? barrel : null;
@@ -267,23 +270,31 @@ final class VenusResidentSupplies {
                     && !VenusResident.restTime(resident.level());
         }
 
+        private net.minecraft.world.SimpleContainer volunteer(VenusResident peer) {
+            return !peer.isTrading() && !peer.onPersonalErrand() && !peer.supplies().needsTreatment()
+                    && sameSettlement((ServerLevel) resident.level(), peer) ? peer.getInventory() : null;
+        }
+
+        private void callForSupplies() {
+            if (patient != null) aid.requestSupport(this::volunteer, patient.supplies()::mealSlot);
+        }
+
         @Override public boolean canUse() {
-            if (!calm() || resident.tickCount < nextSearch || !(resident.level() instanceof ServerLevel level)) return false;
+            if (!calm() || !(resident.level() instanceof ServerLevel level)
+                    || resident.tickCount < nextSearch && !aid.summoned(level)) return false;
             nextSearch = resident.tickCount + 45 + (resident.getId() & 15);
             boolean canUseBoxes = ForgeEventFactory.getMobGriefingEvent(level, resident);
             List<BlockPos> boxes = canUseBoxes ? stores(level) : List.of();
             boolean urgent = resident.getHealth() <= resident.getMaxHealth() * 0.4F;
             if (urgent && needsTreatment() && findStore(level, boxes, candidate -> mealSlot(candidate) >= 0)) return true;
             if (!urgent) {
-                patient = aid.select(level, true, other -> eligiblePatient(level, other), learning::careCost,learning.social);
+                patient = aid.select(level, true, other -> eligiblePatient(level, other), learning::careCost, learning.social,
+                        other -> other.supplies().mealSlot(resident.getInventory()) >= 0);
                 if (patient != null) {
                     if (patient.supplies().mealSlot(resident.getInventory()) >= 0
-                            || aid.askNearby(level,resident.getInventory(),peer -> !peer.isTrading()
-                                && !peer.onPersonalErrand() && !peer.supplies().needsTreatment()
-                                && sameSettlement(level,peer) ? peer.getInventory() : null,
-                                patient.supplies()::mealSlot)
+                            || aid.askNearby(level, resident.getInventory(), this::volunteer, patient.supplies()::mealSlot)
                             || findMedicine(level, boxes)) return true;
-                    aid.requestSupport();
+                    callForSupplies();
                     clearCare();
                 }
             }
@@ -322,9 +333,15 @@ final class VenusResidentSupplies {
             return slot >= 0 && resident.getInventory().canAddItem(candidate.getItem(slot).copyWithCount(1)) ? slot : -1;
         }
 
+        private Container medicalStore(ServerLevel level, BlockPos pos) {
+            return NpcAid.mayFetch(level, pos, half -> Habitats.mayModify(level, half, resident.getUUID()))
+                    ? availableStore(level, pos) : null;
+        }
+
         private boolean findMedicine(ServerLevel level, List<BlockPos> boxes) {
-            var choices = aid.supplies(level, boxes, pos -> availableStore(level, pos),
-                    this::medicineSlot, pos->learning.storeCost(pos)+NpcSupplyLesson.rank(resident,pos,true));
+            var choices = aid.supplies(level, boxes, pos -> medicalStore(level, pos),
+                    this::medicineSlot, pos -> learning.storeCost(pos) + NpcSupplyLesson.rank(resident, pos, true)
+                            + .23 * NpcStoragePath.delay(level, resident, pos) + NpcStoragePath.floorCost(resident.position(), pos));
             if (!findStore(level, choices, null)) return false;
             aid.collecting(store, choices.size());
             return true;
@@ -394,9 +411,10 @@ final class VenusResidentSupplies {
                     return;
                 }
                 learning.arrive(true);
-                var container = availableStore(level, store);
+                var container = patient == null ? availableStore(level, store) : medicalStore(level, store);
                 if (!ForgeEventFactory.getMobGriefingEvent(level, resident)) { finished = true; return; }
                 if (container == null) { replaceSource(level); return; }
+                if (patient != null && !NpcStoragePath.turn(level, resident, store, true)) return;
                 if (patient == null) {
                     accessStore(level, store, container,resident.tickCount+145-deadline);
                     finished = true;
@@ -404,30 +422,19 @@ final class VenusResidentSupplies {
                     int before=NpcSupplyLesson.amount(resident,store,container);
                     int slot = medicineSlot(container);
                     if (slot<0) NpcSupplyLesson.arrived(resident,store,container,before,false,resident.tickCount+145-deadline);
-                    if (slot < 0) { replaceSource(level); return; }
-                    else {
-                        var dose = container.removeItem(slot, 1);
-                        if (dose.isEmpty()) { replaceSource(level); return; }
-                        resident.getInventory().addItem(dose);
-                        container.setChanged();
-                        aid.collected(store);
-                        NpcSupplyLesson.arrived(resident,store,container,before,true,resident.tickCount+145-deadline);
-                        NpcStorageLids.open(level, store, resident);
-                    }
+                    if (!aid.pack(level, container, slot, resident.getInventory())) { replaceSource(level); return; }
+                    aid.collected(store);
+                    NpcSupplyLesson.arrived(resident,store,container,before,true,resident.tickCount+145-deadline);
+                    NpcStorageLids.open(level, store, resident);
                 }
                 stopStorePath();
             } else if (patient != null) {
                 if (aid.inReach(patient)) {
-                    var supply = resident.getInventory();
-                    int slot = patient.supplies().mealSlot(supply);
-                    if (slot >= 0) {
-                        var dose = supply.removeItem(slot, 1);
-                        supply.setChanged();
+                    if (patient.supplies().consumeFrom(resident.getInventory())) {
                         resident.getLookControl().setLookAt(patient, 30, 30);
                         resident.swing(InteractionHand.MAIN_HAND);
-                        patient.supplies().consume(dose);
                         learning.aided(patient, resident.tickCount + 145 - deadline);
-                    }
+                    } else callForSupplies();
                     finished = true;
                 } else if (!aid.approach(level, patient, true)) finished = true;
             }
@@ -445,7 +452,11 @@ final class VenusResidentSupplies {
         }
 
         private void replaceSource(ServerLevel level) {
-            if (patient == null || redirected || deadline - resident.tickCount < 15) { finished = true; return; }
+            if (patient == null || redirected || deadline - resident.tickCount < 15) {
+                callForSupplies();
+                finished = true;
+                return;
+            }
             redirected = true;
             var previous = store;
             aid.missed(previous, false);
@@ -453,7 +464,7 @@ final class VenusResidentSupplies {
             var alternatives = stores(level);
             alternatives.remove(previous);
             if (!findMedicine(level, alternatives)) {
-                aid.requestSupport();
+                callForSupplies();
                 finished = true;
                 return;
             }

@@ -107,6 +107,12 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 && !inConversation() && !grieving() && gesture.equals("NONE");
     }
     public boolean embarrassed() { return mood.equals("EMBARRASSED"); }
+    /** The same silent gesture slot can carry an aborted reach after a
+     * missed commitment. A failed inventory check alone never earns it. */
+    public boolean remorseful() {
+        return embarrassed() && (cues&WORK)!=0 && !speaking && !inConversation()
+                && !scanning() && !grieving() && gesture.equals("NONE");
+    }
     public boolean relieved() { return mood.equals("RELIEVED"); }
     boolean rechecking() {
         return previousGaze!=null && age<28 && relieved() && priorMood().equals("DOUBT")
@@ -216,6 +222,24 @@ public record ResidentPose(String mood, float intensity, int age, int style,
     private static int confidence(PathfinderMob mob) {
         int courage=NpcLifeMap.courage(mob);
         return courage<45 ? CAUTIOUS : courage>=60 ? DECISIVE : 0;
+    }
+
+    // Acknowledging a missed handover requires an outstanding regret for
+    // that same person. Only the gesture, never a name or debt, is public.
+    static long apology(PathfinderMob mob,long now,long interrupted) {
+        var data=mob.getPersistentData();
+        if (!data.contains("AstraDeliberation") || !data.contains("AstraFeelings")) return -1;
+        var d=data.getCompound("AstraDeliberation");
+        long at=d.getLong("EmbarrassedAt");
+        if (!d.contains("EmbarrassedAt") || at<0 || at<=interrupted || at>now || now-at>=100
+                || d.getLong("EmbarrassedUntil")!=at+100 || !d.hasUUID("OwedTo")) return -1;
+        UUID other=d.getUUID("OwedTo");
+        var feelings=data.getCompound("AstraFeelings");
+        if (mob.getUUID().equals(other) || !feelings.contains("Regrets")) return -1;
+        var debts=feelings.getCompound("Regrets");
+        String key=other.toString();
+        long missed=debts.getLong(key);
+        return debts.contains(key,4) && missed>=0 && missed<=at && at-missed<600 ? at : -1;
     }
 
     // A missed stop has its own clock even when the larger job continues.
@@ -744,10 +768,13 @@ public record ResidentPose(String mood, float intensity, int age, int style,
                 && (mood.equals("CALM") || mood.equals("DOUBT") || mood.equals("THINKING")) ? proposalAge(self,now) : 255;
         if ((cues&SCAN)!=0 || self.isSleeping() || !self.isAlive()) {
             var data=self.getPersistentData();
-            if (data.contains("AstraLifeMap") || data.contains("AstraStopHistory") || data.contains("AstraFallbacks"))
+            if (data.contains("AstraLifeMap") || data.contains("AstraStopHistory") || data.contains("AstraFallbacks")
+                    || data.contains("AstraDeliberation"))
                 interruptedWork.put(s,now);
         } else if ((cues&GRIEF)==0 && proposal>=36) {
             long interrupted=interruptedWork.getOrDefault(s,-1L);
+            if (turn==0 && motion>=36 && mood.equals("EMBARRASSED") && onset>=0 && apology(self,now,interrupted)==onset)
+                cues|=WORK|TENSE;
             var work=work(self,now,interrupted);
             if (work==null && turn==0 && motion>=36) work=detour(self,now,interrupted);
             if (work!=null && (mood.equals("CALM") || mood.equals("JOY") || mood.equals("PRIDE")

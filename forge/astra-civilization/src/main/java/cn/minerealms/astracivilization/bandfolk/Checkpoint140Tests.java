@@ -54,6 +54,40 @@ public final class Checkpoint140Tests {
             var saved=NbtIo.readCompressed(target);
             t.assertTrue(saved.contains("DataVersion") && !data.isDirty() &&
                     saved.getCompound("data").getInt("Count")==3,"Manual flush lost newest value");
+
+            // Queue an order, then edit the live stacks before the writer is released.
+            var bands=new BandData();
+            var crew=new BandData.Band(java.util.UUID.randomUUID());
+            int[] cargo={16,1};
+            crew.workOrder.putIntArray("Cargo",cargo);
+            bands.add(crew);
+            CheckpointFiles.begin();
+            bands.save(target);
+            t.assertTrue(CheckpointFiles.submitted()==1 && !bands.isDirty(),"Order not staged");
+            cargo[0]=0;
+            crew.workOrder.putIntArray("Cargo",new int[]{3,0});
+            bands.setDirty();
+            CheckpointFiles.end();
+            CheckpointFiles.collect(true);
+            var order=NbtIo.readCompressed(target).getCompound("data")
+                    .getList("Bands",10).getCompound(0).getCompound("CrewOrder");
+            t.assertTrue(bands.isDirty() && java.util.Arrays.equals(order.getIntArray("Cargo"),new int[]{16,1}),
+                    "Order changed behind asynchronous snapshot");
+            var raw=new CompoundTag();
+            raw.putUUID("Id",java.util.UUID.randomUUID());
+            var spot=new CompoundTag();
+            spot.putString("Block","minecraft:iron_ore");
+            spot.putInt("Height",1);
+            var targets=new net.minecraft.nbt.ListTag();
+            targets.add(spot);
+            raw.put("Targets",targets);
+            var zero=net.minecraft.core.BlockPos.ZERO;
+            var plan=GatherPlan.load(raw,zero,zero,true);
+            plan.partial[0]=7;
+            var cut=plan.save();
+            plan.partial[0]=11;
+            t.assertTrue(cut.getIntArray("Partial")[0]==7,"Gathering progress escaped into snapshot");
+            System.out.println("SAVE270 order=16 live=3 partial=7 livePartial=11 redirtied=true");
         } finally {
             CheckpointFiles.collect(true);
             Files.deleteIfExists(target.toPath());

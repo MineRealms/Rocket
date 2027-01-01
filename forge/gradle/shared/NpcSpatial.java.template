@@ -5,7 +5,6 @@ import java.util.Set;
 import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
@@ -29,8 +28,7 @@ public final class NpcSpatial {
     }
 
     public static double floorCost(Vec3 here, BlockPos site) {
-        double dy = Math.abs(site.getY() - net.minecraft.util.Mth.floor(here.y));
-        return Math.max(0, dy - 1) * 2;
+        return NpcStoragePath.floorCost(here, site);
     }
 
     // Vanilla uses the air node above a lower slab even though the feet are inside its block cell.
@@ -45,27 +43,15 @@ public final class NpcSpatial {
     }
 
     public static boolean loaded(Level level, BlockPos a, BlockPos b) {
-        return level.hasChunksAt(Math.min(a.getX(), b.getX()), Math.min(a.getZ(), b.getZ()),
-                Math.max(a.getX(), b.getX()), Math.max(a.getZ(), b.getZ()));
+        return NpcStoragePath.loaded(level, a, b);
     }
 
     static boolean hazard(BlockState state) {
-        return state.is(BlockTags.FIRE) || state.is(Blocks.MAGMA_BLOCK) || state.is(Blocks.CACTUS)
-                || state.is(Blocks.CAMPFIRE) || state.is(Blocks.SOUL_CAMPFIRE) || state.is(Blocks.LAVA)
-                || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SWEET_BERRY_BUSH);
+        return NpcStoragePath.hazard(state);
     }
 
-    /** Candidate feet on a solid block or tread. This grants no build or inventory permission. */
     public static boolean footing(Level level, BlockPos feet) {
-        if (!level.hasChunkAt(feet) || !level.getWorldBorder().isWithinBounds(feet)) return false;
-        var floor = feet.below();
-        var state = level.getBlockState(floor);
-        if (state.isAir() || hazard(state) || !(state.isFaceSturdy(level, floor, Direction.UP)
-                || state.is(BlockTags.STAIRS) || state.is(BlockTags.SLABS)
-                || state.is(Blocks.DIRT_PATH) || state.is(Blocks.FARMLAND))) return false;
-        var lower = level.getBlockState(feet);
-        var upper = level.getBlockState(feet.above());
-        return lower.getFluidState().isEmpty() && upper.getFluidState().isEmpty() && !hazard(lower) && !hazard(upper);
+        return NpcStoragePath.footing(level, feet);
     }
 
     private static int scene(Level level, BlockPos at) {

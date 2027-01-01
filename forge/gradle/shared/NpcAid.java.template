@@ -2,26 +2,40 @@ package @PACKAGE@;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.List;
-import java.util.function.ToDoubleFunction;
-import java.util.function.ToIntFunction;
-import net.minecraft.world.Container;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class NpcAid<T extends Mob> {
+    public interface Signals {
+        boolean surveyAid(LivingEntity patient);
+        void scanAid(LivingEntity patient, boolean direct);
+        void holdAid(LivingEntity danger);
+        void respondToAid(LivingEntity patient, boolean direct);
+        void callForAid(LivingEntity patient);
+        void suppliedBy(PathfinderMob helper);
+    }
+
     private static final double TREATMENT_REACH = 2.75;
     private static final double WALKING_SEARCH_RADIUS = 16;
     private static final double REACH_SQUARED = TREATMENT_REACH * TREATMENT_REACH;
@@ -39,11 +53,13 @@ public final class NpcAid<T extends Mob> {
     private long routeDeadline;
     private Path route;
     private BlockPos routedPatientPos;
-    private NpcSocial responder;
+    private Signals responder;
     // Live signals only. Do not serialize a summons or an exclusive treatment claim.
     private UUID caller, inspected;
     private BlockPos reportedSite, lastSeen;
     private long callUntil, inspectedUntil, knownUntil, nextThreatCheck;
+    private UUID invitedFor;
+    private long invitationUntil, waitForDoseUntil;
 
     private record Retry(BlockPos carerPos, BlockPos patientPos, long until) {}
 
@@ -63,7 +79,16 @@ public final class NpcAid<T extends Mob> {
     }
 
     public T select(ServerLevel level, boolean canWalk, Predicate<T> eligible,
-                    java.util.function.ToDoubleFunction<T> tieBreak, NpcSocial social) {
+                    ToDoubleFunction<T> tieBreak, Signals social) {
+        return select(level, canWalk, eligible, tieBreak, social, other -> true);
+    }
+
+    public boolean summoned(ServerLevel level) {
+        return invitedFor != null && invitationUntil > level.getGameTime() && carer.level() == level;
+    }
+
+    public T select(ServerLevel level, boolean canWalk, Predicate<T> eligible,
+                    ToDoubleFunction<T> tieBreak, Signals social, Predicate<T> equipped) {
         long now = level.getGameTime();
         double radius = canWalk ? WALKING_SEARCH_RADIUS : TREATMENT_REACH;
         if (patient != null) {
@@ -79,7 +104,9 @@ public final class NpcAid<T extends Mob> {
             stop();
             return null;
         }
-        if (now < nextSearch) return null;
+        UUID requested = summoned(level) ? invitedFor : null;
+        invitedFor = null;
+        if (requested == null && now < nextSearch) return null;
         nextSearch = now + 30 + (carer.getId() & 15);
         retries.values().removeIf(retry -> retry.until() <= now);
         // Ground navigation cannot plan while the helper is briefly airborne, including on spawn.
@@ -97,15 +124,21 @@ public final class NpcAid<T extends Mob> {
         var known = new ArrayList<Case<T>>(candidates.size());
         for (T other : candidates) {
             boolean visible = sees(other);
-            if (!visible && !hears(level, aidOf.apply(other))) continue;
+            var casualty = aidOf.apply(other);
+            if (!visible && !hears(level, casualty)) continue;
+            // A depleted caller should not immediately claim the same patient again.
+            // Leave a short opening for a neighbour carrying a dose. New stock or a
+            // worsening injury cancels the caller's backoff.
+            boolean waiting = other.getUUID().equals(awaitingSupply) && now < reviewSupply
+                    && other.getHealth() >= lastCondition;
+            if ((waiting || now < casualty.waitForDoseUntil) && !equipped.test(other)) continue;
             boolean close = visible && carer.distanceToSqr(other) <= REACH_SQUARED;
             if (!close && (!canPlan || wasUnreachable(other))) continue;
             known.add(new Case<>(other, other.getHealth() / other.getMaxHealth(),
                     tieBreak.applyAsDouble(other), visible, close));
         }
-        known.sort(Comparator.comparing((Case<T> c) -> known.size()>1 && now<reviewSupply
-                && c.target().getUUID().equals(awaitingSupply) && c.target().getHealth()>=lastCondition
-                && c.ratio()>.4f && !c.close()).thenComparingDouble(Case::ratio).thenComparingDouble(Case::cost));
+        known.sort(Comparator.comparingDouble((Case<T> c) -> c.ratio())
+                .thenComparing(c -> !c.target().getUUID().equals(requested)).thenComparingDouble(Case::cost));
         int probes = 0;
         boolean exposed = false;
         for (var suspect : known) {
@@ -131,14 +164,14 @@ public final class NpcAid<T extends Mob> {
                     return null;
                 }
             }
-            if (exposed) NpcDeliberation.consider(carer, "分开救治",
+            if (exposed) NpcAidMemory.consider(carer, "分开救治",
                     "有人还在交战，我先救能安全接近的伤员，再复查险处。", true);
             return commit(now, chosen, social, direct);
         }
         return null;
     }
 
-    private T commit(long now, T chosen, NpcSocial social, boolean direct) {
+    private T commit(long now, T chosen, Signals social, boolean direct) {
         responder = social;
         if (social!=null) social.respondToAid(chosen,direct);
         lastSeen=chosen.blockPosition().immutable();
@@ -147,6 +180,7 @@ public final class NpcAid<T extends Mob> {
         patient = aidOf.apply(chosen);
         patient.reservedBy = carer.getUUID();
         patient.reservedUntil = now + 45;
+        patient.waitForDoseUntil = 0;
         return chosen;
     }
 
@@ -182,7 +216,7 @@ public final class NpcAid<T extends Mob> {
     }
 
     private void signal(NpcAid<T> target) {
-        if (carer.isSilent() || carer.isSleeping() || !sees(target.carer)) return;
+        if (carer.isSilent() || carer.isInvisible() || carer.isSleeping() || !sees(target.carer)) return;
         target.caller=carer.getUUID();
         target.reportedSite=target.carer.blockPosition().immutable();
         target.callUntil=carer.level().getGameTime()+80;
@@ -190,25 +224,74 @@ public final class NpcAid<T extends Mob> {
 
     /** No medicine available. Directly witnessed requests can be heard once, never relayed. */
     public void requestSupport() {
-        if (patient==null || !sees(patient.carer)) return;
-        if (carer.isSilent() || carer.isSleeping()) return;
+        requestSupport(null, null);
+    }
+
+    /** An invitation wakes one prepared neighbour. It does not move items, grant
+     * access, interrupt an order or reserve a casualty on somebody else's behalf. */
+    public void requestSupport(Function<T, SimpleContainer> willing, ToIntFunction<Container> usable) {
+        if (!(carer.level() instanceof ServerLevel level) || !owns(level) || !sees(patient.carer)
+                || carer.isSilent() || carer.isInvisible() || carer.isSleeping()) return;
         signal(patient);
         awaitingSupply=patient.carer.getUUID();
         lastCondition=patient.carer.getHealth();
-        reviewSupply=carer.level().getGameTime()+100;
-        NpcDeliberation.consider(carer,"请求支援","身上没有合用的补给，也没能从同伴或可用仓库取得。已呼救，稍后重查。",true);
+        reviewSupply=level.getGameTime()+100;
+        if (willing != null && usable != null && carer.getTarget() == null) {
+            T relief = volunteer(level, null, willing, usable);
+            if (relief != null && owns(level)) {
+                var next = aidOf.apply(relief);
+                next.invitedFor = awaitingSupply;
+                next.invitationUntil = level.getGameTime() + 60;
+                patient.waitForDoseUntil = level.getGameTime() + 40;
+            }
+        }
+        NpcAidMemory.consider(carer,"请求支援","身上没有合用的补给，也没能从同伴或可用仓库取得。已呼救，稍后重查。",true);
         if (responder!=null) responder.callForAid(patient.carer);
+        stop();
     }
 
     public boolean inReach(T target) {
         return carer.distanceToSqr(target) <= REACH_SQUARED && sees(target);
     }
 
+    // An approach under cover is short and cannot be renewed. Releasing an
+    // interrupted walk must not erase a newer claim by a different responder.
+    public Runnable cover(T target) {
+        if (patient != null || target == carer || target.level() != carer.level() || !target.isAlive()
+                || !sees(target) || carer.distanceToSqr(target) > 36) return null;
+        var casualty = aidOf.apply(target);
+        long now = carer.level().getGameTime();
+        if (casualty == null || casualty.reservedUntil > now) return null;
+        long expires = now + 32;
+        casualty.reservedBy = carer.getUUID();
+        casualty.reservedUntil = expires;
+        return () -> {
+            if (casualty.reservedUntil == expires && carer.getUUID().equals(casualty.reservedBy)) {
+                casualty.reservedBy = null;
+                casualty.reservedUntil = 0;
+            }
+        };
+    }
+
     // A field dose is immediate. Respect existing claims and leave no new reservation.
     public boolean fieldAid(T target, java.util.function.BooleanSupplier administer) {
         if (patient != null || target == carer || target.level() != carer.level() || !target.isAlive()
-                || !inReach(target) || aidOf.apply(target).reservedUntil > carer.level().getGameTime()) return false;
+                || !inReach(target)) return false;
+        var casualty = aidOf.apply(target);
+        if (casualty == null || casualty.reservedUntil > carer.level().getGameTime()
+                && !carer.getUUID().equals(casualty.reservedBy)) return false;
         return administer.getAsBoolean();
+    }
+
+    /** Reading either half exposes the entire inventory, including across a claim boundary. */
+    public static boolean mayFetch(ServerLevel level, BlockPos at, Predicate<BlockPos> allowed) {
+        if (!level.hasChunkAt(at)) return false;
+        var state = level.getBlockState(at);
+        if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+            var second = at.relative(ChestBlock.getConnectedDirection(state));
+            if (!level.hasChunkAt(second) || !allowed.test(second)) return false;
+        }
+        return allowed.test(at);
     }
 
     /**
@@ -237,25 +320,38 @@ public final class NpcAid<T extends Mob> {
             double urgency = target.getHealth() <= .4 * target.getMaxHealth() ? .8 : .3;
             double elapsed = outward.applyAsDouble(at) + Math.sqrt(at.distToCenterSqr(target.position()))
                     + .8 * Math.abs(at.getY() - target.getBlockY());
-            choices.add(new Stop(at.immutable(), elapsed + NpcReasoning.risk(carer, "取药", at)
-                    + NpcReasoning.approachCost(carer, "取药", at)
-                    - Math.min(6, dose) * urgency
-                    - (carer instanceof net.minecraft.world.entity.PathfinderMob medic && NpcRooms.medicine(medic,at) ? .5 : 0)));
+            choices.add(new Stop(at.immutable(), elapsed + NpcAidMemory.cost(carer, at)
+                    - Math.min(6, dose) * urgency));
         }
         if (choices.isEmpty()) return List.of();
         choices.sort(Comparator.comparingDouble(Stop::cost));
         return choices.stream().map(Stop::at).toList();
     }
 
-    private boolean owns(ServerLevel level) {
-        return patient != null && patient.carer.isAlive() && patient.carer.level() == level
+    public boolean owns(ServerLevel level) {
+        return carer.isAlive() && carer.level() == level && patient != null && patient.carer.isAlive() && patient.carer.level() == level
                 && carer.getUUID().equals(patient.reservedBy) && patient.reservedUntil > level.getGameTime();
     }
 
+    /** Caller has rechecked reach, permissions and the patient's preferred slot at this stop. */
+    public boolean pack(ServerLevel level, Container source, int slot, SimpleContainer pouch) {
+        if (!owns(level) || !stillLocated(level, patient.carer) || source == pouch
+                || slot < 0 || slot >= source.getContainerSize()) return false;
+        var stack = source.getItem(slot);
+        if (stack.isEmpty() || !pouch.canAddItem(stack.copyWithCount(1))) return false;
+        var dose = source.removeItem(slot, 1);
+        if (dose.isEmpty()) return false;
+        var left = pouch.addItem(dose);
+        if (!left.isEmpty()) {
+            if (source.getItem(slot).isEmpty()) source.setItem(slot, left);
+            else source.getItem(slot).grow(left.getCount());
+        }
+        source.setChanged();
+        return left.isEmpty();
+    }
+
     private long nextOffer, nextGift;
-    // A medic who lacked a usable dose should let a different responder try.
-    // Never block the only patient, a deteriorating patient or someone in reach
-    // of a newly acquired dose. This is local, not a village-wide restriction.
+    // One short-lived failed request per medic, never a permanent refusal.
     private UUID awaitingSupply;
     private float lastCondition;
     private long reviewSupply;
@@ -265,20 +361,44 @@ public final class NpcAid<T extends Mob> {
      * offers one matching spare, never their last dose. No cargo, gear, world
      * scans, container access or claims against a second patient are involved.
      */
-    public boolean askNearby(ServerLevel level, net.minecraft.world.SimpleContainer pouch,
-            Function<T, net.minecraft.world.SimpleContainer> willing, ToIntFunction<Container> select) {
+    public boolean askNearby(ServerLevel level, SimpleContainer pouch,
+            Function<T, SimpleContainer> willing, ToIntFunction<Container> select) {
         long now = level.getGameTime();
         if (!owns(level) || now < nextOffer || carer.isSilent() || carer.isInvisible()
                 || carer.isSleeping() || carer.getTarget()!=null || !stillLocated(level,patient.carer)
                 || select.applyAsInt(pouch) >= 0) return false;
         nextOffer = now + 30;
+        T chosen = volunteer(level, pouch, willing, select);
+        if (chosen==null || !owns(level)) return false;
+        var donor = aidOf.apply(chosen);
+        var source = willing.apply(chosen);
+        if (source==null || source==pouch || donor.assigned() || donor.nextGift>now) return false;
+        int slot=spare(source,select);
+        if (slot<0 || !NpcFood.transferOne(source,slot,pouch)) return false;
+        awaitingSupply=null;
+        donor.nextGift=now+80;
+        chosen.getLookControl().setLookAt(carer,45,35);
+        carer.getLookControl().setLookAt(chosen,45,35);
+        chosen.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        NpcAidMemory.consider(carer,"接力救助","身上缺少合用的补给，已从身旁同伴接过一份，保留了对方的自用份。",false);
+        NpcAidMemory.consider(chosen,"支援救助","把多备的一份当面交给了救护同伴。",false);
+        if (responder!=null && chosen instanceof PathfinderMob helper) responder.suppliedBy(helper);
+        return true;
+    }
+
+    // Only an in-person exchange may add an item to a pouch. Farther away,
+    // the owner keeps it and decides whether to make the whole trip instead.
+    private T volunteer(ServerLevel level, SimpleContainer pouch,
+            Function<T, SimpleContainer> willing, ToIntFunction<Container> select) {
+        long now = level.getGameTime();
+        double reach = pouch == null ? 8 : 2.5;
         var friends = new ArrayList<T>(6);
         level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(type),
-                carer.getBoundingBox().inflate(2.5), other -> other!=carer && other!=patient.carer
+                carer.getBoundingBox().inflate(reach), other -> other!=carer && other!=patient.carer
                         && other.isAlive() && !other.isBaby() && !other.isSleeping() && !other.isNoAi()
                         && !other.isPassenger() && !other.isSilent() && !other.isInvisible()
                         && other.hurtTime==0 && !other.isOnFire() && other.getTarget()==null
-                        && other.getHealth()>=other.getMaxHealth()*.75 && carer.distanceToSqr(other)<=6.25,
+                        && other.getHealth()>=other.getMaxHealth()*.75 && carer.distanceToSqr(other)<=reach*reach,
                 friends,8);
         T chosen = null;
         double best = Double.NEGATIVE_INFINITY;
@@ -289,68 +409,52 @@ public final class NpcAid<T extends Mob> {
             var bag = willing.apply(peer);
             if (bag==null || bag==pouch) continue;
             var donor = aidOf.apply(peer);
-            if (donor==null || donor.assigned() || donor.nextGift>now || donor.reservedUntil>now) continue;
+            if (donor==null || donor.assigned() || donor.summoned(level) || donor.nextGift>now || donor.reservedUntil>now) continue;
+            if (pouch == null && peer.distanceToSqr(patient.carer) > WALKING_SEARCH_RADIUS * WALKING_SEARCH_RADIUS) continue;
             int i=spare(bag,select);
-            if (i<0 || !pouch.canAddItem(bag.getItem(i).copyWithCount(1))) continue;
+            if (i<0 || pouch != null && !pouch.canAddItem(bag.getItem(i).copyWithCount(1))) continue;
             int count=bag.getItem(i).getCount();
-            double score=Math.min(4,count-1)-carer.distanceTo(peer)
+            double score=Math.min(4,count-1)-peer.distanceTo(pouch == null ? patient.carer : carer)
                     +Math.min(6,NpcMedicine.treatmentScore(bag.getItem(i),patient.carer,false));
             if (score>best) { best=score; chosen=peer; }
         }
-        if (chosen==null || !owns(level)) return false;
-        var donor = aidOf.apply(chosen);
-        var source = willing.apply(chosen);
-        if (source==null || source==pouch || donor.assigned() || donor.nextGift>now) return false;
-        int slot=spare(source,select);
-        if (slot<0 || !pouch.canAddItem(source.getItem(slot).copyWithCount(1))) return false;
-        var dose=source.removeItem(slot,1);
-        if (dose.isEmpty()) return false;
-        var left=pouch.addItem(dose);
-        if (!left.isEmpty()) {
-            source.addItem(left);
-            return false;
-        }
-        awaitingSupply=null;
-        donor.nextGift=now+80;
-        chosen.getLookControl().setLookAt(carer,45,35);
-        carer.getLookControl().setLookAt(chosen,45,35);
-        chosen.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-        NpcDeliberation.consider(carer,"接力救助","身上缺少合用的补给，已从身旁同伴接过一份，保留了对方的自用份。",false);
-        NpcDeliberation.consider(chosen,"支援救助","把多备的一份当面交给了救护同伴。",false);
-        if (responder!=null && chosen instanceof net.minecraft.world.entity.PathfinderMob helper) {
-            var peer=ResidentPose.resident(helper);
-            if (peer!=null) responder.suppliedBy(peer);
-        }
-        return true;
+        return chosen;
     }
 
-    private static int spare(Container bag,ToIntFunction<Container> select) {
+    private static int spare(Container bag, ToIntFunction<Container> select) {
         int slot=select.applyAsInt(bag);
         if (slot<0 || slot>=bag.getContainerSize()) return -1;
-        var stack=bag.getItem(slot);
-        if (stack.isEmpty() || stack.hasCustomHoverName() || stack.isEnchanted()
-                || stack.is(net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE)) return -1;
-        if (stack.getCount()>1) return slot;
+        if (canSpare(bag, slot)) return slot;
+        // The strongest remedy may be the donor's only one. Let the patient's
+        // own selector compare the remaining duplicates, without editing the bag.
+        var extras = new SimpleContainer(bag.getContainerSize());
+        for (int i=0; i<bag.getContainerSize(); i++)
+            if (i != slot && canSpare(bag, i)) extras.setItem(i, bag.getItem(i).copyWithCount(1));
+        int fallback = select.applyAsInt(extras);
+        return fallback >= 0 && fallback < extras.getContainerSize() && !extras.getItem(fallback).isEmpty() ? fallback : -1;
+    }
+
+    private static boolean canSpare(Container bag, int slot) {
+        var stack = bag.getItem(slot);
+        if (!NpcFood.ordinary(stack) || stack.is(net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE)) return false;
+        if (stack.getCount()>1) return true;
         for (int i=0;i<bag.getContainerSize();i++)
-            if (i!=slot && net.minecraft.world.item.ItemStack.isSameItemSameTags(stack,bag.getItem(i))) return slot;
-        return -1;
+            if (i!=slot && NpcFood.same(stack,bag.getItem(i))) return true;
+        return false;
     }
 
     public void collecting(BlockPos at, int options) {
-        NpcReasoning.plan(carer, "取药", at, "到 " + at.toShortString()
-                + " 取一份合用的补给，再回伤员身边复查", options);
+        NpcAidMemory.collecting(carer, at, options);
     }
 
     public void collected(BlockPos at) {
-        if (carer instanceof net.minecraft.world.entity.PathfinderMob medic) NpcRooms.survey(medic,at,true);
         awaitingSupply=null;
-        NpcReasoning.verified(carer, "取药", at);
-        NpcDeliberation.consider(carer, "送去救治", "补给已拿到，先确认伤员仍需要它。", false);
+        NpcAidMemory.collected(carer, at);
+        NpcAidMemory.consider(carer, "送去救治", "补给已拿到，先确认伤员仍需要它。", false);
     }
 
     public void missed(BlockPos at, boolean blocked) {
-        NpcReasoning.failed(carer, "取药", at,
-                blocked ? NpcReasoning.Cause.PATH : NpcReasoning.Cause.CHANGED);
+        NpcAidMemory.missed(carer, at, blocked);
     }
 
     public boolean assigned() {

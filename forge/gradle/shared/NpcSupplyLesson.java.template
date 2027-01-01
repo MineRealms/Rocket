@@ -317,19 +317,34 @@ public final class NpcSupplyLesson {
             // Only join two balanced transfers through an initially empty
             // staging shelf. An arbitrary visit to a stocked box proves no link.
             long gap=seen.getLong("At")-r.getLong("At");
-            if (gap<0 || gap>600 || r.contains("Overflow") || seen.contains("Overflow")
+            if (gap<0 || gap>600 || r.contains("Overflow")
                     || r.getBoolean("Exception") || seen.getBoolean("Exception")
                     || !r.getBoolean("Isolated") || !seen.getBoolean("Emptied")
                     || seen.contains("Additional") || r.contains("Additional")
                     || seen.getInt("Qty")!=r.getInt("Qty") || r.getLong("To")!=seen.getLong("From")) continue;
             long origin=r.contains("Origin")?r.getLong("Origin"):r.getLong("From");
-            if (origin==at.asLong()) return; // restoration, not a new shelf
+            // A balanced relay may finish with two destinations. Never promote
+            // either the original supply or any transit stop to a backup.
+            boolean split=seen.contains("Overflow");
+            long backup=seen.getLong("Overflow");
+            if (origin==at.asLong() || split && origin==backup) return;
             // Keep the actual intermediate shelves, not just the last one.
             // A loop, a partial withdrawal or an already stocked relay is
             // not a lesson about final storage. Never carry a stock count.
             long[] prev=r.getLongArray("Via");
             if (prev.length>=10) return;
-            for (long v:prev) if (v==at.asLong()) return;
+            for (long v:prev) if (v==at.asLong() || split && v==backup) return;
+            // A correction on an upstream leg is still a correction after
+            // handover. Conservatively reject loops, even via an empty shelf.
+            long[] earlier=r.getLongArray("Corrected");
+            if (earlier.length>0) {
+                long[] recent=record.getLongArray("Corrected");
+                if (earlier.length+recent.length>8) return;
+                var mistakes=Arrays.copyOf(earlier,earlier.length+recent.length);
+                System.arraycopy(recent,0,mistakes,earlier.length,recent.length);
+                record.putLongArray("Corrected",mistakes);
+                if (corrected(record,at.asLong()) || split && corrected(record,backup)) return;
+            }
             long[] via=Arrays.copyOf(prev,prev.length+1);
             via[prev.length]=r.getLong("To");
             record.putLongArray("Via",via);

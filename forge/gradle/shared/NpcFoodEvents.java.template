@@ -19,6 +19,13 @@ public final class NpcFoodEvents {
             NpcLifeMap.endFrame(event.getServer().getTickCount());
     }
 
+    // Join events run before the chunk is safe for lookups. Count arrivals
+    // only. No world access, no work queue and no retained entity references.
+    @SubscribeEvent public static void restored(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && !event.getLevel().isClientSide()
+                && event.getEntity() instanceof net.minecraft.world.entity.Mob) NpcLifeMap.restored();
+    }
+
     @SubscribeEvent public static void recipesReloaded(OnDatapackSyncEvent event) {
         if (event.getPlayer() != null) return;
         for (var level : event.getPlayerList().getServer().getAllLevels()) NpcKitchen.recipesChanged(level);

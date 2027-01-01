@@ -148,7 +148,9 @@ public final class CheckpointFiles {
         q.serialization+=converted-began;
         // Never serialize a mod's live object twice on a fallback.
         if (size>0 && size<=MAX_BYTES-q.bytes) {
-            var snapshot=root.copy();
+            // BandData is final and builds a detached tree, including order and
+            // gathering progress. Other mods may return references to live tags.
+            var snapshot=data instanceof BandData ? root : root.copy();
             q.copying+=System.nanoTime()-converted;
             var receipt=new CompletableFuture<Void>();
             q.ready.add(new Save(target,snapshot,receipt));

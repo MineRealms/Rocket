@@ -24,6 +24,7 @@ final class FactoryPower implements FactoryEvidence.Grid {
     private final UUID owner;
     private final Predicate<BlockPos> allowed;
     private final Map<BlockPos,FactoryEvidence.Generator> generators=new LinkedHashMap<>();
+    @Override public String world() {return level.dimension().location().toString();}
     @Override public BlockPos consumer() {return machine.getPos();}
     @Override public Map<BlockPos,FactoryEvidence.Generator> generators() {return Collections.unmodifiableMap(generators);}
 
@@ -74,6 +75,23 @@ final class FactoryPower implements FactoryEvidence.Grid {
     boolean retested(String id) {
         return checked && !partial && cleared.contains(id) && !stops.containsKey(id);
     }
+    int outcome(String cause) {
+        if (!checked || partial) return FactoryExperiment.UNKNOWN;
+        if (cause.startsWith("Source/")) {
+            if (feeds.size()!=1 || !stops.isEmpty()) return FactoryExperiment.UNKNOWN;
+            var at=feeds.get(0).source;
+            if (!cause.equals("Source/"+at.asLong())) return FactoryExperiment.UNKNOWN;
+            var g=generators.get(at);
+            if (g==null) return FactoryExperiment.UNKNOWN;
+            if (!g.working() && !g.buffered()) return !g.enabled() || g.empty()
+                    ?FactoryExperiment.DOWN:FactoryExperiment.UNKNOWN;
+        } else {
+            if (stops.containsKey(cause)) return FactoryExperiment.DOWN;
+            if (!retested(cause)) return FactoryExperiment.UNKNOWN;
+        }
+        return receiving()?FactoryExperiment.POWERED:FactoryExperiment.CLEAR;
+    }
+
     boolean receiving() {return checked && recent>0;}
     @Override public int effort() {return Math.max(1,96-probes);}
     // Voltage/current limits apply only to the contiguous cable span. Keep

@@ -106,6 +106,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 return new SecondLook(.73f*pulse(t,33,35,39,44),.49f*pulse(t,36,40,43,50),
                         0,.81f*pulse(t,38,45,51,63),pulse(t,39,47,51,65));
             }
+            if (p.remorseful()) return STILL;
             if (p.embarrassed() || p.tense() && p.mood().equals("AMENDS")) {
                 // After ducking away, risk another look before the hand
                 // comes forward. Reconciliation and embarrassment can share
@@ -216,6 +217,11 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
         }
     }
 
+    /** Secondary reactions all follow the same individual delay. */
+    static float reflectTime(ResidentPose p,int seed,float phase) {
+        return phase-((seed>>>23)&7)*.22f-(p.style()==0?2:p.style()==2?0:1);
+    }
+
     /** A single afterthought on the original event clock. Eyes and head are
      * signed relative to the leading side. A lowered chin can overlap the
      * next fixation, a concerned brow can outlast a reassuring smile. */
@@ -227,7 +233,7 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                     || p.proposing() || !p.gesture().equals("NONE") && !p.gesture().equals("NOD")
                     && !p.gesture().equals("COMFORT")) return STILL;
             boolean quiet=p.style()==0;
-            float t=phase-((seed>>>23)&7)*.22f-(quiet?2:p.style()==2?0:1);
+            float t=reflectTime(p,seed,phase);
             if (p.waryRelief()) {
                 // The familiar shoulder loosens first. Look back across the
                 // load before uncurling the hand that was guarding it.
@@ -474,6 +480,25 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
                 open = .17f*rise;
             }
             case "EMBARRASSED" -> {
+                // One hand goes to the chest. The other starts out, falters
+                // and tries again, led by a shift in weight.
+                if (p.remorseful()) {
+                    float u=reflectTime(p,seed,t);
+                    float bow=pulse(u,13,22,28,39)+.67f*pulse(u,38,43,46,57);
+                    float hold=pulse(u,12,21,34,58);
+                    float shift=.42f*pulse(u,29,34,36,42)+pulse(u,43,52,61,75);
+                    float offer=regulation.offer();
+                    pitch=.23f*bow-.17f*shift;
+                    roll=side*(.12f*bow-.1f*offer);
+                    near=1.34f*hold;
+                    far=1.31f*offer;
+                    fold=.81f*hold;
+                    turn=side*(.084f*bow-.21f*shift);
+                    lean=-.076f*hold+.16f*shift;
+                    open=-.13f*hold+.24f*offer;
+                    lift=-.21f*bow-.25f*offer;
+                    break;
+                }
                 float duck = pulse(t,3,10,21,39);
                 float rub = pulse(t,9,19,30,43);
                 float hesitate = pulse(t,20,23,24,28)+.65f*pulse(t,27,30,31,35);
@@ -588,6 +613,12 @@ public record NpcNuance(float study, float wince, float resolve, float fear,
             far = Math.max(far,.24f*brace);
             fold = Math.max(fold,.63f*brace);
             open += -.12f*brace+.19f*settle;
+            // The chin rises briefly as the throat contracts. The chest
+            // falls back only on release, keeping each shoulder out of phase.
+            pitch-=.16f*regulation.throat();
+            lift-=.27f*regulation.throat();
+            roll-=side*.07f*regulation.throat();
+            lean+=.042f*regulation.throat();
         }
         if (reaction!=NpcGaze.Reaction.STILL) {
             float hold=reaction.inspect(), back=reaction.retreat();

@@ -156,7 +156,7 @@ final class GatherPlan {
         var data = new CompoundTag();
         data.putUUID("Id", id);
         data.putInt("Worked", worked);
-        data.putIntArray("Partial",partial);
+        data.putIntArray("Partial",partial.clone());
         data.putBoolean("Committed", committed);
         var entries = new ListTag();
         for (Target t : targets) {

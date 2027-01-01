@@ -12,7 +12,7 @@ final class FactoryRedirect {
     private FactoryRedirect() {}
 
     static boolean tryMove(CrewOrder w,CompoundTag lot,IndustryPort old,String reason) {
-        if (!FactoryDetour.movable(w.job,lot) || !(old.machine instanceof SimpleTieredMachine)
+        if (lot.contains("Taught") || !FactoryDetour.movable(w.job,lot) || !(old.machine instanceof SimpleTieredMachine)
                 || old.at.asLong()!=lot.getLong("At") || lot.contains("Practiced") || lot.contains("PeerTrial")
                 || lot.getBoolean("Relieved") || lot.getInt("YieldEach")<=0 || !w.bag.getItem(0).isEmpty()) return false;
         var fixture=NeoCivilCompat.item(lot.getCompound("QuotedFixture"));

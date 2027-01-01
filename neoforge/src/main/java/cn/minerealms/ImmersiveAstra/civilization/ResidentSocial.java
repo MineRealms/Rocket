@@ -3,6 +3,9 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeMerchant;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.storage.NpcFood;
+import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.storage.NpcAidMemory;
+import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
 import cn.minerealms.ImmersiveAstra.storage.ResidentPose;
 import java.util.Comparator;
 import java.util.UUID;
@@ -15,7 +18,7 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.item.trading.Merchant;
 
 /** Personal history only. No target selection, shared inventories or changes to trade prices. */
-record ResidentSocial(PathfinderMob self) {
+public record ResidentSocial(PathfinderMob self) implements NpcAid.Signals {
     private static final String KEY = "AstraResidentSocial";
     private static final int LIMIT = 16;
 
@@ -86,9 +89,55 @@ record ResidentSocial(PathfinderMob self) {
         record(customer, "Trade", 1);
     }
 
+    public double careCost(PathfinderMob other) {
+        return self.distanceTo(other) - .35 * bond(other.getUUID()) - NpcLifeMap.partner(self, other.getUUID());
+    }
+
+    @Override public boolean surveyAid(LivingEntity patient) {
+        var book = book();
+        return book.getInt("FieldExperience") >= 3 || book.getLong("GriefUntil") > self.level().getGameTime();
+    }
+
+    @Override public void scanAid(LivingEntity patient, boolean direct) {
+        if (direct) self.getLookControl().setLookAt(patient, 40, 25);
+        NpcAidMemory.consider(self, "观察", direct ? "我先看看同伴周围还有没有危险。" : "听到了求援，我先确认路上安全。", true);
+    }
+
+    @Override public void holdAid(LivingEntity danger) {
+        self.getLookControl().setLookAt(danger, 45, 30);
+        NpcAidMemory.consider(self, "等待", "那边还在交战，等安全了再靠近。", true);
+    }
+
+    @Override public void respondToAid(LivingEntity patient, boolean direct) {
+        if (direct) self.getLookControl().setLookAt(patient, 40, 25);
+        NpcAidMemory.consider(self, "前往救助", direct ? "我看见有人受伤了，这就去帮忙。" : "听见有人求助，我去看看。", false);
+    }
+
+    @Override public void callForAid(LivingEntity patient) {
+        self.getLookControl().setLookAt(patient, 40, 25);
+    }
+
+    @Override public void suppliedBy(PathfinderMob helper) {
+        record(helper, "Supply", 1);
+        new ResidentSocial(helper).record(self, "Provided", 1);
+    }
+
+    public void aidedBy(PathfinderMob medic, int ticks) {
+        aidedBy(medic);
+        NpcLifeMap.aided(medic, self, ticks);
+    }
+
     void aidedBy(PathfinderMob medic) {
         record(medic, "Aid", 3);
-        new ResidentSocial(medic).record(self, "Treated", 1);
+        var helper = new ResidentSocial(medic);
+        helper.record(self, "Treated", 1);
+        var data = helper.book();
+        long now = self.level().getGameTime();
+        if (!data.contains("FieldAt") || now - data.getLong("FieldAt") >= 600) {
+            data.putLong("FieldAt", now);
+            data.putInt("FieldExperience", Math.min(100, data.getInt("FieldExperience") + 1));
+        }
+        NpcAidMemory.consider(medic, "救治", "已经给过补给了，等伤势稳定再走。", false);
         ResidentPose.treated(medic,self);
     }
 

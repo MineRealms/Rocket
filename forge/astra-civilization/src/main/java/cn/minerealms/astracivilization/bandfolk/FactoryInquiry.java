@@ -88,6 +88,8 @@ final class FactoryInquiry {
         if (a==null) return b;
         boolean asyncA=a.lot().hasUUID("RestockRule"),asyncB=b.lot().hasUUID("RestockRule");
         if (asyncA!=asyncB) return asyncB?b:a;
+        int order=FactoryScenario.earlier(a.scenario(),b.scenario());
+        if (order!=0) return order<0?a:b;
         return b.cost()>a.cost()?b:a;
     }
 

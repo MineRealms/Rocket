@@ -37,7 +37,7 @@ final class FactoryOutlook {
         var stops=new LinkedHashSet<String>();
         for (var raw:rows) {
             var r=(CompoundTag)raw;
-            if (r.getBoolean("Carrier")) continue;
+            if (r.getBoolean("Carrier") || r.getBoolean("Loan")) continue;
             stops.add(r.getString("From"));
             if (!r.contains("mB")) items+=Math.max(0,r.getInt("Qty"));
             else liquid+=Math.max(0,r.getInt("mB"));

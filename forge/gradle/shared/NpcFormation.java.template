@@ -30,6 +30,7 @@ public final class NpcFormation {
     private BlockPos stand;
     private Path path;
     private PathfinderMob patient;
+    private Runnable releasePatient;
     private int treatmentDeadline;
 
     public NpcFormation(PathfinderMob actor) { this.actor = actor; }
@@ -52,12 +53,14 @@ public final class NpcFormation {
     // An immediate dose is possible without leaving position. Go farther only under cover.
     public boolean survey(ServerLevel level, LivingEntity target, Predicate<PathfinderMob> ally,
                           Predicate<PathfinderMob> equipped, Predicate<PathfinderMob> treat,
+                          java.util.function.Function<PathfinderMob, Runnable> reserve,
                           Predicate<BlockPos> allowed) {
         if (actor.getTarget() != target) return false;
         if (patient != null) {
             if (actor.tickCount < treatmentDeadline && patient.isAlive() && patient.level() == level
                     && !patient.isSleeping() && !patient.isInvisible() && wounded(patient) && !wounded(actor)
-                    && actor.distanceToSqr(target) > 16 && ally.test(patient) && allowed.test(patient.blockPosition())) {
+                    && actor.distanceToSqr(target) > 16 && ally.test(patient) && equipped.test(patient)
+                    && allowed.test(patient.blockPosition())) {
                 if (treat.test(patient)) {
                     release();
                     return true;
@@ -99,8 +102,16 @@ public final class NpcFormation {
                 return true;
             }
             if (line > enemies && actor.distanceToSqr(target) > 25 && injured.distanceToSqr(target) > 25
-                    && actor.distanceToSqr(injured) > 2.75 * 2.75 && allowed.test(injured.blockPosition())
-                    && approachPatient(target, injured, allowed)) return true;
+                    && actor.distanceToSqr(injured) > 2.75 * 2.75 && allowed.test(injured.blockPosition())) {
+                var release = reserve.apply(injured);
+                if (release != null) {
+                    if (approachPatient(target, injured, allowed)) {
+                        releasePatient = release;
+                        return true;
+                    }
+                    release.run();
+                }
+            }
         }
         if (line == 1 && casualty == null || Math.abs(actor.getY() - target.getY()) > 1
                 || actor.distanceToSqr(target) > 144) return false;
@@ -203,6 +214,8 @@ public final class NpcFormation {
     }
 
     private void release() {
+        if (releasePatient != null) releasePatient.run();
+        releasePatient = null;
         if (path != null && actor.getNavigation().getPath() == path) actor.getNavigation().stop();
         stand = null;
         path = null;

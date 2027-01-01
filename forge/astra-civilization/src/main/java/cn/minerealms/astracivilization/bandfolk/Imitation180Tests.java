@@ -46,32 +46,69 @@ public final class Imitation180Tests {
     @GameTest(template="hand_meadow",batch="teaching253_inputs",timeoutTicks=2400)
     public static void retainMoldAndReturnSideOutput(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
-        IndustrialChecks180.start(t,false,false,true);
+        IndustrialChecks180.start(t,IndustrialChecks180.Scenario.TOOLS);
+    }
+
+    @GameTest(template="hand_meadow",batch="teaching264_returns",timeoutTicks=5200)
+    public static void repeatToolLoanThenReconcileSideOutput(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        IndustrialChecks180.start(t,IndustrialChecks180.Scenario.LOANS);
+    }
+
+    @GameTest(template="hand_meadow",batch="teaching265_alloy",timeoutTicks=4800)
+    public static void transferBothFeedersOfAnAlloy(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        IndustrialChecks180.start(t,IndustrialChecks180.Scenario.ALLOY);
+    }
+
+    @GameTest(template="hand_meadow",batch="teaching264_bath",timeoutTicks=1800)
+    public static void witnessBathThenRepeatFromTheSameTank(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        PortTeachingChecks.run(t,false);
+    }
+
+    @GameTest(template="hand_meadow",batch="teaching264_freezer",timeoutTicks=4600)
+    public static void witnessFormedFreezerAndRecoveryHatch(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
+        PortTeachingChecks.run(t,true);
     }
 
     @GameTest(template="hand_meadow",batch="teaching180_resume",timeoutTicks=2400)
     public static void resumeAndDeliver(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
-        IndustrialChecks180.start(t);
+        IndustrialChecks180.start(t,IndustrialChecks180.Scenario.RESUME);
     }
 
     @GameTest(template="hand_meadow",batch="teaching214_wire",timeoutTicks=5200)
     public static void learnConditionalWireLine(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
-        IndustrialChecks180.start(t,true);
+        IndustrialChecks180.start(t,IndustrialChecks180.Scenario.WIRE);
     }
 
     @GameTest(template="hand_meadow",batch="teaching225_order",timeoutTicks=3600)
     public static void sourceLessonsFeedAnOrder(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) {t.succeed();return;}
-        IndustrialChecks180.start(t,true,true);
+        IndustrialChecks180.start(t,IndustrialChecks180.Scenario.ORDER);
     }
 }
 
 // Loaded only by the optional GT scenario.
 final class TeachingPlatform180 {
+    static BlockState bath() {return GTMachines.CHEMICAL_BATH[1].defaultBlockState();}
+    static BlockState freezer() {return com.gregtechceu.gtceu.common.data.machines.GTMultiMachines.VACUUM_FREEZER.defaultBlockState();}
+    static BlockState casing() {return com.gregtechceu.gtceu.common.data.GTBlocks.CASING_ALUMINIUM_FROSTPROOF.get().defaultBlockState();}
+    static BlockState[] hatches() {
+        return new BlockState[]{GTMachines.ITEM_IMPORT_BUS[2].defaultBlockState(),GTMachines.ITEM_EXPORT_BUS[2].defaultBlockState(),
+                GTMachines.ENERGY_INPUT_HATCH[5].defaultBlockState(),GTMachines.AUTO_MAINTENANCE_HATCH.defaultBlockState(),
+                GTMachines.FLUID_IMPORT_HATCH[2].defaultBlockState(),GTMachines.FLUID_EXPORT_HATCH[2].defaultBlockState()};
+    }
+    static net.minecraftforge.fluids.FluidStack medium(boolean multi) {
+        if (!multi) return new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,1000);
+        return com.gregtechceu.gtceu.common.data.GTMaterials.Helium.getFluid(
+                com.gregtechceu.gtceu.api.fluids.store.FluidStorageKeys.LIQUID,1000);
+    }
     static BlockState press(int tier) { return GTMachines.COMPRESSOR[tier].defaultBlockState(); }
-    static BlockState alloy() { return GTMachines.ALLOY_SMELTER[1].defaultBlockState(); }
+    static BlockState alloy(int tier) { return GTMachines.ALLOY_SMELTER[tier].defaultBlockState(); }
     static BlockState wiremill(int tier) { return GTMachines.WIREMILL[tier].defaultBlockState(); }
     static BlockState extruder() { return GTMachines.EXTRUDER[2].defaultBlockState(); }
     static BlockState lathe() { return GTMachines.LATHE[3].defaultBlockState(); }

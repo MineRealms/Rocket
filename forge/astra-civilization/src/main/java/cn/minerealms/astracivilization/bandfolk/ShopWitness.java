@@ -26,6 +26,14 @@ final class ShopWitness {
                 || !p.at.closerToCenterThan(mob.position(),6) || !mob.closerThan(w.hand,6)
                 || !NpcSight.isFacing(mob,w.hand.getEyePosition()) || !NpcSight.isFacing(mob,p.at.getCenter())
                 || !mob.hasLineOfSight(w.hand) || !NpcStoragePath.canReachFrom(w.level,mob,p.at,mob.getEyePosition())) return false;
+        if (!(p.machine instanceof SimpleTieredMachine)) {
+            if (!p.peers.isEmpty()) return false;
+            for (long packed:p.locks) {
+                var site=BlockPos.of(packed);
+                if (!site.closerToCenterThan(mob.position(),6) || !NpcSight.isFacing(mob,site.getCenter())
+                        || !NpcStoragePath.canReachFrom(w.level,mob,site,mob.getEyePosition())) return false;
+            }
+        }
         if (!(mob instanceof HandEntity)) {
             var consent=mob.getPersistentData().getCompound(Response.KEY);
             if (!consent.hasUUID("Team") || !w.band.commander.equals(consent.getUUID("Team"))
@@ -34,8 +42,14 @@ final class ShopWitness {
         return Response.willing(w.level,mob,w.band);
     }
 
+    private static String guard(CrewOrder w,IndustryPort p,String id) {
+        String definition=SignedProcess.definition(w,id);
+        if (!definition.isEmpty()) return definition;
+        return p.machine instanceof SimpleTieredMachine?MethodTrial.guard(w.level,id):"";
+    }
+
     static void feed(CrewOrder w,IndustryPort p,CompoundTag lot) {
-        if (w.job.contains("Trial") || !lot.hasUUID("Ticket") || !(p.machine instanceof SimpleTieredMachine mill)) return;
+        if (w.job.contains("Trial") || !lot.hasUUID("Ticket") || !p.error.isEmpty()) return;
         var near=new ArrayList<PathfinderMob>(8);
         w.level.getEntities(EntityTypeTest.forClass(PathfinderMob.class),new AABB(p.at).inflate(6),
                 m->m!=w.hand && (m instanceof HandEntity || m.getPersistentData().contains(Response.KEY)),near,8);
@@ -48,8 +62,8 @@ final class ShopWitness {
             if (pupils.size()>=3) break;
         }
         if (pupils.isEmpty()) return;
-        String setup=MethodTrial.arrangement(mill,w.book.getCompound(p.key).getInt("Face"),false);
-        String guard=MethodTrial.guard(w.level,lot.getString("Recipe"));
+        String setup=SignedProcess.arrangement(w,p);
+        String guard=guard(w,p,lot.getString("Recipe"));
         if (guard.isEmpty() || setup.isEmpty()) return;
         lot.put("Witnesses",pupils);
         lot.putString("ObservedSetup",setup);
@@ -61,10 +75,15 @@ final class ShopWitness {
         if (!lot.contains("Witnesses") || !lot.getBoolean("Sent") || !lot.getBoolean("Checked") || lot.getInt("Actual")<1
                 || !lot.hasUUID("Demonstrator") || !w.hand.getUUID().equals(lot.getUUID("Demonstrator"))
                 || w.now<lot.getLong("Started") || w.now-lot.getLong("Started")>6000
-                || !(p.machine instanceof SimpleTieredMachine mill)) return;
+                || !p.error.isEmpty() || lot.getBoolean("BalanceConflict")) return;
+        if (lot.contains("Ports")) {
+            var receipt=CycleReceipt.read(p);
+            if (!CycleReceipt.owns(lot,receipt) || !receipt.getBoolean("Done") || receipt.getBoolean("Mismatch")
+                    || !p.matches(lot) || !FactoryReconcile.paid(lot,receipt)) return;
+        }
         String recipe=lot.getString("Recipe");
-        String setup=MethodTrial.arrangement(mill,w.book.getCompound(p.key).getInt("Face"),false);
-        if (!setup.equals(lot.getString("ObservedSetup")) || !lot.getString("ObservedGuard").equals(MethodTrial.guard(w.level,recipe))) return;
+        String setup=SignedProcess.arrangement(w,p);
+        if (!setup.equals(lot.getString("ObservedSetup")) || !lot.getString("ObservedGuard").equals(guard(w,p,recipe))) return;
         var pupils=lot.getList("Witnesses",10);
         for (int i=0;i<Math.min(3,pupils.size());i++) {
             var who=pupils.getCompound(i);
@@ -103,12 +122,12 @@ final class ShopWitness {
     }
 
     static double preference(CrewOrder w,IndustryPort p,String recipe) {
-        if (!w.hand.getPersistentData().contains(NOTES) || !(p.machine instanceof SimpleTieredMachine mill)) return 0;
+        if (!w.hand.getPersistentData().contains(NOTES) || !p.error.isEmpty() || !p.peers.isEmpty()) return 0;
         for (var tag:w.hand.getPersistentData().getList(NOTES,10)) {
             var row=(CompoundTag)tag;
             if (recipe.equals(row.getString("Recipe")) && fresh(row,w.band.commander,w.now)
-                    && row.getString("Guard").equals(MethodTrial.guard(w.level,recipe))
-                    && row.getString("Layout").equals(MethodTrial.arrangement(mill,w.book.getCompound(p.key).getInt("Face"),false)))
+                    && !row.getString("Guard").isEmpty() && row.getString("Guard").equals(guard(w,p,recipe))
+                    && row.getString("Layout").equals(SignedProcess.arrangement(w,p)))
                 return row.getBoolean("Verified")?-1.2:-.6;
         }
         return 0;

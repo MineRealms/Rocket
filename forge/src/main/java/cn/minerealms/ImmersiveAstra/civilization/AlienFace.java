@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcActing;
+import cn.minerealms.ImmersiveAstra.storage.NpcGaze;
 import static cn.minerealms.ImmersiveAstra.storage.NpcNuance.ease;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -201,6 +202,15 @@ public final class AlienFace {
             soft=Math.max(soft,.69f*feeling.smile());
             joy=Math.max(joy,.59f*feeling.smile())*(1-.44f*feeling.press());
             droop=Math.max(droop,.32f*feeling.swallow());
+            if (composure!=NpcGaze.Regulation.STILL) {
+                // A forced smile changes the lips before the eye ridge.
+                // Let its collapse reach the jaw hinge through speech().
+                float hold=composure.mask(), slip=composure.slip();
+                joy*=1-.65f*slip;
+                soft*=1-.64f*hold;
+                worry=Math.max(worry,.63f*hold+.22f*slip);
+                if (!talking) speaking*=1-.95f*composure.throat();
+            }
         }
         if (machine && near()) {
             // A focus motor sweeps to the next notch and settles there.
@@ -276,8 +286,10 @@ public final class AlienFace {
         if (!near() || machine || style==null) return 0;
         var g=frame.attention();
         var motion=g.motion();
+        var held=g.regulation();
         return Mth.clamp(1.22f*motion.exhale() + .38f*g.feeling().smile()
-                - .69f*motion.fold() - .52f*g.feeling().swallow() - .38f*g.accent().breath(),-1,1);
+                - .69f*motion.fold() - .52f*g.feeling().swallow() - .38f*g.accent().breath()
+                + .48f*held.settle()+.57f*held.offer()-.41f*held.slip(),-1,1);
     }
     public float gaze() { return dx; }
     /** Asymmetry for paired appendages. The eyes orient before the feelers,
@@ -344,8 +356,13 @@ public final class AlienFace {
                     float glow = .68f + .3f * joy - .38f * droop + .28f*acknowledge()
                             +.28f*reaction.surprise()-.31f*reaction.inspect();
                     for (int s=-1;s<=1;s+=2) {
-                        float shade = Mth.clamp(glow+s*.21f*orient()-.33f*intake(),.18f,1);
-                        pixel(s*3.38f,1.6f,4,.54f+.22f*acknowledge(),
+                        var held=frame.attention().regulation();
+                        // One cheek dims first. Both draw in toward the bell
+                        // on contraction and spread again on the exhale.
+                        float bias=s*Mth.clamp(2*frame.attention().curl(),-1,1);
+                        float shade = Mth.clamp(glow+s*.21f*orient()-.33f*intake()
+                                -.41f*(1-bias)*held.slip()+.19f*held.settle(),.18f,1);
+                        pixel(s*(3.38f-.33f*held.throat()),1.6f+.32f*held.throat(),4,.54f+.22f*acknowledge(),
                                 (.39f+.24f*intake()+.21f*reaction.soften())*(1-closed),shade);
                     }
                 }
@@ -391,14 +408,16 @@ public final class AlienFace {
         float cy = -5.67f;
         base(0, -6.15f, 4, 7, 3);
         base(0, -2.25f, 4, 4, 1);
-        float tilt = .52f * (worry - wrath) + .17f * joy;
+        var held=frame.attention().regulation();
+        float tilt = .52f * (worry - wrath) + .17f * joy + .32f*held.mask();
         float brow = cy - 1.38f - .14f * wide + .36f * (wrath + pinch) + .3f * droop;
         brow += .3f*closed;
         for (int side = -1; side <= 1; side += 2) {
             float cx = side * 1.9f;
             float closure = frame.eyeBlink(side);
             float lid = Mth.clamp(1 - .56f * droop - .78f * pinch - .46f * joy
-                    - .35f * wrath - .28f * soft + .25f * wide - side * .35f * skew, .14f, 1.25f) * (1 - closure);
+                    - .35f * wrath - .28f * soft + .25f * wide - side * .35f * skew
+                    + .51f*held.mask() - .16f*held.throat(), .14f, 1.25f) * (1 - closure);
             float y = cy + .35f * (1 - lid);
             // A heavy, almost joined lunar ridge.
             float segment = 1.64f;
@@ -464,8 +483,11 @@ public final class AlienFace {
 
     private void lens(float x, float y, float z, float w, float h, int side) {
         float closure = machine ? closed : frame.eyeBlink(side);
+        var held=frame.attention().regulation();
+        float bias=side*Mth.clamp(2*frame.attention().curl(),-1,1);
+        float effort=machine?0:.43f*held.mask()-.14f*(1-bias)*held.slip();
         float lid = Mth.clamp(1 + .21f * wide - .54f * droop - .29f * soft - .4f * wrath
-                - .7f * pinch - .35f * joy - side * .37f * skew, .12f, 1.22f) * (1 - closure);
+                - .7f * pinch - .35f * joy - side * .37f * skew + effort, .12f, 1.22f) * (1 - closure);
         float lift = .33f * h * (worry - wrath);
         if (style == Style.ANT) lift -= .19f;
         y += .12f * h * (dy + droop - wide + side * 1.19f * skew - frame.attention().brow(side));
@@ -478,6 +500,7 @@ public final class AlienFace {
             lock = Mth.clamp(lock+.18f*intake()-.36f*acknowledge()*Math.abs(side),.1f,1);
             var reaction=frame.attention().reaction();
             lock=Mth.clamp(lock+.27f*reaction.soften()-.29f*reaction.inspect()*Math.abs(side),.1f,1);
+            if (side!=0) lock=Mth.clamp(lock-.37f*(1-bias)*held.slip()+.44f*held.settle(),.1f,1);
             float aperture = h * Mth.clamp(lid*lock+.14f*speaking,side==0 && closed<1 ? .45f : .12f,1.15f);
             pixel(x,y,z,w,aperture,.55f+.38f*lock);
             if (aperture>.38f) {
@@ -493,6 +516,14 @@ public final class AlienFace {
         }
         float height = Mth.lerp(open,.38f,h*lid);
         float brightness = Mth.lerp(open,.56f+.44f*joy-.23f*closure,1-.27f*droop-.15f*bashful);
+        // Sealed pilots and traders have no mouth. A one-sided hesitation
+        // travels across the visor, followed by a short dip in both lenses.
+        if (style==Style.EVA || style==Style.PILOT || style==Style.EXCHANGE || style==Style.BROKER
+                || style==Style.MARS || style==Style.VENUS || style==Style.SITE || style==Style.VENT) {
+            brightness=Mth.clamp(brightness-.25f*(1-bias)*held.slip()-.18f*held.throat()
+                    +.21f*held.settle(),.19f,1);
+            lift+=h*(.21f*held.mask()-.25f*held.throat());
+        }
         // Inner and outer halves shear in opposite directions. The lit
         // aperture pinches at the bridge in anger, lifts there with concern.
         float bend=(.46f*joy-.12f)*(1-open);
@@ -526,15 +557,23 @@ public final class AlienFace {
         y += .12f*n.tremor()+.1f*feeling.swallow();
         float bend = joy * -.5f + (droop + pinch + wrath * .7f) * .46f - bashful * .25f;
         float crooked = skew * .22f + bashful * .18f;
+        var held=frame.attention().regulation();
+        float tuck=held.throat();
+        y-=.32f*tuck;
+        stroke*=1-.24f*tuck;
         float gratitude = frame.grief()*frame.warmth()*n.side()*(.76f+1.25f*n.gratitude());
         float ink = dark ? .23f : .73f;
         float round = frame.speech()>0 ? frame.attention().voice().round() : 0;
         float w = width * (1 - open * .24f - .22f * Math.abs(skew) - .19f*round + .12f*press);
+        w*=1+.13f*held.mask()-(style==Style.ANT?.39f:.23f)*tuck;
         float u = style == Style.CANOPY ? 13.5f / 128 : style.u;
         float v = style == Style.CANOPY ? 9.5f / 64 : style.v;
         quad(0, y, z + .04f, w * .62f, stroke + open * .8f + frame.yawn() * .23f, u, v, ink);
         for (int s = -1; s <= 1; s += 2) {
             float offset = bend*.75f - s*(gratitude*.19f + crooked) - .34f*frame.attention().corner(s);
+            float bias=s*Mth.clamp(2*frame.attention().curl(),-1,1);
+            offset=Mth.lerp(held.mask(),offset,-.24f-.19f*bias);
+            offset=Mth.lerp(held.slip(),offset,.1f-.31f*bias)*(1-.61f*tuck);
             float corner=stroke+Math.min(.65f,Math.abs(offset))*.77f;
             float limit=Math.min(.65f,(stroke+corner)*.5f-.025f);
             quad(s*w*.405f,y+Mth.clamp(offset,-limit,limit),z+.04f,w*.19f,corner,u,v,ink);
@@ -551,6 +590,7 @@ public final class AlienFace {
         base(0, y, z, w, h);
         float shutter = machine ? closed : frame.eyeBlink(0);
         var reaction=frame.attention().reaction();
+        var held=frame.attention().regulation();
         float aperture = (1 - shutter) * Mth.clamp(1 - .45f * droop - .65f * pinch - .4f * wrath
                 + .15f * wide + .19f*reaction.surprise() - .24f*reaction.inspect(),0,1.22f);
         float gy = y + dy * h * .12f;
@@ -560,7 +600,9 @@ public final class AlienFace {
         float band = Math.max(.19f, h * .23f);
         for (int side = -1; side <= 1; side += 2) {
             float line = gy + side * skew * .19f * h - frame.attention().brow(side)*.075f*h;
-            float light = Mth.clamp(bright - .13f * side * skew + .12f * alert - .19f * bashful, .14f, 1);
+            float bias=side*Mth.clamp(2*frame.attention().curl(),-1,1);
+            float light = Mth.clamp(bright - .13f * side * skew + .12f * alert - .19f * bashful
+                    -.29f*(1-bias)*held.slip()+.18f*held.settle(), .14f, 1);
             pixel(side * w * .13f, line - angle * .5f, z, .26f * w, band, light);
             pixel(side * w * .34f, line + angle * .5f, z, .16f * w, band, light);
         }
@@ -572,6 +614,7 @@ public final class AlienFace {
                     + .095f*frame.attention().motion().exhale() + .09f*accent() + .15f*intake() - .1f*acknowledge()
                     + .09f*reaction.surprise() + .08f*reaction.soften()
                     + .068f*frame.attention().feeling().smile() - .049f*frame.attention().feeling().press()
+                    + .11f*held.mask() - .19f*held.throat() + .14f*held.settle()
                     - .14f*frame.attention().convergence() + .055f*frame.attention().warmth(),.07f,.46f);
             float height = h*.76f*aperture;
             pixel(cx,gy,z+.04f,width,height,.96f);
@@ -611,6 +654,8 @@ public final class AlienFace {
     private void quad(float x, float y, float z, float w, float h, float u, float v, float value) {
         float x0 = (x - .5f * w) / 16, x1 = (x + .5f * w) / 16;
         float y0 = (y - .5f * h) / 16, y1 = (y + .5f * h) / 16;
+        // A fading glint can round to a line at the frame of closure.
+        if (x1<=x0 || y1<=y0) return;
         float depth = -(z + .04f) / 16;
         // Non-zero UV area for shader tangent generation, all within one texel.
         float d = 1f / 2048;

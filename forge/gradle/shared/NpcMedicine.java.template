@@ -21,7 +21,8 @@ public final class NpcMedicine {
     }
 
     public static boolean healingPotion(ItemStack stack) {
-        if (!(stack.getItem() instanceof PotionItem) || stack.getUseAnimation() != UseAnim.DRINK) return false;
+        if (!(stack.getItem() instanceof PotionItem) || stack.getUseAnimation() != UseAnim.DRINK
+                || !NpcFood.ordinary(stack)) return false;
         var effects = PotionUtils.getMobEffects(stack);
         return effects.stream().noneMatch(effect -> effect.getEffect().getCategory() == MobEffectCategory.HARMFUL)
                 && effects.stream().anyMatch(effect -> effect.getEffect() == MobEffects.HEAL

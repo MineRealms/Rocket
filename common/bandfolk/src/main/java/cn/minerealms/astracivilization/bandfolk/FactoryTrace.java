@@ -61,6 +61,9 @@ final class FactoryTrace {
         final List<Site> stages=new ArrayList<>();
         final List<String> chain=new ArrayList<>();
         final Map<String,String> faults=new LinkedHashMap<>();
+        // Dependencies are appended before their consumer. Only the
+        // leaves that have no outstanding material request can start.
+        final List<Site> ready=new ArrayList<>();
         int runs,used;
         long ticks,eu;
         boolean verifiedMix;
@@ -80,6 +83,7 @@ final class FactoryTrace {
             child.faults.forEach(faults::putIfAbsent);
             for (var sample:child.samples) if (samples.size()<12) samples.add(sample);
             for (var site:child.stages) if (stages.size()<MAX_STEPS) stages.add(site);
+            for (var leaf:child.ready) if (ready.size()<MAX_STEPS) ready.add(leaf);
             verifiedMix|=child.verifiedMix;
             used+=child.used;
             score+=child.score;
@@ -262,6 +266,7 @@ final class FactoryTrace {
                 }
             }
             if (invalid) continue;
+            if (route.chain.isEmpty() && route.faults.isEmpty() && route.used>0) route.ready.add(site);
             route.chain.add(site.name+" "+target.getHoverName().getString()+" ×"+quantity+"（"+runs+" 批）");
             if (path.size()==1) {
                 route.origin=site.name+" "+r.id;
@@ -285,13 +290,16 @@ final class FactoryTrace {
     // Price a field check in observed neighbour/permission probes. Rechecking
     // both sides of a suspected common cut answers three questions at once.
     // Unvisited branches age ahead of repeated walks, even after a reload.
-    private static double probeCost(Site site,CompoundTag history,CompoundTag retest,long now) {
+    private static double probeCost(Site site,CompoundTag history,CompoundTag trace,long now) {
         var old=history.getCompound(site.name);
         long age=now-old.getLong("When");
         boolean known=age>=0 && age<=600 && old.getString("Recipe").equals(site.rule.id);
         int cost=known?Math.max(1,Math.min(128,old.getInt("Probes"))):12;
         int benefit=1;
-        if (site.supply instanceof FactoryEvidence.Grid grid && retest.contains("Stop") && !retest.contains("Verified")
+        var retest=trace.getCompound("Retest");
+        if (site.supply instanceof FactoryEvidence.Grid g && trace.contains("Predictions"))
+            benefit+=FactoryExperiment.attention(trace,g.consumer().asLong(),now);
+        else if (site.supply instanceof FactoryEvidence.Grid grid && retest.contains("Stop") && !retest.contains("Verified")
                 && (grid.consumer().asLong()==retest.getLong("A") || grid.consumer().asLong()==retest.getLong("B")))
             benefit+=2;
         return cost/(double)benefit-(known?Math.min(120,age/2):history.isEmpty()?0:128);
@@ -342,9 +350,8 @@ final class FactoryTrace {
         }
         var history=trace.getCompound("WalkHistory");
         var costs=new CompoundTag();
-        var retest=trace.getCompound("Retest");
         var ordered=new ArrayList<>(pending.values());
-        ordered.sort(Comparator.comparingDouble(s->probeCost(s,history,retest,now)));
+        ordered.sort(Comparator.comparingDouble(s->probeCost(s,history,trace,now)));
         int walks=0,probes=0;
         var sequence=new StringJoiner(" → ");
         for (var site:ordered) {
@@ -442,6 +449,7 @@ final class FactoryTrace {
         trace.remove("Compared");
         trace.remove("Investigation");
         trace.remove("InspectionOrder");
+        trace.remove("Prerequisites");
         trace.remove("Checks");
         trace.remove("Findings");
         trace.remove("Cascade");
@@ -458,6 +466,18 @@ final class FactoryTrace {
             if (!checks.isBlank()) trace.putString("Checks",shorten(checks,200));
             trace.putLong("ReadAt",now);
             contrast(trace,route,left,unknown.isEmpty());
+            if (unknown.isEmpty() && route.stages.size()>1 && !route.ready.isEmpty()) {
+                var leaves=new LinkedHashSet<String>();
+                for (var leaf:route.ready) {
+                    if (!route.faults.containsKey("Filter/"+leaf.name) && leaf.inlet!=null)
+                        leaves.add(leaf.name);
+                }
+                if (!leaves.isEmpty()) {
+                    String action=route.grounded() && route.runs<=left?"优先复核":"只清点，不领料";
+                    trace.putString("Prerequisites",shorten("独立前置 "+String.join("、",leaves)
+                            +"，"+action+"。逐批实收后再合流，复查 "+route.stages.get(0).name,240));
+                }
+            }
             if (unknown.isEmpty()) {
                 trace.putInt("Compared",proposals.size());
             }
@@ -561,7 +581,8 @@ final class FactoryTrace {
         long age=now-shared.getLong("When");
         boolean upstream=(shared.contains("Source") || shared.contains("Stop")) && age>=0 && age<=600
                 && (shared.getLong("A")==at.asLong() || shared.getLong("B")==at.asLong());
-        return (int)Math.min(300,(upstream?80L:20L)+ticks-stored/rate);
+        int branch=FactoryExperiment.attention(trace,at.asLong(),now);
+        return (int)Math.min(300,(branch==3?120L:upstream?80L:20L)+ticks-stored/rate);
     }
 
     static void resumed(CompoundTag job,CompoundTag lot,long now) {
@@ -709,8 +730,13 @@ final class FactoryTrace {
                 text.add("处置推演 "+trace.getCompound("Response").getString("Summary"));
             if (!trace.contains("Resume") && job.getBoolean("Active") && trace.contains("Fallback"))
                 text.add("备选（未领料） "+trace.getString("Fallback"));
+            if (!trace.contains("Resume") && job.getBoolean("Active") && trace.contains("Prerequisites"))
+                text.add(trace.getString("Prerequisites"));
             var retest=trace.getCompound("Retest");
-            if (retest.contains("Stop")) {
+            if (trace.contains("Predictions")) {
+                String summary=FactoryExperiment.describe(trace);
+                if (!summary.isEmpty()) text.add("分支验证 "+summary);
+            } else if (retest.contains("Stop")) {
                 int seen=(retest.contains("First")?1:0)+(retest.contains("Second")?1:0);
                 int receiving=(retest.getBoolean("First")?1:0)+(retest.getBoolean("Second")?1:0);
                 text.add("共因复查 "+(retest.contains("Verified")?"同处阻断已解除，两端均见入电，仍须核对各批产物":

@@ -29,6 +29,106 @@ final class Motion180Checks {
         return frame(pose,age,1,1,0);
     }
 
+    static void apology(GameTestHelper t) {
+        var courier=worker(t,3);
+        var client=worker(t,5);
+        var stranger=worker(t,7);
+        client.mind.receipt(courier,false);
+        var data=courier.getPersistentData();
+        var d=data.getCompound("AstraDeliberation");
+        var debts=data.getCompound("AstraFeelings").getCompound("Regrets");
+        var before=debts.copy();
+        var p=ResidentPose.read(courier);
+        t.assertTrue(p.remorseful() && p.embarrassed() && p.tense() && !p.workingThrough()
+                        && !ResidentPose.read(client).remorseful() && p.age()==0 && before.equals(debts),
+                "The missed handover did not distinguish the courier from the waiting client "+p);
+        d.putUUID("OwedTo",stranger.getUUID());
+        t.assertTrue(!ResidentPose.read(courier).remorseful(),"Assigned another person's apology");
+        d.putUUID("OwedTo",client.getUUID());
+        String key=client.getUUID().toString();
+        long at=debts.getLong(key);
+        debts.putLong(key,at+1);
+        t.assertTrue(!ResidentPose.read(courier).remorseful(),"An apology anticipated a future debt");
+        debts.putLong(key,at);
+        t.runAfterDelay(7,()->{
+            var copy=(HandEntity)EntityType.VILLAGER.create(t.getLevel());
+            copy.load(courier.saveWithoutId(new CompoundTag()));
+            var ongoing=ResidentPose.read(copy);
+            t.assertTrue(ongoing.remorseful() && ongoing.age()>=7 && before.equals(debts)
+                            && frame(ongoing,22).regulation().throat()>.9f,
+                    "Loading restarted the apology or lost the held breath "+ongoing);
+            copy.setHealth(1);
+            var urgent=ResidentPose.read(copy);
+            copy.setHealth(copy.getMaxHealth());
+            t.assertTrue(urgent.scanning() && !urgent.remorseful() && !ResidentPose.read(copy).remorseful(),
+                    "The offer displaced danger or resumed afterwards");
+            stranger.mind.receipt(courier,true);
+            t.assertTrue(ResidentPose.read(courier).remorseful() && debts.contains(key),
+                    "An unrelated delivery removed the apology");
+            client.mind.receipt(courier,true);
+            t.assertTrue(!ResidentPose.read(courier).remorseful() && !debts.contains(key),
+                    "The actual handover did not end the apology");
+            t.succeed();
+        });
+    }
+
+    static void restraint(GameTestHelper t) {
+        var missed=new ResidentPose("EMBARRASSED",1,0,1,"NONE",255,false,1024|64|4,0,36);
+        var ordinary=new ResidentPose("EMBARRASSED",1,0,1,"NONE",255,false,64|4,0,36);
+        var medic=new ResidentPose("HELP",1,0,1,"NONE",255,false,32,0,36);
+        var patient=new ResidentPose("COMFORT",1,0,1,"NONE",255,false,3,0,36);
+        var wary=new ResidentPose("RELIEVED",1,0,1,"NONE",255,false,1024|4|16384,0,36);
+        var repaired=new ResidentPose("AMENDS",1,0,1,"NONE",255,false,64|4|2,0,36);
+        var polite=frame(missed,9);
+        var flinch=frame(missed,14);
+        var swallow=frame(missed,22);
+        var peek=frame(missed,29);
+        t.assertTrue(polite.regulation().mask()>.8f && polite.feeling().concern()>.8f
+                        && polite.feeling().smile()==0 && polite.corner(1)>polite.corner(-1)
+                        && flinch.regulation().slip()>.9f && flinch.x()>.8f && flinch.follow()==0
+                        && swallow.regulation().throat()>.9f && swallow.feeling().press()>.85f
+                        && swallow.motion().fold()>.78f && swallow.motion().left()>1.3f
+                        && peek.x()<-.7f && peek.follow()>0 && frame(missed,36).follow()<-.4f,
+                "A polite smile, the glance and the delayed swallow lost their order");
+        t.assertTrue(frame(missed,38).motion().right()>.5f && frame(missed,46).motion().right()<.1f
+                        && frame(missed,53).motion().lean()>.1f && frame(missed,60).motion().right()>1.2f
+                        && frame(missed,60).feeling().concern()>.3f && frame(missed,60).feeling().smile()==0
+                        && frame(ordinary,60).regulation().offer()==0 && frame(missed,90).motion()==NpcNuance.Motion.STILL
+                        && frame(missed,9,0,1,0).regulation().mask()>frame(missed,9,2,1,0).regulation().mask(),
+                "A routine miss borrowed the reach, or the apology became a victory");
+        t.assertTrue(frame(wary,25).regulation().mask()>.6f && frame(wary,36).regulation().throat()>.9f
+                        && frame(wary,48).regulation().settle()>.5f && change("RELIEVED",36,4,null).regulation().throat()==0
+                        && frame(medic,21).regulation().mask()>.8f && frame(medic,38).regulation().throat()>.9f
+                        && change("HELP",21,0,null).regulation()==NpcGaze.Regulation.STILL
+                        && frame(patient,27).regulation().mask()>.8f && frame(patient,49).regulation().throat()>.9f
+                        && change("COMFORT",49,2,null).regulation()==NpcGaze.Regulation.STILL
+                        && frame(repaired,23).regulation().throat()>.75f && frame(repaired,36).regulation().settle()>.7f,
+                "Strain, recovery or a real repair produced the wrong expression");
+        for (var p:new ResidentPose[]{missed,ordinary,wary,medic,patient,repaired}) {
+            for (int i=0;i<92;i++) {
+                var g=frame(p,i,1,1,1);
+                var mirror=frame(p,i,1,0,1);
+                t.assertTrue(g.equals(frame(p,i+1)) && g.x()==-mirror.x()
+                                && g.motion().left()==mirror.motion().right() && Math.abs(g.eyeX(g.x(),1))<=1,
+                        "Lost the leading eye or wrist between frames for "+p.mood()+" @"+i);
+            }
+        }
+        var stop=change("CALM",2,0,swallow);
+        t.assertTrue(stop.regulation().throat()>0 && change("FEAR",0,12,stop).regulation().equals(stop.regulation())
+                        && change("FEAR",3,12,stop).regulation()==NpcGaze.Regulation.STILL
+                        && change("FEAR",4,12,frame(missed,60)).motion().fold()==0,
+                "An interrupted swallow snapped or a social gesture survived danger");
+        // The ambient breath may be at its peak when the hand is lowered.
+        // Check either side of that boundary as well as the throat onset.
+        var strained=new ResidentPose("COMFORT",1,0,0,"NONE",255,false,7,0,36);
+        t.assertTrue(Math.abs(frame(strained,88,0,1,.9375f).motion().lift()
+                        -frame(strained,89,0,1,0).motion().lift())<.03f
+                        && Math.abs(frame(repaired,19,1,1,0).feeling().concern()
+                        -frame(repaired,19,1,1,.0625f).feeling().concern())<.03f,
+                "A returning breath or lip catch jumped between adjacent poses");
+        t.succeed();
+    }
+
     static void detour(GameTestHelper t) {
         var courier=worker(t,3);
         var walker=worker(t,5);
