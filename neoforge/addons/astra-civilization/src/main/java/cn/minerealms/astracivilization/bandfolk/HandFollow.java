@@ -72,9 +72,15 @@ final class HandFollow {
         if (swim) return level.getFluidState(pos).is(FluidTags.WATER)
                 && level.getFluidState(pos.above()).is(FluidTags.WATER) && level.noCollision(hand, box);
         var floor = level.getBlockState(pos.below());
+        // A recalled hand still belongs to its source dimension while this landing is checked.
+        var context = new net.minecraft.world.level.pathfinder.PathfindingContext(level, hand) {
+            @Override public PathType getPathTypeFromState(int x, int y, int z) {
+                return level.getPathTypeCache().getOrCompute(level, new BlockPos(x, y, z));
+            }
+        };
         if (floor.is(BlockTags.LEAVES) || !floor.getFluidState().isEmpty()
                 || !floor.isFaceSturdy(level, pos.below(), Direction.UP)
-                || WalkNodeEvaluator.getPathTypeStatic(hand, pos) != PathType.WALKABLE) return false;
+                || WalkNodeEvaluator.getPathTypeStatic(context, pos.mutable()) != PathType.WALKABLE) return false;
         return level.noCollision(hand, box) && !level.containsAnyLiquid(box);
     }
 

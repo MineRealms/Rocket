@@ -283,7 +283,19 @@ public final class BandData extends SavedData {
             b.followCombat=t.getBoolean("FollowCombat");
             b.lastPaidDay=t.contains("Day")?t.getLong("Day"):-1; b.missedDays=t.getInt("Missed");
             b.lastReviewedDay=t.contains("Reviewed")?t.getLong("Reviewed"):b.lastPaidDay;
+            b.workOrder.merge(t.getCompound("WorkOrder"));
             b.workOrder.merge(t.getCompound("CrewOrder"));
+            if (b.workOrder.contains("Keep", Tag.TAG_LIST)) {
+                var reserves = new CompoundTag();
+                for (Tag rawRule : b.workOrder.getList("Keep", Tag.TAG_COMPOUND)) {
+                    var rule = (CompoundTag) rawRule;
+                    var item = rule.getCompound("Kind").copy();
+                    item.putString("Box", rule.getString("Source"));
+                    item.putInt("Min", Math.max(0, rule.getInt("Count")));
+                    reserves.put("S" + (reserves.size() + 1), item);
+                }
+                b.workOrder.put("Keep", reserves);
+            }
             b.strongbox=readPos(t.getCompound("Box")); b.farmCenter=readPos(t.getCompound("Farm"));
             if (t.contains("WorkSite", Tag.TAG_COMPOUND)) {
                 var site = t.getCompound("WorkSite");

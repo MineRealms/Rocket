@@ -1030,6 +1030,9 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        // Shared structure templates and imported Forge saves predate NeoForge's persistent-data key.
+        if (!tag.contains("NeoForgeData", Tag.TAG_COMPOUND) && tag.contains("ForgeData", Tag.TAG_COMPOUND))
+            getPersistentData().merge(tag.getCompound("ForgeData"));
         boolean legacyHand = "bandfolk:hand".equals(tag.getString("id"));
         var crew = legacyHand ? tag : tag.getCompound("Bandfolk");
         entityData.set(NAME, crew.contains("nameIndex", Tag.TAG_INT) ? Mth.clamp(crew.getInt("nameIndex"),0,23)

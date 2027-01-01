@@ -140,6 +140,9 @@ public final class HandJobs {
     }
 
     static boolean unreserved(ItemEntity item) {
+        var saved = new CompoundTag();
+        item.addAdditionalSaveData(saved);
+        if (saved.hasUUID("Owner")) return false;
         var data = item.getPersistentData();
         return !data.hasUUID("AstraLootWorker")
                 || data.getLong("AstraLootUntil") <= item.level().getGameTime();
