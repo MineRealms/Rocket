@@ -175,22 +175,30 @@ public final class LunarSystems {
                 || pilot.server.getLevel(MOON) == null) return tell(pilot, "station");
         var center = StationSystems.station(pilot, level);
         if (center == null || !StationSystems.orbiting(level, center, "moon")) return tell(pilot, "moon_orbit");
+        var station = StationSystems.byAnchor(level, center);
+        if (station == null) return tell(pilot, "station");
+        var source = pilot.getVehicle();
+        if (source != null && (!(source instanceof cn.minerealms.ImmersiveAstra.hv.FlightRocket carrier)
+                || !carrier.docked() || !pilot.getUUID().equals(carrier.owner())
+                || !station.id.equals(carrier.stationId()) || !carrier.habitableCabin())) return false;
         var home = StationSystems.arrival(pilot, level);
         if (home == null || pilot.distanceToSqr(home) > 64) return tell(pilot, "station");
         if (!LunarEVA.equipped(pilot)) return tell(pilot, "suit");
         var spawn = cn.minerealms.ImmersiveAstra.station.StationLunarPort.berth(center);
+        if (source == null) source = CrewSeats.carrier(level, station.id, pilot.getUUID(), spawn);
         var box = new AABB(spawn.add(-5, -5, -5), spawn.add(5, 6, 5));
         if (!level.getWorldBorder().isWithinBounds(box) || !level.noCollision(box)
                 || !level.getEntities(pilot, box).isEmpty()) return tell(pilot, "blocked");
         if (!cn.minerealms.ImmersiveAstra.station.StationLunarPort.install(pilot,center)) return tell(pilot, "blocked");
         var craft = CRAFT.get().create(level);
         if (craft == null) return false;
-        craft.initialize(pilot, spawn);
+        craft.initialize(pilot, spawn, station.id);
         if (!level.addFreshEntity(craft)) return false;
         if (!pilot.startRiding(craft, true)) {
             craft.discard();
             return false;
         }
+        if (source != null) CrewSeats.follow(source, craft, pilot.getUUID());
         LunarResearchData.get(pilot.server).depart(craft.getUUID(), center);
         tell(pilot, "departed");
         return true;

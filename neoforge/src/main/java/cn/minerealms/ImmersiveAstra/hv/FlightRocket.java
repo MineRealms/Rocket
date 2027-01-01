@@ -60,6 +60,11 @@ public class FlightRocket extends Entity {
 
     protected int seatCount() { return vehicle() == HvVehicle.C20 ? 2 : 0; }
     protected boolean acceptsCrewBoarding() { return staged() || docked(); }
+    public boolean crewBoardingOpen() { return acceptsCrewBoarding() && habitableCabin(); }
+    public boolean habitableCabin() {
+        return vehicle() == HvVehicle.C20 && !isFreight() && !StationFlight.assigned(this) && tankerTarget == null
+                && (staged() || isCrewed()) && phase() != HvFlightComputer.Phase.FAILED;
+    }
     public UUID crewTarget() { return crewTarget; }
 
     protected ServerPlayer pilot() {
@@ -159,7 +164,10 @@ public class FlightRocket extends Entity {
     }
 
     @Override protected boolean canAddPassenger(Entity rider) {
-        if (!(rider instanceof ServerPlayer player) || seatCount() == 0 || isFreight() || StationFlight.assigned(this) || getPassengers().size() >= seatCount()) return false;
+        if (!(rider instanceof Player)) return habitableCabin()
+                && cn.minerealms.ImmersiveAstra.lunar.CrewSeats.free(this, rider, owner());
+        if (!(rider instanceof ServerPlayer player) || seatCount() == 0 || isFreight() || StationFlight.assigned(this)
+                || crewManifest().size() >= seatCount()) return false;
         if (player.getUUID().equals(owner())) return pilot() == null;
         if (!Arrays.asList(guestSeats).contains(player.getUUID())) return false;
         if (!acceptsCrewBoarding()) return true;
@@ -228,7 +236,9 @@ public class FlightRocket extends Entity {
         if (heavy) manifest.forEach(StationSystems::allowSiteTransition);
         moveTo(position.x, position.y, position.z, 0, 0);
         if (heavy) return true;
-        releaseCrew();
+        // NPC crew remain in the pressurized capsule until transfer to the lander.
+        releasingCrew = true;
+        try { manifest.forEach(Entity::stopRiding); } finally { releasingCrew = false; }
         for (int i = 0; i < manifest.size(); i++) {
             var rider = manifest.get(i);
             var exit = exits.get(i);
@@ -784,6 +794,12 @@ public class FlightRocket extends Entity {
 
     @Override protected void positionRider(Entity passenger, Entity.MoveFunction move) {
         if (!hasPassenger(passenger)) return;
+        if (!(passenger instanceof Player)) {
+            var seat = cn.minerealms.ImmersiveAstra.lunar.CrewSeats.seat(this, passenger, false);
+            move.accept(passenger, getX() + seat.x, getY() + c20CapsuleOffset() + seat.y, getZ() + seat.z);
+            passenger.fallDistance = 0;
+            return;
+        }
         int seat = seatOf(passenger);
         // The rendered capsule is attached to the lowest surviving stage.
         move.accept(passenger, getX() + (seat == 0 ? 0 : -1.30), getY() + c20CapsuleOffset() + 1.08, getZ() - .40);

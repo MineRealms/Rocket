@@ -19,7 +19,7 @@ record ResidentSocial(PathfinderMob self) {
     private static final String KEY = "AstraResidentSocial";
     private static final int LIMIT = 16;
 
-    private CompoundTag book() {
+    CompoundTag book() {
         var data = self.getPersistentData();
         if (!data.contains(KEY, Tag.TAG_COMPOUND)) data.put(KEY, new CompoundTag());
         return data.getCompound(KEY);
@@ -40,6 +40,7 @@ record ResidentSocial(PathfinderMob self) {
         var entry = bonds.getCompound(id);
         entry.putInt("Trust", Math.clamp(entry.getInt("Trust") + change, -10, 10));
         entry.putString("Event", event);
+        entry.putString("Name", ResidentTalk.name(other, ""));
         entry.putLong("Time", self.level().getGameTime());
         bonds.put(id, entry);
     }
@@ -58,12 +59,15 @@ record ResidentSocial(PathfinderMob self) {
     void offended(ServerLevel level, LivingEntity attacker) {
         if (attacker == self || attacker.isSpectator() || attacker.level() != level) return;
         record(attacker, "Hit", -5);
+        ResidentTalk.saw(this, self, attacker);
         long now = level.getGameTime();
         if (book().getLong("WitnessAfter") > now) return;
         book().putLong("WitnessAfter", now + 20);
         for (var peer : level.getEntitiesOfClass(PathfinderMob.class, self.getBoundingBox().inflate(10),
                 other -> other != attacker && companion(other) && other.hasLineOfSight(self) && other.hasLineOfSight(attacker))) {
-            new ResidentSocial(peer).record(attacker, "Witness", -2);
+            var witness = new ResidentSocial(peer);
+            witness.record(attacker, "Witness", -2);
+            ResidentTalk.saw(witness, self, attacker);
         }
     }
 
@@ -129,6 +133,7 @@ record ResidentSocial(PathfinderMob self) {
         record(peer.self, grieving ? "Comfort" : "Chat", 1);
         if (grieving) ResidentPose.comforted(self);
         self.getLookControl().setLookAt(peer.self, 30, 30);
+        ResidentTalk.tell(this, peer);
     }
 
     private boolean share(ResidentSocial peer) {

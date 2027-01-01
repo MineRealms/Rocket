@@ -70,22 +70,31 @@ public final class LunarCraftEntity extends Entity {
 
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder) { builder.define(DETACHED, false); }
 
-    void initialize(ServerPlayer pilot, Vec3 berth) {
+    void initialize(ServerPlayer pilot, Vec3 berth, UUID stationId) {
         owner = pilot.getUUID();
-        station = UUID.nameUUIDFromBytes((owner + ":" + BlockPos.containing(berth).asLong())
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        station = stationId;
         int seed = getUUID().hashCode();
         landing = new BlockPos(((seed & 127) - 64) * 512 + 8, 0, (((seed >>> 7) & 127) - 64) * 512 + 8);
         setPos(berth);
     }
 
-    public UUID stationId() { return station; }
+    public UUID stationId() {
+        // Existing flights stored a berth-derived UUID instead of the station's identity.
+        if (level() instanceof ServerLevel level && StationSystems.byId(level.getServer(), station) == null) {
+            var origin = LunarResearchData.get(level.getServer()).origin(getUUID());
+            var host = level.getServer().getLevel(SpaceRuntime.host());
+            var service = host == null || origin == null ? null : StationSystems.byAnchor(host, origin);
+            if (service != null && service.visit(owner)) station = service.id;
+        }
+        return station;
+    }
     public UUID owner() { return owner; }
     public Phase phase() { return phase; }
     public boolean detached() { return entityData.get(DETACHED); }
     public boolean habitableCabin() { return oxygen > 0 && energy > 0 && phase != Phase.FAILED; }
     public int transfers() { return transfers; }
     public boolean sampled() { return sampled; }
+    public boolean waitingAtStation() { return phase == Phase.DESCENT_BURN && phaseTime == 0; }
     public double propellantUsed() { return used; }
 
     boolean locked(ServerPlayer pilot) {
@@ -93,12 +102,16 @@ public final class LunarCraftEntity extends Entity {
     }
 
     @Override protected boolean canAddPassenger(Entity passenger) {
-        return passenger instanceof Player && passenger.getUUID().equals(owner) && !isVehicle();
+        if (passenger instanceof Player) return passenger.getUUID().equals(owner)
+                && getPassengers().stream().noneMatch(p -> p instanceof Player);
+        return CrewSeats.crew(passenger, owner) && getPassengers().stream()
+                .filter(p -> !(p instanceof Player)).count() < 2;
     }
 
     @Override protected void positionRider(Entity passenger, MoveFunction move) {
         if (hasPassenger(passenger)) {
-            move.accept(passenger, getX(), getY() + .75, getZ() - .35);
+            var seat = passenger instanceof Player ? new Vec3(0, .75, -.35) : CrewSeats.seat(this, passenger, true);
+            move.accept(passenger, getX() + seat.x, getY() + seat.y, getZ() + seat.z);
             passenger.fallDistance = 0;
         }
     }
@@ -141,6 +154,7 @@ public final class LunarCraftEntity extends Entity {
             var destination = world.dimension().equals(LunarSystems.MOON)
                     ? altitude <= 0 ? access(world, pilot) : null : home(pilot, world);
             if (destination == null || destination.distanceToSqr(position()) > 48 * 48) return false;
+            if (!CrewSeats.disembark(this, destination, !world.dimension().equals(LunarSystems.MOON))) return false;
             disembark(pilot, destination);
             return true;
         }
@@ -167,7 +181,8 @@ public final class LunarCraftEntity extends Entity {
             return true;
         }
         if (pilot.isPassenger() || pilot.distanceToSqr(exit) > 16 || Math.abs(pilot.getY() - exit.y) > 2) return false;
-        if ("board".equals(key) && !isVehicle() && pilot.startRiding(this, true)) {
+        if ("board".equals(key) && getPassengers().stream().noneMatch(Player.class::isInstance)
+                && pilot.startRiding(this, true)) {
             LunarSystems.tell(pilot, "boarded");
             return true;
         }
@@ -254,7 +269,7 @@ public final class LunarCraftEntity extends Entity {
         if(phase==Phase.LANDED)handling.tick(this,cargo::getItem,cargo::setItem,()->burnMass(1930)<=propellant);
         if (!(level() instanceof ServerLevel level)) return;
         if (phase == Phase.FAILED) {
-            if (level.dimension().equals(LunarSystems.MOON) && isVehicle() && altitude > 0) {
+            if (level.dimension().equals(LunarSystems.MOON) && isVehicle() && landing != null && altitude > 0) {
                 altitude = Math.max(0, altitude - 140);
                 positionAboveMoon();
             }
@@ -264,10 +279,12 @@ public final class LunarCraftEntity extends Entity {
             if (cargo.isEmpty() && !isVehicle()) discard();
             return;
         }
-        if (!(getFirstPassenger() instanceof ServerPlayer pilot)) return;
+        var pilot = getPassengers().stream().filter(ServerPlayer.class::isInstance)
+                .map(ServerPlayer.class::cast).filter(player -> player.getUUID().equals(owner)).findFirst().orElse(null);
+        if (pilot == null) return;
         if (tickCount % 40 == 1) level.getChunkSource().addRegionTicket(TICKET, chunkPosition(), 2, getUUID());
         energy = Math.max(0, energy - 1.25);
-        oxygen = Math.max(0, oxygen - .001);
+        oxygen = Math.max(0, oxygen - .001 * getPassengers().size());
         if (!habitableCabin()) { fail(pilot); return; }
         pilot.setAirSupply(pilot.getMaxAirSupply());
         if (phase == Phase.LANDED) return;
@@ -332,6 +349,9 @@ public final class LunarCraftEntity extends Entity {
                 setPos(position().add(delta.normalize().scale(Math.min(delta.length(), dt * 5))));
                 return;
             }
+            var carrier = CrewSeats.carrier(level, stationId(), owner, position());
+            if (carrier != null) CrewSeats.follow(this, carrier, owner);
+            if (!CrewSeats.disembark(this, exit, true)) return;
             disembark(pilot, exit);
             LunarResearchData.get(pilot.server).returned(getUUID(), owner);
             pilot.sendSystemMessage(Component.translatable("astra.lunar.home"));
@@ -354,6 +374,7 @@ public final class LunarCraftEntity extends Entity {
             if (moved instanceof LunarCraftEntity craft && craft.level() == target) {
                 craft.transfers++;
                 if (pilot.level() == target && !pilot.isPassenger()) pilot.startRiding(craft, true);
+                craft.getPassengers().forEach(craft::positionRider);
             } else fail(pilot);
         } finally {
             moving = false;

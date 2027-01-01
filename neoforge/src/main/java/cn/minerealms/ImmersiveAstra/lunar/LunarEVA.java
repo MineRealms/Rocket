@@ -11,6 +11,7 @@ import cn.minerealms.ImmersiveAstra.station.StationSystems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -42,9 +43,15 @@ public final class LunarEVA {
         return remainingSeconds(suit) > 0 && EvaSuitPower.charged(suit);
     }
 
-    public static boolean protectedEntity(ServerPlayer player) {
-        if (player.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin()) return true;
-        return exposed(player) && equipped(player);
+    /**
+     * Returns whether an entity has a real pressure source at its current position.
+     * This deliberately accepts mobs as well as players: the civilization bridge
+     * uses the same vacuum rule for residents walking through an orbital station.
+     */
+    public static boolean protectedEntity(LivingEntity entity) {
+        if (!(entity.level() instanceof ServerLevel)) return false;
+        if (entity.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin()) return true;
+        return exposed(entity) && equipped(entity);
     }
 
     // GCYR is optional. Query its actual oxygen map so distributor bubbles preserve the cartridge.
@@ -62,16 +69,16 @@ public final class LunarEVA {
         }
     }
 
-    private static boolean exposed(ServerPlayer player) {
-        var level = player.serverLevel();
-        if (StationSystems.breathable(level, player.blockPosition())) return false;
-        var eye = BlockPos.containing(player.getEyePosition());
+    private static boolean exposed(LivingEntity entity) {
+        if (!(entity.level() instanceof ServerLevel level)) return false;
+        if (StationSystems.breathable(level, entity.blockPosition())) return false;
+        var eye = BlockPos.containing(entity.getEyePosition());
         if (Expeditions.isOuterWorld(level)) return !Habitats.sample(level, eye).breathable();
         var local = Habitats.local(level, eye);
         if (local != null && local.breathable()) return false;
         if (Oxygen.QUERY != null) {
             try {
-                return !Boolean.TRUE.equals(Oxygen.QUERY.invoke(null, level, player));
+                return !Boolean.TRUE.equals(Oxygen.QUERY.invoke(null, level, entity));
             } catch (ReflectiveOperationException ignored) {
                 // A missing provider must not grant protection in unrelated dimensions.
             }

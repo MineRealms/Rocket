@@ -5,7 +5,10 @@ import cn.minerealms.ImmersiveAstra.storage.NpcLifeMap;
 import cn.minerealms.ImmersiveAstra.storage.NpcSupplyLesson;
 import cn.minerealms.ImmersiveAstra.storage.NpcErrand;
 import cn.minerealms.ImmersiveAstra.Astra;
+import cn.minerealms.ImmersiveAstra.crew.CrewSystems;
 import cn.minerealms.ImmersiveAstra.diplomacy.Envoys;
+import cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
+import cn.minerealms.ImmersiveAstra.freight.OrbitalFerry;
 import cn.minerealms.ImmersiveAstra.frontier.raid.StarRaider;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeGuard;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeMerchant;
@@ -19,6 +22,9 @@ import cn.minerealms.ImmersiveAstra.storage.NpcKitchen;
 import cn.minerealms.ImmersiveAstra.storage.NpcMeals;
 import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
 import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
+import cn.minerealms.ImmersiveAstra.environment.Habitats;
+import cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity;
+import cn.minerealms.ImmersiveAstra.station.StationSystems;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -173,6 +179,7 @@ public final class ResidentBehavior {
 
     boolean active() { return active.getAsBoolean() && !ExchangeSecurity.staff(mob); }
     Community community() { return community; }
+    Role role() { return role; }
     boolean availableForFarming() { return active() && biological() && role != Role.CASTER && !trading() && !busy; }
     public boolean busy() { return busy; }
 
@@ -183,7 +190,7 @@ public final class ResidentBehavior {
         nextClaim = 0;
     }
     boolean trading() { return mob instanceof AbstractVillager villager && villager.isTrading(); }
-    boolean biological() { return role != Role.CLERK && role != Role.MACHINE && role != Role.GUARD; }
+    public boolean biological() { return role != Role.CLERK && role != Role.MACHINE && role != Role.GUARD; }
 
     boolean sameGroup(ResidentBehavior other) {
         if (other == null || other.community != community || mob.level() != other.mob.level()) return false;
@@ -323,6 +330,42 @@ public final class ResidentBehavior {
 
     @Nullable static ResidentSocial social(PathfinderMob mob) {
         return canObserve(mob) ? new ResidentSocial(mob) : null;
+    }
+
+    /** The shared consent gate used by optional transport and work integrations. */
+    public static boolean volunteer(PathfinderMob mob) {
+        var mind = of(mob);
+        return mind != null && mind.community != Community.PROXIMA_FUNGI
+                && mind.active() && mind.freeForHandoff() && !mob.isBaby() && mob.isAlive()
+                && !mob.isSleeping() && mob.getTarget() == null;
+    }
+
+    /** A pressure source may be a station room, a sealed cabin, or a transfer vehicle. */
+    public static boolean habitable(LivingEntity entity) {
+        if (entity == null || !(entity.level() instanceof ServerLevel level)) return false;
+        var vehicle = entity.getVehicle();
+        if (vehicle instanceof LunarCraftEntity craft && craft.habitableCabin()
+                || vehicle instanceof cn.minerealms.ImmersiveAstra.hv.FlightRocket rocket && rocket.habitableCabin()
+                || vehicle instanceof OrbitalFerry ferry && !ferry.freighter()
+                || vehicle instanceof ElevatorCabinEntity cabin && !cabin.cargo()
+                || entity instanceof ServerPlayer player && CrewSystems.supplied(player)) return true;
+        return StationSystems.breathable(level, BlockPos.containing(entity.getEyePosition()));
+    }
+
+    /** Exchange staff have no resident mind but still answer for what they saw. */
+    public static String conversation(PathfinderMob mob, ServerPlayer player, String topic) {
+        if (!volunteer(mob) && !(mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)) return "";
+        var memory = social(mob);
+        return memory == null ? "" : ResidentTalk.answer(memory, player, topic);
+    }
+
+    public static String interview(PathfinderMob mob) {
+        return volunteer(mob) ? ResidentTalk.report(social(mob)) : "";
+    }
+
+    /** Consumes one accepted item; it never changes the resident's orders. */
+    public static boolean sponsor(PathfinderMob mob, ItemStack sample) {
+        return sample != null && volunteer(mob) && ResidentTalk.sponsor(mob, sample);
     }
 
     boolean canShareFood() { return active() && biological() && role != Role.TERRITORY_ONLY; }
